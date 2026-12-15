@@ -1,0 +1,283 @@
+// 同一个圆盘用于在编辑时定位和按音频时钟演示。
+namespace MaiEditor;
+
+public partial class Studio
+{
+    readonly Dictionary<(Slide, int), Geometry> shapes = [];
+
+    readonly List<(Vector2 p, Note n)> targets = [];
+    float R = 232;
+    Vector2 centre;
+    Vector2 OnDisc(System.Numerics.Vector2 v, float r = 1) => centre + new Vector2(v.X, v.Y) * R * r;
+    Vector2 KeyAt(int lane, string zone = "", float r = 1) => OnDisc(Geometry.Key(lane, zone), r);
+    static float Angle(Vector2 d) => (float)(Math.Atan2(d.Y, d.X) * 180 / Math.PI);
+    static double Speed(Note n, Settings cfg) => Math.Max(.01, n.Speed) * (n.Touch ? cfg.TouchSpeed : PreviewSpeed.Units(n.IsHold && cfg.HoldSpeed > 0 ? cfg.HoldSpeed : cfg.Speed));
+    static double Lead(Note n, Settings cfg) => PreviewSpeed.Lead(Speed(n, cfg), n.Touch);
+    // 采用 osu! 圆形吸附网格同款 CircularProgress，按连续半径绘制边缘。
+    readonly Container<osu.Framework.Graphics.UserInterface.CircularProgress> beatLayer = new() { RelativeSizeAxes = Axes.Both };
+    BeatDisplay BeatMode => !cfg.RhythmLines ? BeatDisplay.Off : cfg.FollowNoteSpeed ? BeatDisplay.FollowSpeed : BeatDisplay.Adaptive;
+    string BeatModeName => BeatMode switch { BeatDisplay.Adaptive => "自适应", BeatDisplay.FollowSpeed => "跟随流速", _ => "关闭" };
+    void CycleBeatMode()
+    {
+        var current = BeatMode;
+        cfg.RhythmLines = current != BeatDisplay.FollowSpeed;
+        cfg.FollowNoteSpeed = current == BeatDisplay.Adaptive;
+        saveAt = Clock.CurrentTime + 350;
+    }
+    void DrawBeatRings(double now)
+    {
+        if (cfg.RingBrightness <= 0)
+            return;
+        float depth = .5f - used;
+        if (beatLayer.Depth != depth)
+            ui.ChangeChildDepth(beatLayer, depth);
+        beatLayer.Alpha = 1;
+        int count = 0;
+        var mode = BeatMode;
+        double travel = BeatPreview.Travel(chart.At(now), cfg.Speed, mode);
+        foreach (var beat in BeatPreview.Visible(chart, now, travel, divisor, meter, mode))
+        {
+            float progress = (float)(1 - BeatPreview.Remaining(chart, now, beat.Time, travel, mode));
+            if (progress <= 0 || progress >= 1)
+                continue;
+            float fade = Math.Clamp(progress * 4, 0, 1);
+            if (mode == BeatDisplay.Adaptive)
+            {
+                fade *= (.38f + .62f * progress * progress) * (beat.Whole ? 1 : .72f);
+            }
+            float radius = R * progress;
+            float width = cfg.RingThickness * beat.Style.Width;
+            float outer = radius + width / 2;
+            if (count == beatLayer.Count)
+                beatLayer.Add(new osu.Framework.Graphics.UserInterface.CircularProgress { Origin = Anchor.Centre, Progress = 1 });
+            var ring = beatLayer[count++];
+            ring.Position = centre;
+            ring.Size = new Vector2(outer * 2);
+            ring.InnerRadius = Math.Min(1, width / outer);
+            ring.Colour = Col(beat.Style.Colour);
+            ring.Alpha = cfg.RingBrightness * beat.Style.Height * fade;
+            if (ring.Alpha > 0 && beat.Time <= Duration)
+                visibleRings.Add(new(radius, beat.Time));
+        }
+        for (int i = count; i < beatLayer.Count; i++)
+            beatLayer[i].Alpha = 0;
+    }
+    readonly Container<osu.Framework.Graphics.UserInterface.CircularProgress> eachLayer = new() { RelativeSizeAxes = Axes.Both };
+    // 圆弧从正上方顺时针绘制，反向短弧通过交换起点实现。
+    void EachArc(int index, float angle, double sweep, float radius)
+    {
+        if (index == eachLayer.Count)
+            eachLayer.Add(new osu.Framework.Graphics.UserInterface.CircularProgress { Origin = Anchor.Centre, Colour = Col(gold) });
+        var arc = eachLayer[index];
+        float outer = radius + 1;
+        arc.Position = centre;
+        arc.Size = new Vector2(outer * 2);
+        arc.InnerRadius = Math.Min(1, 2 / outer);
+        arc.Rotation = angle;
+        arc.Progress = sweep;
+        arc.Alpha = .58f;
+    }
+    void Disc()
+    {
+        centre = new(W / 2f - (full || compact && page == 1 ? 0 : 60), H / 2f + (full ? 0 : (NoteTracks.Bottom - 50) / 2f));
+        R = (full ? Math.Min(W, H) * .404f : Math.Min(workHeight * .385f, (W - (compact && page == 1 ? 0 : 600)) * .40f)) * cfg.Scale;
+        video?.Layout(R, backgroundArea.Size, cfg.FillVideo);
+        if (cfg.Sensors && !full && !PickingZones)
+            DrawSensors();
+        else if (BackgroundEnabled)
+            Dot(centre.X, centre.Y, R * 1.14f, "000000", .55f);
+        if (PickingZones && !pending.Active)
+            DrawZoneGuide();
+        visibleRings.Clear();
+        if (cfg.RhythmLines)
+            DrawBeatRings(VisualTime);
+        Pic("outline", centre.X, centre.Y, R * 2.04f, 0, .8f);
+        for (int lane = 1; lane <= 8; lane++)
+        {
+            var p = KeyAt(lane);
+            var label = KeyAt(lane, "", 1.09f);
+            if (cfg.Numbers && !full && !cfg.Sensors && !PickingZones)
+                Label(lane.ToString(), label.X, label.Y, 18, bright, true, true);
+            if (Over(p.X - 26, p.Y - 26, 52, 52) && !full && !PickingZones && tool < 4)
+                Ring(p.X, p.Y, 28, pink, 20);
+        }
+        double now = VisualTime;
+        targets.Clear();
+        guideStars.Clear();
+        int arcCount = 0;
+        float arcDepth = .5f - used;
+        if (eachLayer.Depth != arcDepth)
+            ui.ChangeChildDepth(eachLayer, arcDepth);
+        Note? previous = null;
+        double afterSlide = Math.Max(320, Math.Max(cfg.StarTrail, cfg.StarLinger));
+        foreach (var n in chart.Notes)
+        {
+            if (n.End < now - afterSlide)
+                continue;
+            var wait = Lead(n, cfg);
+            if (n.Time - now > wait)
+                continue;
+            if (n.Each && cfg.Each && !n.Touch && !n.Hidden && n.Time >= now)
+            {
+                if (previous != null && previous.Time == n.Time)
+                {
+                    float f = (float)Math.Clamp(1 + (now - n.Time) * Speed(n, cfg) / 4800, 1.225 / 4.8, 1);
+                    var (angle, sweep) = Geometry.EachArc(previous.Lane, n.Lane);
+                    if (sweep > 0)
+                        EachArc(arcCount++, angle, sweep, R * f);
+                }
+                previous = n;
+            }
+            foreach (var s in n.Slides)
+                Trace(n, s, now);
+        }
+        foreach (var star in guideStars)
+        {
+            Pic(star.Skin, star.Position.X, star.Position.Y, star.Width, star.Angle, star.Opacity, tint: star.Slide.Mine ? mineTint : bright);
+            targets.Add((star.Position, star.Note));
+        }
+        eachLayer.Alpha = arcCount > 0 ? 1 : 0;
+        for (int i = arcCount; i < eachLayer.Count; i++)
+            eachLayer[i].Alpha = 0;
+        for (int i = chart.Notes.Count - 1; i >= 0; i--)
+        {
+            var n = chart.Notes[i];
+            if (n.End < now - 320)
+                continue;
+            var wait = Lead(n, cfg);
+            if (n.Time - now > wait || n.Hidden)
+                continue;
+            double dist = 4.8 + (now - n.Time) * Speed(n, cfg) / 1000;
+            float f = (float)Math.Clamp(dist / 4.8, 1.225 / 4.8, 1);
+            float a = track.IsRunning || full ? 1 : .96f;
+            double past = now - n.Time - n.Hold;
+            if (past > 0)
+            {
+                var q = KeyAt(n.Lane, n.Zone);
+                if (n.Mine)
+                    continue;
+                if (cfg.Markers && past < 180)
+                    Ring(q.X, q.Y, (float)(25 + past / 6), n.Flags.Contains('b') ? gold : cyan, 32, 1 - (float)(past / 180));
+                if (cfg.Effects && n.Flags.Contains('f'))
+                    for (int j = 0; j < 18; j++)
+                    {
+                        var v = Geometry.Polar(j * Math.PI / 9, (float)(past * .28));
+                        Dot(q.X + v.X, q.Y + v.Y, 5, j % 2 == 0 ? pink : gold, 1 - (float)(past / 320));
+                    }
+                continue;
+            }
+            var p = KeyAt(n.Lane, n.Zone, n.Touch ? 1 : f);
+            targets.Add((p, n));
+            var variant = n.Flags.Contains('b') ? "_break" : n.Each ? "_each" : "";
+            float w = R * (1.22f / 4.8f) * (float)Math.Clamp(dist * .4 + .51, .001, 1);
+            if (selected.Contains(n))
+                Ring(p.X, p.Y, w * .8f, bright, 16);
+            if (n.Mine)
+                Ring(p.X, p.Y, w * .6f, mineTint, 32);
+            if (n.Touch)
+            {
+                DrawTouch(n, p, now, wait);
+            }
+            else if (n.IsHold)
+            {
+                var tail = KeyAt(n.Lane, "", Math.Clamp((float)(1 + (now - n.Time - n.Hold) * Speed(n, cfg) / 4800), 1.225f / 4.8f, 1));
+                HoldBody("hold" + variant + (now >= n.Time ? "_on" : ""), p, tail, w, a);
+                if (n.Flags.Contains('x'))
+                    HoldBody("hold_ex", p, tail, w, a);
+            }
+            else
+            {
+                string type = n.Star ? "star" : "tap", duo = n.DoubleStar ? "_double" : "";
+                float angle = 0;
+                if (n.Star)
+                {
+                    w *= cfg.StarScale * 1.033f;
+                    if (cfg.Spin)
+                        angle = StarAngle(n, now);
+                }
+                Pic(type + variant + duo, p.X, p.Y, w, angle, a, tint: n.Mine ? mineTint : bright);
+                if (n.Flags.Contains('x'))
+                    Pic(type + "_ex" + duo, p.X, p.Y, w * Skin(type + "_ex" + duo).Width / Skin(type + variant + duo).Width, angle, a);
+            }
+        }
+        if (!full && (pending.Active || drag == "brush" || activeNode != null))
+            Dot(centre.X, centre.Y, R * 1.13f, "000000", .66f);
+        DrawPlacementSnap();
+        if (PickingZones && pending.Active)
+            DrawZoneGuide();
+        DrawDraft();
+        DrawStroke();
+        DrawNodes();
+        DrawDiscGhosts(now);
+        if (drag != "brush" && !PickingZones && !full && page == 1 && tool > 0 && PlacementSnap(mouse) == null && Math.Abs((mouse - centre).Length - R) < 36 && tool < 4)
+        {
+            var p = KeyAt(Lane(mouse));
+            Pic(tool == 3 ? "star" : tool == 2 ? "hold" : "tap", p.X, p.Y, 50, 0, .48f);
+        }
+    }
+    // 先完成各分支箭头，再绘制引导星，避免后画的轨迹遮住正在滑动的星星。
+    readonly List<(string Skin, Vector2 Position, float Width, float Angle, float Opacity, Note Note, Slide Slide)> guideStars = [];
+    const string mineTint = "AD92D8";
+    Geometry PathFor(Slide s, int branch)
+    {
+        if (!shapes.TryGetValue((s, branch), out var g))
+            shapes[(s, branch)] = g = new(s, branch);
+        return g;
+    }
+    float StarAngle(Note n, double now)
+    {
+        double rate = n.Flags.Contains("$$") ? -3 : 0;
+        if (n.StarPaths.Count > 0)
+        {
+            double length = 0, duration = 0;
+            foreach (var path in n.StarPaths)
+            {
+                length += PathFor(path, 0).Length * 4.8;
+                duration += path.Duration / 1000;
+            }
+            rate = Math.Min(6, length / (duration * Math.Tau));
+        }
+        return (float)((now - n.Time) * .18 * rate);
+    }
+    void Trace(Note n, Slide s, double now)
+    {
+        var frame = new SlideFrame(now - n.Time - s.Delay, s.Duration, cfg.StarTrail, cfg.StarLinger);
+        if (frame.Finished)
+            return;
+        double progress = frame.Progress;
+        double lead = 3926.913 / Speed(n, cfg);
+        float appear = (float)Math.Clamp((now - n.Time + lead) / Math.Min(lead, 200), 0, 1);
+        if (appear == 0)
+            return;
+        var variant = s.Break ? "_break" : s.Each ? "_each" : "";
+        bool fan = s.Parts.Count == 1 && s.Parts[0].Shape == "w";
+        int width = fan ? 1 : 0;
+        for (int branch = -width; branch <= width; branch++)
+        {
+            var g = PathFor(s, branch);
+            if (cfg.Paths && branch == 0)
+            {
+                foreach (var bar in g.Bars)
+                {
+                    float opacity = frame.BarOpacity(bar.Progress);
+                    if (opacity <= 0)
+                        continue;
+                    var p = OnDisc(bar.Position);
+                    bool wifi = bar.Wifi >= 0;
+                    var texture = Skin(wifi ? "wifi" + variant + "_" + bar.Wifi : "slide" + variant);
+                    var sprite = Draw(texture, p.X, p.Y, texture.Width * R / 480, texture.Height * R / 480, s.Mine ? mineTint : bright, appear * opacity, bar.Angle);
+                    if (wifi)
+                        sprite.Scale = new(-1, 1);
+                    targets.Add((p, n));
+                }
+            }
+            if (frame.StarOpacity > 0 && (progress >= 0 || now > n.Time && !n.Flags.Contains('!') || n.Flags.Contains('?')))
+            {
+                var p = OnDisc(g.Point(progress));
+                float growth = progress >= 0 ? 1 : (float)Math.Clamp((now - n.Time) / Math.Max(1, s.Delay), 0, 1);
+                var direction = OnDisc(g.Point(Math.Clamp(progress, 0, .999) + .001)) - OnDisc(g.Point(Math.Clamp(progress, 0, .999)));
+                guideStars.Add(("star" + variant, p, R * .2625f * cfg.StarScale * (.5f + growth), Angle(direction) + 90, appear * growth * frame.StarOpacity, n, s));
+            }
+        }
+    }
+}

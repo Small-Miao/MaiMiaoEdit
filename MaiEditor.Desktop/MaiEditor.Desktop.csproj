@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>MaiEditor</AssemblyName>
+    <ApplicationIcon>../MaiEditor.Resources/MaiEditor.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MaiEditor.Game/MaiEditor.Game.csproj" />
+    <Content Include="../Skin/*.png;../SFX/*.wav;../MaiEditor.Resources/*" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../tools/ReadSlideGeometry.ps1" Link="Sources/ReadSlideGeometry.ps1" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MaiEditor.Rulesets.Mai/SlideGeometry.json" Link="Sources/SlideGeometry.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Update="../Skin/*.png" Link="Skin/%(Filename)%(Extension)" />
+    <Content Update="../SFX/*.wav" Link="SFX/%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

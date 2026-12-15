@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
+    <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
+  </ItemGroup>
+</Project>

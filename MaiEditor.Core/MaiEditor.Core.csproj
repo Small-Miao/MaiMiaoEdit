@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../helloagents/CHANGELOG.md" LogicalName="MaiEditor.CHANGELOG.md" />
+  </ItemGroup>
+</Project>

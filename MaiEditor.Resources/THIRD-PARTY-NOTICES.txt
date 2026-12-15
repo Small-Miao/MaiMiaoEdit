@@ -1,0 +1,16 @@
+MaiEditor 第三方来源与授权范围
+
+osu! 编辑器
+本地 Osu_Miao 版本 b7f24628dbf275bd6cec6dbf4c7f4101a690df62
+https://github.com/ppy/osu
+移植和适配的界面、动画与节拍器代码位于 MaiEditor.Game/Osu，节拍细分预设位于 MaiEditor.Game。保留 ppy Pty Ltd 的版权声明。随附 OSU-LICENCE.txt。
+osu!framework 2026.1117.0 与 osu.Game.Resources 2026.1112.1 通过 NuGet 引用，字体、音效和美术资源遵循各自许可。
+
+MajdataView
+https://github.com/LingFeng-bbben/MajdataView/tree/5786452b45647eb15229ad601dab959288c0d88a
+MaiEditor.Rulesets.Mai/SlideGeometry.json 由 tools/ReadSlideGeometry.ps1 读取该版本 Assets/SlidePrefab 中的变换生成，保留采样位置、朝向及翻转信息。渲染时转换为屏幕坐标。随附 MajdataView-LICENSE.txt 和提取脚本。流速、星星与触摸效果参考同版本的脚本。
+MajdataEdit
+https://github.com/LingFeng-bbben/MajdataEdit/blob/963812b6ec3e023360993f50fbbd7f51e9de9180/SoundEffect.cs
+音轨事件根据上述编辑器的行为独立实现。
+
+Skin 和 SFX 来自项目提供的运行素材。MaiEditor.png 和 MaiEditor.ico 基于项目提供的角色参考图设计。项目代码的 GPL 声明不覆盖上述素材、第三方字体和品牌。素材原始授权未单独附明，再分发或单独使用时请先确认相关权利。未附带测试谱面、歌曲或封面。

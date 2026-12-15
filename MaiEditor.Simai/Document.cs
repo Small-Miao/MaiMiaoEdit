@@ -1,0 +1,158 @@
+// 文档以文本快照为事务边界。未编辑字段及其他难度按原样保留。
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+namespace MaiEditor;
+
+public record Patch(int Start, int Count, string Text) : IEditCommand
+{
+    public string Apply(string source) => source.Remove(Start, Count).Insert(Start, Text);
+}
+public sealed class Document
+{
+    public const string Empty = "&title=Untitled\n&artist=\n&des=\n&first=0\n&lv_5=12\n&inote_5=\n(120){4},,,,E\n";
+    public const string Demo = "&title=Starlight\n&artist=MaiEditor\n&des=Studio\n&first=0\n&lv_5=13+\n&inote_5=\n(150){8}1/5,2,3b,4x,5h[4:1],,7$$,8,\n1p5[4:3]*-6[4:3],,A2/B4,,Cfh[4:1],,E3/D5,,\n2w6[4:2],,7/8,,3V51[4:2],,B3f,,\n(180){4}1-4q7[2:1],2x,3b,4h[2:1],\n5/1,6/2,7/3,8/4,,,,,E\n";
+    static readonly Regex fields = new(@"(?m)^[ \t]*&(?<key>[\w-]+)[ \t]*=");
+    public string Text
+    {
+        get; private set;
+    }
+    public int Level = 5;
+    public string Key => "inote_" + Level;
+    public bool Dirty => Text != saved;
+    public string? Path
+    {
+        get; private set;
+    }
+    string saved;
+    readonly List<string> undo = [], redo = [];
+    public Document(string source = Empty, string? path = null)
+    {
+        Text = saved = source;
+        Path = path;
+        if (Get(Key) == "")
+            Level = Enumerable.Range(1, 7).LastOrDefault(i => Get("inote_" + i) != "", 5);
+    }
+    public static Document Open(string path) => new(File.ReadAllText(path, new UTF8Encoding(false, true)), path);
+    static (int start, int len) Span(string src, string key)
+    {
+        foreach (Match m in fields.Matches(src))
+        {
+            if (!m.Groups["key"].Value.Equals(key, StringComparison.OrdinalIgnoreCase))
+                continue;
+            int a = m.Index + m.Length;
+            var next = m.NextMatch();
+            int b = next.Success ? next.Index : src.Length;
+            while (b > a && char.IsWhiteSpace(src[b - 1]))
+                b--;
+            return (a, b - a);
+        }
+        return (-1, 0);
+    }
+    public string Get(string key, string fallback = "")
+    {
+        var (a, n) = Span(Text, key);
+        return a < 0 ? fallback : Text.Substring(a, n);
+    }
+    public static string Set(string src, string key, string value)
+    {
+        var (a, n) = Span(src, key);
+        return a < 0 ? src.TrimEnd('\r', '\n') + "\n&" + key + "=" + value + "\n" : new Patch(a, n, value).Apply(src);
+    }
+    public void Change(string next)
+    {
+        if (next == Text)
+            return;
+        redo.Clear();
+        undo.Add(Text);
+        if (undo.Count > 150)
+            undo.RemoveAt(0);
+        Text = next;
+    }
+    public void Set(string key, string value) => Change(Set(Text, key, value));
+    public void Undo(bool forward = false)
+    {
+        var from = forward ? redo : undo;
+        var to = forward ? undo : redo;
+        if (from.Count == 0)
+            return;
+        to.Add(Text);
+        Text = from[^1];
+        from.RemoveAt(from.Count - 1);
+    }
+    // 整体平移只改起始时间，保持难度间的差值以及未声明覆盖值的继承关系。
+    public decimal FirstMilliseconds(int? level = null)
+    {
+        string key = level.HasValue ? "first_" + level : "first";
+        var text = Get(key, level.HasValue ? Get("first", "0") : "0");
+        if (!decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
+            || Math.Abs(seconds) > 10000000)
+            throw new FormatException("&" + key + " 起始偏移无效");
+        return seconds * 1000;
+    }
+
+    public void ShiftOffset(decimal milliseconds, bool allLevels)
+    {
+        if (milliseconds == 0)
+            return;
+        var source = Text;
+        void Shift(int? level)
+        {
+            var start = FirstMilliseconds(level) + milliseconds;
+            if (Math.Abs(start) > 10000000000m)
+                throw new FormatException("起始偏移超出范围");
+            var key = level.HasValue ? "first_" + level : "first";
+            source = Set(source, key, (start / 1000m).ToString("0.###########################", CultureInfo.InvariantCulture));
+        }
+        if (allLevels)
+        {
+            Shift(null);
+            for (int i = 1; i <= 7; i++)
+                if (Span(Text, "first_" + i).start >= 0)
+                    Shift(i);
+        }
+        else
+            Shift(Level);
+        Change(source);
+    }
+
+    public Chart Read()
+    {
+        var offset = Get("first_" + Level, Get("first", "0"));
+        var valid = double.TryParse(offset, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds);
+        var chart = new Codec().Parse(Get(Key), valid ? seconds * 1000 : 0);
+        if (!valid)
+            chart.Errors.Add(new(0, "起始偏移无效"));
+        return chart;
+    }
+    string ExportText()
+    {
+        if (!Text.Contains("{#", StringComparison.Ordinal)) return Text;
+        var output = new StringBuilder(Text.Length);
+        int cursor = 0;
+        foreach (Match field in fields.Matches(Text))
+        {
+            if (!field.Groups["key"].Value.StartsWith("inote_", StringComparison.OrdinalIgnoreCase)) continue;
+            int start = field.Index + field.Length;
+            var next = field.NextMatch();
+            int end = next.Success ? next.Index : Text.Length;
+            output.Append(Text, cursor, start - cursor);
+            output.Append(Codec.StandardizeGaps(Text[start..end]));
+            cursor = end;
+        }
+        return output.Append(Text, cursor, Text.Length - cursor).ToString();
+    }
+    public void Save(string path)
+    {
+        string exported = ExportText();
+        string temp = path + "." + Guid.NewGuid() + ".tmp";
+        File.WriteAllText(temp, exported, new UTF8Encoding(false));
+        if (File.Exists(path))
+            File.Replace(temp, path, path + "." + DateTime.Now.ToString("yyyyMMddHHmmssfff") + ".bak");
+        else
+            File.Move(temp, path);
+        Change(exported);
+        saved = Text;
+        Path = path;
+    }
+}

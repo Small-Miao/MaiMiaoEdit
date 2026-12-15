@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <EmbeddedResource Include="SlideGeometry.json" LogicalName="SlideGeometry.json" />
+    <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.sln text eol=crlf
+*.png binary
+*.ico binary
+*.wav binary
+*.jpg binary
+*.webp binary
+*.ttf binary
+*.otf binary
+*.woff2 binary
+*.mp4 binary

@@ -1,0 +1,90 @@
+<div align="center">
+
+<img src="MaiEditor.Resources/MaiEditor.png" width="112" alt="MaiEditor 猫耳星星图标">
+
+# MaiEditor
+
+**在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
+
+[![版本 v0.10.0](https://img.shields.io/badge/tag-v0.10.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/tree/v0.10.0)
+[![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
+[![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
+[![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
+[![Android ARM64 测试版](https://img.shields.io/badge/Android-ARM64%20Beta-23875b?style=flat-square)](helloagents/wiki/Android.md)
+[![GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-585d70?style=flat-square)](LICENSE)
+
+[功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
+
+</div>
+
+![在 Compose 中依次点选 A1、B2、C，预览通往 A5 的 Z 形 Slide](helloagents/wiki/images/slide-preview.png)
+
+**试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
+
+## 从一首歌开始
+
+1. **准备项目**　打开已有的 `maidata.txt`，或从起始页新建项目，在 **Setup** 载入音乐。把 `track.mp3`、`bg.png` 或 `pv.mp4` 放在谱面同一目录，重新打开时会自动查找这些素材。
+2. **校准节拍**　在 **Timing** 里对照逐拍波形和节拍器，设置 BPM 与变速点。整首谱面需要延后 1.27 秒时，在「谱面整体 Offset」输入 `1.27s`。只想补偿设备延迟时，用「全局播放 Offset」。
+3. **放置物件**　在圆盘的 33 个触摸区和八轨时间轴之间切换。支持 Tap、Hold、Slide、Touch、Touch Hold，以及 Break、EX、星星和烟花等修饰。Slide 还可以逐点搭建或用画笔拖出轨迹。
+4. **试听与修正**　拖动 Hold 尾端、Slide 启动点和结束点，观察虚影预览。用变速和区间循环检查密集段，按 <kbd>F5</kbd> 全屏自动演示。
+5. **保存 Simai**　按 <kbd>Ctrl</kbd> + <kbd>T</kbd> 查看或编辑文本。保存时优先使用标准拍格，例如 140 BPM 下会将 `{#0.107142857142}` 写为 `{16}`。精度不足时保留秒数。
+
+## 从源码运行
+
+### Windows
+
+需要 Windows 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。首次构建会还原 NuGet 依赖。仓库已包含运行所需的贴图、音效和滑轨数据，无需另行克隆上游项目。
+
+```powershell
+git clone https://github.com/Small-Miao/MaiMiaoEdit.git
+Set-Location -Path "MaiMiaoEdit"
+dotnet build "MaiEditor.sln" -c Release
+dotnet run --project "MaiEditor.Desktop" -c Release --no-build
+```
+
+<details>
+<summary><b>生成 Windows 免安装版或运行回归测试</b></summary>
+
+```powershell
+dotnet publish "MaiEditor.Desktop" -c Release -r win-x64 --self-contained true -o "publish/win-x64"
+dotnet run --project "MaiEditor.Tests" -c Release
+```
+
+ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-arm64`。分发时保留输出目录的所有文件。测试程序也接受一个或多个本地谱面目录作为参数，曲包不随仓库分发。
+
+</details>
+
+### Android
+
+ARM64 横屏测试版单独构建。准备 .NET 10 Android 工作负载、Android SDK 36 与 JDK 21 后执行以下命令。
+
+```powershell
+dotnet publish "MaiEditor.Android/MaiEditor.Android.csproj" -c Release -o "publish/android"
+```
+
+「打开项目」会把选中的谱面和素材复制到应用内。要带回电脑，请用「文件 → 导出 maidata.txt」。测试签名、真机验证范围和 16 KB 内存页兼容性见 [Android 说明](helloagents/wiki/Android.md)。
+
+## 框架与工程
+
+编辑器基于 **C# / .NET 10** 与 **osu!framework**。Windows 和 Android 共用谱面模型、编辑操作与圆盘渲染逻辑。两个入口分别处理窗口、图形资源和文件访问。
+
+| 工程 | 职责 |
+| --- | --- |
+| [MaiEditor.Desktop](MaiEditor.Desktop) · [MaiEditor.Android](MaiEditor.Android) | Windows 桌面宿主、Android 横屏入口与系统文档选择器 |
+| [MaiEditor.Game](MaiEditor.Game) | 菜单与面板、八轨时间轴、圆盘交互、波形、音视频和实时预览 |
+| [MaiEditor.Core](MaiEditor.Core) | 节拍网格、物件模型、播放事件、历史项目与更新日志 |
+| [MaiEditor.Simai](MaiEditor.Simai) | 多难度读写、语法解析、局部编辑、撤销重做和拍格导出 |
+| [MaiEditor.Rulesets.Mai](MaiEditor.Rulesets.Mai) | 触摸区几何、滑轨采样与轨迹识别 |
+| [MaiEditor.Tests](MaiEditor.Tests) | 解析、编辑、计时、轨迹及实谱往返回归测试 |
+
+进一步阅读 [架构与来源](helloagents/wiki/arch.md) · [编辑与验证](helloagents/wiki/modules/editor.md) · [项目约定](AGENTS.md)
+
+## 许可与致谢
+
+MaiEditor 的原创代码采用 [GNU GPL v3.0 only](LICENSE)。仓库保留各上游项目的版权与许可声明。
+
+- [osu!](https://github.com/ppy/osu) 和 [osu!framework](https://github.com/ppy/osu-framework) 提供界面、交互和框架基础。移植的 osu! 编辑器代码保留 [MIT 声明](MaiEditor.Resources/OSU-LICENCE.txt)。
+- [MajdataView](https://github.com/LingFeng-bbben/MajdataView) 提供滑轨几何数据的来源。仓库保留了[提取脚本](tools/ReadSlideGeometry.ps1)与[原始许可](MaiEditor.Resources/MajdataView-LICENSE.txt)。音效时序参考 [MajdataEdit](https://github.com/LingFeng-bbben/MajdataEdit)。
+- 贴图、音效、角色图标、字体和第三方资源的权利归各自权利人。代码许可不另行授予这些素材的使用权，详见[第三方说明](MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
+
+本项目为独立的社区谱面编辑工具，与 SEGA 无隶属关系。

@@ -1,0 +1,54 @@
+namespace MaiEditor;
+
+public partial class Studio
+{
+    readonly List<RingSnap> visibleRings = [];
+    RingSnap? holdStart;
+    RingSnap? PlacementSnap(Vector2 point)
+    {
+        if (!cfg.RhythmLines || cfg.RingBrightness <= 0 || full || page != 1 || tool is not (1 or 2) || modal || welcome != null)
+            return null;
+        return RingSnap.Nearest(visibleRings, (point - centre).Length, Math.Max(8, R * .04f));
+    }
+    void BeginHold()
+    {
+        holdStart = PlacementSnap(down);
+        if (holdStart != null && Playing)
+            Toggle();
+        drag = "hold";
+    }
+    void FinishHold(float dx)
+    {
+        var start = holdStart;
+        holdStart = null;
+        double time = start?.Time ?? Snap(Time);
+        if (tool == 2 && Vector2.Distance(mouse, down) > 5 && PlacementSnap(mouse) is { } end && Math.Abs(time - end.Time) > .001)
+        {
+            double from = Math.Min(time, end.Time);
+            Place(down, SlideTiming.Span(Math.Abs(time - end.Time), chart.At(from).Beat, divisor), from);
+            return;
+        }
+        int count = Math.Max(1, (int)Math.Round(dx * zoom / trackWidth / chart.At(time).Beat * divisor));
+        Place(down, dx > 5 ? $"{4 * divisor}:{count}" : null, time);
+    }
+    void DrawPlacementSnap()
+    {
+        if (PlacementSnap(mouse) is not { } hit)
+            return;
+        bool holding = drag == "hold" && tool == 2;
+        int lane = Lane(holding ? down : mouse);
+        var point = KeyAt(lane, "", hit.Radius / R);
+        if (holding && holdStart is { } start && start.Time != hit.Time)
+        {
+            var head = KeyAt(lane, "", start.Radius / R);
+            Line(head, point, 4, cyan, .7f);
+            Dot(head.X, head.Y, 7, cyan);
+        }
+        if (tool == 2)
+            HoldBody("hold", point, point, R * .21f, .72f);
+        else
+            Pic("tap", point.X, point.Y, R * .21f, 0, .72f);
+        Box(centre.X - 117, NoteTracks.Bottom + 10, 234, 33, ink, .94f, 7);
+        Label($"吸附   {lane}     {Stamp(hit.Time)}", centre.X, NoteTracks.Bottom + 26, 16, cyan, true, true);
+    }
+}

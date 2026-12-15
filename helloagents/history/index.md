@@ -1,0 +1,27 @@
+# 开发历史
+
+## 2026 年 12 月
+
+- [202612152237_repository](2026-12/202612152237_repository/task.md) · Git 仓库、README、GPLv3 许可与 v0.10.0 标签。
+
+- [202612152209_android](2026-12/202612152209_android/task.md) · Android ARM64 测试包、项目导入导出与标准拍格写入，0.10.0。
+
+- [202612151800_sensor_slide](2026-12/202612151800_sensor_slide/task.md) · 触摸区点选、自动滑轨预览和半透明状态着色，0.10.0。
+
+- [202612142337_changelog](2026-12/202612142337_changelog/task.md) · 内置更新日志、0.9.0 Windows 完整包与增量包。
+
+- [202612142319_majdatax_stars](2026-12/202612142319_majdatax_stars/task.md) · 画笔滑型识别、星型同押与 0.8.0 增量包。
+
+- [202612142228_offset](2026-12/202612142228_offset/task.md) · 整谱平移、全局播放校准与 0.6.0 增量更新。
+
+- [202612142110_video_background](2026-12/202612142110_video_background/task.md) · 轻量迭代，PV 背景、Timing 概览和 F5 自动演示统计。
+
+- [202612142041_slide_resize](2026-12/202612142041_slide_resize/task.md) · 轻量迭代，起滑等待、拖尾时长和物件虚影。
+
+- [202612142014_welcome](2026-12/202612142014_welcome/task.md) · 起始页、角色标志、总音量、Slide 轨迹和拍线吸附。
+
+- [202612141828_in_editor_dialogs](2026-12/202612141828_in_editor_dialogs/task.md) · 编辑器内弹窗、Simai 多行编辑和同手线抗锯齿。
+
+- [202612141810_eight_lanes](2026-12/202612141810_eight_lanes/task.md) · 八轨时间轴、逐拍波形、自适应节拍线和滚动边界修复。
+
+- [202612140001_maieditor](2026-12/202612140001_maieditor/task.md) · 独立编辑器、谱面操作、圆盘、播放校准和界面审计。

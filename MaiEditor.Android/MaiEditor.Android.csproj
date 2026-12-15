@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <ApplicationId>io.maieditor.studio</ApplicationId>
+    <ApplicationTitle>MaiEditor</ApplicationTitle>
+    <ApplicationVersion>1000</ApplicationVersion>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <RuntimeIdentifiers>android-arm64</RuntimeIdentifiers>
+    <AndroidPackageFormats>apk</AndroidPackageFormats>
+    <NullabilityInfoContextSupport>true</NullabilityInfoContextSupport>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EmbedAssembliesIntoApk>true</EmbedAssembliesIntoApk>
+    <UseMonoRuntime>false</UseMonoRuntime>
+    <PublishReadyToRun>false</PublishReadyToRun>
+    <PublishTrimmed>false</PublishTrimmed>
+    <RootNamespace>MaiEditor</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MaiEditor.Game/**/*.cs" Exclude="../MaiEditor.Game/FileDialog.cs;../MaiEditor.Game/bin/**;../MaiEditor.Game/obj/**" Link="Game/%(RecursiveDir)%(Filename)%(Extension)" />
+    <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
+    <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
+    <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
+    <PackageReference Include="ppy.osu.Framework.Android" Version="2026.1117.0" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
+    <PackageReference Include="ppy.osu.Game.Resources" Version="2026.1112.1" />
+    <AndroidAsset Include="../Skin/*.png" LogicalName="Skin/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../SFX/*.wav" LogicalName="SFX/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../MaiEditor.Resources/*.txt;../MaiEditor.Resources/MaiEditor.png" LogicalName="%(Filename)%(Extension)" />
+    <AndroidResource Include="../MaiEditor.Resources/MaiEditor.png" Link="Resources/drawable-nodpi/maieditor.png" />
+  </ItemGroup>
+  <Target Name="AliasJetbrains" BeforeTargets="FindReferenceAssembliesForReferences;ResolveReferences">
+    <ItemGroup>
+      <ReferencePath Condition="%(Filename) == 'Xamarin.Jetbrains.Annotations'">
+        <Aliases>XamarinJetbrainsAnnotations</Aliases>
+      </ReferencePath>
+    </ItemGroup>
+  </Target>
+</Project>

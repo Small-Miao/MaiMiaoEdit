@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
+    <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
+    <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
+    <PackageReference Include="ppy.osu.Framework" Version="2026.1117.0" />
+    <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
+    <PackageReference Include="ppy.osu.Game.Resources" Version="2026.1112.1" />
+  </ItemGroup>
+</Project>

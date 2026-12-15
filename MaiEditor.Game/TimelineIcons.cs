@@ -1,0 +1,218 @@
+namespace MaiEditor;
+
+public partial class Studio
+{
+    readonly List<(Note Note, float X, float Y, float Size)> timelineHits = [];
+    Texture Glyph(Note n)
+    {
+        string kind = n.Touch ? n.IsHold ? "touchhold" : "touch" : n.Star ? "star" : n.IsHold ? "hold" : "tap";
+        return Paint("timeline/" + kind, 96, 96, g =>
+        {
+#if ANDROID
+            g.Glyph(kind);
+#else
+            using var path = new D.Drawing2D.GraphicsPath();
+            if (kind == "tap")
+                path.AddEllipse(11, 11, 74, 74);
+            else
+            {
+                int count = kind switch
+                {
+                    "star" => 10,
+                    "hold" => 6,
+                    _ => 4
+                };
+                var points = new D.PointF[count];
+                for (int i = 0; i < count; i++)
+                {
+                    var r = kind == "star" && i % 2 == 1 ? 23 : 40;
+                    var p = Geometry.Polar(i * Math.Tau / count, r);
+                    points[i] = new(48 + p.X, 48 + p.Y);
+                }
+                path.AddPolygon(points);
+            }
+            using var pen = new D.Pen(D.Color.White, 7) { LineJoin = D.Drawing2D.LineJoin.Round };
+            g.FillPath(D.Brushes.White, path);
+            g.DrawPath(pen, path);
+            g.CompositingMode = D.Drawing2D.CompositingMode.SourceCopy;
+            using var cut = new D.SolidBrush(D.Color.Transparent);
+            if (kind == "tap")
+                g.FillEllipse(cut, 23, 23, 50, 50);
+            if (kind == "hold")
+                g.FillRectangle(cut, 25, 42, 46, 12);
+            if (kind == "star")
+                g.FillEllipse(cut, 38, 38, 20, 20);
+            if (kind == "touch")
+                g.FillEllipse(cut, 33, 33, 30, 30);
+            if (kind == "touchhold")
+            {
+                g.FillRectangle(cut, 17, 43, 62, 10);
+                g.FillRectangle(cut, 43, 17, 10, 62);
+            }
+#endif
+        });
+    }
+
+    static readonly string[] touchBar = ["008CFE", "02A559", "FFF100", "FF4B00"];
+    NoteTracks.Entry[] trackLayout = [];
+
+    void TimelineNotes()
+    {
+        timelineHits.Clear();
+        timelineTails.Clear();
+        foreach (var entry in trackLayout)
+        {
+            if (Tx(entry.Note.Time) > timelineW)
+                break;
+            if (Tx(entry.End) >= NoteTracks.Gutter)
+                DrawTrackNote(entry, false);
+        }
+        foreach (var (n, x, y, size) in timelineHits)
+        {
+            bool moving = dragGhosts.Count > 0 && selected.Contains(n);
+            if (selected.Contains(n))
+                Dot(x, y, size * .61f, cyan, moving ? .35f : 1);
+            Dot(x, y, size * .51f, ink);
+            Draw(Glyph(n), x, y, size, size, TrackColour(n), moving ? .45f : n.Hidden ? .35f : 1);
+            if (n.DoubleStar)
+                Draw(Glyph(n), x, y, size, size, TrackColour(n), moving ? .45f : n.Hidden ? .35f : 1, 36);
+            if (n.Flags.Contains('x'))
+                Dot(x, y, 1.6f, bright);
+        }
+        var hover = ObjectDrag || modal ? null : PickTail(mouse);
+        var hoveredHead = hover == null ? null : PickTimeline(mouse);
+        foreach (var t in timelineTails)
+        {
+            bool hot = hover == t && (hoveredHead == null || selected.Contains(t.Note) && !selected.Contains(hoveredHead));
+            if (!hot && !selected.Contains(t.Note) && timelineHits.Any(h => Math.Abs(h.X - t.X) < h.Size * .55f && Math.Abs(h.Y - t.Y) < h.Size * .55f))
+                continue;
+            DrawTail(t, hot, false);
+        }
+    }
+
+    void DrawTimelineGhosts()
+    {
+        if (dragGhosts.Count == 0)
+            return;
+        foreach (var row in ghostRows)
+            if (Tx(row.End) >= NoteTracks.Gutter && Tx(row.Note.Time) <= timelineW)
+                DrawTrackNote(row, true);
+        var note = dragGhosts[0];
+        string info;
+        if (SlideDrag || drag == "tail")
+        {
+            var slide = SlideDrag ? note.Slides[dragBranch] : null;
+            double duration = drag == "slide-start" ? slide!.Delay : slide?.Duration ?? note.Hold;
+            string title = slide == null ? "Hold" : note.Slides.Count > 1 ? $"分支 {dragBranch + 1}" : "Slide";
+            if (drag == "slide-start")
+                title += " 等待";
+            info = $"{title}   {duration / chart.At(note.Time).Beat:0.###} 拍   ·   {duration:0.##} ms";
+        }
+        else
+            info = drag == "move" ? $"{dragGhosts.Count} 个物件    →    {Stamp(moveTarget)}" : $"{note.Kind}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
+        float left = Math.Clamp(mouse.X, NoteTracks.Gutter + 118, timelineW - 118);
+        float top = mouse.Y < 108 ? mouse.Y + 35 : mouse.Y - 35;
+        top = Math.Clamp(top, 58, NoteTracks.Bottom - 16);
+        Box(left - 116, top - 14, 232, 28, ink, .97f, 6);
+        Label(info, left, top, 14, cyan, true, true, 218);
+    }
+
+    void DrawTail(TailHit t, bool hot, bool ghost)
+    {
+        float r = t.Radius + (hot ? 1 : 0);
+        float alpha = ghost ? .8f : 1;
+        string tint = hot || ghost ? cyan : t.Tint;
+        if (t.Start)
+        {
+            Box(t.X - 2.5f, t.Y - r - 1, 5, 2 * r + 2, ink);
+            Box(t.X - 1.5f, t.Y - r, 3, 2 * r, tint, alpha);
+        }
+        else
+        {
+            Dot(t.X, t.Y, r + 1, ink);
+            Dot(t.X, t.Y, r, tint, alpha);
+            if (t.Branch >= 0 && r > 2)
+                Dot(t.X, t.Y, r * .46f, ink);
+        }
+        if (hot)
+        {
+            foreach (int sign in new[] { -1, 1 })
+            {
+                float x = t.X + 9 * sign;
+                if (x < NoteTracks.Gutter + 2 || x > timelineW - 2)
+                    continue;
+                Line(new(x, t.Y), new(x - sign * 3, t.Y - 3), 1.6f, cyan);
+                Line(new(x, t.Y), new(x - sign * 3, t.Y + 3), 1.6f, cyan);
+            }
+        }
+    }
+
+    void DrawTrackNote(NoteTracks.Entry entry, bool ghost)
+    {
+        var (n, endTime, y, row) = entry;
+        float x = Tx(n.Time), right = Tx(endTime);
+        float size = Math.Min(n.Star ? 17 : 14, row * .94f);
+        float thickness = Math.Min(4, row * .42f);
+        string color = TrackColour(n);
+        float opacity = ghost ? .7f : dragGhosts.Count > 0 && selected.Contains(n) ? .38f : .92f;
+        void Span(float start, float end, float centreY, float height, string tint)
+        {
+            float left = Math.Max(NoteTracks.Gutter, start);
+            float length = Math.Min(end, timelineW) - left;
+            if (length > 0)
+                Box(left, centreY - height / 2, length, height, ghost ? cyan : tint, opacity);
+        }
+        void Tail(float end, float centreY, float radius, string tint, int branch, bool startGrip = false)
+        {
+            if (end < NoteTracks.Gutter + radius || end >= timelineW - radius)
+                return;
+            var tail = new TailHit(n, branch, end, centreY, radius, tint, startGrip);
+            if (ghost)
+                DrawTail(tail, false, true);
+            else
+                timelineTails.Add(tail);
+        }
+        if (n.Hold > 0)
+        {
+            if (n.Touch && !ghost)
+            {
+                float step = (right - x) / 4;
+                for (int i = 0; i < 4; i++)
+                    Span(x + step * i, x + step * (i + 1), y, thickness, touchBar[i]);
+            }
+            else
+                Span(x, right, y, thickness, color);
+            Tail(right, y, 3.6f, n.Touch ? touchBar[3] : color, -1);
+        }
+        for (int b = 0; b < n.Slides.Count; b++)
+        {
+            if (ghost && SlideDrag && b != dragBranch)
+                continue;
+            var slide = n.Slides[b];
+            float height = row / n.Slides.Count;
+            float cy = y + (b + .5f) * height - row / 2;
+            float start = Tx(n.Time + slide.Delay);
+            float end = Tx(n.Time + slide.Delay + slide.Duration);
+            string tint = slide.Mine ? mineTint : slide.Break ? "FF6032" : slide.Each ? gold : "87CEEB";
+            if (ghost || selected.Contains(n))
+                Span(x + size / 2, start, cy, 1, tint);
+            Tail(start, cy, Math.Min(6, height * .44f), tint, b, true);
+            if (start < NoteTracks.Gutter)
+                start += 6 * MathF.Ceiling((NoteTracks.Gutter - start) / 6);
+            float limit = Math.Min(timelineW, end);
+            for (float xx = start; xx < limit; xx += 6)
+                Span(xx, Math.Min(xx + 3, limit), cy, Math.Min(thickness, height * .52f), tint);
+            Tail(end, cy, Math.Min(4.5f, height * .42f), tint, b);
+        }
+        if (x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2)
+            return;
+        if (!ghost)
+            timelineHits.Add((n, x, y, size));
+        else if (drag is "move" or "lane")
+        {
+            Dot(x, y, size * .68f, cyan, .24f);
+            Draw(Glyph(n), x, y, size, size, cyan, .85f);
+        }
+    }
+    static string TrackColour(Note n) => n.Mine ? mineTint : n.Flags.Contains('b') ? "FF6032" : n.Each ? gold : n.Touch || n.Star ? "27C4FF" : "FFADCB";
+}
