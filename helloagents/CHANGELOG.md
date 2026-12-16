@@ -1,5 +1,9 @@
 # 变更记录
 
+## 未发布
+
+- 新增 GitHub Actions 自动构建，提供 Windows x64、Windows ARM64 免安装版和 Android ARM64 测试 APK。
+
 ## 0.10.0 · 2026-12-15
 
 ### 项目

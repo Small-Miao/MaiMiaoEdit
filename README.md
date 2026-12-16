@@ -29,6 +29,13 @@
 4. **试听与修正**　拖动 Hold 尾端、Slide 启动点和结束点，观察虚影预览。用变速和区间循环检查密集段，按 <kbd>F5</kbd> 全屏自动演示。
 5. **保存 Simai**　按 <kbd>Ctrl</kbd> + <kbd>T</kbd> 查看或编辑文本。保存时优先使用标准拍格，例如 140 BPM 下会将 `{#0.107142857142}` 写为 `{16}`。精度不足时保留秒数。
 
+## 下载自动构建
+
+每次推送、发起或更新拉取请求时，GitHub Actions 都会构建 Windows 和 Android 版本。登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择对应提交，在 **Artifacts** 下载并解压所需的文件。
+
+- **Windows**　普通 Intel 或 AMD 电脑选择 `MaiEditor-win-x64`，ARM64 电脑选择 `MaiEditor-win-arm64`。保留整个目录，运行 `MaiEditor.exe`。
+- **Android**　选择 `MaiEditor-android-arm64`，安装其中的 `-Signed.apk`。每次构建使用临时测试证书，可能无法覆盖安装。卸载旧版前请先[导出谱面](helloagents/wiki/Android.md)。
+
 ## 从源码运行
 
 ### Windows

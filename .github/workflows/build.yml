@@ -1,0 +1,68 @@
+name: Build Android and Windows
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: Windows (${{ matrix.rid }})
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        rid: [win-x64, win-arm64]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Select .NET 10 on runners with multiple SDKs
+        run: dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature
+      - name: Run regression tests
+        if: matrix.rid == 'win-x64'
+        run: dotnet run --project MaiEditor.Tests -c Release
+      - name: Publish self-contained desktop app
+        run: dotnet publish MaiEditor.Desktop -c Release -r ${{ matrix.rid }} --self-contained true -o publish/${{ matrix.rid }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MaiEditor-${{ matrix.rid }}
+          path: publish/${{ matrix.rid }}/
+          if-no-files-found: error
+
+  android:
+    name: Android (ARM64)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Select .NET 10 on runners with multiple SDKs
+        run: dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK 36 and .NET Android workload
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0"
+          dotnet workload install android
+      - name: Publish test-signed APK
+        run: >
+          dotnet publish MaiEditor.Android/MaiEditor.Android.csproj -c Release
+          -p:AndroidSdkDirectory="$ANDROID_HOME" -p:JavaSdkDirectory="$JAVA_HOME"
+          -o publish/android
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MaiEditor-android-arm64
+          path: publish/android/*-Signed.apk
+          if-no-files-found: error

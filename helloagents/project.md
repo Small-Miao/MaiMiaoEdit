@@ -39,6 +39,8 @@ Simai 谱面编辑器，版本 0.10.0。Android ARM64 测试版使用独立工�
 
 ## 构建与测试
 
+[GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时并行发布 Windows x64、Windows ARM64 免安装版和 Android ARM64 测试版。Windows x64 任务先运行回归测试。Android 任务使用 JDK 21、Android SDK 36 和 .NET 10 Android 工作负载，仅上传测试签名的 APK。[下载说明](../README.md#下载自动构建)包含安装前的注意事项。
+
 在工程根目录执行以下命令，测试参数可传入真实谱面目录或文本路径。
 
 ```powershell
