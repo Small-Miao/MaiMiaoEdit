@@ -95,6 +95,8 @@ public partial class Studio
     {
         float size = 2 * R * sensorExtent / sensorRadius;
         Draw(SensorPlate(cfg.Numbers, video != null && BackgroundEnabled), centre.X, centre.Y, size, size, bright, 1);
+        if (session != null)
+            return;
         var hover = (mouse - centre).Length <= R && !pending.Active && activeNode == null && !modal ? SensorAt(mouse) : null;
         foreach (var cell in Sensor.All)
         {

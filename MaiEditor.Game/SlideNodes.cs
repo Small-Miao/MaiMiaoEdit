@@ -34,12 +34,13 @@ public partial class Studio
     void DrawNodes()
     {
         nodeHits.Clear();
-        if (nodeOwner != focus)
+        var owner = session?.Current ?? focus;
+        if (nodeOwner != owner)
         {
             activeNode = null;
-            nodeOwner = focus;
+            nodeOwner = owner;
         }
-        if (full || page != 1 || Playing || tool is not (0 or 3))
+        if (full || page != 1 || Playing || tool is not (0 or 3) || splitting || connection != null)
             return;
         if (pending.Active)
         {
@@ -47,7 +48,7 @@ public partial class Studio
                 DrawBends(pending.Last, routes[route]);
             return;
         }
-        if (focus is not { } n || selected.Count != 1 || n.Slides.Count == 0)
+        if (owner is not { } n || selected.Count != 1 || n.Slides.Count == 0)
             return;
         if (activeNode is { } editing)
         {
@@ -65,7 +66,11 @@ public partial class Studio
                             Duration = 1
                         }, .88f);
                 }
-                catch (FormatException) { }
+                catch (FormatException)
+                {
+                    var point = KeyAt(Lane(mouse));
+                    Ring(point.X, point.Y, 30, blockedZone, 28);
+                }
             }
             if (editing.Kind == NodeKind.Curve)
                 DrawBends(part.From, part.Shape);
@@ -83,9 +88,11 @@ public partial class Studio
             Dot(point.X, point.Y, 14, ink);
             Label(text, point.X, point.Y, 14, curve ? gold : cyan, true, true);
         }
-        Handle(KeyAt(n.Lane), "S", new(0, 0, NodeKind.Start));
+        Handle(KeyAt(n.Lane), "S", new(session?.Branch ?? 0, 0, NodeKind.Start));
         for (int b = 0; b < n.Slides.Count; b++)
         {
+            if (session != null && session.Branch != b)
+                continue;
             var parts = n.Slides[b].Parts;
             for (int i = 0; i < parts.Count; i++)
             {
@@ -109,7 +116,7 @@ public partial class Studio
     }
     void ApplyNode()
     {
-        if (activeNode is not { } id || nodeOwner == null || nodeOwner != focus)
+        if (activeNode is not { } id || nodeOwner == null || nodeOwner != (session?.Current ?? focus))
             return;
         var n = nodeOwner;
         var part = n.Slides[id.Branch].Parts[id.Part];
@@ -117,7 +124,10 @@ public partial class Studio
         activeNode = null;
         if (id.Kind == NodeKind.Curve ? bend == null : Vector2.Distance(centre, mouse) < .7f * R)
             return;
-        ReplaceOne(n, Codec.EditNode(n, id, Lane(mouse), bend));
+        if (session != null)
+            session.EditNode(id, Lane(mouse), bend);
+        else
+            ReplaceOne(n, Codec.EditNode(n, id, Lane(mouse), bend));
     }
     bool SelectNode()
     {
@@ -130,6 +140,8 @@ public partial class Studio
         {
             if (Vector2.Distance(point, mouse) > 20)
                 continue;
+            if (session != null && id.Kind != NodeKind.Start)
+                SelectPart(id.Branch, id.Part);
             activeNode = id;
             drag = "node";
             return true;

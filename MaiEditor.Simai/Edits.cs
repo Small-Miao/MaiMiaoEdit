@@ -33,6 +33,41 @@ public static class Edits
         return new Patch(a, b - a, raw).Apply(src);
     }
     static string Gap(double ms) => "{#" + Number(ms / 1000) + "}";
+    // 同一批粘贴先一次写入已有拍格，再拆分剩下的非拍格位置，避免逐个复制整张谱面。
+    public static string InsertGroup(string src, Chart chart, double when, IReadOnlyList<Note> group)
+    {
+        if (group.Count == 0)
+            return src;
+        if (chart.Errors.Count != 0)
+            throw new FormatException("请先修复当前谱面");
+        double offset = when - group.Min(n => n.Time);
+        var pending = new List<(double Time, string Raw)>();
+        var output = new System.Text.StringBuilder(src.Length);
+        int cursor = 0, index = 0;
+        foreach (var set in group.GroupBy(n => n.Time).OrderBy(g => g.Key))
+        {
+            double time = set.Key + offset;
+            string raw = string.Join("/", set.Select(n => n.Raw));
+            while (index < chart.Cells.Count && chart.Cells[index].Time < time - .00001)
+                index++;
+            if (index == chart.Cells.Count || Math.Abs(chart.Cells[index].Time - time) >= .00001)
+            {
+                pending.Add((time, raw));
+                continue;
+            }
+            var cell = chart.Cells[index++];
+            output.Append(src, cursor, cell.Position - cursor).Append(raw);
+            if (cell.Length > 0)
+                output.Append('/');
+            cursor = cell.Position;
+        }
+        string result = output.Append(src, cursor, src.Length - cursor).ToString();
+        var codec = new Codec();
+        double start = chart.Cells.FirstOrDefault()?.Time ?? chart.Tempos.FirstOrDefault()?.Time ?? 0;
+        foreach (var (time, raw) in pending)
+            result = Insert(result, codec.Parse(result, start), time, raw);
+        return result;
+    }
     static (string grid, string commas) GapOnBeat(double ms, double bpm)
     {
         var (division, count) = Codec.BeatGap(ms, bpm, "#" + Number(ms / 1000));
@@ -148,17 +183,6 @@ public static class Edits
             src = p.Apply(src);
         return src;
     }
-    public static string Transform(string raw, int rotate, bool mirror)
-    {
-        string Lane(string s) => (((int.Parse(s) - 1) * (mirror ? -1 : 1) + (mirror ? 7 : 0) + rotate + 16) % 8 + 1).ToString();
-        var parts = Regex.Split(raw, @"(\[[^\]]+\])");
-        for (int i = 0; i < parts.Length; i += 2)
-        {
-            if (!parts[i].StartsWith('C'))
-                parts[i] = Regex.Replace(parts[i], "[1-8]", m => Lane(m.Value));
-            if (mirror)
-                parts[i] = new string(parts[i].Select(c => c switch { 'p' => 'q', 'q' => 'p', 's' => 'z', 'z' => 's', '>' => '<', '<' => '>', _ => c }).ToArray());
-        }
-        return string.Concat(parts);
-    }
+    // 先沿左右轴镜像，再按 45° 的整数倍顺时针旋转。镜像后转四格即上下翻转。
+    public static string Transform(string raw, int rotate, bool mirror) => Codec.MapNote(raw, rotate, mirror);
 }

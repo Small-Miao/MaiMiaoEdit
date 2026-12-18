@@ -8,7 +8,7 @@ public partial class Studio
     }
     SlideMode slideMode = SlideMode.Sensors;
     bool PickingZones => slideMode == SlideMode.Sensors && tool == 3 && page == 1 && !full && !Playing &&
-                         activeNode == null && (focus == null || pending.Active);
+                         activeNode == null && connection == null && (focus == null || pending.Active);
     const string allowedZone = "97F1B0", blockedZone = "FFA5AD";
     TouchRoute? touchRoute;
     readonly Stack<TouchRoute> priorRoutes = [];
@@ -26,7 +26,7 @@ public partial class Studio
     }
     void StartZoneRoute()
     {
-        touchRoute = pending.Active && !FanComplete ? new TouchRoute(pending.Last, !pending.Complete) : null;
+        touchRoute = pending.Active && !FanComplete ? new TouchRoute(pending.Last, !pending.Complete && (session == null || insertAt < 0)) : null;
     }
     void PickZone()
     {

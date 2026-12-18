@@ -1,5 +1,4 @@
 // 谱面、校准及属性面板。
-using System.Text.RegularExpressions;
 namespace MaiEditor;
 
 public partial class Studio
@@ -37,6 +36,11 @@ public partial class Studio
     }
     void Compose()
     {
+        if (session != null)
+        {
+            SlideWorkspace(session);
+            return;
+        }
         Panel(0, 240, T("物件工具", "Objects", "オブジェクト"));
         Label(title, 16, 195, 22, bright, true, false, 208);
         Label(Path.GetFileName(audioFile) == "" ? "未载入音轨" : Path.GetFileName(audioFile), 16, 222, 14, muted, false, false, 208);
@@ -46,38 +50,30 @@ public partial class Studio
         {
             toolsUI[i].Text = tools[i];
             toolsUI[i].Selected.Value = tool == i;
-            Label((i + 1).ToString(), 210, 284 + 48 * i, 13, muted, true, true);
+            Label(Shortcut(Cmd.Select + i), 196, 284 + 48 * i, 13, muted, true, true, 53);
         }
         Box(16, 563, 208, 1, line);
         Label(T("修饰符", "Modifiers", "属性"), 16, 590, 15, muted, true);
         Btn("黄星 / 双星", 111, 574, 113, StarDialog, false, 30, gold, 14);
-        string[] markers = ["b", "x", "$", "f"];
+        Cmd[] markers = [Cmd.Break, Cmd.Ex, Cmd.Star, Cmd.Firework];
         string[] names = ["Break", "EX", "Star", "Firework"];
+        var shownFlags = focus?.Flags ?? HeadFlagsFor(tool);
         for (int i = 0; i < 4; i++)
         {
-            string m = markers[i];
-            Btn(names[i], 16 + 108 * (i % 2), 611 + 46 * (i / 2), 100, () =>
-            {
-                if (selected.Count > 0)
-                    Transform(n =>
-                    {
-                        if (n.Flags.Contains(m))
-                            return n.Raw.Remove(n.Raw.IndexOf(m, StringComparison.Ordinal), 1);
-                        return Regex.Replace(n.Raw, @"^(C[12]?|[ABDE]?[1-8])", "$1" + (m == "$" ? "$$" : m));
-                    });
-                else
-                    flags = flags.Contains(m) ? flags.Replace(m, "") : flags + m;
-            }, (focus?.Flags ?? flags).Contains(m), 38, i == 0 ? gold : cyan);
+            Cmd cmd = markers[i];
+            Btn(Caption(names[i], cmd), 16 + 108 * (i % 2), 611 + 46 * (i / 2), 100,
+                () => RunCommand(cmd), shownFlags.Contains(flagCommands[cmd]), 38, i == 0 ? gold : cyan);
         }
         Box(16, 718, 208, 1, line);
         Label("流速", 16, 750, 14, muted);
         Btn(Number(Math.Round(cfg.Speed, 2)), 95, 733, 129, () => NumberDialog("Tap / Hold / Slide 流速", cfg.Speed, x => { cfg.Speed = (float)Math.Clamp(x, 1, 20); Store(); }));
-        Btn(T("收起面板", "Collapse", "折りたたむ") + "    Tab", 16, 784, 208, () => compact = true, false, 36);
+        Btn(Caption(T("收起面板", "Collapse", "折りたたむ"), Cmd.Panels), 16, 784, 208, () => compact = true, false, 36);
 
         Panel(W - 360, 360, T("物件属性", "Properties", "プロパティ"));
         Btn(levels[doc.Level] + "   " + level, 18, 180, 324, NextLevel, true, 38, colours[doc.Level]);
         var n = focus;
-        Label(n == null ? tools[tool] : n.Kind + "   × " + selected.Count, 18, 251, 20, cyan, true);
+        string placementLabel = shownFlags.Length == 0 ? tools[tool] : $"{tools[tool]}   ·   {shownFlags}";
+        Label(n == null ? placementLabel : n.Kind + "   × " + selected.Count, 18, 251, 20, cyan, true, false, 207);
         Label(Stamp(pending.Active ? pending.Time : n?.Time ?? Snap(Time)), 233, 251, 15, muted, true, false, 108);
         if (n != null)
         {
@@ -97,7 +93,10 @@ public partial class Studio
             Btn("↶   45°", 18, 411, 102, () => Transform(x => Edits.Transform(x.Raw, -1, false)));
             Btn("↷   45°", 129, 411, 102, () => Transform(x => Edits.Transform(x.Raw, 1, false)));
             Btn(T("镜像", "Mirror", "反転"), 240, 411, 102, () => Transform(x => Edits.Transform(x.Raw, 0, true)));
-            Btn(T("删除", "Delete", "削除") + "   Del", 18, 454, 324, () => Transform(_ => ""));
+            if (n.Slides.Count > 0 && selected.Count == 1)
+                Btn(Caption("编辑 Slide", Cmd.EditSlide), 18, 454, 158, () => RunCommand(Cmd.EditSlide), true);
+            bool split = n.Slides.Count > 0 && selected.Count == 1;
+            Btn(Caption(T("删除", "Delete", "削除"), Cmd.Delete), split ? 184 : 18, 454, split ? 158 : 324, () => Transform(_ => ""));
         }
         else if (tool == 3)
         {
@@ -116,7 +115,13 @@ public partial class Studio
                 Btn("星星后置", 210, 465, 132, StarPreviewDialog);
             }
             else
-                Btn("星星后置", 18, 465, 324, StarPreviewDialog);
+            {
+                Btn("星星后置", 18, 465, 98, StarPreviewDialog);
+                Btn(Caption("轨 Break", Cmd.PathBreak), 124, 465, 105, () => RunCommand(Cmd.PathBreak),
+                    ModifiersForPlacement.Path.Contains('b'), accent: gold);
+                Btn(Caption("轨 Mine", Cmd.PathMine), 237, 465, 105, () => RunCommand(Cmd.PathMine),
+                    ModifiersForPlacement.Path.Contains('m'), accent: cyan);
+            }
         }
         else
         {
@@ -129,7 +134,7 @@ public partial class Studio
         }
         Box(18, 509, 324, 1, line);
         Label("Simai", 18, 544, 18, bright, true);
-        Btn(T("编辑", "Edit", "編集") + "   Ctrl T", 210, 527, 132, ShowEditor, false, 32, cyan, 14);
+        Btn(Caption(T("编辑", "Edit", "編集"), Cmd.Text), 210, 527, 132, ShowEditor, false, 32, cyan, 14);
         int pos = focus?.Position ?? chart.Cells.LastOrDefault(c => c.Time <= Time)?.Position ?? 0;
         int row = Math.Max(0, Array.FindLastIndex(offsets, k => k <= pos));
         int start = Math.Max(0, row - 2);
@@ -203,9 +208,9 @@ public partial class Studio
                     Btn("同步 Timing", 1246, y, 145, () => SyncTempo(id));
             }
         }
-        Btn("新建   Ctrl N", 717, 710, 201, NewDoc);
+        Btn(Caption("新建", Cmd.New), 717, 710, 201, NewDoc);
         Btn(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为", 930, 710, 218, () => SaveDialog(true));
-        Btn("恢复副本   Ctrl R", 1160, 710, 230, Recover);
+        Btn(Caption("恢复副本", Cmd.Recover), 1160, 710, 230, Recover);
     }
     void SyncTempo(int id)
     {
@@ -332,7 +337,7 @@ public partial class Studio
         Summary("音轨时长", Stamp(Duration));
         Summary("谱面结束", Stamp(chart.End));
         Summary("Simai 行数", lines.Length.ToString());
-        Btn("编辑 Simai     Ctrl T", 22, 726, 410, ShowEditor);
+        Btn(Caption("编辑 Simai", Cmd.Text), 22, 726, 410, ShowEditor);
         Btn("返回编排", 22, 773, 410, () => page = 1, true, 39);
     }
     void Design()
@@ -368,7 +373,7 @@ public partial class Studio
         Slider("节拍线粗细", 613, 320, cfg.RingThickness, .5f, 6, .25f, v => cfg.RingThickness = v, " px");
         Btn("圆盘节奏线    " + BeatModeName, 20, 655, 320, CycleBeatMode, cfg.RhythmLines);
         Btn("更多设置", 20, 724, 320, () => page = 5);
-        Btn("全屏预览    F5", 20, 771, 320, Preview, true, 40, gold);
+        Btn(Caption("全屏预览", Cmd.Preview), 20, 771, 320, Preview, true, 40, gold);
     }
     Action<float>? moveSlider;
     void Slider(string label, float y, float width, float value, float min, float max, float step, Action<float> apply, string suffix = "", float start = 20)
@@ -424,7 +429,8 @@ public partial class Studio
         Btn("简体中文   /   English   /   日本語", 20, 651, w, () => cfg.Language = (cfg.Language + 1) % 3);
         Btn("圆盘节奏线    " + BeatModeName, 20, 706, w, CycleBeatMode, cfg.RhythmLines);
         Btn($"全局播放 Offset    {cfg.GlobalOffset:+0;-0;0} ms", 20, 751, w, () => OffsetDialog(true), cfg.GlobalOffset != 0, 32);
-        Btn("完成", 20, 792, w, () => { Store(); page = 1; }, true, 38);
+        Btn(Caption("快捷键", Cmd.Keys), 20, 792, w * .49f, ShortcutDialog, false, 38);
+        Btn("完成", 20 + w * .51f, 792, w * .49f, () => { Store(); page = 1; }, true, 38);
 
         Panel(col + 12, col, "maimai");
         Slider("Tap / Slide 流速", 203, w, cfg.Speed, 1, 20, .25f, v => cfg.Speed = v);
@@ -449,7 +455,7 @@ public partial class Studio
 
         Panel(W - col, col, T("音频", "Audio", "オーディオ"));
         Slider("总音量", 198, w, cfg.Master * 100, 0, 100, 1, v => SetMaster(v / 100), "%");
-        Btn(cfg.Muted ? "取消静音    F10" : "静音    F10", 20, 220, w, ToggleMute, cfg.Muted, 30);
+        Btn(Caption(cfg.Muted ? "取消静音" : "静音", Cmd.Mute), 20, 220, w, ToggleMute, cfg.Muted, 30);
         Slider("音乐", 275, w, (float)music.Value * 100, 0, 100, 1, v => music.Value = v / 100, "%");
         Slider("音效总音量", 313, w, cfg.Sfx * 100, 0, 100, 1, v => cfg.Sfx = v / 100, "%");
         Box(20, 336, w, 1, line);

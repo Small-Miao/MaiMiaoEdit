@@ -64,13 +64,15 @@ public partial class Studio
         {
             if (Tx(entry.Note.Time) > timelineW)
                 break;
-            if (Tx(entry.End) >= NoteTracks.Gutter)
+            if (session != null && session.Original == entry.Note)
+                DrawTrackNote(entry with { Note = session.Current, End = session.Current.End }, false);
+            else if (Tx(entry.End) >= NoteTracks.Gutter)
                 DrawTrackNote(entry, false);
         }
         foreach (var (n, x, y, size) in timelineHits)
         {
             bool moving = dragGhosts.Count > 0 && selected.Contains(n);
-            if (selected.Contains(n))
+            if (selected.Contains(n) || session?.Current == n)
                 Dot(x, y, size * .61f, cyan, moving ? .35f : 1);
             Dot(x, y, size * .51f, ink);
             Draw(Glyph(n), x, y, size, size, TrackColour(n), moving ? .45f : n.Hidden ? .35f : 1);
@@ -79,12 +81,19 @@ public partial class Studio
             if (n.Flags.Contains('x'))
                 Dot(x, y, 1.6f, bright);
         }
-        var hover = ObjectDrag || modal ? null : PickTail(mouse);
-        var hoveredHead = hover == null ? null : PickTimeline(mouse);
+        Target? hover = null;
+        if (page == 1 && drag == "" && !Playing && !modal && session == null && !pending.Active &&
+            popup == null && Over(NoteTracks.Gutter, NoteTracks.MenuHeight, trackWidth, NoteTracks.Height))
+        {
+            CollectPicks(mouse);
+            if (pickGroup.Count > 0)
+                hover = CurrentPick();
+        }
         foreach (var t in timelineTails)
         {
-            bool hot = hover == t && (hoveredHead == null || selected.Contains(t.Note) && !selected.Contains(hoveredHead));
-            if (!hot && !selected.Contains(t.Note) && timelineHits.Any(h => Math.Abs(h.X - t.X) < h.Size * .55f && Math.Abs(h.Y - t.Y) < h.Size * .55f))
+            bool hot = hover == TailTarget(t);
+            if (!hot && (!selected.Contains(t.Note) || hover is { Head: true }) &&
+                timelineHits.Any(h => Math.Abs(h.X - t.X) < h.Size * .55f && Math.Abs(h.Y - t.Y) < h.Size * .55f))
                 continue;
             DrawTail(t, hot, false);
         }
@@ -97,6 +106,8 @@ public partial class Studio
         foreach (var row in ghostRows)
             if (Tx(row.End) >= NoteTracks.Gutter && Tx(row.Note.Time) <= timelineW)
                 DrawTrackNote(row, true);
+        if (popup != null)
+            return;
         var note = dragGhosts[0];
         string info;
         if (SlideDrag || drag == "tail")
@@ -194,7 +205,7 @@ public partial class Studio
             float start = Tx(n.Time + slide.Delay);
             float end = Tx(n.Time + slide.Delay + slide.Duration);
             string tint = slide.Mine ? mineTint : slide.Break ? "FF6032" : slide.Each ? gold : "87CEEB";
-            if (ghost || selected.Contains(n))
+            if (ghost || selected.Contains(n) || session?.Current == n)
                 Span(x + size / 2, start, cy, 1, tint);
             Tail(start, cy, Math.Min(6, height * .44f), tint, b, true);
             if (start < NoteTracks.Gutter)

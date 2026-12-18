@@ -89,7 +89,7 @@ public partial class Studio
         if (PickingZones && !pending.Active)
             DrawZoneGuide();
         visibleRings.Clear();
-        if (cfg.RhythmLines)
+        if (cfg.RhythmLines && session == null)
             DrawBeatRings(VisualTime);
         Pic("outline", centre.X, centre.Y, R * 2.04f, 0, .8f);
         for (int lane = 1; lane <= 8; lane++)
@@ -104,6 +104,19 @@ public partial class Studio
         double now = VisualTime;
         targets.Clear();
         guideStars.Clear();
+        if (session != null)
+        {
+            // 草稿已绘制全部分支，跳过原始物件和打击特效，避免旧轨迹盖住控制点。
+            Dot(centre.X, centre.Y, R * 1.13f, "000000", pending.Active ? .66f : .48f);
+            DrawEditing(session);
+            if (PickingZones && pending.Active)
+                DrawZoneGuide();
+            DrawDraft();
+            DrawStroke();
+            DrawNodes();
+            DrawDiscGhosts(now);
+            return;
+        }
         int arcCount = 0;
         float arcDepth = .5f - used;
         if (eachLayer.Depth != arcDepth)

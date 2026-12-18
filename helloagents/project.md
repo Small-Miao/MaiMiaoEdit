@@ -1,12 +1,14 @@
 # MaiEditor
 
-Simai 谱面编辑器，版本 0.10.0。Android ARM64 测试版使用独立工程 MaiEditor.Android/MaiEditor.Android.csproj，详见 [Android 使用与构建](wiki/Android.md)。Windows 桌面版主入口为 MaiEditor.sln，需要 .NET 10 SDK，框架依赖版需要 .NET 10 Desktop Runtime。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。
+Simai 谱面编辑器，版本 0.11.0。Windows 桌面版主入口为 MaiEditor.sln，需要 .NET 10 SDK，框架依赖版需要 .NET 10 Desktop Runtime。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
 
 ## 源码管理
 
 仓库托管在 [Small-Miao/MaiMiaoEdit](https://github.com/Small-Miao/MaiMiaoEdit)，默认分支为 main。项目采用 GPL-3.0-only，第三方代码及素材的具体说明见 [README](../README.md)。每次更新完成后执行验证、提交、推送，并核查远端引用。遵守 [AGENTS.md](../AGENTS.md) 中的协作约定。仓库不提交本机曲包、签名文件和发布产物。
 
 ## 使用
+
+- 悬停可选重叠物件，右键可对物件、分段或空白位置操作。双击 Slide 进入独立草稿，确认后一次写入。起始页或设置中的「快捷键」可配置按键及鼠标操作，默认 Ctrl+K。
 
 - 在起始页或编辑器顶栏选择「更新日志」查看内置版本历史，点击版本号打开详情，Esc 逐级返回。
 
@@ -39,7 +41,7 @@ Simai 谱面编辑器，版本 0.10.0。Android ARM64 测试版使用独立工�
 
 ## 构建与测试
 
-[GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时并行发布 Windows x64、Windows ARM64 免安装版和 Android ARM64 测试版。Windows x64 任务先运行回归测试。Android 任务使用 JDK 21、Android SDK 36 和 .NET 10 Android 工作负载，仅上传测试签名的 APK。[下载说明](../README.md#下载自动构建)包含安装前的注意事项。
+[GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows x64、Windows ARM64。Windows x64 任务先运行回归测试。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载自动构建)。
 
 在工程根目录执行以下命令，测试参数可传入真实谱面目录或文本路径。
 

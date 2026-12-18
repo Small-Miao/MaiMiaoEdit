@@ -20,6 +20,8 @@ public partial class Studio
         readonly Container recent = new() { Position = new(541, 0), Size = new(675, 622) };
         readonly OsuSpriteText notice;
         readonly MasterBar audio;
+        readonly List<Action> keyLabels = [];
+        public void RefreshKeys() => keyLabels.ForEach(update => update());
         Container? opening;
         int first;
         protected override bool BlockPositionalInput => true;
@@ -45,6 +47,7 @@ public partial class Studio
             header.Add(Text("MaiEditor", 94, 42, 27, bright, true));
             header.Add(Text("v" + typeof(Studio).Assembly.GetName().Version!.ToString(3), 228, 45, 16, muted));
             header.Add(ActionButton("更新日志", 312, 22, 124, 42, app.ShowChangelog));
+            header.Add(ActionButton("快捷键", 448, 22, 110, 42, app.ShortcutDialog));
             var actions = new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(540, 46) };
             header.Add(actions);
             audio = new MasterBar(app) { Position = new(101, 0) };
@@ -60,8 +63,8 @@ public partial class Studio
             canvas.Add(badge);
             canvas.Add(Text("MaiEditor", 225, 361, 66, bright, true, true));
             canvas.Add(Text("S I M A I    /    谱 面 编 辑 器", 225, 414, 17, muted, true, true));
-            canvas.Add(ActionButton("新建项目", 21, 462, 408, 66, studio.NewDoc, true, FontAwesome.Solid.Plus, "Ctrl + N"));
-            canvas.Add(ActionButton("打开项目", 21, 541, 408, 66, () => studio.OpenDialog(), false, FontAwesome.Solid.FolderOpen, "Ctrl + O"));
+            canvas.Add(ActionButton("新建项目", 21, 462, 408, 66, studio.NewDoc, true, FontAwesome.Solid.Plus, Cmd.New));
+            canvas.Add(ActionButton("打开项目", 21, 541, 408, 66, () => studio.OpenDialog(), false, FontAwesome.Solid.FolderOpen, Cmd.Open));
             canvas.Add(recent);
             RefreshList();
             notice = Text("", 0, -106, 19, gold, false, true);
@@ -70,9 +73,19 @@ public partial class Studio
             var footer = new Container { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, RelativeSizeAxes = Axes.X, Height = 75 };
             home.Add(footer);
             footer.Add(new Fill { RelativeSizeAxes = Axes.X, Height = 1, Colour = Col("35514A") });
-            footer.Add(Text("Ctrl + O    打开 maidata.txt", 42, 37, 17, muted));
-            footer.Add(Text("F10    静音", 320, 37, 17, muted));
-            footer.Add(Text(OperatingSystem.IsAndroid() ? "Android  ·  横屏" : "F11    切换全屏", 476, 37, 17, muted));
+            void Tip(string label, Cmd cmd, int x, int width)
+            {
+                var text = Text("", x, 37, 17, muted, max: width);
+                footer.Add(text);
+                keyLabels.Add(() => text.Text = app.Caption(label, cmd));
+            }
+            Tip("打开 maidata.txt", Cmd.Open, 42, 298);
+            Tip("静音", Cmd.Mute, 362, 206);
+            if (OperatingSystem.IsAndroid())
+                footer.Add(Text("Android  ·  横屏", 590, 37, 17, muted));
+            else
+                Tip("切换全屏", Cmd.Window, 590, 240);
+            RefreshKeys();
             if (!studio.smoke && File.Exists(recovery))
                 footer.Add(new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(230, 44), Child = ActionButton("恢复上次编辑", 0, 0, 192, 44, studio.Recover) });
             if (intro)
@@ -128,7 +141,7 @@ public partial class Studio
             group.Add(new Sprite { Texture = app.Logo, Size = new(size), Anchor = Anchor.Centre, Origin = Anchor.Centre });
             return group;
         }
-        StudioButton ActionButton(string label, float x, float y, float w, float h, Action invoke, bool active = false, IconUsage? icon = null, string shortcut = "")
+        StudioButton ActionButton(string label, float x, float y, float w, float h, Action invoke, bool active = false, IconUsage? icon = null, Cmd? shortcut = null)
         {
             var button = new StudioButton
             {
@@ -143,7 +156,13 @@ public partial class Studio
                 var fg = active ? ink : bright;
                 button.Add(new SpriteIcon { Position = new(25, h / 2), Origin = Anchor.CentreLeft, Size = new(23), Icon = icon.Value, Colour = Col(fg) });
                 button.Add(Text(label, 70, h / 2, 23, fg, true));
-                button.Add(Text(shortcut, w - 94, h / 2, 17, active ? "22574B" : muted, true));
+                if (shortcut is { } id)
+                {
+                    var hint = Text("", w - 24, h / 2, 17, active ? "22574B" : muted, true, max: w - 218);
+                    hint.Origin = Anchor.CentreRight;
+                    button.Add(hint);
+                    keyLabels.Add(() => hint.Text = app.Shortcut(id));
+                }
             }
             return button;
         }
@@ -276,20 +295,11 @@ public partial class Studio
             }
             app.Safe(() =>
             {
-                if (e.Key == Key.F10)
-                    app.ToggleMute();
-                if (e.Key == Key.F11)
-                    app.WindowModeToggle();
                 if (e.Key == Key.Escape && resume)
                     app.EnterEditor();
-                if (!e.ControlPressed)
-                    return;
-                if (e.Key == Key.N)
-                    app.NewDoc();
-                if (e.Key == Key.O)
-                    app.OpenDialog();
-                if (e.Key == Key.R)
-                    app.Recover();
+                var action = app.MatchKey(Chord(e));
+                if (action is Cmd.Mute or Cmd.Window or Cmd.New or Cmd.Open or Cmd.Recover or Cmd.Keys)
+                    app.RunCommand(action.Value, e);
             });
             return true;
         }

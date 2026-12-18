@@ -6,7 +6,7 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.10.0](https://img.shields.io/badge/tag-v0.10.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/tree/v0.10.0)
+[![版本 v0.11.0](https://img.shields.io/badge/tag-v0.11.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/tree/v0.11.0)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -21,6 +21,28 @@
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
 
+## Windows 0.11.0 编辑操作
+
+| 想做什么 | 操作 |
+| --- | --- |
+| 选中 Slide 下面的 Tap | 在同一位置反复单击，或悬停 300 毫秒，从候选列表点选或拖动 Tap。按住 Alt 优先拖动控制点。 |
+| 延长一条 Slide | 双击已有 Slide，点尾端的 **＋**，用触摸区、逐点或画笔续画。按 Enter 采用新段，再按 Enter 确认整条修改。 |
+| 编辑复杂滑轨 | 右键段落可插入、拆分、改形、复制和删除。可切换共用总时长与逐段计时，并增删并行分支。 |
+| 批量调整物件 | 右键物件或选区可剪切、复制、粘贴、删除、旋转或翻转。悬停变换项可在圆盘查看虚影。 |
+| 切换修饰符 | **B** 切换物件或星头 Break，**Alt+B** 切换滑轨 Break，**X** 切换 EX，**S** 切换 Star，**F** 切换 Firework。 |
+| 改成自己的操作习惯 | 起始页或设置中选择 **快捷键**，也可按 **Ctrl+K**。支持自定义组合键、冲突提示、恢复默认、滚轮方向和悬停延时。 |
+
+[查看完整快捷键和编辑示例](helloagents/wiki/MaiEditor-功能介绍.md#常用快捷键)
+
+<details>
+<summary><b>查看 Slide 编辑与 Note 修饰符设置</b></summary>
+
+![Slide 草稿，圆盘突出当前段，右栏列出分支、时长和 Simai](helloagents/wiki/images/slide-editor.png)
+
+![自定义 Note 修饰符按键，分别配置星头与滑轨的 Break](helloagents/wiki/images/note-shortcuts.png)
+
+</details>
+
 ## 从一首歌开始
 
 1. **准备项目**　打开已有的 `maidata.txt`，或从起始页新建项目，在 **Setup** 载入音乐。把 `track.mp3`、`bg.png` 或 `pv.mp4` 放在谱面同一目录，重新打开时会自动查找这些素材。
@@ -31,10 +53,10 @@
 
 ## 下载自动构建
 
-每次推送、发起或更新拉取请求时，GitHub Actions 都会构建 Windows 和 Android 版本。登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择对应提交，在 **Artifacts** 下载并解压所需的文件。
+本次 **v0.11.0 仅发布 Windows 版**。登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择对应提交，在 **Artifacts** 下载并解压所需的文件。
 
 - **Windows**　普通 Intel 或 AMD 电脑选择 `MaiEditor-win-x64`，ARM64 电脑选择 `MaiEditor-win-arm64`。保留整个目录，运行 `MaiEditor.exe`。
-- **Android**　选择 `MaiEditor-android-arm64`，安装其中的 `-Signed.apk`。每次构建使用临时测试证书，可能无法覆盖安装。卸载旧版前请先[导出谱面](helloagents/wiki/Android.md)。
+- **Android**　暂缓本次适配与打包。已有测试版的导入、备份和导出方法见 [Android 说明](helloagents/wiki/Android.md)。
 
 ## 从源码运行
 

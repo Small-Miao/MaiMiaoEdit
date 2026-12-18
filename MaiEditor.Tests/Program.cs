@@ -10,6 +10,7 @@ void Check(bool ok, string name)
     passed++;
 }
 void Equal(double a, double b, string name) => Check(Math.Abs(a - b) < .0001, $"{name} {a} != {b}");
+EditingTests.Run(Check);
 for (int from = 1; from <= 8; from++)
     for (int to = 1; to <= 8; to++)
     {
@@ -474,6 +475,7 @@ foreach (var arg in args)
             invalid = true;
             continue;
         }
+        EditingTests.CheckChart(text, c, Check);
         foreach (var s in c.Notes.SelectMany(n => n.Slides))
         {
             var g = new Geometry(s);

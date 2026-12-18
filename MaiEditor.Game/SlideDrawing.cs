@@ -3,6 +3,7 @@ namespace MaiEditor;
 public partial class Studio
 {
     readonly SlideDraft pending = new();
+    Note? converting;
     readonly Dictionary<Segment, Geometry> draftPaths = [];
     void AppendSegment(Segment s)
     {
@@ -28,11 +29,22 @@ public partial class Studio
         }
         if (!pending.Complete)
         {
-            pending.Clear();
-            ResetDrawing();
+            CancelDrawing();
             return;
         }
-        Put(pending.Build(flags.Replace("f", ""), slideLength), pending.Time);
+        if (session != null)
+        {
+            CommitInsert();
+            return;
+        }
+        string raw = pending.Build(HeadFlagsFor(3), slideLength) + ModifiersForPlacement.Path;
+        if (converting is { } source)
+        {
+            ReplaceOne(source, raw);
+            tool = 0;
+            return;
+        }
+        Put(raw, pending.Time);
         if (slideMode == SlideMode.Sensors)
             selected.Clear();
     }

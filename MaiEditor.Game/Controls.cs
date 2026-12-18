@@ -6,7 +6,7 @@ namespace MaiEditor;
 public partial class Studio
 {
     readonly string[] routes = ["auto", "-", "<", ">", "^", "v", "V", "p", "q", "pp", "qq", "s", "z", "w"];
-    string flags = "", length = "4:1";
+    string length = "4:1";
     int route;
     string drag = "";
     Vector2 down;
@@ -24,16 +24,26 @@ public partial class Studio
     {
         if (selected.Count == 0)
             return;
-        if (selected.Count == 1)
-        {
-            var n = focus!;
-            ReplaceOne(n, edit(n));
-            return;
-        }
+        var indices = chart.Notes.Select((n, i) => (n, i)).Where(p => selected.Contains(p.n)).ToArray();
+        bool preserve = true;
         var src = body;
-        foreach (var n in selected.OrderByDescending(n => n.Position))
-            src = Edits.Replace(src, n, edit(n));
+        foreach (var (n, _) in indices.Reverse())
+        {
+            string raw = edit(n);
+            if (raw == n.Raw)
+                continue;
+            if (raw.Length == 0)
+                preserve = false;
+            else
+                Codec.ParseNote(raw, n.Position, n.Time, chart.At(n.Time).Beat);
+            src = Edits.Replace(src, n, raw);
+        }
+        if (src == body)
+            return;
         Commit(src);
+        if (preserve)
+            foreach (var (_, index) in indices)
+                selected.Add(chart.Notes[index]);
     }
     void Put(string raw, double when)
     {
@@ -54,17 +64,41 @@ public partial class Studio
         var group = notes.OrderBy(n => n.Time).ToList();
         if (group.Count == 0)
             return;
+        if (move && Math.Abs(when - group[0].Time) < .00001)
+            return;
         string src = body;
         if (move)
             foreach (var n in group.OrderByDescending(n => n.Position))
                 src = Edits.Replace(src, n, "");
         double start = chart.Cells.FirstOrDefault()?.Time ?? 0;
-        foreach (var g in group.GroupBy(n => n.Time))
-        {
-            src = Edits.Insert(src, new Codec().Parse(src, start), when + g.Key - group[0].Time, string.Join("/", g.Select(n => n.Raw)));
-        }
+        src = Edits.InsertGroup(src, move ? new Codec().Parse(src, start) : chart, when, group);
         Commit(src);
+        // 插入的词元在该时间格原有内容之前。即使与原件完全重叠，也始终选中新粘贴的副本。
+        int index = 0;
+        foreach (var placed in chart.Notes)
+        {
+            if (index >= group.Count)
+                break;
+            var source = group[index];
+            if (Math.Abs(placed.Time - (when + source.Time - group[0].Time)) > .001 || placed.Raw != source.Raw)
+                continue;
+            selected.Add(placed);
+            index++;
+        }
         Seek(when);
+    }
+    void Duplicate()
+    {
+        if (selected.Count == 0)
+            return;
+        // 直接在原词元旁插入副本，保留反引号错位、变速和原有网格。
+        var indices = chart.Notes.Select((note, index) => (note, index)).Where(x => selected.Contains(x.note)).ToList();
+        string src = body;
+        foreach (var (note, _) in indices.AsEnumerable().Reverse())
+            src = Edits.Replace(src, note, note.Raw + "/" + note.Raw);
+        Commit(src);
+        for (int i = 0; i < indices.Count; i++)
+            selected.Add(chart.Notes[indices[i].index + i + 1]);
     }
     void Place(Vector2 p, string? duration = null, double? at = null)
     {
@@ -76,8 +110,6 @@ public partial class Studio
             var z = SensorAt(p);
             head = z.Zone + (z.Lane == 0 ? "" : z.Lane);
         }
-        string mods = tool >= 4 ? flags.Replace("$", "") : flags.Replace("f", "");
-        string span = "[" + (duration ?? length) + "]";
         if (tool == 3)
         {
             if (!pending.Active)
@@ -105,8 +137,10 @@ public partial class Studio
             return;
         }
         if (tool != 0)
-            Put(head + mods + (tool is 2 or 5 ? "h" + span : ""), when);
+            PlaceSimple(head, tool, when, duration);
     }
+    void PlaceSimple(string head, int kind, double when, string? duration = null) =>
+        Put(head + HeadFlagsFor(kind) + (kind is 2 or 5 ? "h[" + (duration ?? length) + "]" : ""), when);
     void Select(Note n, bool extend = false)
     {
         if (!extend)
@@ -173,6 +207,15 @@ public partial class Studio
         UpdateMouse(e);
         if (modal || welcome != null)
             return true;
+        if (popup != null)
+        {
+            if (InPopup(mouse) || !chooser)
+            {
+                Safe(() => PopupDown(e.Button, e.ControlPressed));
+                return true;
+            }
+            ClosePopup();
+        }
         if (ObjectDrag)
         {
             if (e.Button == MouseButton.Right)
@@ -187,9 +230,15 @@ public partial class Studio
         }
         if (e.Button == MouseButton.Right)
         {
+            if (connection != null || splitting || drag is "hold" or "range" or "box" or "seek" or "summary")
+            {
+                CancelDrawing();
+                return true;
+            }
             if (activeNode != null)
             {
                 activeNode = null;
+                drag = "";
                 return true;
             }
             if (pending.Active)
@@ -197,12 +246,11 @@ public partial class Studio
                 Safe(FinishSlide);
                 return true;
             }
-            pending.Clear();
-            ResetDrawing();
-            selected.Clear();
-            tool = 0;
+            Safe(ContextMenuAtMouse);
             return true;
         }
+        if (e.Button != MouseButton.Left)
+            return false;
         down = mouse;
         baseTime = Time;
         drag = "";
@@ -214,6 +262,8 @@ public partial class Studio
         }
         if (mouse.Y < 40 || mouse.Y >= H - 50 && mouse.X >= W - 340 || mouse.Y < NoteTracks.Bottom && mouse.X >= timelineW && mouse.X < W - 120)
             return false;
+        if (session != null && (mouse.Y <= NoteTracks.Bottom || mouse.Y >= H - 50))
+            return true;
         if (buttons.Any(b => b.Alpha > 0 && b.IsHovered) || toolsUI.Any(b => b.Alpha > 0 && b.IsHovered) || tabs.IsHovered)
             return false;
         var action = clicks.LastOrDefault(c => c.bounds.Contains(mouse.X, mouse.Y)).action;
@@ -238,7 +288,12 @@ public partial class Studio
         }
         if (page != 1 || Vector2.Distance(centre, mouse) > R * 1.18f)
             return true;
-        if (e.ShiftPressed && BeginStarDrag())
+        if (session != null && (!pending.Active || connection != null))
+        {
+            Safe(() => SlideDown());
+            return true;
+        }
+        if (session == null && e.ShiftPressed && BeginStarDrag())
             return true;
         if (tool == 3 && brushMode && e.Button == MouseButton.Left && activeNode == null)
         {
@@ -332,10 +387,25 @@ public partial class Studio
     }
     protected override bool OnScroll(ScrollEvent e)
     {
+        if (popup != null)
+        {
+            if (!chooser || InPopup(mouse))
+            {
+                ScrollPopup(-Math.Sign(e.ScrollDelta.Y));
+                return true;
+            }
+            ResetPicks();
+        }
         if (drag == "brush")
             return true;
         if (modal || welcome != null || ObjectDrag)
             return true;
+        if (session != null && !pending.Active)
+        {
+            if (mouse.X > W - 360)
+                partScroll = Math.Clamp(partScroll - Math.Sign(e.ScrollDelta.Y), 0, Math.Max(0, session.Path.Parts.Count - partRows));
+            return true;
+        }
         if (e.ControlPressed)
             SetZoom(targetZoom * (e.ScrollDelta.Y > 0 ? .8 : 1.25));
         else if (brushMode && tool == 3 && page == 1 && pending.Complete && choices.Length > 1 && (mouse - centre).Length < R * 1.18f)
@@ -343,18 +413,23 @@ public partial class Studio
         else if (page == 2 && Over(16, 200 + extraY / 2, W - 528, 540))
             pointScroll = Math.Clamp(pointScroll - Math.Sign(e.ScrollDelta.Y), 0, Math.Max(0, chart.Tempos.Count - 12));
         else
-            Step(e.ScrollDelta.Y > 0 ? -1 : 1);
+            Step(e.ScrollDelta.Y > 0 ^ cfg.InvertWheel ? -1 : 1);
         return true;
     }
     protected override void OnKeyUp(KeyUpEvent e)
     {
         fastMetronome = e.ControlPressed;
-        if (e.Key == Key.T && page == 2)
+        if (e.Key == pressedTap && pressedTap != Key.Unknown)
+        {
             tapButton.Release(e);
+            pressedTap = Key.Unknown;
+        }
         base.OnKeyUp(e);
     }
     void UndoDraftPoint()
     {
+        if ((session != null || converting != null) && pending.Segments.Count == 0 && pending.Via == 0 && touchRoute?.Previous == null)
+            return;
         if (slideMode == SlideMode.Sensors)
             UndoZone();
         else if (brushMode)
@@ -378,12 +453,6 @@ public partial class Studio
                 drag = "";
             return true;
         }
-        if (!modal && e.Key == Key.F10)
-        {
-            if (!e.Repeat)
-                ToggleMute();
-            return true;
-        }
         fastMetronome = e.ControlPressed;
         if (modal)
         {
@@ -393,138 +462,53 @@ public partial class Studio
         }
         Safe(() =>
         {
-            if (e.Repeat && e.Key is not (Key.Left or Key.Right))
+            if (PopupKey(e.Key))
                 return;
+            var cmd = MatchKey(Chord(e));
+            if (e.Repeat && cmd is not (Cmd.Previous or Cmd.Next))
+                return;
+            if (connection != null)
+            {
+                if (e.Key == Key.Escape)
+                    CancelDrawing();
+                return;
+            }
             if (activeNode != null && e.Key == Key.Escape)
             {
                 activeNode = null;
+                drag = "";
                 return;
             }
             if (pending.Active)
             {
-                if (e.Key == Key.Enter)
-                {
+                if (e.Key is Key.Enter or Key.KeypadEnter)
                     FinishSlide();
-                    return;
-                }
-                if (e.Key == Key.BackSpace || e.ControlPressed && e.Key == Key.Z)
-                {
+                else if (e.Key == Key.BackSpace || cmd == Cmd.Undo)
                     UndoDraftPoint();
-                    return;
-                }
-                if (e.Key == Key.Escape)
-                {
-                    pending.Clear();
-                    ResetDrawing();
-                    return;
-                }
-            }
-            if (e.ControlPressed)
-            {
-                switch (e.Key)
-                {
-                    case Key.O:
-                        OpenDialog();
-                        break;
-                    case Key.N:
-                        NewDoc();
-                        break;
-                    case Key.R:
-                        Recover();
-                        break;
-                    case Key.S:
-                        SaveDialog(e.ShiftPressed);
-                        break;
-                    case Key.Z:
-                        doc.Undo(e.ShiftPressed);
-                        Reload();
-                        break;
-                    case Key.Y:
-                        doc.Undo(true);
-                        Reload();
-                        break;
-                    case Key.A:
-                        selected.UnionWith(chart.Notes);
-                        break;
-                    case Key.X:
-                    case Key.C:
-                        copied = selected.ToList();
-                        if (e.Key == Key.X)
-                            Transform(_ => "");
-                        break;
-                    case Key.V:
-                        Paste(Snap(Time), copied);
-                        break;
-                    case Key.T:
-                        ShowEditor();
-                        break;
-                    case Key.M:
-                        Transform(n => Edits.Transform(n.Raw, 0, true));
-                        break;
-                }
+                else if (e.Key == Key.Escape)
+                    CancelDrawing();
+                else if (cmd is { } action && (action is Cmd.Mute or Cmd.SpinStar or Cmd.PathBreak or Cmd.PathMine || flagCommands.ContainsKey(action)))
+                    RunCommand(action, e);
                 return;
             }
-            switch (e.Key)
+            if (session != null && e.Key is Key.Escape or Key.Enter or Key.KeypadEnter)
             {
-                case Key.Space:
-                    activeNode = null;
-                    Toggle();
-                    break;
-                case Key.Home:
-                    Seek(0);
-                    break;
-                case Key.End:
-                    Seek(Duration);
-                    break;
-                case Key.Left:
-                    Step(-1);
-                    break;
-                case Key.Right:
-                    Step(1);
-                    break;
-                case Key.Delete:
-                    Transform(_ => "");
-                    break;
-                case Key.Escape:
-                    full = false;
-                    pending.Clear();
-                    ResetDrawing();
-                    tool = 0;
-                    selected.Clear();
-                    break;
-                case Key.F11:
-                    WindowModeToggle();
-                    break;
-                case Key.F5:
-                    Preview();
-                    break;
-                case Key.Tab:
-                    compact = !compact;
-                    break;
-                case Key.T:
-                    if (page == 2)
-                        tapButton.Press(e);
-                    else
-                        Tap();
-                    break;
-                case Key.F1:
-                case Key.F2:
-                case Key.F3:
-                case Key.F4:
-                    page = e.Key switch
-                    {
-                        Key.F3 => 3,
-                        Key.F4 => 2,
-                        _ => (int)e.Key - (int)Key.F1
-                    };
-                    break;
-                case >= Key.Number1 and <= Key.Number6:
-                    tool = (int)e.Key - (int)Key.Number1;
-                    selected.Clear();
-                    pending.Clear();
-                    ResetDrawing();
-                    break;
+                if (e.Key == Key.Escape && splitting)
+                    splitting = false;
+                else
+                    EndSlideEdit(e.Key != Key.Escape);
+                return;
             }
+            if (e.Key == Key.Escape)
+            {
+                full = false;
+                CancelDrawing();
+                tool = 0;
+                selected.Clear();
+                ResetPicks();
+            }
+            else if (cmd is { } key)
+                RunCommand(key, e);
         });
         return true;
     }

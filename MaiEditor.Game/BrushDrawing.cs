@@ -11,6 +11,8 @@ public partial class Studio
 
     void ResetDrawing()
     {
+        if (!pending.Active)
+            converting = null;
         if (drag == "brush")
             drag = "";
         stroke.Clear();
@@ -53,7 +55,8 @@ public partial class Studio
         if (Playing)
             Toggle();
         strokeTime = pending.Active ? pending.Time : Snap(Time);
-        selected.Clear();
+        if (session == null)
+            selected.Clear();
         stroke.Clear();
         drag = "brush";
         SampleStroke();
@@ -75,7 +78,7 @@ public partial class Studio
             Msg("请在外圈松开鼠标，已保留之前的段落");
             return;
         }
-        var result = SlideBrush.Recognize(stroke, strokeStart, Lane(mouse), !pending.Active);
+        var result = SlideBrush.Recognize(stroke, strokeStart, Lane(mouse), !pending.Active || session != null && insertAt < 0 && !pending.Complete);
         if (result.Length == 0 || result[0].Error > .56)
         {
             Msg("未识别出滑型，请重画或分段绘制");
@@ -90,7 +93,7 @@ public partial class Studio
     void UndoStroke()
     {
         RemoveSegment();
-        if (!pending.Complete)
+        if (!pending.Complete && session == null && converting == null)
             pending.Clear();
         ResetDrawing();
     }

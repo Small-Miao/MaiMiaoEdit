@@ -38,6 +38,7 @@ jobs:
 
   android:
     name: Android (ARM64)
+    if: github.event_name != 'push' || (github.event.head_commit != null && !contains(github.event.head_commit.message, '[skip android]'))
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7

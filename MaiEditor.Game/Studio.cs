@@ -77,6 +77,9 @@ public class Settings
         get; set;
     }
     public Dictionary<string, float> Volumes { get; set; } = [];
+    public Dictionary<string, string> Shortcuts { get; set; } = [];
+    public int HoverDelay { get; set; } = 300;
+    public bool InvertWheel { get; set; }
 }
 public partial class Studio
 {
@@ -133,6 +136,8 @@ public partial class Studio
             cfg.Background = false;
         }
         cfg.GlobalOffset = Math.Clamp(cfg.GlobalOffset, -1000, 1000);
+        cfg.Shortcuts ??= [];
+        cfg.HoverDelay = Math.Clamp(cfg.HoverDelay, 0, 2000);
         music.Value = cfg.Volume;
 #if !ANDROID
         if (!smoke || args.Contains("--screen"))
@@ -156,7 +161,13 @@ public partial class Studio
         ui.Add(eachLayer);
         stage.Add(native);
         PrepareControls();
+        stage.Add(popupLayer = new PopupInput(this) { Depth = -20, RelativeSizeAxes = Axes.Both });
         Reload();
+        if (smoke && args.Contains("--edit-audit"))
+        {
+            EditingSmoke();
+            return;
+        }
         if (smoke && args.Contains("--zone-audit"))
         {
             ZoneAudit();
@@ -199,6 +210,8 @@ public partial class Studio
                 catch (Exception ex) { ShowHome(false, false); Msg(ex.Message); }
             }
         }
+        else if (smoke && args.Contains("--boundary"))
+            StartDocument(new Document(), null, 1);
         else if (smoke)
             OpenExample();
         else
@@ -452,6 +465,8 @@ public partial class Studio
     }
     void Reload()
     {
+        ClosePopup();
+        ResetPicks();
         if (ObjectDrag)
             ClearObjectDrag();
         var fresh = doc.Read();
@@ -708,6 +723,7 @@ public partial class Studio
         if (!full)
             Panels();
         shiftX = shiftY = 0;
+        UpdatePopup();
         if (!full && messageUntil > Clock.CurrentTime)
         {
             float x = page is 1 or 3 && !compact ? centre.X : W / 2f;

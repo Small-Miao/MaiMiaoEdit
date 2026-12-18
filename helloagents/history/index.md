@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612182302_editing](2026-12/202612182302_editing/task.md) · Windows 0.11.0，重叠物件轮选、右键菜单、Slide 分段与分支编辑、自定义快捷键和 Note 修饰符。
+
 - [202612152237_repository](2026-12/202612152237_repository/task.md) · Git 仓库、README、GPLv3 许可与 v0.10.0 标签。
 
 - [202612152209_android](2026-12/202612152209_android/task.md) · Android ARM64 测试包、项目导入导出与标准拍格写入，0.10.0。

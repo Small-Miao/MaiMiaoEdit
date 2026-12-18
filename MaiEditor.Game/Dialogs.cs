@@ -244,12 +244,14 @@ public partial class Studio
     bool exitConfirmed, exitPrompt;
     protected override bool OnExiting()
     {
-        if (!smoke && doc.Dirty && !exitConfirmed)
+        bool drafting = session?.Changed == true || pending.Complete;
+        if (!smoke && (doc.Dirty || drafting) && !exitConfirmed)
         {
             if (!exitPrompt)
             {
                 exitPrompt = true;
-                Confirm("退出 MaiEditor？", "当前谱面尚未保存。退出时将保留恢复副本。", "保留并退出", () =>
+                Confirm("退出 MaiEditor？", drafting ? "未确认的 Slide 草稿将丢失，已确认的改动保留恢复副本。" : "当前谱面尚未保存。退出时将保留恢复副本。",
+                    drafting ? "放弃草稿并退出" : "保留并退出", () =>
                 {
                     Store();
                     exitConfirmed = true;

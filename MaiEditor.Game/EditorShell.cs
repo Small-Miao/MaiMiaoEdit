@@ -21,6 +21,12 @@ public partial class Studio
     readonly OsuSpriteText bpmLabel = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col("FFD966"), Origin = Anchor.TopRight, Position = new(135, 879) };
     readonly OsuSpriteText percent = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col("8C66FF"), Position = new(15, 879) };
     EditorMenuBar mainMenu = null!;
+    readonly Dictionary<MenuItem, (string Name, Cmd Id)> menuKeys = [];
+    void RefreshMenuKeys()
+    {
+        foreach (var (item, binding) in menuKeys)
+            item.Text.Value = Caption(binding.Name, binding.Id);
+    }
     readonly Container top = new() { RelativeSizeAxes = Axes.X, Height = 40, Depth = -6 };
     void Shell()
     {
@@ -28,34 +34,40 @@ public partial class Studio
         stage.Add(top);
         Add(menuSamples);
         MenuItem Item(string label, Action act) => new(label, () => { if (!modal) Safe(act); });
+        MenuItem Bound(string name, Cmd id)
+        {
+            var item = Item(Caption(name, id), () => RunCommand(id));
+            menuKeys[item] = (name, id);
+            return item;
+        }
         mainMenu = new EditorMenuBar
         {
             RelativeSizeAxes = Axes.Both,
             MaxHeight = 600,
             Items = [
             new MenuItem(T("文件","File","ファイル")){Items=[
-                Item("返回起始页",ReturnHome),Item("新建    Ctrl+N",NewDoc),Item("打开谱面    Ctrl+O",()=>OpenDialog()),Item("载入音乐",()=>OpenDialog(1)),
-                Item("保存    Ctrl+S",()=>SaveDialog(false)),Item(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为    Ctrl+Shift+S",()=>SaveDialog(true)),
-                Item("切换难度",NextLevel),Item("恢复副本    Ctrl+R",Recover)]},
+                Item("返回起始页",ReturnHome),Bound("新建",Cmd.New),Bound("打开谱面",Cmd.Open),Item("载入音乐",()=>OpenDialog(1)),
+                Bound("保存",Cmd.Save),Bound(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为",Cmd.SaveAs),
+                Item("切换难度",NextLevel),Bound("恢复副本",Cmd.Recover)]},
             new MenuItem(T("编辑","Edit","編集")){Items=[
-                Item("撤销    Ctrl+Z",()=>{doc.Undo();Reload();}),Item("重做    Ctrl+Y",()=>{doc.Undo(true);Reload();}),
-                Item("剪切    Ctrl+X",()=>{copied=selected.ToList();Transform(_=>"");}),Item("复制    Ctrl+C",()=>copied=selected.ToList()),
-                Item("粘贴    Ctrl+V",()=>Paste(Snap(Time),copied)), Item("全部选中    Ctrl+A",()=>selected.UnionWith(chart.Notes)),
-                Item("镜像    Ctrl+M",()=>Transform(n=>Edits.Transform(n.Raw,0,true))),Item("Simai    Ctrl+T",ShowEditor)]},
+                Bound("撤销",Cmd.Undo),Bound("重做",Cmd.Redo),Bound("剪切",Cmd.Cut),Bound("复制",Cmd.Copy),
+                Bound("粘贴",Cmd.Paste),Bound("原位复制",Cmd.Duplicate),Bound("全部选中",Cmd.All),
+                Bound("左右翻转",Cmd.Mirror),Bound("上下翻转",Cmd.Flip),Bound("编辑 Slide",Cmd.EditSlide),
+                Bound("Simai",Cmd.Text),Bound("操作与快捷键",Cmd.Keys)]},
             new MenuItem(T("查看","View","表示")){Items=[
                 Item("波形透明度",()=>NumberDialog("波形透明度 %",cfg.Wave*100,v=>cfg.Wave=(float)Math.Clamp(v/100,0,1))),
                 Item("时间轴刻度",()=>cfg.Ticks=!cfg.Ticks),Item("时间控制点",()=>cfg.Timing=!cfg.Timing),
-                Item("切换圆盘节奏线模式",CycleBeatMode),Item("触摸区域",()=>cfg.Sensors=!cfg.Sensors),
+                Bound("切换圆盘节奏线模式",Cmd.Lines),Item("触摸区域",()=>cfg.Sensors=!cfg.Sensors),
 #if !ANDROID
-                Item("窗口 / 全屏    F11",WindowModeToggle),
+                Bound("窗口 / 全屏",Cmd.Window),
 #endif
-                Item("侧栏    Tab",()=>compact=!compact),Item("预览    F5",Preview)]},
+                Bound("侧栏",Cmd.Panels),Bound("预览",Cmd.Preview)]},
             new MenuItem("Timing"){Items=[
                 Item("分析 BPM",AnalyzeBpm),
                 Item("谱面整体 Offset",()=>OffsetDialog(false)), Item("全局播放 Offset",()=>OffsetDialog(true)),
                 Item("添加控制点",()=>Commit(Edits.Insert(body,chart,Time,"("+Number(Point.Bpm)+")",true))),
-                Item("节拍器",()=>metro=!metro),Item("打拍    T",Tap),Item("循环起点",()=>loopA=Time),Item("循环终点",()=>loopB=Time),
-                Item("取消循环",()=>loopA=loopB=-1),Item("自定义吸附",CustomSnap)]},
+                Bound("节拍器",Cmd.Metronome),Bound("打拍",Cmd.TapBpm),Bound("循环起点",Cmd.LoopStart),Bound("循环终点",Cmd.LoopEnd),
+                Bound("取消循环",Cmd.LoopClear),Item("自定义吸附",CustomSnap)]},
             Item(T("设置","Settings","設定"),()=>page=5),
             Item(T("更新日志","Changelog","更新履歴"),ShowChangelog)
         ]
@@ -84,11 +96,18 @@ public partial class Studio
     void CustomSnap() => NumberDialog("吸附", divisor, v => divisor = Math.Clamp((int)v, 1, 192));
     void ShellFrame()
     {
-        chrome.Alpha = top.Alpha = full ? 0 : 1;
+        chrome.Alpha = top.Alpha = full || session != null ? 0 : 1;
         if (full)
             return;
-        var display = title + (doc.Dirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level;
-        Label(display, W / 2f, 20, 15, muted, false, true, 421);
+        if (session == null)
+            Label(title + (doc.Dirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level, W / 2f, 20, 15, muted, false, true, 421);
+        else
+        {
+            Box(0, 0, W, 40, "30423B");
+            Label("MaiEditor    /    Slide", 16, 20, 16, cyan, true);
+            Label(title + "    /    " + levels[doc.Level] + "   " + level, W / 2f, 20, 15, bright, false, true, 440);
+            Label(session.Changed ? "●   草稿已修改" : "轨迹编辑模式", W - 154, 20, 15, session.Changed ? gold : muted, true);
+        }
         Box(0, 40, timelineW, NoteTracks.Height, panel, .34f);
         Box(0, 40, timelineW, NoteTracks.RulerHeight, panel);
         Box(0, 40, NoteTracks.Gutter, NoteTracks.Height, "28352F");
@@ -104,8 +123,22 @@ public partial class Studio
         Box(NoteTracks.Gutter - 1, 40, 1, NoteTracks.Height, muted, .26f);
         Box(timelineW, 40, 25, NoteTracks.Height, "444F4B");
         Box(timelineW + 25, 40, 130, NoteTracks.Height, "2E3834");
-        Btn("1 / " + divisor, W - 112, 86, 99, () => divisor = snaps[(Array.IndexOf(snaps, divisor) + 1) % snaps.Length], false, 32, cyan, 18);
+        if (session == null)
+            Btn("1 / " + divisor, W - 112, 86, 99, () => divisor = snaps[(Array.IndexOf(snaps, divisor) + 1) % snaps.Length], false, 32, cyan, 18);
+        else
+            Label("1 / " + session.Divisor, W - 63, 103, 18, cyan, true, true);
         Label(T("节拍细分", "Beat snap", "拍子"), W - 63, 140, 13, muted, true, true);
+        if (session is { } edit)
+        {
+            Box(0, H - 50, W, 50, "26332F");
+            Label(Stamp(edit.Current.Time), 16, H - 25, 21, bright, true);
+            Label($"{60000 / edit.Beat:0.##} BPM", 171, H - 25, 16, gold, true);
+            Label($"分支 {edit.Branch + 1}    /    第 {edit.Part + 1} 段     {edit.Section.From}{SlideDraft.Token(edit.Section)}", 316, H - 25, 16, cyan, true);
+            Label($"等待 {edit.Path.Delay:0.##} ms    ·    滑动 {edit.Path.Duration:0.##} ms", W / 2f, H - 25, 16, bright, false, true, 352);
+            Label(pending.Active ? "Enter 采用绘制    ·    Esc 放弃绘制" : splitting || connection != null ? "Esc 返回段落" :
+                "Enter 确认    ·    Esc 取消", W - 318, H - 25, 15, muted, true);
+            return;
+        }
         Hit(W - 115, 126, 110, 26, CustomSnap);
         clockLabel.Text = Stamp(Time);
         percent.Text = $"{Time / Duration:0.00%}";
