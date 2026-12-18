@@ -2,6 +2,7 @@
 
 ## 未发布
 
+- Timing 新增「分析 BPM」，可估算整曲或循环区间的主速度，选择估算值、半速或倍速后应用到目标控制点，支持撤销。
 - 新增 GitHub Actions 自动构建，提供 Windows x64、Windows ARM64 免安装版和 Android ARM64 测试 APK。
 
 ## 0.10.0 · 2026-12-15

@@ -316,6 +316,32 @@ for (int lane = 1; lane <= 8; lane++)
 }
 Check(NoteTracks.At(NoteTracks.Top - 1) == 0 && NoteTracks.At(NoteTracks.Bottom) == 0, "轨道范围");
 Check(lanes.Notes.Skip(8).Select(NoteTracks.Lane).SequenceEqual(new[] { 8, 3, 4, 5, 6, 8, 1 }), "触摸区与起始键映射");
+foreach (double bpm in new[] { 60, 85.5, 120, 128, 133.33, 150, 175, 180, 220, 240 })
+{
+    var clicks = new BpmAnalyzer.Frame[30000 / BpmAnalyzer.FrameMs];
+    for (int k = 0; ; k++)
+    {
+        int i = (int)Math.Round((375 + k * 60000 / bpm) / BpmAnalyzer.FrameMs);
+        if (i >= clicks.Length)
+            break;
+        clicks[i] = new(k % 4 == 0 ? 1 : .8f, 0, 0);
+    }
+    var estimate = BpmAnalyzer.Estimate(clicks);
+    Check(estimate.HasValue && Math.Abs(estimate.Value - bpm) < .1, $"带前奏与重拍的 {bpm} BPM 估算为 {estimate}");
+    Check(BpmAnalyzer.Estimate(clicks.AsSpan(0, 3900 / BpmAnalyzer.FrameMs)) == null, "短于四秒不估算");
+}
+var signal = new BpmAnalyzer.Frame[12000 / BpmAnalyzer.FrameMs];
+Check(BpmAnalyzer.Estimate(signal) == null, "静音不估算");
+signal[200] = signal[300] = new(1, 0, 0);
+Check(BpmAnalyzer.Estimate(signal) == null, "孤立响声不估算");
+var noise = new Random(185);
+for (int i = 0; i < signal.Length; i++)
+    signal[i] = new(noise.NextSingle(), noise.NextSingle(), noise.NextSingle());
+Check(BpmAnalyzer.Estimate(signal) == null, "无规律噪声不估算");
+for (int i = 0; i < signal.Length; i++)
+    signal[i] = new(.7f, i % 80 == 0 ? 1 : 0, i % 40 == 0 ? .15f : 0);
+Check(BpmAnalyzer.Estimate(signal) == 150, "从稳定音量下的低频节拍和弱拍镲声估算速度");
+
 foreach (int bpm in new[] { 40, 90, 120, 180, 240, 300 })
 {
     var testSong = Parse("(" + bpm + "){4}1,2,3,4,E");

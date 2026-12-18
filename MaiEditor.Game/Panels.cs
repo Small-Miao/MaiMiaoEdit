@@ -274,6 +274,7 @@ public partial class Studio
         }
         Field("控制点 Offset  ms", p.Time, 378, 1, v => SetTempo(p.Bpm, v - p.Time));
         Field("BPM", p.Bpm, 422, .1, v => SetTempo(v, 0));
+        Btn("分析 BPM", 23, 518, 142, AnalyzeBpm, false, 38);
         Field("拍号", meter, 652, 1, v => meter = Math.Clamp((int)v, 1, 16));
         Box(23, 709, 454, 1, line);
         Btn("节拍器    " + (metro ? "ON" : "OFF"), 23, 745, 225, () => metro = !metro, metro);

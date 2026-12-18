@@ -205,6 +205,11 @@ public partial class Studio
             ShowHome(true, false);
         if (smoke)
         {
+            if (args.Contains("--bpm-audit"))
+            {
+                BpmAudit();
+                return;
+            }
             if (args.Contains("--offset-audit"))
             {
                 OffsetAudit();
@@ -628,9 +633,9 @@ public partial class Studio
         doc.Change(Document.Set(source ?? doc.Text, doc.Key, newBody));
         Reload();
     }
-    void SetTempo(double bpm, double delta)
+    void SetTempo(double bpm, double delta, Tempo? target = null)
     {
-        var p = Point;
+        var p = target ?? Point;
         var next = Edits.Timing(body, chart, p, bpm, delta, cfg.Adjust);
         var src = doc.Text;
         if (p == chart.Tempos[0] && delta != 0)

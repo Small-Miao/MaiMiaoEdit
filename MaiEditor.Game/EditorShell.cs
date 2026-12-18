@@ -51,6 +51,7 @@ public partial class Studio
 #endif
                 Item("侧栏    Tab",()=>compact=!compact),Item("预览    F5",Preview)]},
             new MenuItem("Timing"){Items=[
+                Item("分析 BPM",AnalyzeBpm),
                 Item("谱面整体 Offset",()=>OffsetDialog(false)), Item("全局播放 Offset",()=>OffsetDialog(true)),
                 Item("添加控制点",()=>Commit(Edits.Insert(body,chart,Time,"("+Number(Point.Bpm)+")",true))),
                 Item("节拍器",()=>metro=!metro),Item("打拍    T",Tap),Item("循环起点",()=>loopA=Time),Item("循环终点",()=>loopB=Time),

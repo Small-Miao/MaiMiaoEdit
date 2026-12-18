@@ -24,7 +24,7 @@
 ## 从一首歌开始
 
 1. **准备项目**　打开已有的 `maidata.txt`，或从起始页新建项目，在 **Setup** 载入音乐。把 `track.mp3`、`bg.png` 或 `pv.mp4` 放在谱面同一目录，重新打开时会自动查找这些素材。
-2. **校准节拍**　在 **Timing** 里对照逐拍波形和节拍器，设置 BPM 与变速点。整首谱面需要延后 1.27 秒时，在「谱面整体 Offset」输入 `1.27s`。只想补偿设备延迟时，用「全局播放 Offset」。
+2. **校准节拍**　选择 **Timing → 分析 BPM** 估算整曲速度。变速曲可先设置至少 4 秒的循环区间，分段分析。核对估算值、半速和倍速后，点击「应用 BPM」更新目标控制点，再用逐拍波形和节拍器检查。整首谱面需要延后 1.27 秒时，在「谱面整体 Offset」输入 `1.27s`。只想补偿设备延迟时，用「全局播放 Offset」。
 3. **放置物件**　在圆盘的 33 个触摸区和八轨时间轴之间切换。支持 Tap、Hold、Slide、Touch、Touch Hold，以及 Break、EX、星星和烟花等修饰。Slide 还可以逐点搭建或用画笔拖出轨迹。
 4. **试听与修正**　拖动 Hold 尾端、Slide 启动点和结束点，观察虚影预览。用变速和区间循环检查密集段，按 <kbd>F5</kbd> 全屏自动演示。
 5. **保存 Simai**　按 <kbd>Ctrl</kbd> + <kbd>T</kbd> 查看或编辑文本。保存时优先使用标准拍格，例如 140 BPM 下会将 `{#0.107142857142}` 写为 `{16}`。精度不足时保留秒数。
@@ -79,7 +79,7 @@ dotnet publish "MaiEditor.Android/MaiEditor.Android.csproj" -c Release -o "publi
 | --- | --- |
 | [MaiEditor.Desktop](MaiEditor.Desktop) · [MaiEditor.Android](MaiEditor.Android) | Windows 桌面宿主、Android 横屏入口与系统文档选择器 |
 | [MaiEditor.Game](MaiEditor.Game) | 菜单与面板、八轨时间轴、圆盘交互、波形、音视频和实时预览 |
-| [MaiEditor.Core](MaiEditor.Core) | 节拍网格、物件模型、播放事件、历史项目与更新日志 |
+| [MaiEditor.Core](MaiEditor.Core) | 音频 BPM 估算、节拍网格、物件模型、播放事件、历史项目与更新日志 |
 | [MaiEditor.Simai](MaiEditor.Simai) | 多难度读写、语法解析、局部编辑、撤销重做和拍格导出 |
 | [MaiEditor.Rulesets.Mai](MaiEditor.Rulesets.Mai) | 触摸区几何、滑轨采样与轨迹识别 |
 | [MaiEditor.Tests](MaiEditor.Tests) | 解析、编辑、计时、轨迹及实谱往返回归测试 |
