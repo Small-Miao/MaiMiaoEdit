@@ -1,6 +1,6 @@
 # MaiEditor
 
-Simai 谱面编辑器，版本 0.11.0。Windows 桌面版主入口为 MaiEditor.sln，需要 .NET 10 SDK，框架依赖版需要 .NET 10 Desktop Runtime 及 ASP.NET Core Runtime。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
+Simai 谱面编辑器，版本 0.12.0。Windows 桌面版主入口为 MaiEditor.sln，需要 .NET 10 SDK，框架依赖版需要 .NET 10 Desktop Runtime 及 ASP.NET Core Runtime。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
 
 ## 源码管理
 
@@ -8,7 +8,7 @@ Simai 谱面编辑器，版本 0.11.0。Windows 桌面版主入口为 MaiEditor.
 
 ## 使用
 
-- Windows 主分支可用 Ctrl+Shift+E 导出 .maiz，拖入窗口打开。可携带自选 BGM、背景、PV 与审阅。Review 提供逐项对照、单处还原、侧栏讨论与 .maireview 交接。
+- Windows 版可用 Ctrl+Shift+E 导出 .maiz，拖入窗口打开。可携带自选 BGM、背景、PV 与审阅。Review 提供逐项对照、单处还原、侧栏讨论与 .maireview 交接。
 - 从协作面板创建 Windows 局域网房间，起始页可申请加入。F8 展开底部聊天。参见[协作与审阅](wiki/协作与审阅.md)。
 - 全高设置抽屉支持搜索、分类定位、滚动和右侧流速预览。「操作与快捷键」可以调整默认启用的 osu! 光标或切回系统光标。
 

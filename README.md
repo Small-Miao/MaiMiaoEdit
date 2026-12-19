@@ -6,14 +6,14 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.11.0](https://img.shields.io/badge/tag-v0.11.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/tree/v0.11.0)
+[![版本 v0.12.0](https://img.shields.io/badge/tag-v0.12.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/tree/v0.12.0)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
 [![Android ARM64 测试版](https://img.shields.io/badge/Android-ARM64%20Beta-23875b?style=flat-square)](helloagents/wiki/Android.md)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-585d70?style=flat-square)](LICENSE)
 
-[功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
+[下载 Windows 版](#下载自动构建) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
 
 </div>
 
@@ -21,7 +21,7 @@
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
 
-## Windows 主分支预览
+## Windows 0.12.0 新功能
 
 **用一个文件交谱**　按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> 导出 `.maiz`。按需带上音乐、背景、PV 和审阅记录。对方把文件拖入 MaiEditor 即可导入独立副本，继续编辑同一难度、查看原稿和回复批注。
 
@@ -47,15 +47,15 @@
 
 ![在右侧回复批注，左侧新版可以继续编辑](helloagents/wiki/images/review-thread.png)
 
-在 **设置 → 操作与快捷键** 中切换 osu! 菜单光标与系统光标。默认大小 80%，按下时显示粉色反馈。左侧分类可点击，左右栏均支持滚轮。在 **物件与流速** 中可以边调边看预览。
+在 **设置 → 操作与快捷键** 中切换 osu! 菜单光标与系统光标。两种光标都跟随 Windows 指针，大小只影响外观。默认大小 80%，按下时显示粉色反馈。左侧分类可点击，左右栏均支持滚轮。在 **物件与流速** 中可以边调边看预览。
 
 ![操作与快捷键分组内的 osu! 光标开关和大小滑杆](helloagents/wiki/images/cursor-settings.png)
 
 </details>
 
-以上功能在主分支 Windows 构建中提供。局域网连接、用户自配 TCP 转发、素材授权、审阅交接和恢复方式见 [协作与审阅](helloagents/wiki/协作与审阅.md)。只与信任的成员分享你有权分发的内容。
+局域网连接、用户自配 TCP 转发、素材授权、审阅交接和恢复方式见 [协作与审阅](helloagents/wiki/协作与审阅.md)。只与信任的成员分享你有权分发的内容。
 
-## Windows 0.11.0 编辑操作
+## 常用编辑操作
 
 | 想做什么 | 操作 |
 | --- | --- |
@@ -85,11 +85,11 @@
 4. **试听与修正**　拖动 Hold 尾端、Slide 启动点和结束点，观察虚影预览。用变速和区间循环检查密集段，按 <kbd>F5</kbd> 全屏自动演示。
 5. **保存 Simai**　按 <kbd>Ctrl</kbd> + <kbd>T</kbd> 查看或编辑文本。保存时优先使用标准拍格，例如 140 BPM 下会将 `{#0.107142857142}` 写为 `{16}`。精度不足时保留秒数。
 
-**主分支新增操作**　从起始页打开 MP3 时，会优先读取同目录的 `maidata.txt`，也兼容 `majdata.txt`。在上方时间轴按住物件头约 0.3 秒，看到目标轨高亮后上下拖动即可换轨，原拍点不变。详见[功能介绍](helloagents/wiki/MaiEditor-功能介绍.md)。
+**重开项目与换轨**　从起始页打开 MP3 时，会优先读取同目录的 `maidata.txt`，也兼容 `majdata.txt`。在上方时间轴按住物件头约 0.3 秒，看到目标轨高亮后上下拖动即可换轨，原拍点不变。详见[功能介绍](helloagents/wiki/MaiEditor-功能介绍.md)。
 
 ## 下载自动构建
 
-本次 **v0.11.0 仅发布 Windows 版**。登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择对应提交，在 **Artifacts** 下载并解压所需的文件。
+本次 **v0.12.0 仅发布 Windows 版**。登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择标记为 `v0.12.0` 的成功构建，在 **Artifacts** 中下载对应架构。将 ZIP 完整解压到新目录即可运行，无需另装 .NET。
 
 - **Windows**　普通 Intel 或 AMD 电脑选择 `MaiEditor-win-x64`，ARM64 电脑选择 `MaiEditor-win-arm64`。保留整个目录，运行 `MaiEditor.exe`。
 - **Android**　暂缓本次适配与打包。已有测试版的导入、备份和导出方法见 [Android 说明](helloagents/wiki/Android.md)。

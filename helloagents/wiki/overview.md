@@ -6,7 +6,7 @@
 - [变更记录](../CHANGELOG.md)
 - [历史方案](../history/index.md)
 
-## Windows 主分支
+## Windows 0.12.0
 
 - [功能介绍](MaiEditor-功能介绍.md) · [谱面包、局域网协作、房间聊天与审阅](协作与审阅.md)
 - [协作实现和验证](../history/2026-12/202612191700_collaborative_editing/task.md) · [审阅](../history/2026-12/202612191843_chart_review/task.md) · [可携带谱面包](../history/2026-12/202612192105_portable_chart/task.md)

@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612192347_release_windows_0120](2026-12/202612192347_release_windows_0120/task.md) · 发布 Windows 0.12.0，包含局域网协作、谱面包与审阅。
+
 - [202612192328_simai_grids](2026-12/202612192328_simai_grids/task.md) · 统一 Simai 标准拍格，修复注释拆格并同步谱面包新版。
 
 - [202612192318_desktop_pointer](2026-12/202612192318_desktop_pointer/task.md) · Windows 鼠标沿用系统移动速度，验证窗口与无边框模式。
