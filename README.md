@@ -51,6 +51,8 @@
 4. **试听与修正**　拖动 Hold 尾端、Slide 启动点和结束点，观察虚影预览。用变速和区间循环检查密集段，按 <kbd>F5</kbd> 全屏自动演示。
 5. **保存 Simai**　按 <kbd>Ctrl</kbd> + <kbd>T</kbd> 查看或编辑文本。保存时优先使用标准拍格，例如 140 BPM 下会将 `{#0.107142857142}` 写为 `{16}`。精度不足时保留秒数。
 
+**主分支新增操作**　从起始页打开 MP3 时，会优先读取同目录的 `maidata.txt`，也兼容 `majdata.txt`。在上方时间轴按住物件头约 0.3 秒，看到目标轨高亮后上下拖动即可换轨，原拍点不变。详见[功能介绍](helloagents/wiki/MaiEditor-功能介绍.md)。
+
 ## 下载自动构建
 
 本次 **v0.11.0 仅发布 Windows 版**。登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择对应提交，在 **Artifacts** 下载并解压所需的文件。

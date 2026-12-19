@@ -71,7 +71,7 @@ public partial class Studio
         }
         foreach (var (n, x, y, size) in timelineHits)
         {
-            bool moving = dragGhosts.Count > 0 && selected.Contains(n);
+            bool moving = HasDragPreview(n);
             if (selected.Contains(n) || session?.Current == n)
                 Dot(x, y, size * .61f, cyan, moving ? .35f : 1);
             Dot(x, y, size * .51f, ink);
@@ -101,12 +101,22 @@ public partial class Studio
 
     void DrawTimelineGhosts()
     {
+        if (CanHoldTrack && grabbed is { } pressed && Clock.CurrentTime - pressedAt > 90)
+        {
+            float x = Math.Clamp(Tx(pressed.Time), NoteTracks.Gutter + 13, timelineW - 13);
+            float y = NoteTracks.Y(pressed) + (NoteTracks.Lane(pressed) == NoteTracks.Count ? -12 : 10);
+            float progress = (float)Math.Clamp((Clock.CurrentTime - pressedAt) / trackHoldMs, 0, 1);
+            Box(x - 13, y - 1, 26, 4, ink);
+            Box(x - 12, y, 24 * progress, 2, cyan);
+        }
+        if (drag == "track" && grabbed is { } source)
+            DrawTrackHint(source);
         if (dragGhosts.Count == 0)
             return;
         foreach (var row in ghostRows)
             if (Tx(row.End) >= NoteTracks.Gutter && Tx(row.Note.Time) <= timelineW)
                 DrawTrackNote(row, true);
-        if (popup != null)
+        if (popup != null || drag == "track")
             return;
         var note = dragGhosts[0];
         string info;
@@ -126,6 +136,27 @@ public partial class Studio
         top = Math.Clamp(top, 58, NoteTracks.Bottom - 16);
         Box(left - 116, top - 14, 232, 28, ink, .97f, 6);
         Label(info, left, top, 14, cyan, true, true, 218);
+    }
+
+    bool HasDragPreview(Note note) => dragGhosts.Count > 0 && selected.Contains(note) && (drag != "track" || note.Zone != "C");
+
+    void DrawTrackHint(Note source)
+    {
+        int from = NoteTracks.Lane(source);
+        bool valid = dropLane != 0 && source.Zone != "C";
+        float x = Tx(source.Time);
+        float y = NoteTracks.Centre(valid ? dropLane : from);
+        if (valid && from != dropLane)
+            Line(new(x, NoteTracks.Centre(from)), new(x, y), 2, cyan, .55f);
+        string info = source.Zone == "C" ? T("C 在圆心，请在圆盘上拖动换区", "Move C on the playfield", "C は円盤で移動")
+            : !valid ? T("移回时间轴继续，松开取消", "Release outside to cancel", "範囲外で離すとキャンセル")
+            : from == dropLane ? T("已锁定时间，上下拖动换轨", "Drag vertically to change lane", "上下にドラッグしてレーン移動")
+            : T($"{from} 轨  →  {dropLane} 轨", $"Lane {from}  →  {dropLane}", $"レーン {from}  →  {dropLane}") + "    ·    " +
+                (dragGhosts.Count > 1 ? T($"{dragGhosts.Count} 个物件", $"{dragGhosts.Count} notes", $"{dragGhosts.Count} 個") : Stamp(source.Time));
+        float left = x + 248 < timelineW ? x + 20 : x - 248;
+        float top = Math.Clamp(y - 14, NoteTracks.Top, NoteTracks.Bottom - 28);
+        Box(left, top, 228, 28, ink, .97f, 6);
+        Label(info, left + 114, top + 14, 14, valid ? cyan : gold, true, true, 218);
     }
 
     void DrawTail(TailHit t, bool hot, bool ghost)
@@ -165,7 +196,7 @@ public partial class Studio
         float size = Math.Min(n.Star ? 17 : 14, row * .94f);
         float thickness = Math.Min(4, row * .42f);
         string color = TrackColour(n);
-        float opacity = ghost ? .7f : dragGhosts.Count > 0 && selected.Contains(n) ? .38f : .92f;
+        float opacity = ghost ? .7f : HasDragPreview(n) ? .38f : .92f;
         void Span(float start, float end, float centreY, float height, string tint)
         {
             float left = Math.Max(NoteTracks.Gutter, start);
@@ -219,7 +250,7 @@ public partial class Studio
             return;
         if (!ghost)
             timelineHits.Add((n, x, y, size));
-        else if (drag is "move" or "lane")
+        else if (drag is "move" or "lane" or "track")
         {
             Dot(x, y, size * .68f, cyan, .24f);
             Draw(Glyph(n), x, y, size, size, cyan, .85f);

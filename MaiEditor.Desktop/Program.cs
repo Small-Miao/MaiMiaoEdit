@@ -10,7 +10,8 @@ internal static class Program
     {
         try
         {
-            using var host = Host.GetSuitableDesktopHost("MaiEditor");
+            // 窗口回归会改变框架窗口模式及输入设置，使用独立的测试配置。
+            using var host = Host.GetSuitableDesktopHost(Array.IndexOf(args, "--smoke") >= 0 ? "MaiEditor.Tests" : "MaiEditor");
             using var game = new Studio(args);
             host.Run(game);
         }

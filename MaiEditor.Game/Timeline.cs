@@ -22,6 +22,9 @@ public partial class Studio
     string T(string cn, string en, string ja) => cfg.Language switch { 1 => en, 2 => ja, _ => cn };
     void Chrome()
     {
+        // 静止长按也要准时切换，不能等下一个 MouseMove 事件。
+        if (TrackHoldReady)
+            Safe(UpdateObjectDrag);
         ShellFrame();
         if (cfg.Ticks)
         {

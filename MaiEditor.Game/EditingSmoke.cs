@@ -17,6 +17,17 @@ public partial class Studio
         cfg.Sfx = 0;
         string original = doc.Text;
         var input = GetContainingInputManager()!;
+        // 只在这个窗口回归中暂停设备鼠标事件，避免外部指针在合成的按下和松开之间改变轨道。
+        var mice = Host.AvailableInputHandlers.OfType<osu.Framework.Input.Handlers.Mouse.MouseHandler>()
+            .Where(handler => handler.Enabled.Value).ToArray();
+        foreach (var handler in mice)
+            handler.Enabled.Value = false;
+        void FinishAudit()
+        {
+            foreach (var handler in mice)
+                handler.Enabled.Value = true;
+            Exit();
+        }
         // 隐藏的测试窗口没有系统指针进入事件。只为本进程的测试输入设定窗口内状态。
         var cursor = (osu.Framework.Bindables.Bindable<bool>)Host.Window!.CursorInWindow.GetBoundCopy();
         void Send(IInput change)
@@ -58,7 +69,7 @@ public partial class Studio
             if (!steps.TryDequeue(out var action))
             {
                 File.AppendAllText(log, "PASS");
-                Exit();
+                FinishAudit();
                 return;
             }
             Scheduler.AddDelayed(async () =>
@@ -77,7 +88,7 @@ public partial class Studio
                 {
                     Environment.ExitCode = 1;
                     File.AppendAllText(log, ex.ToString());
-                    Scheduler.Add(Exit);
+                    Scheduler.Add(FinishAudit);
                 }
             }, action.Wait);
         }
@@ -393,6 +404,158 @@ public partial class Studio
             KeyPress(Key.Escape);
             Check(doc.Text == original, "取消编辑后原文完整");
         });
+        void HoldHead(double time, int lane)
+        {
+            Move(At(time, lane));
+            Press(MouseButton.Left, true);
+            Check(drag == "move" && grabbed?.Time == time, "按住目标物件头");
+        }
+        Do(() =>
+        {
+            cfg.HoverDelay = 0;
+            KeyPress(Key.Escape);
+            messageUntil = 0;
+            Seek(1500);
+        });
+        Do(() => HoldHead(1500, 1), 300);
+        Do(() =>
+        {
+            Check(drag == "track" && dropLane == 1 && dragGhosts.Count == 0, "静止长按进入换轨");
+            Move(At(1810, 6));
+            Check(dragGhosts is [{ Time: 1500, Raw: "6" }] && doc.Text == original, "重叠 Tap 预览换轨不改时间或原文");
+        }, 420);
+        Shot("track-drag");
+        Do(() =>
+        {
+            Press(MouseButton.Left, false);
+            Check(focus is { Raw: "6", Time: 1500 } && chart.Notes[0].Raw == "1-5p8[4:2]*q4[4:2]", "重叠拖动不改底下的 Slide");
+            Undo();
+            Check(doc.Text == original, "换轨一步撤销");
+            Seek(1000);
+        });
+        Do(() =>
+        {
+            KeyPress(Key.A, true);
+            HoldHead(1000, 3);
+        }, 280);
+        Do(() =>
+        {
+            Move(At(1125, 8));
+            Check(dragGhosts.Count == 5 && dragGhosts.All(g => g.Zone != "C") &&
+                  dragGhosts.Any(g => g.Raw == "6-2p5[4:2]*q1[4:2]") && dragGhosts.Any(g => g.Raw == "8h[4:2]"),
+                "多选以抓取的 Hold 为准，分支旋转且 C 留在圆心");
+            Press(MouseButton.Left, false);
+            Check(selected.Count == 6 && selected.Any(n => n.Raw == "C2f") &&
+                  selected.Any(n => n is { Time: 1000, Raw: "8h[4:2]", End: 2000 }), "多选换轨保留时值和选区");
+            Undo();
+            Check(doc.Text == original, "成组换轨整组撤销");
+            Seek(1000);
+        }, 420);
+        Do(() => HoldHead(1000, 8));
+        Do(() =>
+        {
+            Move(At(1000, 5));
+            Press(MouseButton.Left, false);
+            Check(doc.Text == original && focus?.Raw == "C2f", "圆心触摸不转换区域");
+            HoldHead(1000, 3);
+        }, 420);
+        Do(() =>
+        {
+            Move(At(1000, 7));
+            Check(dragGhosts is [{ Raw: "7h[4:2]" }], "Hold 换轨虚影");
+            Move(new(Tx(1000), NoteTracks.Bottom + 8));
+            Check(dropLane == 0 && dragGhosts.Count == 0, "越界清空预览");
+            Press(MouseButton.Left, false);
+            Check(doc.Text == original, "越界松手取消");
+            HoldHead(1500, 1);
+        }, 420);
+        Do(() =>
+        {
+            Move(At(1500, 5));
+            KeyPress(Key.Escape);
+            Press(MouseButton.Left, false);
+            Check(doc.Text == original && !ObjectDrag && dragGhosts.Count == 0, "Esc 取消换轨");
+            HoldHead(1000, 3);
+            Move(At(1125, 3));
+        }, 420);
+        Do(() =>
+        {
+            Move(At(1125, 7));
+            Check(drag == "move" && dragGhosts is [{ Raw: "3h[4:2]", Time: 1125 }], "先横拖再停顿仍然只调时间");
+            Click(mouse, MouseButton.Right);
+            Press(MouseButton.Left, false);
+            Check(doc.Text == original, "取消横拖");
+            Move(At(2000, 3));
+            Press(MouseButton.Left, true);
+        }, 420);
+        Do(() =>
+        {
+            Move(At(2125, 6));
+            Check(drag == "tail" && dragGhosts is [{ Lane: 3, End: 2125 }], "长按 Hold 尾点仍然只调时长");
+            Click(mouse, MouseButton.Right);
+            Press(MouseButton.Left, false);
+            Check(doc.Text == original, "手柄测试不写盘");
+            KeyPress(Key.Escape);
+            Seek(1500);
+        }, 420);
+        Do(() =>
+        {
+            Click(At(1500));
+            HoldHead(1500, 1);
+            Move(At(1500, 4));
+            Press(MouseButton.Left, false);
+            Check(focus?.Raw == "1" && doc.Text == original, "短暂纵向滑动不轮选或换轨");
+            cfg.HoverDelay = 150;
+            Move(At(1500, 1));
+        }, 250);
+        Do(() =>
+        {
+            Check(chooser && menuItems.Count == 3, "再次展开重叠候选");
+            Move(Row("Tap"));
+            Press(MouseButton.Left, true);
+            Check(grabbed?.Raw == "1" && drag == "move", "从列表按住重叠 Tap");
+        }, 420);
+        Do(() =>
+        {
+            Move(At(1800, 7));
+            Check(drag == "track" && dragGhosts is [{ Raw: "7", Time: 1500 }], "候选列表长按也能锁时换轨");
+            Move(At(1800, 1));
+            Press(MouseButton.Left, false);
+            Check(doc.Text == original && focus?.Raw == "1", "移回原轨不写入");
+            cfg.HoverDelay = 0;
+            var touch = Document.Set(Document.Empty, "inote_5", "\n(120){4},,E8f/B2h[4:2]/4bx,3,E");
+            StartDocument(new Document(touch), null, 1);
+            original = doc.Text;
+            Seek(1000);
+        }, 420);
+        Do(() => HoldHead(1000, 8), 280);
+        Do(() =>
+        {
+            Check(drag == "track" && grabbed?.Raw == "E8f", "Touch 长按锁定");
+            Move(At(1125, 1));
+            Check(dropLane == 1 && dragGhosts is [{ Raw: "E1f", Time: 1000 }], "Touch 首轨虚影保持时刻与烟花");
+            Press(MouseButton.Left, false);
+            Check(focus is { Raw: "E1f", Time: 1000 }, "Touch 跨越八轨边界保留区域与烟花");
+            Undo();
+            Check(doc.Text == original, "Touch 换轨撤销");
+        }, 420);
+        Do(() =>
+        {
+            KeyPress(Key.A, true);
+            HoldHead(1000, 2);
+        }, 200);
+        Do(() =>
+        {
+            Move(At(800, 7));
+            Check(dragGhosts.Any(n => n is { Raw: "B7h[4:2]", Time: 1000, End: 2000 }) &&
+                  dragGhosts.Any(n => n is { Raw: "1bx", Time: 1000 }) &&
+                  dragGhosts.Any(n => n is { Raw: "8", Time: 1500 }), "Touch Hold、修饰符与跨拍选区虚影");
+            Press(MouseButton.Left, false);
+            Check(selected.Count == 4 && selected.Any(n => n.Raw == "E5f") && selected.Any(n => n.Raw == "B7h[4:2]"),
+                "Touch Hold 为基准成组换轨");
+            Undo();
+            Check(doc.Text == original && !ObjectDrag, "混合换轨撤销");
+        }, 420);
         Next();
     }
 }

@@ -12,7 +12,13 @@ public partial class Studio
     int dragBranch;
     double dragScale, moveStart, moveTarget;
     bool SlideDrag => drag is "slide-start" or "slide-tail";
-    bool ObjectDrag => SlideDrag || drag is "move" or "lane" or "tail";
+    bool ObjectDrag => SlideDrag || drag is "move" or "lane" or "track" or "tail";
+    const double trackHoldMs = 300;
+    double pressedAt;
+    int dropLane;
+    bool movedVertically;
+    bool CanHoldTrack => drag == "move" && !crossedThreshold && !pending.Active && session == null;
+    bool TrackHoldReady => CanHoldTrack && Clock.CurrentTime - pressedAt >= trackHoldMs;
 
     void BeginObjectDrag(Note n, string mode, int branch = -1, bool extend = false)
     {
@@ -32,6 +38,9 @@ public partial class Studio
         }
         grabbed = n;
         drag = mode;
+        pressedAt = Clock.CurrentTime;
+        movedVertically = false;
+        dropLane = 0;
         dragBranch = branch;
         moveStart = moveTarget = selected.Min(a => a.Time);
     }
@@ -58,6 +67,7 @@ public partial class Studio
         onClick = null;
         drag = "";
         grabbed = null;
+        dropLane = 0;
         lastDragTarget = double.NaN;
         ghostRows = [];
         dragGhosts.Clear();
@@ -72,6 +82,8 @@ public partial class Studio
 
     string LaneRaw(Note n)
     {
+        if (drag == "track")
+            return Edits.Transform(n.Raw, dropLane - NoteTracks.Lane(grabbed!), false);
         if (!grabbed!.Touch)
             return Edits.Transform(n.Raw, Lane(mouse) - grabbed.Lane, false);
         var z = SensorAt(mouse);
@@ -83,14 +95,34 @@ public partial class Studio
     {
         if (!ObjectDrag || grabbed is not { } n)
             return;
+        // 纵向移动不触发轮选，也不打断换轨计时。
+        if (drag is "move" or "track" && Math.Abs(mouse.Y - down.Y) >= 4)
+        {
+            movedVertically = true;
+            onClick = null;
+        }
+        // 先横拖则本次只调时。长按成立后只认纵向轨道，禁止松手轮选或自动跳拍。
+        if (TrackHoldReady)
+        {
+            drag = "track";
+            onClick = null;
+        }
+        if (drag == "track")
+        {
+            // 也可能从浮层中的某行按下，在明确上下移动前保持原轨。
+            int row = NoteTracks.At(mouse.Y);
+            dropLane = mouse.X < 0 || mouse.X >= timelineW || row == 0 ? 0
+                : movedVertically ? row : NoteTracks.Lane(n);
+        }
         float dx = mouse.X - down.X;
-        bool active = (drag == "lane" ? Vector2.Distance(mouse, down) : Math.Abs(dx)) >= 4;
+        bool active = drag == "track" || (drag == "lane" ? Vector2.Distance(mouse, down) : Math.Abs(dx)) >= 4;
         crossedThreshold |= active;
         double delta = dx * dragScale;
         double beat = chart.At(n.Time).Beat;
         double target = !active ? double.NaN : drag switch
         {
             "move" => Snap(moveStart + delta),
+            "track" => dropLane,
             "lane" when n.Touch => TouchDragTarget(),
             "lane" => Lane(mouse),
             "tail" => Snap(n.End + delta),
@@ -125,10 +157,14 @@ public partial class Studio
             }
             return;
         }
-        if (drag == "lane")
+        if (drag is "lane" or "track")
         {
+            if (drag == "track" && (dropLane == 0 || n.Zone == "C" || dropLane == NoteTracks.Lane(n)))
+                return;
             foreach (var source in selected)
             {
+                if (drag == "track" && source.Zone == "C")
+                    continue;
                 var preview = Codec.ParseNote(LaneRaw(source), source.Position, source.Time, chart.At(source.Time).Beat);
                 preview.Speed = source.Speed;
                 dragGhosts.Add(preview);
@@ -165,7 +201,7 @@ public partial class Studio
             {
                 if (!crossedThreshold && onClick is { } target)
                     Choose(target);
-                else if (!fixedPick && !crossedThreshold && cfg.AutoSeek && drag is "move" or "lane" && Vector2.Distance(mouse, down) < 4)
+                else if (!fixedPick && !crossedThreshold && !movedVertically && cfg.AutoSeek && drag is "move" or "lane" && Vector2.Distance(mouse, down) < 4)
                 {
                     if (n.Slides.Count == 0)
                         Seek(n.Time);
@@ -185,7 +221,7 @@ public partial class Studio
             }
             if (drag == "move")
                 Paste(moveTarget, selected, true);
-            else if (drag == "lane")
+            else if (drag is "lane" or "track")
             {
                 if (selected.Any(a => LaneRaw(a) != a.Raw))
                     Transform(LaneRaw);
@@ -205,7 +241,8 @@ public partial class Studio
             return;
         foreach (var n in dragGhosts)
         {
-            if (popup == null && drag != "lane" && (now > n.End + 320 || n.Time - now > Lead(n, cfg)))
+            bool anchor = drag == "track" && n.Position == grabbed?.Position;
+            if (popup == null && drag != "lane" && !anchor && (now > n.End + 320 || n.Time - now > Lead(n, cfg)))
                 continue;
             Vector2 At(double t) => KeyAt(n.Lane, n.Zone, n.Touch ? 1 : (float)Math.Clamp(1 + (now - t) * Speed(n, cfg) / 4800, 1.225 / 4.8, 1));
             var head = At(n.Time);
@@ -228,7 +265,7 @@ public partial class Studio
                 {
                     if (!ghostPaths.TryGetValue((s, i), out var path))
                         ghostPaths[(s, i)] = path = new Geometry(s, i);
-                    if (popup != null || drag is "lane" or "move")
+                    if (popup != null || drag is "lane" or "move" or "track")
                         foreach (var bar in path.Bars)
                         {
                             var point = OnDisc(bar.Position);

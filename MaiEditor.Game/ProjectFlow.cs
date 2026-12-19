@@ -46,7 +46,7 @@ public partial class Studio
     {
         if (doc.Path == null)
             return;
-        history.Visit(doc.Path, title, doc.Get("artist"));
+        history.Visit(doc.Path, title, doc.Get("artist"), audioFile);
         WriteHistory();
     }
     void WriteHistory()

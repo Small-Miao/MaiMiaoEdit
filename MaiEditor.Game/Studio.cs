@@ -168,6 +168,11 @@ public partial class Studio
             EditingSmoke();
             return;
         }
+        if (smoke && args.Contains("--audio-audit"))
+        {
+            AudioProjectSmoke();
+            return;
+        }
         if (smoke && args.Contains("--zone-audit"))
         {
             ZoneAudit();
@@ -497,10 +502,13 @@ public partial class Studio
             Seek(pos);
         }
     }
-    void Open(string path)
+    void Open(string path) => Open(history.Resolve(path));
+
+    void Open(ProjectSource source)
     {
-        if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+        if (source.ChartFile == null)
         {
+            string path = source.AudioFile ?? throw new FormatException("未选择音乐");
             if (welcome != null || doc.Path == null && !doc.Dirty && doc.Text == Document.Empty)
             {
                 var blank = new Document();
@@ -517,9 +525,8 @@ public partial class Studio
                 ChangeTrack(path);
             return;
         }
-        var next = Document.Open(path);
-        string dir = Path.GetDirectoryName(Path.GetFullPath(path))!;
-        string? Asset(params string[] files) => files.Select(n => Path.Combine(dir, n)).FirstOrDefault(File.Exists);
+        var next = Document.Open(source.ChartFile);
+        string dir = Path.GetDirectoryName(source.ChartFile)!;
         doc = next;
         chart = new();
         timingIndex = -1;
@@ -532,12 +539,12 @@ public partial class Studio
         }
         EnterEditor();
         Msg("已打开  " + title);
-        Remember();
         try
         {
-            ChangeTrack(Asset("track.mp3", "track.ogg", "track.wav", "track.flac"));
+            ChangeTrack(source.AudioFile);
         }
         catch (Exception ex) { ChangeTrack(null); Msg("音乐打开失败  " + ex.Message); }
+        Remember();
         LoadBackground(dir);
     }
 

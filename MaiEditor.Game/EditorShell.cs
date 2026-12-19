@@ -114,11 +114,17 @@ public partial class Studio
         for (int lane = 1; lane <= NoteTracks.Count; lane++)
         {
             float y = NoteTracks.Centre(lane);
-            bool hover = NoteTracks.At(mouse.Y) == lane && mouse.X < timelineW;
-            if (hover || lane % 2 == 0)
+            bool destination = drag == "track" && dropLane == lane && grabbed?.Zone != "C";
+            bool hover = drag != "track" && NoteTracks.At(mouse.Y) == lane && mouse.X < timelineW;
+            if (destination)
+            {
+                Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, cyan, .18f);
+                Box(0, y - NoteTracks.LaneHeight / 2, NoteTracks.Gutter, NoteTracks.LaneHeight, cyan);
+            }
+            else if (hover || lane % 2 == 0)
                 Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, hover ? cyan : bright, hover ? .087f : .025f);
             Box(0, y - NoteTracks.LaneHeight / 2, timelineW, 1, muted, lane == 5 ? .36f : .14f);
-            Label(lane.ToString(), 14, y, 12, hover ? cyan : muted, true, true);
+            Label(lane.ToString(), 14, y, 12, destination ? ink : hover ? cyan : muted, true, true);
         }
         Box(NoteTracks.Gutter - 1, 40, 1, NoteTracks.Height, muted, .26f);
         Box(timelineW, 40, 25, NoteTracks.Height, "444F4B");

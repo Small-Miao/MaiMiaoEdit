@@ -11,6 +11,7 @@ void Check(bool ok, string name)
 }
 void Equal(double a, double b, string name) => Check(Math.Abs(a - b) < .0001, $"{name} {a} != {b}");
 EditingTests.Run(Check);
+ProjectOpeningTests.Run(Check);
 for (int from = 1; from <= 8; from++)
     for (int to = 1; to <= 8; to++)
     {

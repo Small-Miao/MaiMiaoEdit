@@ -29,9 +29,9 @@ public partial class Studio
         string[] extensions = mode switch
         {
             FileModeChoice.Background => [".png", ".jpg", ".jpeg", .. videoTypes],
-            FileModeChoice.Audio => [".mp3", ".ogg", ".wav", ".flac"],
+            FileModeChoice.Audio => [.. ProjectSource.AudioExtensions],
             FileModeChoice.Save => [".txt"],
-            _ => [".txt", ".mp3", ".ogg", ".wav", ".flac"]
+            _ => [".txt", .. ProjectSource.AudioExtensions]
         };
         string heading = mode switch
         {
@@ -42,7 +42,10 @@ public partial class Studio
         };
         var d = Popup(heading, 1000, 798);
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var current = doc.Path == null ? null : Path.GetDirectoryName(Path.GetFullPath(doc.Path));
+        // 示例音轨保存在应用数据目录，不把这个目录当作用户的项目目录。
+        string? musicFolder = Path.GetDirectoryName(audioFile);
+        var current = doc.Path != null ? Path.GetDirectoryName(Path.GetFullPath(doc.Path))
+            : save && !string.Equals(musicFolder, data, StringComparison.OrdinalIgnoreCase) ? musicFolder : null;
         string folder = new[] { current, recentFolder, home, Environment.CurrentDirectory }.First(Directory.Exists)!;
         bool Supported(string file) => extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
         var list = new Container { Position = new(195, 161), Size = new(775, 412), Masking = true, CornerRadius = 7 };
@@ -206,6 +209,7 @@ public partial class Studio
                 throw new FormatException("不支持此文件格式");
             if (!save && !File.Exists(path))
                 throw new FileNotFoundException("找不到所选文件");
+            var source = mode == FileModeChoice.Chart ? history.Resolve(path) : null;
             void Apply()
             {
                 if (save && smoke)
@@ -217,14 +221,16 @@ public partial class Studio
                     Background(path);
                     ShowBackground(true);
                 }
+                else if (source != null)
+                    Open(source);
                 else
-                    Open(path);
+                    ChangeTrack(path);
                 recentFolder = Path.GetDirectoryName(path);
             }
             if (save && File.Exists(path))
                 Confirm("覆盖已有文件？", Path.GetFileName(path) + "  ·  覆盖前将自动备份。", "覆盖", Apply, d.Close);
-            else if (!save && doc.Dirty && (welcome != null || path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
-                Confirm("放弃未保存的更改？", "打开 " + Path.GetFileName(path) + " 将替换当前谱面。", "放弃并打开", Apply, d.Close);
+            else if (source != null && doc.Dirty && (welcome != null || source.ChartFile != null))
+                Confirm("放弃未保存的更改？", "打开 " + Path.GetFileName(source.ChartFile ?? path) + " 将替换当前谱面。", "放弃并打开", Apply, d.Close);
             else
             {
                 Apply();
