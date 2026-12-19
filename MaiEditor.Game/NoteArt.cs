@@ -3,11 +3,17 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+    // 轮廓跟随原物件的出场与淡出，只有被删除物件的内部贴图变淡。
+    readonly record struct NoteHighlight(string? Edge, bool Removed = false)
+    {
+        public float Fill => Removed ? .30f : 1;
+    }
+
     readonly Dictionary<string, Texture[]> holdSlices = [];
     partial void ChangeEdge(string name, Vector2 position, float width, float angle, float opacity, bool mirror, string colour);
     partial void HoldEdge(string name, Vector2 mid, Vector2 dir, float body, float unit, float angle, float opacity, string colour);
 
-    void HoldBody(string name, Vector2 head, Vector2 tail, float width, float alpha, string? edge = null)
+    void HoldBody(string name, Vector2 head, Vector2 tail, float width, float alpha, NoteHighlight highlight = default)
     {
         var texture = Skin(name);
         if (!holdSlices.TryGetValue(name, out var parts))
@@ -21,7 +27,8 @@ public partial class Studio
         var mid = (head + tail) / 2;
         var dir = (head - centre).Normalized();
         float angle = Angle(dir) + 90;
-        if (edge != null) HoldEdge(name, mid, dir, body, unit, angle, alpha, edge);
+        if (highlight.Edge is { } edge) HoldEdge(name, mid, dir, body, unit, angle, alpha, edge);
+        alpha *= highlight.Fill;
         for (int i = 0; i < 3; i++)
         {
             var point = mid + dir * ((1 - i) * (body + cap) / 2);
@@ -29,7 +36,7 @@ public partial class Studio
         }
     }
 
-    void DrawTouch(Chart map, Note n, Vector2 point, double now, double wait, string? edge)
+    void DrawTouch(Chart map, Note n, Vector2 point, double now, double wait, NoteHighlight highlight)
     {
         float opacity = (float)Math.Clamp((now - n.Time + wait) / (.2 * wait), 0, 1);
         float gap = (float)(.226 + Math.Clamp(.42 - Math.Exp(4 * (now - n.Time) / wait - .85), 0, .4)) * R / 4.8f;
@@ -38,8 +45,8 @@ public partial class Studio
         void DrawPart(string name, Vector2 pos, float angle = 0)
         {
             var width = scale * Skin(name).Width;
-            if (edge != null) ChangeEdge(name, pos, width, angle, opacity, false, edge);
-            Pic(name, pos.X, pos.Y, width, angle, opacity);
+            if (highlight.Edge is { } edge) ChangeEdge(name, pos, width, angle, opacity, false, edge);
+            Pic(name, pos.X, pos.Y, width, angle, opacity * highlight.Fill);
         }
         if (n.IsHold && n.Time - now < wait * .8)
         {
@@ -59,7 +66,7 @@ public partial class Studio
 #endif
                 });
             if (frame > 0)
-                Draw(border, point.X, point.Y, border.Width * scale, border.Height * scale, bright, opacity);
+                Draw(border, point.X, point.Y, border.Width * scale, border.Height * scale, bright, opacity * highlight.Fill);
         }
         if (!n.IsHold)
         {

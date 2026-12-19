@@ -79,6 +79,9 @@ public partial class Studio
                     var p = KeyAt(n, "", 1.079f);
                     Label(n.ToString(), p.X, p.Y, 14, muted, true, true);
                 }
+            // 单盘在新版下方保留删除项。双盘只在原稿侧显示，右侧可以单独核对实际谱面。
+            if (state.Single && !old && state.Removed.Count > 0)
+                DrawMapNotes(state.Previous, reviewDisplayTime, arcs, state.BeforeNotes, state.Removed);
             arcs = DrawMapNotes(map, reviewDisplayTime, arcs, old ? state.BeforeNotes : state.AfterNotes);
             if (!full) DrawReviewSelection(old);
             if (old)

@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612192308_review_ghosts](2026-12/202612192308_review_ghosts/task.md) · 审阅中删除项红色描边、半透明填充与新版重叠点选。
+
 - [202612192256_chat_grouping](2026-12/202612192256_chat_grouping/task.md) · 聊天栏和房间面板的连续消息合并、滚动署名与秒级时间。
 
 - [202612192105_portable_chart](2026-12/202612192105_portable_chart/task.md) · Windows 便携谱面包、拖放、可选素材和审阅记录。

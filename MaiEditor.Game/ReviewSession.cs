@@ -21,7 +21,8 @@ public partial class Studio
         public ReviewFilter Filter;
         public Chart Previous = new();
         public ChartChange[] Changes = [];
-        public Dictionary<Note, string> BeforeNotes = new(ReferenceEqualityComparer.Instance), AfterNotes = new(ReferenceEqualityComparer.Instance);
+        public readonly List<Note> Removed = [];
+        public readonly Dictionary<Note, NoteHighlight> BeforeNotes = new(ReferenceEqualityComparer.Instance), AfterNotes = new(ReferenceEqualityComparer.Instance);
         public ReviewRow[] Rows = [];
         public ReviewMark[] Threads = [];
         public ReviewMarker[] Pins = [];
@@ -111,13 +112,19 @@ public partial class Studio
         state.ComparedChart = chart;
         state.Changes = ChartComparison.Fields(baseline, doc, doc.Level)
             .Concat(ChartComparison.Compare(state.Previous, chart)).ToArray();
+        state.Removed.Clear();
         state.BeforeNotes.Clear();
         state.AfterNotes.Clear();
         foreach (var change in state.Changes)
         {
             if (change.Before is { Index: >= 0 } a)
-                state.BeforeNotes.Add(state.Previous.Notes[a.Index], change.Kind == ChangeKind.Removed ? removedColour : changeColour);
-            if (change.After is { Index: >= 0 } b) state.AfterNotes.Add(chart.Notes[b.Index], changeColour);
+            {
+                var note = state.Previous.Notes[a.Index];
+                bool removed = change.Kind == ChangeKind.Removed;
+                if (removed) state.Removed.Add(note);
+                state.BeforeNotes.Add(note, new(removed ? removedColour : changeColour, removed));
+            }
+            if (change.After is { Index: >= 0 } b) state.AfterNotes.Add(chart.Notes[b.Index], new(changeColour));
         }
         UpdateReviewRows(state);
         EnsureReviewLength();

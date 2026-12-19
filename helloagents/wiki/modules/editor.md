@@ -146,7 +146,7 @@ Timing 页面打开 BpmDialog。后台读取当前 Waveform，按音轨时长与
 
 ## Review
 
-`ChartComparison` 按难度匹配原稿和正在编辑的文档。`ReviewOutline` 按贴图可见轮廓绘制新增、变更和已删除物件。`ReviewList` 仅创建可见行。按住 Tab 查看原稿，切换并排时两盘共用音频和播放时钟。Ctrl+Alt+M 从当前物件或时间发起讨论。`ReviewStorage` 单独保存批注及两版内容，房间内通过聊天分享经过明确确认的静态版本。
+`ChartComparison` 按难度匹配原稿和正在编辑的文档。`ReviewOutline` 按贴图可见轮廓绘制新增、变更和已删除物件。`NoteHighlight` 将轮廓和填充分开，删除项的贴图沿用原淡入淡出并乘以 0.3。单盘在新版下先绘制删除提示，再清空该层的命中和引导星。双盘仅原稿保留删除项的定位与批注。`ReviewList` 仅创建可见行。按住 Tab 查看原稿，切换并排时两盘共用音频和播放时钟。Ctrl+Alt+M 从当前物件或时间发起讨论。`ReviewStorage` 单独保存批注及两版内容，房间内通过聊天分享经过明确确认的静态版本。
 
 ## 导入与导出
 

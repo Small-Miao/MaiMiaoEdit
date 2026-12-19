@@ -214,8 +214,8 @@ public partial class Studio
             {
                 detail.Text = note == null ? "在谱面上检查改动" : $"{note.Kind}   ·   {Stamp(note.Time)}   ·   {ShortReviewText(note.Raw, 24)}";
                 hint.Text = app.ReviewReadOnly ? "点击右侧条目定位   ·   原稿只读" :
-                    state.Single && app.ShowingOriginal ? "切回新版即可编辑    ·    红色描边表示删除" :
-                    "绿色描边表示改动    ·    红色描边表示删除    ·    右键添加批注";
+                    state.Single && app.ShowingOriginal ? "切回新版即可编辑    ·    红边虚影表示删除" :
+                    "绿色描边表示改动    ·    红边虚影表示删除    ·    右键添加批注";
             }
         }
     }

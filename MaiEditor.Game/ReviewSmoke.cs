@@ -24,6 +24,8 @@ public partial class Studio
         ReviewRow slide = null!;
         ReviewMark mark = null!;
         DialogField[] Fields() => dialogs.Peek().Card.Children.OfType<DialogField>().ToArray();
+        bool Drawn(Texture texture, float min, float max) =>
+            pool.Take(used).Any(s => ReferenceEquals(s.Texture, texture) && s.Alpha >= min && s.Alpha <= max);
         void Pick(string file)
         {
             Fields().Last().Text = file;
@@ -39,8 +41,13 @@ public partial class Studio
             w.Check(review!.Baseline == next.SavedText && review.Baseline != next.Text, "基线取最近一次磁盘存档");
             slide = review.Rows.First(r => r.Change?.After?.Raw == "5p1[4:2]");
             w.Check(slide.Change?.Before?.Raw == "5-1[4:2]", "新旧 Slide 一一对应");
-            w.Check(review.BeforeNotes[review.Previous.Notes.Single(n => n.Raw == "8h[4:1]")] == removedColour &&
-                review.AfterNotes.Values.All(v => v == changeColour), "删除为红色，新增和修改为绿色轮廓");
+            var deleted = review.Previous.Notes.Single(n => n.Raw == "8h[4:1]");
+            w.Check(review.BeforeNotes[deleted] == new NoteHighlight(removedColour, true) && review.Removed.Contains(deleted) &&
+                review.AfterNotes.Values.All(v => v == new NoteHighlight(changeColour)), "删除为红色，新增和修改为绿色轮廓");
+            w.Check(holdSlices["hold_each"].All(t => Drawn(t, .28f, .31f) && Drawn(t, .93f, 1)) &&
+                outlinedHolds["hold_each"].All(t => Drawn(t, .93f, 1)), "删除 Hold 三段填充变淡，描边和新版实物保持亮度");
+            w.Check(!targets.Any(t => ReferenceEquals(t.n, deleted)) && !markerTargets.Any(t => ReferenceEquals(t.Note, deleted)),
+                "新版删除提示不抢占选择和拖动");
             w.Click(new(ReviewLeft + 87, ReviewListTop + Array.IndexOf(review.Rows, slide) * reviewRowHeight + 22));
         });
         w.Until("点击改动卡片跳到对应音符", () => review!.Selected == slide && focus?.Raw == "5p1[4:2]" && Math.Abs(Time - 1000) < 5);
@@ -94,6 +101,8 @@ public partial class Studio
         w.Do(() =>
         {
             w.Check(newCentre == centre && R == newRadius, "Tab 对照保持圆盘中心与缩放不变");
+            w.Check(originalHits.Any(t => t.Note.Raw == "8h[4:1]") && Drawn(holdSlices["hold_each"][0], .28f, .31f),
+                "原稿中半透明删除项仍能定位和批注");
             string earlier = doc.Text;
             w.Press(Key.Delete);
             w.Check(earlier == doc.Text && !ReviewEditing, "临时对照时禁止删除新版");
@@ -127,6 +136,8 @@ public partial class Studio
         w.Until("展开并排双盘", () => reviewDiscCount == 2 && ReviewEditing);
         w.Do(() => w.Check(markerTargets.Count(x => x.Note == focus) == 1 && targets.Count(x => x.n == focus) > 1,
             "Slide 可点击整条轨迹，选框只出现一次"));
+        w.Do(() => w.Check(pool.Take(used).Where(s => s.Texture == holdSlices["hold_each"][0] && s.Alpha < .4f)
+            .Select(s => s.X < (originalCentre.X + centre.X) / 2).SequenceEqual([true]), "双盘只在原稿侧绘制删除提示"));
         w.Shot("dual");
         w.Do(() => w.Press(Key.F5));
         w.Until("F5 双盘共用音轨和播放头", () => Playing && full && reviewDiscCount == 2 && reviewDisplayTime == VisualTime);
@@ -174,9 +185,11 @@ public partial class Studio
             SelectReviewRow(review.Rows.First(r => r.Change?.Before?.Raw == "8h[4:1]"));
         });
         w.Do(() => w.Click(new(ReviewLeft - 362, H - 85)));
-        w.Until("一次还原删除的 Hold", () => chart.Notes.Any(n => n.Raw == "8h[4:1]") && chart.Notes.Any(n => n.Raw == "B7"));
+        w.Until("一次还原删除的 Hold", () => chart.Notes.Any(n => n.Raw == "8h[4:1]") && chart.Notes.Any(n => n.Raw == "B7") &&
+            review!.Removed.All(n => n.Raw != "8h[4:1]"));
         w.Do(() => w.Press(Key.Z, true));
-        w.Until("撤销还原，保留其他编辑", () => chart.Notes.All(n => n.Raw != "8h[4:1]") && chart.Notes.Any(n => n.Raw == "B7"));
+        w.Until("撤销还原，保留其他编辑", () => chart.Notes.All(n => n.Raw != "8h[4:1]") && chart.Notes.Any(n => n.Raw == "B7") &&
+            review!.Removed.Any(n => n.Raw == "8h[4:1]"));
         w.Do(() => { Seek(780); w.Click(new(W - 128, NoteTracks.Bottom + 31)); });
         w.Until("从列表保存审阅", () => modal && dialogs.Peek().Submit != null);
         w.Do(() => w.InDialog(120, 224));
@@ -206,6 +219,32 @@ public partial class Studio
             w.Move(new(51, 300));
         });
         w.Shot("opened");
+        w.Do(() =>
+        {
+            var old = Document.Set(Document.Empty, "inote_5", "(120){4},,1/1/3x/5-1[4:2]/A8/Ch[4:2],,,,,E");
+            StartDocument(new Document(Document.Set(old, "inote_5", "(120){4},,1,,,,,E")), null, 1);
+            review = new(old, doc.Text);
+            EnterReview();
+            Seek(865);
+        });
+        w.Until("同拍删除和保留的物件分别匹配", () => review!.Removed.Count == 5 && Math.Abs(reviewDisplayTime - 865) < 9);
+        w.Do(() =>
+        {
+            w.Check(targets.Count == 1 && ReferenceEquals(targets[0].n, chart.Notes[0]) && PickDisc(targets[0].p) != null,
+                "同轨重叠时优先命中新版 Tap，删除的轨迹不参与命中");
+            w.Check(Drawn(Skin("tap"), .93f, 1) && Drawn(Skin("tap_each"), .28f, .31f) && Drawn(Skin("tap_ex"), .28f, .31f),
+                "同位 Tap 仍明亮，删除的 Tap 与 EX 叠层变淡");
+            w.Check(Drawn(Skin("touch_each"), .28f, .31f) && Drawn(Skin("touchhold_0"), .28f, .31f),
+                "删除 Touch 和 Touch Hold 各部位变淡");
+            // 滑轨出场有独立淡入，红边保留当帧亮度，箭头只取其三成。
+            float arrow = pool.Take(used).Where(s => s.Texture == Skin("slide")).Select(s => s.Alpha).DefaultIfEmpty().Max();
+            float edge = pool.Take(used).Where(s => s.Texture == ChangeMask("slide")).Select(s => s.Alpha).DefaultIfEmpty().Max();
+            w.Check(Drawn(Skin("star_each"), .28f, .31f) && edge > .5f && Math.Abs(arrow - edge * .3f) < .0001f,
+                $"删除的星头和箭头变淡，轨迹保留出场动画（填充 {arrow:0.000}，描边 {edge:0.000}）");
+        });
+        w.Shot("deleted");
+        w.Do(() => Seek(1750));
+        w.Until("删除 Slide 的引导星仅作半透明提示", () => Drawn(Skin("star"), .28f, .31f) && targets.Count == 0 && guideStars.Count == 0);
         w.Do(() =>
         {
             var path = args.FirstOrDefault(s => !s.StartsWith("--", StringComparison.Ordinal));

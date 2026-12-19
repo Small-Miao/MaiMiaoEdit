@@ -139,21 +139,23 @@ public partial class Studio
     readonly HashSet<Note> markedHeads = new(ReferenceEqualityComparer.Instance);
 #endif
     // 单机、协作和审阅共用物件渲染。双盘共用圆弧对象池，各自在自己的盘心绘制。
-    int DrawMapNotes(Chart map, double now, int arcCount, Dictionary<Note, string>? differences)
+    int DrawMapNotes(Chart map, double now, int arcCount, Dictionary<Note, NoteHighlight>? differences,
+        List<Note>? ghosts = null)
     {
+        var notes = ghosts ?? map.Notes;
         float arcDepth = .5f - used;
         if (arcCount == 0 && eachLayer.Depth != arcDepth)
             ui.ChangeChildDepth(eachLayer, arcDepth);
         Note? previous = null;
         double afterSlide = Math.Max(320, Math.Max(cfg.StarTrail, cfg.StarLinger));
-        foreach (var n in map.Notes)
+        foreach (var n in notes)
         {
             if (n.End < now - afterSlide)
                 continue;
             var wait = Lead(n, cfg);
             if (n.Time - now > wait)
                 continue;
-            if (n.Each && cfg.Each && !n.Touch && !n.Hidden && n.Time >= now)
+            if (ghosts == null && n.Each && cfg.Each && !n.Touch && !n.Hidden && n.Time >= now)
             {
                 if (previous != null && previous.Time == n.Time)
                 {
@@ -165,24 +167,25 @@ public partial class Studio
                 previous = n;
             }
             foreach (var s in n.Slides)
-                Trace(n, s, now, differences?.GetValueOrDefault(n));
+                Trace(n, s, now, differences?.GetValueOrDefault(n) ?? default);
         }
 #if !ANDROID
         int headStart = targets.Count;
 #endif
         foreach (var star in guideStars)
         {
-            if (differences?.GetValueOrDefault(star.Note) is { } colour)
+            var highlight = differences?.GetValueOrDefault(star.Note) ?? default;
+            if (highlight.Edge is { } colour)
                 ChangeEdge(star.Skin, star.Position, star.Width, star.Angle, star.Opacity, false, colour);
-            Pic(star.Skin, star.Position.X, star.Position.Y, star.Width, star.Angle, star.Opacity, tint: star.Slide.Mine ? mineTint : bright);
+            Pic(star.Skin, star.Position.X, star.Position.Y, star.Width, star.Angle, star.Opacity * highlight.Fill, tint: star.Slide.Mine ? mineTint : bright);
             targets.Add((star.Position, star.Note));
         }
         eachLayer.Alpha = arcCount > 0 ? 1 : 0;
         for (int i = arcCount; i < eachLayer.Count; i++)
             eachLayer[i].Alpha = 0;
-        for (int i = map.Notes.Count - 1; i >= 0; i--)
+        for (int i = notes.Count - 1; i >= 0; i--)
         {
-            var n = map.Notes[i];
+            var n = notes[i];
             if (n.End < now - 320)
                 continue;
             var wait = Lead(n, cfg);
@@ -191,11 +194,12 @@ public partial class Studio
             double dist = 4.8 + (now - n.Time) * Speed(n, cfg) / 1000;
             float f = (float)Math.Clamp(dist / 4.8, 1.225 / 4.8, 1);
             float a = track.IsRunning || full ? 1 : .96f;
+            var highlight = differences?.GetValueOrDefault(n) ?? default;
             double past = now - n.Time - n.Hold;
             if (past > 0)
             {
                 var q = KeyAt(n.Lane, n.Zone);
-                if (n.Mine)
+                if (n.Mine || highlight.Removed)
                     continue;
                 if (cfg.Markers && past < 180)
                     Ring(q.X, q.Y, (float)(25 + past / 6), n.Flags.Contains('b') ? gold : cyan, 32, 1 - (float)(past / 180));
@@ -211,21 +215,20 @@ public partial class Studio
             targets.Add((p, n));
             var variant = n.Flags.Contains('b') ? "_break" : n.Each ? "_each" : "";
             float w = R * (1.22f / 4.8f) * (float)Math.Clamp(dist * .4 + .51, .001, 1);
-            var changed = differences?.GetValueOrDefault(n);
             if (differences == null && selected.Contains(n))
                 Ring(p.X, p.Y, w * .8f, bright, 16);
             if (n.Mine)
-                Ring(p.X, p.Y, w * .6f, mineTint, 32);
+                Ring(p.X, p.Y, w * .6f, mineTint, 32, highlight.Fill);
             if (n.Touch)
             {
-                DrawTouch(map, n, p, now, wait, changed);
+                DrawTouch(map, n, p, now, wait, highlight);
             }
             else if (n.IsHold)
             {
                 var tail = KeyAt(n.Lane, "", Math.Clamp((float)(1 + (now - n.Time - n.Hold) * Speed(n, cfg) / 4800), 1.225f / 4.8f, 1));
-                HoldBody("hold" + variant + (now >= n.Time ? "_on" : ""), p, tail, w, a, changed);
+                HoldBody("hold" + variant + (now >= n.Time ? "_on" : ""), p, tail, w, a, highlight);
                 if (n.Flags.Contains('x'))
-                    HoldBody("hold_ex", p, tail, w, a);
+                    HoldBody("hold_ex", p, tail, w, a * highlight.Fill);
             }
             else
             {
@@ -237,13 +240,21 @@ public partial class Studio
                     if (cfg.Spin)
                         angle = StarAngle(n, now);
                 }
-                if (changed != null) ChangeEdge(type + variant + duo, p, w, angle, a, false, changed);
+                if (highlight.Edge is { } edge) ChangeEdge(type + variant + duo, p, w, angle, a, false, edge);
+                a *= highlight.Fill;
                 Pic(type + variant + duo, p.X, p.Y, w, angle, a, tint: n.Mine ? mineTint : bright);
                 if (n.Flags.Contains('x'))
                     Pic(type + "_ex" + duo, p.X, p.Y, w * Skin(type + "_ex" + duo).Width / Skin(type + variant + duo).Width, angle, a);
             }
         }
 #if !ANDROID
+        if (ghosts != null)
+        {
+            // 单盘的删除提示只参与绘制，不能选中、抢占拖动或为新版重复生成引导星。
+            targets.Clear();
+            guideStars.Clear();
+            return arcCount;
+        }
         markerTargets.Clear();
         markedHeads.Clear();
         if (InRoom || differences != null)
@@ -277,7 +288,7 @@ public partial class Studio
         }
         return (float)((now - n.Time) * .18 * rate);
     }
-    void Trace(Note n, Slide s, double now, string? edge)
+    void Trace(Note n, Slide s, double now, NoteHighlight highlight)
     {
         var frame = new SlideFrame(now - n.Time - s.Delay, s.Duration, cfg.StarTrail, cfg.StarLinger);
         if (frame.Finished)
@@ -304,8 +315,8 @@ public partial class Studio
                     bool wifi = bar.Wifi >= 0;
                     var name = wifi ? "wifi" + variant + "_" + bar.Wifi : "slide" + variant;
                     var texture = Skin(name);
-                    if (edge != null) ChangeEdge(name, p, texture.Width * R / 480, bar.Angle, appear * opacity, wifi, edge);
-                    var sprite = Draw(texture, p.X, p.Y, texture.Width * R / 480, texture.Height * R / 480, s.Mine ? mineTint : bright, appear * opacity, bar.Angle);
+                    if (highlight.Edge is { } edge) ChangeEdge(name, p, texture.Width * R / 480, bar.Angle, appear * opacity, wifi, edge);
+                    var sprite = Draw(texture, p.X, p.Y, texture.Width * R / 480, texture.Height * R / 480, s.Mine ? mineTint : bright, appear * opacity * highlight.Fill, bar.Angle);
                     if (wifi)
                         sprite.Scale = new(-1, 1);
                     targets.Add((p, n));
