@@ -148,16 +148,19 @@ public partial class Studio
             Add(rail = new Container { Width = reviewRail, Height = 421, Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft });
             rail.Add(Block(7, 0, reviewRail - 9, rail.Height, panel, .86f));
             string[] captions = ["选择", "Tap", "Hold", "Slide", "Touch", "T-Hold", "Simai"];
-            string[] icons = ["", "tap", "hold", "star", "touch", "touchhold_0", ""];
             for (int i = 0; i < tools.Length; i++)
             {
                 var cmd = i == 6 ? Cmd.Text : (Cmd)((int)Cmd.Select + i);
                 IconUsage symbol = i == 0 ? FontAwesome.Solid.MousePointer : i == 6 ? FontAwesome.Solid.Code : FontAwesome.Solid.Circle;
                 var button = tools[i] = new QuietAction(captions[i], 11, 11 + 58 * i, 94, 50, () => Run(() => app.RunCommand(cmd)), symbol, cyan, 15);
                 rail.Add(button);
-                if (icons[i].Length == 0) continue;
+                if (i is 0 or 6) continue;
                 button.Symbol!.Alpha = 0;
-                button.Add(new Sprite { Texture = app.Skin(icons[i]), Size = new(24), Origin = Anchor.Centre, Position = new(20, 25) });
+                var icon = app.NoteToolIcon(i);
+                icon.Size = new(24);
+                icon.Origin = Anchor.Centre;
+                icon.Position = new(20, 25);
+                button.Add(icon);
             }
             Add(context = new Container { RelativeSizeAxes = Axes.X, Height = reviewFooter, Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft });
             context.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("1C2421") });

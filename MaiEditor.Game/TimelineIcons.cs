@@ -5,7 +5,7 @@ public partial class Studio
     readonly List<(Note Note, float X, float Y, float Size)> timelineHits = [];
     Texture Glyph(Note n)
     {
-        string kind = n.Touch ? n.IsHold ? "touchhold" : "touch" : n.Star ? "star" : n.IsHold ? "hold" : "tap";
+        string kind = n.Star ? "star" : n.IsHold ? "hold" : "tap";
         return Paint("timeline/" + kind, 96, 96, g =>
         {
 #if ANDROID
@@ -42,13 +42,6 @@ public partial class Studio
                 g.FillRectangle(cut, 25, 42, 46, 12);
             if (kind == "star")
                 g.FillEllipse(cut, 38, 38, 20, 20);
-            if (kind == "touch")
-                g.FillEllipse(cut, 33, 33, 30, 30);
-            if (kind == "touchhold")
-            {
-                g.FillRectangle(cut, 17, 43, 62, 10);
-                g.FillRectangle(cut, 43, 17, 10, 62);
-            }
 #endif
         });
     }
@@ -75,9 +68,17 @@ public partial class Studio
             if (selected.Contains(n) || session?.Current == n)
                 Dot(x, y, size * .61f, cyan, moving ? .35f : 1);
             Dot(x, y, size * .51f, ink);
-            Draw(Glyph(n), x, y, size, size, TrackColour(n), moving ? .45f : n.Hidden ? .35f : 1);
+            float opacity = moving ? .45f : n.Hidden ? .35f : 1;
+            if (n.Touch)
+            {
+                if (n.Mine || n.Flags.Contains('b'))
+                    Ring(x, y, size * .48f, TrackColour(n), 16, opacity);
+                DrawTouchIcon(n, new(x, y), size, opacity);
+            }
+            else
+                Draw(Glyph(n), x, y, size, size, TrackColour(n), opacity);
             if (n.DoubleStar)
-                Draw(Glyph(n), x, y, size, size, TrackColour(n), moving ? .45f : n.Hidden ? .35f : 1, 36);
+                Draw(Glyph(n), x, y, size, size, TrackColour(n), opacity, 36);
             if (n.Flags.Contains('x'))
                 Dot(x, y, 1.6f, bright);
         }
@@ -253,7 +254,8 @@ public partial class Studio
         else if (drag is "move" or "lane" or "track")
         {
             Dot(x, y, size * .68f, cyan, .24f);
-            Draw(Glyph(n), x, y, size, size, cyan, .85f);
+            if (n.Touch) DrawTouchIcon(n, new(x, y), size, .85f);
+            else Draw(Glyph(n), x, y, size, size, cyan, .85f);
         }
     }
     static string TrackColour(Note n) => n.Mine ? mineTint : n.Flags.Contains('b') ? "FF6032" : n.Each ? gold : n.Touch || n.Star ? "27C4FF" : "FFADCB";

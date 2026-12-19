@@ -75,11 +75,10 @@ public partial class Studio
             ResetDrawing();
             timingIndex = -1;
         });
-        string[] icons = ["", "tap", "hold", "star", "touch", "touchhold_0"];
-        for (int i = 0; i < icons.Length; i++)
+        for (int i = 0; i < 6; i++)
         {
             int k = i;
-            var b = new EditorToolButton("", () => k == 0 ? new SpriteIcon { Icon = FontAwesome.Solid.MousePointer } : new Sprite { Texture = Skin(icons[k]), FillMode = FillMode.Fit }, () => null)
+            var b = new EditorToolButton("", () => k == 0 ? new SpriteIcon { Icon = FontAwesome.Solid.MousePointer } : NoteToolIcon(k), () => null)
             {
                 RelativeSizeAxes = Axes.None,
                 Size = new(208, 42),

@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612200111_touch_art](2026-12/202612200111_touch_art/task.md) · Touch 与 Touch Hold 完整拼合图标、八轨和拖动虚影。
+
 - [202612192347_release_windows_0120](2026-12/202612192347_release_windows_0120/task.md) · 发布 Windows 0.12.0，包含局域网协作、谱面包与审阅。
 
 - [202612192328_simai_grids](2026-12/202612192328_simai_grids/task.md) · 统一 Simai 标准拍格，修复注释拆格并同步谱面包新版。

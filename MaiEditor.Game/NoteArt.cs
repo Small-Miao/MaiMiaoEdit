@@ -74,13 +74,8 @@ public partial class Studio
             if (count > 1)
                 DrawPart("touch_border_" + Math.Min(count, 3) + variant, point);
         }
-        DrawPart("touch_point" + variant, point);
-        for (int k = 0; k < 4; k++)
-        {
-            int degrees = 90 * k + (n.IsHold ? 45 : 0);
-            var v = Geometry.Polar(degrees * Math.PI / 180, gap);
-            DrawPart(n.IsHold ? "touchhold_" + k : "touch" + variant, point + new Vector2(v.X, v.Y), 180 + degrees);
-        }
+        foreach (var piece in TouchPieces(n.IsHold, n.Each))
+            DrawPart(piece.Name, point + piece.Direction * gap, piece.Angle);
         if (!n.IsHold && now - n.Time > -20)
             DrawPart("touch_just", point);
     }

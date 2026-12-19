@@ -106,6 +106,21 @@ public partial class Studio
         Shot("begin");
         Do(() =>
         {
+            foreach (int index in new[] { 4, 5 })
+            {
+                using var icon = NoteToolIcon(index);
+                var pieces = ((Container)icon).Children.OfType<Sprite>().ToArray();
+                var centre = pieces.Single(p => p.Position == Vector2.Zero);
+                var petals = pieces.Where(p => p != centre).ToArray();
+                Check(centre.Texture == Skin("touch_point") && petals.Length == 4 &&
+                    petals.Select(p => p.Position).Distinct().Count() == 4 &&
+                    Enumerable.Range(0, 4).All(i => petals[i].Texture == Skin(index == 4 ? "touch" : "touchhold_" + i)
+                        && petals[i].Rotation == 180 + i * 90 + (index == 5 ? 45 : 0)),
+                    index == 4 ? "Touch 四向扇片和中心点" : "Touch Hold 四色扇片和中心点");
+            }
+        });
+        Do(() =>
+        {
             Click(At(1500));
             Check(focus?.Raw == "1" && pickGroup.Count == 3, "Tap 与双分支起滑点重叠");
             Click(At(1500));

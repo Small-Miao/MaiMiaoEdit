@@ -259,7 +259,7 @@ public partial class Studio
             if (n.IsHold && !n.Touch)
                 HoldBody("hold", head, At(n.End), R * .23f, .55f);
             else if (n.Touch)
-                Draw(Glyph(n), head.X, head.Y, R * .21f, R * .21f, cyan, .75f);
+                DrawTouchIcon(n, head, R * .25f, .75f);
             else if (!SlideDrag && !n.Hidden)
                 Pic(n.Star ? "star" : "tap", head.X, head.Y, R * .23f, 0, .6f);
             if (!SlideDrag)
