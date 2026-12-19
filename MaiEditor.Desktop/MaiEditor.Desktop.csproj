@@ -11,6 +11,7 @@
     <ProjectReference Include="../MaiEditor.Game/MaiEditor.Game.csproj" />
     <Content Include="../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/MaiEditor-功能介绍.md" Link="MaiEditor-功能介绍.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../helloagents/wiki/协作与审阅.md" Link="协作与审阅.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/CHANGELOG.md" Link="CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Skin/*.png;../SFX/*.wav;../MaiEditor.Resources/*" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../tools/ReadSlideGeometry.ps1" Link="Sources/ReadSlideGeometry.ps1" CopyToOutputDirectory="PreserveNewest" />

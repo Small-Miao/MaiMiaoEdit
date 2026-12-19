@@ -21,6 +21,7 @@ public partial class Studio
         ShowHome(false, false);
         Shot("home", () =>
         {
+            if (modal) throw new InvalidOperationException("启动不应自动弹出更新日志");
             ShowChangelog();
             var view = Current();
             Shot("listing", () =>
@@ -54,6 +55,9 @@ public partial class Studio
                         Shot("editor", () =>
                         {
                             ShowChangelog();
+                            if (modal) throw new InvalidOperationException("编辑器不能打开更新日志");
+                            ShowHome(false, true);
+                            ShowChangelog();
                             var editor = Current();
                             editor.Select(ReleaseNotes.All.Value.Count - 1);
                             Shot("oldest", () =>
@@ -63,6 +67,8 @@ public partial class Studio
                                 {
                                     editor.Back();
                                     editor.Back();
+                                    if (modal || welcome == null) throw new InvalidOperationException("未回到欢迎页");
+                                    EnterEditor();
                                     if (modal || welcome != null || page != 1 || !doc.Dirty || doc.Text != source)
                                         throw new InvalidOperationException("未恢复编辑状态");
                                     File.WriteAllText(Path.Combine(root, "result.txt"),

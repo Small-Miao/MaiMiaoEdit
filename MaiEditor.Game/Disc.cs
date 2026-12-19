@@ -5,9 +5,9 @@ public partial class Studio
 {
     readonly Dictionary<(Slide, int), Geometry> shapes = [];
 
-    readonly List<(Vector2 p, Note n)> targets = [];
-    float R = 232;
-    Vector2 centre;
+    List<(Vector2 p, Note n)> targets => ui.Targets;
+    float R { get => ui.Radius; set => ui.Radius = value; }
+    Vector2 centre { get => ui.Centre; set => ui.Centre = value; }
     Vector2 OnDisc(System.Numerics.Vector2 v, float r = 1) => centre + new Vector2(v.X, v.Y) * R * r;
     Vector2 KeyAt(int lane, string zone = "", float r = 1) => OnDisc(Geometry.Key(lane, zone), r);
     static float Angle(Vector2 d) => (float)(Math.Atan2(d.Y, d.X) * 180 / Math.PI);
@@ -62,7 +62,7 @@ public partial class Studio
         for (int i = count; i < beatLayer.Count; i++)
             beatLayer[i].Alpha = 0;
     }
-    readonly Container<osu.Framework.Graphics.UserInterface.CircularProgress> eachLayer = new() { RelativeSizeAxes = Axes.Both };
+    Container<osu.Framework.Graphics.UserInterface.CircularProgress> eachLayer => ui.Arcs;
     // 圆弧从正上方顺时针绘制，反向短弧通过交换起点实现。
     void EachArc(int index, float angle, double sweep, float radius)
     {
@@ -117,13 +117,36 @@ public partial class Studio
             DrawDiscGhosts(now);
             return;
         }
-        int arcCount = 0;
+        DrawMapNotes(chart, now, 0, null);
+        if (!full && (pending.Active || drag == "brush" || activeNode != null))
+            Dot(centre.X, centre.Y, R * 1.13f, "000000", .66f);
+        DrawPlacementSnap();
+        if (PickingZones && pending.Active)
+            DrawZoneGuide();
+        DrawDraft();
+        DrawStroke();
+        DrawNodes();
+        DrawDiscGhosts(now);
+        if (drag != "brush" && !PickingZones && !full && page == 1 && tool > 0 && PlacementSnap(mouse) == null && Math.Abs((mouse - centre).Length - R) < 36 && tool < 4)
+        {
+            var p = KeyAt(Lane(mouse));
+            Pic(tool == 3 ? "star" : tool == 2 ? "hold" : "tap", p.X, p.Y, 50, 0, .48f);
+        }
+    }
+#if !ANDROID
+    // 点击仍覆盖每一个轨迹箭头，选框和协作占用只标记可见的物件头或引导星。
+    readonly List<(Vector2 At, Note Note)> markerTargets = [];
+    readonly HashSet<Note> markedHeads = new(ReferenceEqualityComparer.Instance);
+#endif
+    // 单机、协作和审阅共用物件渲染。双盘共用圆弧对象池，各自在自己的盘心绘制。
+    int DrawMapNotes(Chart map, double now, int arcCount, Dictionary<Note, string>? differences)
+    {
         float arcDepth = .5f - used;
-        if (eachLayer.Depth != arcDepth)
+        if (arcCount == 0 && eachLayer.Depth != arcDepth)
             ui.ChangeChildDepth(eachLayer, arcDepth);
         Note? previous = null;
         double afterSlide = Math.Max(320, Math.Max(cfg.StarTrail, cfg.StarLinger));
-        foreach (var n in chart.Notes)
+        foreach (var n in map.Notes)
         {
             if (n.End < now - afterSlide)
                 continue;
@@ -142,19 +165,24 @@ public partial class Studio
                 previous = n;
             }
             foreach (var s in n.Slides)
-                Trace(n, s, now);
+                Trace(n, s, now, differences?.GetValueOrDefault(n));
         }
+#if !ANDROID
+        int headStart = targets.Count;
+#endif
         foreach (var star in guideStars)
         {
+            if (differences?.GetValueOrDefault(star.Note) is { } colour)
+                ChangeEdge(star.Skin, star.Position, star.Width, star.Angle, star.Opacity, false, colour);
             Pic(star.Skin, star.Position.X, star.Position.Y, star.Width, star.Angle, star.Opacity, tint: star.Slide.Mine ? mineTint : bright);
             targets.Add((star.Position, star.Note));
         }
         eachLayer.Alpha = arcCount > 0 ? 1 : 0;
         for (int i = arcCount; i < eachLayer.Count; i++)
             eachLayer[i].Alpha = 0;
-        for (int i = chart.Notes.Count - 1; i >= 0; i--)
+        for (int i = map.Notes.Count - 1; i >= 0; i--)
         {
-            var n = chart.Notes[i];
+            var n = map.Notes[i];
             if (n.End < now - 320)
                 continue;
             var wait = Lead(n, cfg);
@@ -183,18 +211,19 @@ public partial class Studio
             targets.Add((p, n));
             var variant = n.Flags.Contains('b') ? "_break" : n.Each ? "_each" : "";
             float w = R * (1.22f / 4.8f) * (float)Math.Clamp(dist * .4 + .51, .001, 1);
-            if (selected.Contains(n))
+            var changed = differences?.GetValueOrDefault(n);
+            if (differences == null && selected.Contains(n))
                 Ring(p.X, p.Y, w * .8f, bright, 16);
             if (n.Mine)
                 Ring(p.X, p.Y, w * .6f, mineTint, 32);
             if (n.Touch)
             {
-                DrawTouch(n, p, now, wait);
+                DrawTouch(map, n, p, now, wait, changed);
             }
             else if (n.IsHold)
             {
                 var tail = KeyAt(n.Lane, "", Math.Clamp((float)(1 + (now - n.Time - n.Hold) * Speed(n, cfg) / 4800), 1.225f / 4.8f, 1));
-                HoldBody("hold" + variant + (now >= n.Time ? "_on" : ""), p, tail, w, a);
+                HoldBody("hold" + variant + (now >= n.Time ? "_on" : ""), p, tail, w, a, changed);
                 if (n.Flags.Contains('x'))
                     HoldBody("hold_ex", p, tail, w, a);
             }
@@ -208,28 +237,24 @@ public partial class Studio
                     if (cfg.Spin)
                         angle = StarAngle(n, now);
                 }
+                if (changed != null) ChangeEdge(type + variant + duo, p, w, angle, a, false, changed);
                 Pic(type + variant + duo, p.X, p.Y, w, angle, a, tint: n.Mine ? mineTint : bright);
                 if (n.Flags.Contains('x'))
                     Pic(type + "_ex" + duo, p.X, p.Y, w * Skin(type + "_ex" + duo).Width / Skin(type + variant + duo).Width, angle, a);
             }
         }
-        if (!full && (pending.Active || drag == "brush" || activeNode != null))
-            Dot(centre.X, centre.Y, R * 1.13f, "000000", .66f);
-        DrawPlacementSnap();
-        if (PickingZones && pending.Active)
-            DrawZoneGuide();
-        DrawDraft();
-        DrawStroke();
-        DrawNodes();
-        DrawDiscGhosts(now);
-        if (drag != "brush" && !PickingZones && !full && page == 1 && tool > 0 && PlacementSnap(mouse) == null && Math.Abs((mouse - centre).Length - R) < 36 && tool < 4)
-        {
-            var p = KeyAt(Lane(mouse));
-            Pic(tool == 3 ? "star" : tool == 2 ? "hold" : "tap", p.X, p.Y, 50, 0, .48f);
-        }
+#if !ANDROID
+        markerTargets.Clear();
+        markedHeads.Clear();
+        if (InRoom || differences != null)
+            for (int i = targets.Count - 1; i >= headStart; i--)
+                if (markedHeads.Add(targets[i].n)) markerTargets.Add(targets[i]);
+#endif
+        return arcCount;
     }
+
     // 先完成各分支箭头，再绘制引导星，避免后画的轨迹遮住正在滑动的星星。
-    readonly List<(string Skin, Vector2 Position, float Width, float Angle, float Opacity, Note Note, Slide Slide)> guideStars = [];
+    List<(string Skin, Vector2 Position, float Width, float Angle, float Opacity, Note Note, Slide Slide)> guideStars => ui.Stars;
     const string mineTint = "AD92D8";
     Geometry PathFor(Slide s, int branch)
     {
@@ -252,7 +277,7 @@ public partial class Studio
         }
         return (float)((now - n.Time) * .18 * rate);
     }
-    void Trace(Note n, Slide s, double now)
+    void Trace(Note n, Slide s, double now, string? edge)
     {
         var frame = new SlideFrame(now - n.Time - s.Delay, s.Duration, cfg.StarTrail, cfg.StarLinger);
         if (frame.Finished)
@@ -277,7 +302,9 @@ public partial class Studio
                         continue;
                     var p = OnDisc(bar.Position);
                     bool wifi = bar.Wifi >= 0;
-                    var texture = Skin(wifi ? "wifi" + variant + "_" + bar.Wifi : "slide" + variant);
+                    var name = wifi ? "wifi" + variant + "_" + bar.Wifi : "slide" + variant;
+                    var texture = Skin(name);
+                    if (edge != null) ChangeEdge(name, p, texture.Width * R / 480, bar.Angle, appear * opacity, wifi, edge);
                     var sprite = Draw(texture, p.X, p.Y, texture.Width * R / 480, texture.Height * R / 480, s.Mine ? mineTint : bright, appear * opacity, bar.Angle);
                     if (wifi)
                         sprite.Scale = new(-1, 1);

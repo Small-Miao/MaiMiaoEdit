@@ -24,9 +24,6 @@ public partial class Studio
             case 4:
                 Verify();
                 break;
-            case 5:
-                Preferences();
-                break;
         }
         shiftX = shiftY = 0;
         if (drag is "range" or "box")
@@ -43,7 +40,7 @@ public partial class Studio
         }
         Panel(0, 240, T("物件工具", "Objects", "オブジェクト"));
         Label(title, 16, 195, 22, bright, true, false, 208);
-        Label(Path.GetFileName(audioFile) == "" ? "未载入音轨" : Path.GetFileName(audioFile), 16, 222, 14, muted, false, false, 208);
+        Label(AudioCaption == "" ? "未载入音轨" : AudioCaption, 16, 222, 14, muted, false, false, 208);
         Box(16, 247, 208, 1, line);
         string[] tools = [T("选择", "Select", "選択"), "Tap", "Hold", "Slide", "Touch", "Touch Hold"];
         for (int i = 0; i < tools.Length; i++)
@@ -165,6 +162,13 @@ public partial class Studio
     }
     void ReplaceOne(Note n, string raw)
     {
+#if !ANDROID
+        if (InRoom)
+        {
+            if (raw != n.Raw) RoomNotes([new(NoteIndex(n), raw, n.Time)]);
+            return;
+        }
+#endif
         Commit(Edits.Replace(body, n, raw));
         if (chart.Notes.FirstOrDefault(x => x.Position == n.Position) is { } changed)
             selected.Add(changed);
@@ -184,10 +188,10 @@ public partial class Studio
             float y = 303 + i++ * 51;
             Label("&" + key, 47, y + 18, 17, muted);
             var value = doc.Get(key);
-            Btn(value == "" ? "—" : value, 212, y, 440, () => Input(key, value, s => { doc.Set(key, s); Reload(); }));
+            Btn(value == "" ? "—" : value, 212, y, 440, () => Input(key, value, s => ApplySource(Document.Set(doc.Text, key, s))));
         }
         Btn("谱面整体 Offset   ·   毫秒", 45, 758, 606, () => OffsetDialog(false));
-        Btn("音频  /  " + Path.GetFileName(audioFile), 45, 668, 606, () => OpenDialog(1));
+        Btn("音频  /  " + AudioCaption, 45, 668, 606, () => OpenDialog(1));
         Btn("背景  /  " + Path.GetFileName(bgPath), 45, 713, 606, () => OpenDialog(2));
         Panel(left + 12, W - left - 12, T("谱面难度", "Difficulties", "難易度"));
         shiftX = left + 12 + (W - left - 733) / 2 - 695;
@@ -232,8 +236,7 @@ public partial class Studio
         }
         if (parser.Parse(other).Errors.Count > 0)
             throw new FormatException("同步失败");
-        doc.Change(Document.Set(Document.Set(doc.Text, key, other), "first_" + id, doc.Get("first_" + doc.Level, doc.Get("first", "0"))));
-        Reload();
+        ApplySource(Document.Set(Document.Set(doc.Text, key, other), "first_" + id, doc.Get("first_" + doc.Level, doc.Get("first", "0"))));
         Msg("已同步时间控制点");
     }
     void TimingPanel()
@@ -282,8 +285,8 @@ public partial class Studio
         Btn("分析 BPM", 23, 518, 142, AnalyzeBpm, false, 38);
         Field("拍号", meter, 652, 1, v => meter = Math.Clamp((int)v, 1, 16));
         Box(23, 709, 454, 1, line);
-        Btn("节拍器    " + (metro ? "ON" : "OFF"), 23, 745, 225, () => metro = !metro, metro);
-        Btn("调整已有物件    " + (cfg.Adjust ? "ON" : "OFF"), 260, 745, 217, () => cfg.Adjust = !cfg.Adjust, cfg.Adjust, 34, cyan);
+        Label("节拍器  ·  自动", 23, 762, 16, cyan, true);
+        CheckSetting("调整已有物件", 260, 745, 217, () => cfg.Adjust = !cfg.Adjust, cfg.Adjust);
     }
     void Verify()
     {
@@ -333,7 +336,7 @@ public partial class Studio
         }
         Summary("物件", chart.Notes.Count.ToString());
         Summary("控制点", chart.Tempos.Count.ToString());
-        Summary("音轨", Path.GetFileName(audioFile));
+        Summary("音轨", AudioCaption);
         Summary("音轨时长", Stamp(Duration));
         Summary("谱面结束", Stamp(chart.End));
         Summary("Simai 行数", lines.Length.ToString());
@@ -347,14 +350,14 @@ public partial class Studio
         Btn("选择图片或视频", 16, 252, 208, () => OpenDialog(2));
         Btn("清除背景", 16, 297, 208, () => Background(null));
         Box(16, 359, 208, 1, line);
-        Btn("显示背景", 16, 391, 208, () => ShowBackground(!BackgroundEnabled), BackgroundEnabled);
+        CheckSetting("显示背景", 16, 391, 208, () => ShowBackground(!BackgroundEnabled), BackgroundEnabled);
         Btn("背景暗度   " + (int)(cfg.Dim * 100) + "%", 16, 438, 208, () => NumberDialog("背景暗度 %", cfg.Dim * 100, x => cfg.Dim = (float)Math.Clamp(x / 100, 0, 1)));
         if (bgPath != "")
         {
             Label(video != null ? "视频背景  ·  跟随音轨" : "图片背景", 16, 516, 15, muted);
             if (video != null)
-                Btn(cfg.FillVideo ? "PV 缩放   ·   铺满" : "PV 缩放   ·   Majdata", 16, 590, 208,
-                    () => { cfg.FillVideo = !cfg.FillVideo; Store(); }, !cfg.FillVideo);
+                CheckSetting("PV 铺满画面", 16, 590, 208,
+                    () => { cfg.FillVideo = !cfg.FillVideo; Store(); }, cfg.FillVideo);
             if (video != null && imagePath != null)
                 Btn("切换为背景图片", 16, 542, 208, () => { Background(imagePath); ShowBackground(true); });
             else if (video == null && moviePath != null)
@@ -364,109 +367,15 @@ public partial class Studio
         Label(title, 20, 207, 21, bright, true, false, 320);
         Label(levels[doc.Level] + "    " + level, 20, 243, 16, colours[doc.Level], true);
         Box(20, 277, 320, 1, line);
-        Slider("流速", 319, 320, cfg.Speed, 1, 20, .25f, v => cfg.Speed = v);
-        Slider("Touch", 370, 320, cfg.TouchSpeed, 1, 20, .25f, v => cfg.TouchSpeed = v);
-        Slider("圆盘大小", 421, 320, cfg.Scale, .6f, 1.05f, .01f, v => cfg.Scale = v);
-        Btn("触摸区域", 20, 473, 154, () => cfg.Sensors = !cfg.Sensors, cfg.Sensors);
-        Btn("按键编号", 186, 473, 154, () => cfg.Numbers = !cfg.Numbers, cfg.Numbers);
-        Slider("节拍线亮度", 562, 320, cfg.RingBrightness * 100, 0, 100, 1, v => cfg.RingBrightness = v / 100, "%");
-        Slider("节拍线粗细", 613, 320, cfg.RingThickness, .5f, 6, .25f, v => cfg.RingThickness = v, " px");
+        Slider("流速", 319, 320, cfg.Speed, 1, 20, .25f, v => cfg.Speed = v, 7.5f);
+        Slider("Touch", 370, 320, cfg.TouchSpeed, 1, 20, .25f, v => cfg.TouchSpeed = v, 7.5f);
+        Slider("圆盘大小", 421, 320, cfg.Scale, .6f, 1.05f, .01f, v => cfg.Scale = v, 1, "×");
+        CheckSetting("触摸区域", 20, 473, 154, () => cfg.Sensors = !cfg.Sensors, cfg.Sensors);
+        CheckSetting("按键编号", 186, 473, 154, () => cfg.Numbers = !cfg.Numbers, cfg.Numbers);
+        Slider("节拍线亮度", 562, 320, cfg.RingBrightness * 100, 0, 100, 1, v => cfg.RingBrightness = v / 100, 75, "%");
+        Slider("节拍线粗细", 613, 320, cfg.RingThickness, .5f, 6, .25f, v => cfg.RingThickness = v, 1.5f, " px");
         Btn("圆盘节奏线    " + BeatModeName, 20, 655, 320, CycleBeatMode, cfg.RhythmLines);
-        Btn("更多设置", 20, 724, 320, () => page = 5);
+        Btn("更多设置", 20, 724, 320, OpenSettings);
         Btn(Caption("全屏预览", Cmd.Preview), 20, 771, 320, Preview, true, 40, gold);
-    }
-    Action<float>? moveSlider;
-    void Slider(string label, float y, float width, float value, float min, float max, float step, Action<float> apply, string suffix = "", float start = 20)
-    {
-        float x = start + width * .41f, w = width * .39f;
-        if (label != "")
-            Label(label, start, y, 15, bright, false, false, x - start - 10);
-        float u = Math.Clamp((value - min) / (max - min), 0, 1);
-        Box(x, y - 2, w, 4, "52645E");
-        Box(x, y - 2, w * u, 4, cyan);
-        Dot(x + shiftX + w * u, y + shiftY, 6, cyan);
-        float absolute = x + shiftX;
-        Hit(x - 7, y - 15, w + 14, 30, () =>
-        {
-            drag = "slider";
-            moveSlider = px =>
-            {
-                float t = min + Math.Clamp((px - absolute) / w, 0, 1) * (max - min);
-                apply(Math.Clamp(MathF.Round(t / step) * step, min, max));
-                saveAt = Clock.CurrentTime + 550;
-            };
-            moveSlider(mouse.X);
-        });
-        Btn(Number(Math.Round(value, 2)) + suffix, start + .83f * width, y - 14, .17f * width, () => NumberDialog(label, value, v =>
-        {
-            apply(Math.Clamp((float)v, min, max));
-            Store();
-        }), false, 28, cyan, 13);
-    }
-    void Preferences()
-    {
-        float col = (W - 24) / 3f, w = col - 40;
-        Panel(0, col, T("编辑器", "Editor", "エディター"));
-        int i = 0;
-        void ToggleSetting(string label, bool active, Action change)
-        {
-            int y = 203 + 47 * i++;
-            if (shiftX > 0)
-                y = 552 + (i - 8) * 37;
-            Label(label, 20, y, 15, bright);
-            Btn(active ? "ON" : "OFF", col - 96, y - 15, 76, change, active, 30, cyan, 13);
-        }
-        ToggleSetting("时间轴刻度", cfg.Ticks, () => cfg.Ticks = !cfg.Ticks);
-        ToggleSetting("控制点", cfg.Timing, () => cfg.Timing = !cfg.Timing);
-        ToggleSetting("休息区间", cfg.Breaks, () => cfg.Breaks = !cfg.Breaks);
-        ToggleSetting("放置时自动定位", cfg.AutoSeek, () => cfg.AutoSeek = !cfg.AutoSeek);
-        ToggleSetting("打击标记", cfg.Markers, () => cfg.Markers = !cfg.Markers);
-        ToggleSetting("触摸区域", cfg.Sensors, () => cfg.Sensors = !cfg.Sensors);
-        ToggleSetting("按键编号", cfg.Numbers, () => cfg.Numbers = !cfg.Numbers);
-        Box(20, 517, w, 1, line);
-        Slider("波形透明度", 554, w, cfg.Wave * 100, 0, 100, 1, v => cfg.Wave = v / 100, "%");
-        Slider("背景暗度", 603, w, cfg.Dim * 100, 0, 100, 1, v => cfg.Dim = v / 100, "%");
-        Btn("简体中文   /   English   /   日本語", 20, 651, w, () => cfg.Language = (cfg.Language + 1) % 3);
-        Btn("圆盘节奏线    " + BeatModeName, 20, 706, w, CycleBeatMode, cfg.RhythmLines);
-        Btn($"全局播放 Offset    {cfg.GlobalOffset:+0;-0;0} ms", 20, 751, w, () => OffsetDialog(true), cfg.GlobalOffset != 0, 32);
-        Btn(Caption("快捷键", Cmd.Keys), 20, 792, w * .49f, ShortcutDialog, false, 38);
-        Btn("完成", 20 + w * .51f, 792, w * .49f, () => { Store(); page = 1; }, true, 38);
-
-        Panel(col + 12, col, "maimai");
-        Slider("Tap / Slide 流速", 203, w, cfg.Speed, 1, 20, .25f, v => cfg.Speed = v);
-        Slider("Touch 流速", 250, w, cfg.TouchSpeed, 1, 20, .25f, v => cfg.TouchSpeed = v);
-        Label("Hold 流速", 20, 297, 15);
-        Btn(cfg.HoldSpeed > 0 ? "独立" : "跟随 Tap", col - 143, 282, 123, () => cfg.HoldSpeed = cfg.HoldSpeed == 0 ? cfg.Speed : 0, cfg.HoldSpeed == 0, 30);
-        if (cfg.HoldSpeed > 0)
-            Slider("Hold", 344, w, cfg.HoldSpeed, 1, 20, .25f, v => cfg.HoldSpeed = v);
-        Slider("星星大小", 393, w, cfg.StarScale, .5f, 2, .05f, v => cfg.StarScale = v);
-        Slider("圆盘大小", 440, w, cfg.Scale, .6f, 1.05f, .01f, v => cfg.Scale = v);
-        Slider("仅画面提前  ms", 487, w, cfg.Offset, -1000, 1000, 1, v => cfg.Offset = (int)v);
-        Box(20, 517, w, 1, line);
-        i = 7;
-        ToggleSetting("星星旋转", cfg.Spin, () => cfg.Spin = !cfg.Spin);
-        ToggleSetting("Slide 轨迹", cfg.Paths, () => cfg.Paths = !cfg.Paths);
-        ToggleSetting("EACH 连线", cfg.Each, () => cfg.Each = !cfg.Each);
-        ToggleSetting("烟花", cfg.Effects, () => cfg.Effects = !cfg.Effects);
-        Slider("节拍线亮度", 705, w, cfg.RingBrightness * 100, 0, 100, 1, v => cfg.RingBrightness = v / 100, "%");
-        Slider("节拍线粗细", 746, w, cfg.RingThickness, .5f, 6, .25f, v => cfg.RingThickness = v, " px");
-        Btn("星星后置", 20, 778, w * .48f, StarPreviewDialog, false, 38);
-        Btn("恢复默认流速", 20 + w * .52f, 778, w * .48f, () => { cfg.Speed = cfg.TouchSpeed = 7.5f; cfg.HoldSpeed = 0; }, false, 38);
-
-        Panel(W - col, col, T("音频", "Audio", "オーディオ"));
-        Slider("总音量", 198, w, cfg.Master * 100, 0, 100, 1, v => SetMaster(v / 100), "%");
-        Btn(Caption(cfg.Muted ? "取消静音" : "静音", Cmd.Mute), 20, 220, w, ToggleMute, cfg.Muted, 30);
-        Slider("音乐", 275, w, (float)music.Value * 100, 0, 100, 1, v => music.Value = v / 100, "%");
-        Slider("音效总音量", 313, w, cfg.Sfx * 100, 0, 100, 1, v => cfg.Sfx = v / 100, "%");
-        Box(20, 336, w, 1, line);
-        i = 0;
-        foreach (string name in sounds.Keys)
-        {
-            float y = 357 + i++ * 29;
-            Btn("▶   " + name, 20, y - 14, w * .37f, () => Audition(name), false, 28, cyan, 12);
-            Slider("", y, w, cfg.Volumes.GetValueOrDefault(name, 1) * 100, 0, 100, 1, v => cfg.Volumes[name] = v / 100, "%");
-        }
-        Btn("停止试听", 20, 791, w * .48f, StopSounds, false, 30);
-        Btn("重置分轨", 20 + w * .52f, 791, w * .48f, () => cfg.Volumes.Clear(), false, 30);
     }
 }

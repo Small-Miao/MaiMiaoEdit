@@ -4,7 +4,10 @@ namespace MaiEditor;
 public partial class Studio
 {
     readonly Dictionary<string, Texture[]> holdSlices = [];
-    void HoldBody(string name, Vector2 head, Vector2 tail, float width, float alpha)
+    partial void ChangeEdge(string name, Vector2 position, float width, float angle, float opacity, bool mirror, string colour);
+    partial void HoldEdge(string name, Vector2 mid, Vector2 dir, float body, float unit, float angle, float opacity, string colour);
+
+    void HoldBody(string name, Vector2 head, Vector2 tail, float width, float alpha, string? edge = null)
     {
         var texture = Skin(name);
         if (!holdSlices.TryGetValue(name, out var parts))
@@ -18,6 +21,7 @@ public partial class Studio
         var mid = (head + tail) / 2;
         var dir = (head - centre).Normalized();
         float angle = Angle(dir) + 90;
+        if (edge != null) HoldEdge(name, mid, dir, body, unit, angle, alpha, edge);
         for (int i = 0; i < 3; i++)
         {
             var point = mid + dir * ((1 - i) * (body + cap) / 2);
@@ -25,14 +29,18 @@ public partial class Studio
         }
     }
 
-    void DrawTouch(Note n, Vector2 point, double now, double wait)
+    void DrawTouch(Chart map, Note n, Vector2 point, double now, double wait, string? edge)
     {
         float opacity = (float)Math.Clamp((now - n.Time + wait) / (.2 * wait), 0, 1);
         float gap = (float)(.226 + Math.Clamp(.42 - Math.Exp(4 * (now - n.Time) / wait - .85), 0, .4)) * R / 4.8f;
         string variant = n.Each && !n.IsHold ? "_each" : "";
         float scale = R / 480;
         void DrawPart(string name, Vector2 pos, float angle = 0)
-            => Pic(name, pos.X, pos.Y, scale * Skin(name).Width, angle, opacity);
+        {
+            var width = scale * Skin(name).Width;
+            if (edge != null) ChangeEdge(name, pos, width, angle, opacity, false, edge);
+            Pic(name, pos.X, pos.Y, width, angle, opacity);
+        }
         if (n.IsHold && n.Time - now < wait * .8)
         {
             int frame = (int)(96 * Math.Clamp((now - n.Time) / Math.Max(1, n.Hold), 0, 1));
@@ -55,7 +63,7 @@ public partial class Studio
         }
         if (!n.IsHold)
         {
-            int count = chart.Notes.Count(x => x.Zone == n.Zone && x.Lane == n.Lane && x.Time >= n.Time && x.Time - now <= wait);
+            int count = map.Notes.Count(x => x.Zone == n.Zone && x.Lane == n.Lane && x.Time >= n.Time && x.Time - now <= wait);
             if (count > 1)
                 DrawPart("touch_border_" + Math.Min(count, 3) + variant, point);
         }

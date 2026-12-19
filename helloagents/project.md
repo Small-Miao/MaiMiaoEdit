@@ -1,6 +1,6 @@
 # MaiEditor
 
-Simai 谱面编辑器，版本 0.11.0。Windows 桌面版主入口为 MaiEditor.sln，需要 .NET 10 SDK，框架依赖版需要 .NET 10 Desktop Runtime。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
+Simai 谱面编辑器，版本 0.11.0。Windows 桌面版主入口为 MaiEditor.sln，需要 .NET 10 SDK，框架依赖版需要 .NET 10 Desktop Runtime 及 ASP.NET Core Runtime。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
 
 ## 源码管理
 
@@ -8,9 +8,13 @@ Simai 谱面编辑器，版本 0.11.0。Windows 桌面版主入口为 MaiEditor.
 
 ## 使用
 
+- Windows 主分支可用 Ctrl+Shift+E 导出 .maiz，拖入窗口打开。可携带自选 BGM、背景、PV 与审阅。Review 提供逐项对照、单处还原、侧栏讨论与 .maireview 交接。
+- 从协作面板创建 Windows 局域网房间，起始页可申请加入。F8 展开底部聊天。参见[协作与审阅](wiki/协作与审阅.md)。
+- 全高设置抽屉支持搜索、分类定位、滚动和右侧流速预览。「操作与快捷键」可以调整默认启用的 osu! 光标或切回系统光标。
+
 - 悬停可选重叠物件，右键可对物件、分段或空白位置操作。双击 Slide 进入独立草稿，确认后一次写入。起始页或设置中的「快捷键」可配置按键及鼠标操作，默认 Ctrl+K。
 
-- 在起始页或编辑器顶栏选择「更新日志」查看内置版本历史，点击版本号打开详情，Esc 逐级返回。
+- 仅在起始页手动选择「更新日志」查看内置版本历史，点击版本号打开详情，Esc 逐级返回。
 
 - Compose → Slide 默认进入「触摸区」。点外圈 A 区起笔，按绿色提示选择途经点，点 A 区定终点。按 Enter 可直接采用推荐轨迹。
 - Compose → Slide → 画笔识别，从外圈拖到外圈。盘内滚轮切换候选，从末键续画，Enter 完成。切回逐点可用原有控制点。
@@ -36,7 +40,7 @@ Simai 谱面编辑器，版本 0.11.0。Windows 桌面版主入口为 MaiEditor.
 - 选中 Slide 或进入设置，打开「星星后置」分别设置滑过后箭头保留时间与星星终点停留时间。两项范围均为 0 至 3000 毫秒，默认 0。
 - 打开、另存、选择音乐和背景均使用编辑器内文件浏览器。点击文件夹进入，选择文件后点打开，也可粘贴完整路径并按 Enter。Esc 关闭最上层弹窗，取消覆盖时保留文件名和路径。
 - Ctrl + T 打开内置多行文本编辑器，Ctrl + F 查找替换，Shift + 滚轮横向滚动。文本实时同步，Esc 或完成返回圆盘，Ctrl + Z 撤销修改。Ctrl + S 保存，Ctrl + Shift + S 另存。覆盖前自动创建备份，Ctrl + R 读取恢复副本。
-- Timing 的节拍器与八行逐拍波形并排显示。将光标移入波形区可浏览不同拍点，点击锁定和解锁，白色竖线标示拍点。波形采用 osu! 编辑器 20 ms 视觉偏移，不改变事件时间。
+- Timing 播放时自动启用节拍器，与八行逐拍波形并排显示。将光标移入波形区可浏览不同拍点，点击锁定和解锁，白色竖线标示拍点。波形采用 osu! 编辑器 20 ms 视觉偏移，不改变事件时间。
 - 空格播放或暂停，F5 自动预览，Esc 退出预览，F11 切换无边框全屏。Timing 可使用 T 键打拍并设置循环。Timing 固定原速，其他编辑页支持 25%、50%、75%、100%。
 - 设置内的音乐、音效总音量和 15 个分轨支持滑动及输入数值。流速使用 Majdata 的数值范围约定，默认 7.5，Hold 默认跟随 Tap。
 
@@ -48,7 +52,7 @@ Simai 谱面编辑器，版本 0.11.0。Windows 桌面版主入口为 MaiEditor.
 
 ```powershell
 dotnet publish "MaiEditor.Desktop" -c Release -o "publish"
-dotnet run --project "MaiEditor.Tests" -c Release -- "谱面目录"
+dotnet run --project "MaiEditor.Tests" -c Release -- --collab-chart --package-chart "谱面目录"
 ```
 
 开发验证可在命令行向发布版传入 --smoke --audit --screen 或 --smoke --audit --window 以及 maidata.txt 路径。截图和诊断记录写入 MaiEditor.VisualTests。该模式不写入用户谱面。用于该流程的实谱包含 45 秒之后的 Slide 和 Touch Hold。

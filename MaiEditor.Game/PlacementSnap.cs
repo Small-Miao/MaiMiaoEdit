@@ -6,7 +6,7 @@ public partial class Studio
     RingSnap? holdStart;
     RingSnap? PlacementSnap(Vector2 point)
     {
-        if (!cfg.RhythmLines || cfg.RingBrightness <= 0 || full || page != 1 || tool is not (1 or 2) || modal || welcome != null)
+        if (!cfg.RhythmLines || cfg.RingBrightness <= 0 || full || !ComposeSurface || tool is not (1 or 2) || modal || welcome != null)
             return null;
         return RingSnap.Nearest(visibleRings, (point - centre).Length, Math.Max(8, R * .04f));
     }

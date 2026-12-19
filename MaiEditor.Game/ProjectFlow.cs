@@ -54,7 +54,13 @@ public partial class Studio
         if (!smoke)
             Safe(() => history.Write(recentFile));
     }
-    void ReturnHome() => ShowHome(false, true);
+    void ReturnHome()
+    {
+#if !ANDROID
+        if (InRoom) { LeaveRoomDialog(false, true); return; }
+#endif
+        ShowHome(false, true);
+    }
     void ShowHome(bool intro, bool resume)
     {
         if (welcome != null)
@@ -64,7 +70,6 @@ public partial class Studio
         StopSounds();
         messageUntil = 0;
         drag = "";
-        moveSlider = null;
         fastMetronome = false;
         welcome = new Welcome(this, intro, resume);
         stage.Add(welcome);
@@ -81,6 +86,8 @@ public partial class Studio
     }
     void StartDocument(Document next, string? audio = null, int targetPage = 0)
     {
+        RequireOffline();
+        ClearReview();
         doc = next;
         chart = new();
         timingIndex = -1;
@@ -94,6 +101,7 @@ public partial class Studio
     }
     void CreateProject()
     {
+        RequireOffline();
         var d = Popup("新建项目", 650, 425);
         d.Caption("曲名", 30, 121, 18, bright);
         d.Caption("艺术家", 30, 185, 18, bright);
@@ -115,7 +123,7 @@ public partial class Studio
             next.Change(Document.Set(src, next.Key, "\n(" + Number(bpm) + "){4},,,,E"));
             if (next.Read().Errors.Count != 0)
                 throw new FormatException("请检查初始 BPM");
-            if (doc.Dirty)
+            if (UnsavedWork)
                 Confirm("放弃未保存的更改？", title + "  ·  当前谱面有未保存的内容。", "放弃并新建", () => StartDocument(next), d.Close);
             else
             {

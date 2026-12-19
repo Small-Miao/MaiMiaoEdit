@@ -1,0 +1,389 @@
+// Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
+// 参考 osu!lazer 的 SettingsPanel、SettingsSection 与 SettingsSidebar。许可见 MaiEditor.Resources/OSU-LICENCE.txt。
+using osu.Framework.Input.Events;
+using osu.Framework.Allocation;
+using osu.Game.Overlays;
+using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
+using osu.Game.Graphics.UserInterface;
+using osuTK.Input;
+using Fill = osu.Framework.Graphics.Shapes.Box;
+
+namespace MaiEditor;
+
+public partial class Studio
+{
+    SettingsOverlay? settings;
+    SettingsDrawer? settingsDrawer => settings?.Drawer;
+    const int drawerWidth = 622;
+    static readonly OverlayColourProvider preferencesPalette = new(OverlayColourScheme.Purple);
+
+    void OpenSettings()
+    {
+        if (settings != null) return;
+#if !ANDROID
+        CloseChat();
+#endif
+        if (drag.Length > 0) { Msg("请先完成当前拖动"); return; }
+        ClosePopup();
+        GetContainingFocusManager()?.ChangeFocus(null);
+        stage.Add(settings = new SettingsOverlay(this));
+        settings.Show();
+    }
+
+    void CloseSettings()
+    {
+        if (settings == null) return;
+        GetContainingFocusManager()?.ChangeFocus(null);
+        settings.Hide();
+        settings.Expire();
+        settings = null;
+        Safe(Store);
+    }
+
+    sealed partial class SettingsOverlay : OverlayContainer
+    {
+        readonly Studio owner;
+        public readonly SettingsDrawer Drawer;
+        public readonly SpeedPreview Preview;
+
+        public SettingsOverlay(Studio app)
+        {
+            owner = app;
+            RelativeSizeAxes = Axes.Both;
+            Depth = -75;
+            Children =
+            [
+                new Fill { RelativeSizeAxes = Axes.Both, Colour = Color4.Black, Alpha = .68f },
+                Preview = new SpeedPreview(app),
+                Drawer = new SettingsDrawer(app)
+            ];
+        }
+
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var deps = new DependencyContainer(base.CreateChildDependencies(parent));
+            deps.Cache(preferencesPalette);
+            return deps;
+        }
+        protected override bool BlockPositionalInput => true;
+        protected override bool BlockNonPositionalInput => true;
+        protected override bool BlockScrollInput => true;
+        protected override void PopIn()
+        {
+            this.FadeInFromZero(260, Easing.OutQuint);
+            Drawer.MoveToX(-drawerWidth).MoveToX(0, 600, Easing.OutQuint);
+        }
+        protected override void PopOut()
+        {
+            this.FadeOut(210, Easing.OutQuint);
+            Drawer.MoveToX(-drawerWidth, 400, Easing.OutQuint);
+        }
+        protected override void Update()
+        {
+            base.Update();
+            Preview.ShowExample(Drawer.ShowSpeed, DrawSize);
+        }
+        protected override bool OnClick(ClickEvent e)
+        {
+            if (ToLocalSpace(e.ScreenSpaceMousePosition).X > drawerWidth && !Preview.IsHovered)
+                owner.CloseSettings();
+            return true;
+        }
+        protected override bool OnKeyDown(KeyDownEvent e)
+        {
+            if (e.Key == Key.Escape && !e.Repeat) owner.CloseSettings();
+            return true;
+        }
+    }
+
+    sealed partial class SettingsDrawer : Container
+    {
+        static readonly string accent = PaletteHex(preferencesPalette.Highlight1);
+        static readonly string secondary = PaletteHex(preferencesPalette.Light1);
+        public bool ShowSpeed => highlighted == 2 || Search.Text.Contains("流速", StringComparison.OrdinalIgnoreCase);
+        const int side = 170, bodyWidth = drawerWidth - side, inner = bodyWidth - 52;
+        readonly Studio app;
+        public readonly DialogField Search;
+        public readonly OsuScrollContainer Scroll = new() { RelativeSizeAxes = Axes.Both, Masking = true };
+        readonly Container list = new() { RelativeSizeAxes = Axes.X };
+        readonly List<Section> groups = [];
+        readonly List<Action> updates = [];
+        readonly OsuSpriteText empty;
+        readonly Fill stripe;
+        int highlighted = -1, pendingSection = -1;
+        float contentHeight;
+        public float SectionOffset(int index) => groups[index].Heading.Y;
+        string? layoutQuery;
+        public int CurrentSection => highlighted;
+
+        sealed class Section(string name, QuietAction item, Container heading)
+        {
+            public readonly string Name = name;
+            public readonly QuietAction Item = item;
+            public readonly Container Heading = heading;
+            public readonly List<(string Name, Drawable Row)> Entries = [];
+        }
+
+        public SettingsDrawer(Studio studio)
+        {
+            app = studio;
+            var p = preferencesPalette;
+            Width = drawerWidth;
+            RelativeSizeAxes = Axes.Y;
+            Masking = true;
+            Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = p.Background4 });
+            Add(new Fill { Width = side, RelativeSizeAxes = Axes.Y, Colour = p.Background5 });
+            Add(Glyph(FontAwesome.Solid.Cog, 29, 35, 21, accent));
+            Add(UiText(app.T("设置", "Settings", "設定"), 52, 35, 23, bright, true));
+            Add(stripe = Block(0, 82, 4, 36, accent));
+            Add(new QuietAction("返回", 7, -58, 156, 43, app.CloseSettings, FontAwesome.Solid.ArrowLeft, accent, 17)
+            {
+                Anchor = Anchor.BottomLeft
+            });
+
+            Add(new Fill { Position = new(side, 0), Width = bodyWidth, Height = 72, Colour = p.Background3 });
+            Add(Glyph(FontAwesome.Solid.Search, side + 30, 36, 18, secondary));
+            Add(Search = new DialogField
+            {
+                Position = new(side + 53, 14), Size = new(bodyWidth - 116, 44), PlaceholderText = "搜索设置",
+                SelectAllOnFocus = false, CommitOnFocusLost = false, LengthLimit = 60,
+                Cancel = () =>
+                {
+                    if (Search!.Text.Length > 0) Search.Text = "";
+                    GetContainingFocusManager()?.ChangeFocus(null);
+                }
+            });
+            Add(new QuietAction("", drawerWidth - 55, 15, 42, 42, app.CloseSettings, FontAwesome.Solid.Times, secondary));
+            Add(new Container
+            {
+                RelativeSizeAxes = Axes.Both, Padding = new MarginPadding { Left = side, Top = 72 }, Child = Scroll
+            });
+            Scroll.Add(list);
+            list.Add(empty = UiText("没有匹配的设置", 25, 48, 18, secondary));
+            Populate();
+        }
+
+        void SectionHeader(string title, IconUsage icon)
+        {
+            int index = groups.Count;
+            var item = new QuietAction(title, 6, 80 + 51 * index, side - 12, 45, () =>
+            {
+                GetContainingFocusManager()?.ChangeFocus(null);
+                Search.Text = "";
+                pendingSection = index;
+            }, icon, secondary, 17);
+            Add(item);
+            var heading = new Container { Width = bodyWidth, Height = 62 };
+            heading.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = preferencesPalette.Background5 });
+            heading.Add(new Fill { Width = bodyWidth, Height = 4, Colour = preferencesPalette.Background6 });
+            heading.Add(Glyph(icon, 31, 33, 20, accent));
+            heading.Add(UiText(title, 55, 33, 22, bright, true));
+            list.Add(heading);
+            groups.Add(new Section(title, item, heading));
+        }
+
+        void Entry(string label, Drawable child)
+        {
+            child.X = 20;
+            list.Add(child);
+            groups[^1].Entries.Add((label, child));
+        }
+
+        // osu.Framework 在滚动区完成第一次布局后订阅内容尺寸。构造阶段设置最终高度会丢失第一次通知。
+        // 先排版，再等滚动范围与内容高度一致。连续点击只执行最后一次跳转。
+        protected override void UpdateAfterChildren()
+        {
+            base.UpdateAfterChildren();
+            if (!Scroll.IsLoaded || Scroll.DrawHeight <= 0) return;
+            string query = Search.Text.Trim();
+            if (layoutQuery != query)
+            {
+                layoutQuery = query;
+                Arrange(query);
+                return;
+            }
+            // 末组比视口短时仍允许标题对齐顶部，窗口缩放后保留当前位置。
+            float extent = query.Length == 0 ? Math.Max(contentHeight, groups[^1].Heading.Y + Scroll.DrawHeight) : contentHeight;
+            if (list.Height != extent) list.Height = extent;
+            if (pendingSection < 0 || query.Length > 0 ||
+                Scroll.ScrollableExtent + Scroll.DrawHeight + 1 < list.DrawHeight) return;
+            Scroll.ScrollTo(Math.Min(Scroll.ScrollableExtent, SectionOffset(pendingSection)));
+            pendingSection = -1;
+        }
+
+        void Arrange(string query)
+        {
+            float y = 0;
+            foreach (var section in groups)
+            {
+                bool show = section.Name.Contains(query, StringComparison.OrdinalIgnoreCase);
+                bool any = show || section.Entries.Any(row => row.Name.Contains(query, StringComparison.OrdinalIgnoreCase));
+                section.Heading.Alpha = any ? 1 : 0;
+                section.Heading.Y = y;
+                if (any) y += section.Heading.Height + 8;
+                foreach (var (name, row) in section.Entries)
+                {
+                    bool visible = show || name.Contains(query, StringComparison.OrdinalIgnoreCase);
+                    row.Alpha = visible ? 1 : 0;
+                    row.Y = y;
+                    if (visible) y += row.Height;
+                }
+                if (any) y += 15;
+            }
+            empty.Alpha = y == 0 ? 1 : 0;
+            contentHeight = y + 12;
+            Scroll.ScrollTo(0, false);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            foreach (var refresh in updates) refresh();
+            int current = groups.FindLastIndex(g => g.Heading.Alpha > 0 && g.Heading.Y <= Scroll.Current + 25);
+            if (Search.Text == "" && Scroll.Current > 0 && Scroll.Current + Scroll.DrawHeight >= list.Height - 4)
+                current = groups.FindLastIndex(g => g.Heading.Alpha > 0);
+            if (current == highlighted) return;
+            highlighted = current;
+            for (int i = 0; i < groups.Count; i++)
+            {
+                var item = groups[i].Item;
+                item.Active = i == current;
+                item.Title.FadeColour(i == current ? preferencesPalette.Highlight1 : preferencesPalette.Light3, 170, Easing.OutQuint);
+                item.Symbol?.FadeColour(i == current ? preferencesPalette.Highlight1 : preferencesPalette.Light3, 170, Easing.OutQuint);
+            }
+            stripe.FadeTo(current < 0 ? 0 : 1, 120).MoveToY(84 + 51 * Math.Max(0, current), 270, Easing.OutQuint);
+        }
+
+        void Apply(Action work)
+        {
+            app.Safe(work);
+            app.saveAt = app.Clock.CurrentTime + 500;
+        }
+
+        void Check(string name, Func<bool> read, Action toggle)
+        {
+            var item = new SettingSwitch { Read = read };
+            item.Set(name, read(), 0, 0, inner, 39, _ => Apply(toggle));
+            Entry(name, item);
+        }
+
+        void Adjust(string name, Func<float> read, Action<float> write, float min = 0, float max = 100, float step = 1,
+            float initial = 100, string suffix = "%", Func<bool>? enabled = null, Action? preview = null)
+        {
+            var row = new Container { Width = inner, Height = 68 };
+            void Set(float n) => Apply(() => write(Math.Clamp(n, min, max)));
+            if (preview != null)
+                row.Add(new QuietAction(name, 0, 0, 226, 34, () => app.Safe(preview), FontAwesome.Solid.Play, bright, 16));
+            else
+                row.Add(UiText(name, 0, 18, 17, bright, false, inner - 144));
+            var reset = new QuietAction("", inner - 135, 2, 31, 31, () => Set(initial), FontAwesome.Solid.Undo, secondary);
+            var value = new QuietAction("", inner - 98, 2, 98, 31,
+                () => app.NumberDialog(name, read(), n => Set((float)n)), null, accent, 16, true) { Active = true };
+            var bar = new SettingBar(min, max, step, read(), initial, Set) { Read = read, Width = inner, Y = 39 };
+            row.AddRange([reset, value, bar]);
+            float previous = float.NaN;
+            void Sync()
+            {
+                bool canChange = enabled?.Invoke() ?? true;
+                bar.Current.Disabled = !canChange;
+                value.Enabled.Value = reset.Enabled.Value = canChange;
+                value.Alpha = canChange ? 1 : .35f;
+                float next = read();
+                if (next == previous) return;
+                previous = next;
+                value.Title.Text = Number(Math.Round(next, 2)) + suffix;
+                reset.Alpha = Math.Abs(next - initial) < .0001 ? 0 : 1;
+            }
+            updates.Add(Sync);
+            Sync();
+            Entry(name, row);
+        }
+
+        void Command(string title, IconUsage icon, Action action, Func<string>? state = null)
+        {
+            var row = new QuietAction(title, 0, 0, inner, 43, () => Apply(action), icon, bright);
+            if (state != null)
+            {
+                var value = UiText(state(), inner - 15, 21, 16, accent, false, 182);
+                value.Origin = Anchor.CentreRight;
+                row.Add(value);
+                updates.Add(() => value.Text = state());
+            }
+            else row.Add(Glyph(FontAwesome.Solid.ChevronRight, inner - 20, 21, 13, secondary));
+            Entry(title, row);
+        }
+
+        void Populate()
+        {
+            var c = app.cfg;
+            SectionHeader(app.T("编辑器", "Editor", "エディター"), FontAwesome.Solid.PencilAlt);
+            Check("时间轴刻度", () => c.Ticks, () => c.Ticks = !c.Ticks);
+            Check("时间控制点", () => c.Timing, () => c.Timing = !c.Timing);
+            Check("休息区间", () => c.Breaks, () => c.Breaks = !c.Breaks);
+            Check("放置时自动定位", () => c.AutoSeek, () => c.AutoSeek = !c.AutoSeek);
+            Check("调整 BPM 时移动已有物件", () => c.Adjust, () => c.Adjust = !c.Adjust);
+            Adjust("波形透明度", () => c.Wave * 100, v => c.Wave = v / 100, initial: 25);
+            Command("全局播放 Offset", FontAwesome.Solid.Clock, () => app.OffsetDialog(true), () => $"{c.GlobalOffset:+0;-0;0} ms");
+            Command("语言", FontAwesome.Solid.Globe, () => c.Language = (c.Language + 1) % 3,
+                () => app.T("简体中文", "English", "日本語"));
+
+            SectionHeader("圆盘与背景", FontAwesome.Solid.Image);
+            Check("显示背景", () => app.BackgroundEnabled, () => app.ShowBackground(!app.BackgroundEnabled));
+            Check("PV 铺满画面", () => c.FillVideo, () => c.FillVideo = !c.FillVideo);
+            Adjust("背景暗度", () => c.Dim * 100, v => c.Dim = v / 100, initial: 25);
+            Check("触摸区域", () => c.Sensors, () => c.Sensors = !c.Sensors);
+            Check("按键编号", () => c.Numbers, () => c.Numbers = !c.Numbers);
+            Adjust("圆盘大小", () => c.Scale, v => c.Scale = v, .6f, 1.05f, .01f, 1, "×");
+            Command("圆盘节奏线", FontAwesome.Solid.Circle, app.CycleBeatMode, () => app.BeatModeName);
+            Adjust("节拍线亮度", () => c.RingBrightness * 100, v => c.RingBrightness = v / 100, initial: 75);
+            Adjust("节拍线粗细", () => c.RingThickness, v => c.RingThickness = v, .5f, 6, .25f, 1.5f, " px");
+
+            SectionHeader("物件与流速", FontAwesome.Solid.Star);
+            Adjust("Tap / Slide 流速", () => c.Speed, v => c.Speed = v, 1, 20, .25f, 7.5f, "");
+            Adjust("Touch 流速", () => c.TouchSpeed, v => c.TouchSpeed = v, 1, 20, .25f, 7.5f, "");
+            Check("Hold 流速跟随 Tap", () => c.HoldSpeed == 0, () => c.HoldSpeed = c.HoldSpeed == 0 ? c.Speed : 0);
+            Adjust("Hold 流速", () => c.HoldSpeed > 0 ? c.HoldSpeed : c.Speed, v => c.HoldSpeed = v, 1, 20, .25f, 7.5f, "", () => c.HoldSpeed > 0);
+            Adjust("仅画面提前", () => c.Offset, v => c.Offset = (int)v, -1000, 1000, 1, 0, " ms");
+            Adjust("星星大小", () => c.StarScale, v => c.StarScale = v, .5f, 2, .05f, 1, "×");
+            Command("星星后置", FontAwesome.Solid.Star, app.StarPreviewDialog);
+            Check("星星旋转", () => c.Spin, () => c.Spin = !c.Spin);
+            Check("Slide 轨迹", () => c.Paths, () => c.Paths = !c.Paths);
+            Check("EACH 连线", () => c.Each, () => c.Each = !c.Each);
+            Check("烟花", () => c.Effects, () => c.Effects = !c.Effects);
+            Check("打击标记", () => c.Markers, () => c.Markers = !c.Markers);
+            Command("恢复默认流速", FontAwesome.Solid.Undo, () => { c.Speed = c.TouchSpeed = 7.5f; c.HoldSpeed = 0; });
+
+            SectionHeader(app.T("音频", "Audio", "オーディオ"), FontAwesome.Solid.VolumeUp);
+            Check(app.Caption("静音", Cmd.Mute), () => c.Muted, app.ToggleMute);
+            Adjust("总音量", () => c.Master * 100, v => app.SetMaster(v / 100));
+            Adjust("音乐", () => (float)app.music.Value * 100, v => app.music.Value = v / 100, initial: 70);
+            Adjust("音效总音量", () => c.Sfx * 100, v => c.Sfx = v / 100, initial: 65);
+
+            SectionHeader("分轨音量", FontAwesome.Solid.SlidersH);
+            Command("停止试听", FontAwesome.Solid.Stop, app.StopSounds);
+            Command("重置分轨", FontAwesome.Solid.Undo, c.Volumes.Clear);
+            foreach (var name in app.sounds.Keys)
+                Adjust(name, () => c.Volumes.GetValueOrDefault(name, 1) * 100, v => c.Volumes[name] = v / 100, preview: () => app.Audition(name));
+
+            SectionHeader("操作与快捷键", FontAwesome.Solid.Keyboard);
+#if !ANDROID
+            Check("使用 osu! 光标", () => c.OsuCursor, () => c.OsuCursor = !c.OsuCursor);
+            Adjust("光标大小", () => c.CursorSize * 100, v => c.CursorSize = v / 100, 40, 160, 5, 80, "%", () => c.OsuCursor);
+#endif
+            Check("滚轮反向移轴", () => c.InvertWheel, () => c.InvertWheel = !c.InvertWheel);
+            Adjust("重叠物件悬停延迟", () => c.HoverDelay, v => c.HoverDelay = (int)v, 0, 2000, 10, 300, " ms");
+            Command("编辑快捷键", FontAwesome.Solid.Keyboard, app.ShortcutDialog, () => app.Shortcut(Cmd.Keys));
+        }
+
+        protected override bool OnMouseDown(MouseDownEvent e) => true;
+        protected override bool OnScroll(ScrollEvent e)
+        {
+            // 内容区由 OsuScrollContainer 自己处理，分类栏和搜索栏上的滚轮也应滚动同一列表。
+            pendingSection = -1;
+            Scroll.ScrollBy(-e.ScrollDelta.Y * (e.IsPrecise ? 16 : 80));
+            return true;
+        }
+    }
+}

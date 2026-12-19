@@ -1,0 +1,100 @@
+#if !ANDROID
+using MaiEditor.Collaboration;
+namespace MaiEditor;
+
+public partial class Studio
+{
+    static string PackageSize(long bytes) => bytes < 1048576 ? $"{Math.Max(1, bytes / 1024)} KiB" : $"{bytes / 1048576d:0.#} MiB";
+
+    string PackageName()
+    {
+        var invalid = Path.GetInvalidFileNameChars();
+        string safe = new string(title.Where(c => !invalid.Contains(c)).Take(72).ToArray()).Trim(' ', '.');
+        if (safe.Length > 0 && char.IsHighSurrogate(safe[^1])) safe = safe[..^1];
+        // 歌名可能是 Windows 保留的设备名，连带扩展名也无法保存。
+        string stem = safe.Split('.')[0].TrimEnd().ToUpperInvariant();
+        if (stem is "CON" or "PRN" or "AUX" or "NUL" or "CONIN$" or "CONOUT$" ||
+            stem.Length == 4 && stem[..3] is "COM" or "LPT" && "123456789¹²³".Contains(stem[3]))
+            safe = "_" + safe;
+        return (safe.Length == 0 ? "MaiEditor" : safe) + ChartPackage.Extension;
+    }
+
+    void RequirePackageWriter()
+    {
+        if (EditingGesture || full) throw new InvalidOperationException("请先结束当前操作");
+        if (!InRoom) return;
+        if (roomClient is not { Online: true, Busy: false } client || client.Current == null ||
+            sentEdit != default || roomSheet?.Revision != client.Current.Revision || doc.Text != client.Current.Source)
+            throw new InvalidOperationException("请等待房间同步完成后再导出");
+        if (client.Self is not { Role: not RoomRole.Viewer }) throw new InvalidOperationException("旁观者不能导出房间谱面");
+    }
+
+    void ExportPackageDialog()
+    {
+        RequirePackageWriter();
+        bool local = !InRoom || roomHost != null;
+        bool canReview = review != null ? !review.HasDraft : doc.Dirty && doc.Path != null;
+        bool includeReview = canReview && review != null;
+        var d = Popup("导出谱面包", 842, 616, FontAwesome.Solid.Archive);
+        d.Caption(title, 30, 110, 23, bright, true).MaxWidth = 780;
+        d.Caption("完整 maidata.txt    ·    全部难度    ·    包含当前已确认的修改", 30, 150, 16, cyan, true);
+        d.Card.Add(Block(30, 183, 782, 1, "524550"));
+
+        Func<string?> Option(string label, int y, string? path)
+        {
+            var file = local && !string.IsNullOrEmpty(path) && File.Exists(path) ? new FileInfo(path) : null;
+            bool selected = file != null;
+            d.Check(label, 30, y, 226, () => selected, value => selected = value, file != null);
+            var info = d.Caption(file == null ? local ? "未载入" : "房间成员仅导出谱面与审阅"
+                : $"{PackageSize(file.Length)}    ·    {file.Name}", 294, y + 21, 16, file == null ? muted : bright);
+            info.MaxWidth = 506;
+            ((SpriteText)info).Truncate = true;
+            return () => selected ? file?.FullName : null;
+        }
+
+        var musicFile = Option("音乐   BGM", 207, audioFile);
+        var picture = Option("背景   BG", 265, imagePath);
+        var movie = Option("视频   PV", 323, moviePath);
+        d.Check("审阅记录", 30, 381, 226, () => includeReview, value => includeReview = value, canReview);
+        d.Caption(review == null ? canReview ? "以上次保存为原稿，与当前版本对照" : "尚无对照，可从 Review 创建"
+            : review.HasDraft ? "有未发送的草稿，请先发送或清空" : $"含原稿、{review.Marks.Count} 条批注和全部回复",
+            294, 402, 16, canReview ? bright : muted);
+        d.Card.Add(Block(30, 448, 782, 1, "524550"));
+        d.Caption("收件人可将 .maiz 文件拖入 MaiEditor。请只分享有权分发的谱面和素材。", 30, 483, 16);
+        d.Caption("不会包含聊天、房间邀请、恢复日志或本机路径。", 30, 513, 16);
+        d.Actions("选择位置", () =>
+        {
+            RequirePackageWriter();
+            double position = Time;
+            var snapshot = includeReview ? review != null ? AuditSnapshot() :
+                new ReviewData(doc.SavedText, doc.Text, [], doc.Level, position) : null;
+            var package = new ChartPackage(doc.Text, doc.Level, snapshot?.Position ?? position, snapshot,
+                musicFile(), picture(), movie());
+            d.Close();
+            Browse(FileModeChoice.ExportPackage, path => Scheduler.Add(() => Safe(() => WritePackage(path, package))));
+        });
+    }
+
+    void WritePackage(string path, ChartPackage package)
+    {
+        RequirePackageWriter();
+        if (InRoom && doc.Text != package.Text) throw new InvalidOperationException("房间已更新，请重新导出");
+        PackageJob("导出谱面包", (token, progress) =>
+        {
+            package.Write(path, token, progress);
+            return new FileInfo(path).Length;
+        }, bytes =>
+        {
+            var d = Popup("谱面包已导出", 804, 331, FontAwesome.Solid.Check);
+            var label = d.Caption(path, 30, 116, 17, cyan, true);
+            label.MaxWidth = 742;
+            ((SpriteText)label).Truncate = true;
+            d.Caption(PackageSize(bytes) + "    ·    " + (package.Review == null ? "不含审阅" :
+                $"含原稿及 {package.Review.Marks.Length} 条批注") + "    ·    拖入 MaiEditor 即可打开", 30, 169, 16, bright);
+            d.Button("复制文件路径", 30, 218, 180, 46, () => { roomClipboard.SetText(path); d.Status.Text = "已复制路径"; });
+            d.Button("完成", 625, 218, 149, 46, d.Close, true);
+            d.Submit = d.Close;
+        });
+    }
+}
+#endif

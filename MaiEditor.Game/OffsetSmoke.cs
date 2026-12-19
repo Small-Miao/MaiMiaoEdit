@@ -38,7 +38,7 @@ public partial class Studio
                 Reload();
                 if (doc.Text != source)
                     throw new InvalidOperationException("偏移撤销失败");
-                page = 5;
+                OpenSettings();
                 Shot("preferences", () =>
                 {
                     OffsetDialog(true);

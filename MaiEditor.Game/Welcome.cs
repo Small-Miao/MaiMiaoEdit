@@ -46,8 +46,20 @@ public partial class Studio
             header.Add(new Sprite { Position = new(38, 43), Origin = Anchor.CentreLeft, Size = new(45), Texture = studio.Logo });
             header.Add(Text("MaiEditor", 94, 42, 27, bright, true));
             header.Add(Text("v" + typeof(Studio).Assembly.GetName().Version!.ToString(3), 228, 45, 16, muted));
-            header.Add(ActionButton("更新日志", 312, 22, 124, 42, app.ShowChangelog));
-            header.Add(ActionButton("快捷键", 448, 22, 110, 42, app.ShortcutDialog));
+            void Link(string caption, int x, int width, IconUsage icon, Action open, string tint = muted)
+            {
+                header.Add(new QuietAction(caption, x, 21, width, 44, () =>
+                {
+                    if (app.welcome == this && !app.modal && opening == null) app.Safe(open);
+                }, icon, tint, 17));
+            }
+            Link("更新日志", 305, 119, FontAwesome.Solid.History, app.ShowChangelog);
+            Link("快捷键", 428, 108, FontAwesome.Solid.Keyboard, app.ShortcutDialog);
+#if !ANDROID
+            Link("加入协作", 540, 119, FontAwesome.Solid.Users, app.JoinDialog, roomPink);
+            Link("打开审阅", 663, 119, FontAwesome.Solid.Comments, app.BrowseReview, cyan);
+#endif
+            Link("", 792, 44, FontAwesome.Solid.Cog, app.OpenSettings);
             var actions = new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(540, 46) };
             header.Add(actions);
             audio = new MasterBar(app) { Position = new(101, 0) };
@@ -57,7 +69,7 @@ public partial class Studio
 #endif
             actions.Add(ActionButton("退出", 443, 2, 72, 42, () => { if (!app.OnExiting()) app.Exit(); }));
             if (resume)
-                actions.Add(ActionButton("继续编辑", -106, 2, 176, 42, studio.EnterEditor, true));
+                actions.Add(ActionButton("继续编辑", -47, 2, 132, 42, studio.EnterEditor, true));
             var badge = Emblem(238);
             badge.Position = pivot;
             canvas.Add(badge);
@@ -79,7 +91,7 @@ public partial class Studio
                 footer.Add(text);
                 keyLabels.Add(() => text.Text = app.Caption(label, cmd));
             }
-            Tip("打开 maidata.txt", Cmd.Open, 42, 298);
+            Tip(OperatingSystem.IsAndroid() ? "打开 maidata.txt" : "打开项目或拖入 .maiz", Cmd.Open, 42, 298);
             Tip("静音", Cmd.Mute, 362, 206);
             if (OperatingSystem.IsAndroid())
                 footer.Add(Text("Android  ·  横屏", 590, 37, 17, muted));
@@ -315,16 +327,16 @@ public partial class Studio
             readonly Studio app;
             readonly SpriteIcon icon;
             readonly OsuSpriteText caption;
-            readonly Fill progress;
-            readonly Circle knob;
+            readonly SettingBar level;
             public MasterBar(Studio studio)
             {
                 app = studio;
                 Size = new(225, 46);
                 Add(icon = new SpriteIcon { Position = new(0, 23), Origin = Anchor.CentreLeft, Size = new(24) });
-                Add(new Fill { Position = new(45, 21), Size = new(112, 4), Colour = Col("4A655D") });
-                Add(progress = new Fill { Position = new(45, 21), Height = 4, Colour = Col(cyan) });
-                Add(knob = new Circle { Origin = Anchor.Centre, Size = new(13), Y = 23, Colour = Col(cyan) });
+                Add(level = new SettingBar(0, 100, 1, app.cfg.Master * 100, 100, value => app.SetMaster(value / 100))
+                {
+                    Position = new(36, 16), Width = 128
+                });
                 Add(caption = Text("", 173, 23, 17, bright, true));
                 Refresh();
             }
@@ -333,22 +345,18 @@ public partial class Studio
                 float v = app.cfg.Muted ? 0 : app.cfg.Master;
                 icon.Icon = v == 0 ? FontAwesome.Solid.VolumeMute : FontAwesome.Solid.VolumeUp;
                 icon.Colour = Col(app.cfg.Muted ? gold : bright);
-                progress.Width = v * 112;
-                knob.X = 45 + progress.Width;
+                level.Sync(v * 100);
                 caption.Text = app.cfg.Muted ? "静音" : $"{v:0%}";
             }
-            void Volume(float x) => app.SetMaster(MathF.Round(Math.Clamp((x - 45) / 112, 0, 1) * 100) / 100);
             protected override bool OnMouseDown(MouseDownEvent e)
             {
-                float x = ToLocalSpace(e.ScreenSpaceMousePosition).X;
-                if (x < 35)
+                if (ToLocalSpace(e.ScreenSpaceMousePosition).X < 35)
+                {
                     app.ToggleMute();
-                else if (x < 170)
-                    Volume(x);
-                return true;
+                    return true;
+                }
+                return false;
             }
-            protected override bool OnDragStart(DragStartEvent e) => ToLocalSpace(e.ScreenSpaceMouseDownPosition).X >= 35;
-            protected override void OnDrag(DragEvent e) => Volume(ToLocalSpace(e.ScreenSpaceMousePosition).X);
             protected override bool OnScroll(ScrollEvent e)
             {
                 app.SetMaster(app.cfg.Master + .02f * Math.Sign(e.ScrollDelta.Y));

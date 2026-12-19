@@ -5,6 +5,9 @@ namespace osu.Game.Graphics
 {
     public class OsuColour
     {
+        public readonly Color4 PinkLighter = Color4Extensions.FromHex("FFDDEE");
+        public readonly Color4 Pink = Color4Extensions.FromHex("FF66AA");
+        public readonly Color4 PinkDarker = Color4Extensions.FromHex("BB1177");
         public readonly Color4 Red=Color4Extensions.FromHex("FF4444");
         public readonly Color4 Orange0=Color4Extensions.FromHex("ffe699");
         public readonly Color4 Orange1=Color4Extensions.FromHex("ffd966");
@@ -21,5 +24,11 @@ namespace osu.Game.Graphics
 }
 namespace osu.Game.Screens.Edit
 {
-    public enum EditorScreenMode { Setup,Compose,Design,Timing,Verify }
+    public enum EditorScreenMode
+    {
+        Setup, Compose, Design, Timing, Verify,
+#if !ANDROID
+        Review
+#endif
+    }
 }

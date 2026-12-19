@@ -61,7 +61,20 @@ public partial class Studio
         native.Add(tapButton);
         tapButton.ApplyBpm = v => Safe(() => SetTempo(v, 0));
         tabs.Current.Value = EditorScreenMode.Compose;
-        tabs.Current.BindValueChanged(e => { page = Array.IndexOf(pages, e.NewValue.ToString()); pending.Clear(); ResetDrawing(); timingIndex = -1; });
+        tabs.Current.BindValueChanged(e =>
+        {
+#if !ANDROID
+            if (e.NewValue == EditorScreenMode.Review)
+            {
+                if (!Reviewing) EnterReview();
+                return;
+            }
+#endif
+            page = Array.IndexOf(pages, e.NewValue.ToString());
+            pending.Clear();
+            ResetDrawing();
+            timingIndex = -1;
+        });
         string[] icons = ["", "tap", "hold", "star", "touch", "touchhold_0"];
         for (int i = 0; i < icons.Length; i++)
         {
@@ -157,9 +170,14 @@ public partial class Studio
     }
     void BeginControls()
     {
-        labelCount = buttonCount = panelCount = 0;
+        labelCount = buttonCount = panelCount = switchIndex = 0;
+        foreach (var bar in panelSliders.Values) bar.Alpha = 0;
         CaretBeat = Math.Max(300, chart.At(Time).Beat);
-        tabs.Alpha = full ? 0 : page == 5 ? .55f : 1;
+        tabs.Alpha = full ? 0 : 1;
+#if !ANDROID
+        if (Reviewing) tabs.Current.Value = EditorScreenMode.Review;
+        else
+#endif
         if (page >= 0 && page < pages.Length)
             tabs.Current.Value = Enum.Parse<EditorScreenMode>(pages[page]);
         for (int i = 0; i < toolsUI.Count; i++)
@@ -170,6 +188,8 @@ public partial class Studio
     }
     void EndControls()
     {
+        for (int i = switchIndex; i < panelSwitches.Count; i++)
+            panelSwitches[i].Alpha = 0;
         for (int i = labelCount; i < labels.Count; i++)
             labels[i].Alpha = 0;
         for (int i = buttonCount; i < buttons.Count; i++)

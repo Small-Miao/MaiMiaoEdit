@@ -23,13 +23,7 @@ public partial class Studio
         {
             d.Button("首拍对齐播放线", 434, 204, 210, 40,
                 () => field.Text = Format(Math.Round((decimal)Time - current, 3)));
-            StudioButton scope = null!;
-            scope = d.Button("范围    全部难度", 30, 312, 206, 40, ToggleScope);
-            void ToggleScope()
-            {
-                all = !all;
-                scope.Set(all ? "范围    全部难度" : "范围    仅当前难度", 16, 206, false);
-            }
+            d.Check("应用到全部难度", 30, 312, 206, () => all, value => all = value);
             d.Caption("Ctrl + Z 可撤销，保存后写入 maidata.txt。", 252, 333, 15);
         }
         else
@@ -93,8 +87,9 @@ public partial class Studio
             }
             else if (value != 0)
             {
-                doc.ShiftOffset(value, all);
-                Reload();
+                var shifted = new Document(doc.Text) { Level = doc.Level };
+                shifted.ShiftOffset(value, all);
+                ApplySource(shifted.Text);
                 Msg((all ? "全部难度" : "当前难度") + $"   {Format(value)} ms");
             }
             d.Close();

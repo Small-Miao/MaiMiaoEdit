@@ -1,5 +1,7 @@
 using System.Globalization;
 using osu.Framework.Input.Events;
+using osu.Framework.Allocation;
+using osu.Game.Overlays;
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
@@ -16,8 +18,10 @@ public partial class Studio
     sealed partial class DialogField : OsuTextBox
     {
         public Action Cancel = null!;
+        public Func<KeyDownEvent, bool>? HandleShortcut;
         protected override bool OnKeyDown(KeyDownEvent e)
         {
+            if (HandleShortcut?.Invoke(e) == true) return true;
             if (e.Key != Key.Escape)
                 return base.OnKeyDown(e);
             Cancel();
@@ -28,6 +32,16 @@ public partial class Studio
     sealed partial class EditorDialog : OverlayContainer
     {
         readonly Studio owner;
+        readonly OverlayColourProvider? theme;
+        readonly bool room;
+        protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
+        {
+            var inherited = base.CreateChildDependencies(parent);
+            if (theme == null) return inherited;
+            var dependencies = new DependencyContainer(inherited);
+            dependencies.Cache(theme);
+            return dependencies;
+        }
         public readonly Container Card;
         public readonly OsuSpriteText Status;
         Drawable? pendingFocus;
@@ -51,28 +65,35 @@ public partial class Studio
         public Action<KeyDownEvent>? Shortcut;
         public Action<int>? Scroll { get; set; }
         public Action? Closed;
+        public Action? RefreshPanel;
+        public bool LiveRoom;
         public bool Current => owner.dialogs.TryPeek(out var top) && top == this;
         protected override bool BlockPositionalInput => true;
         protected override bool BlockNonPositionalInput => true;
         protected override bool BlockScrollInput => true;
 
-        public EditorDialog(Studio studio, string? heading, int width, int height)
+        public EditorDialog(Studio studio, string? heading, int width, int height, IconUsage? symbol = null)
         {
             owner = studio;
+            room = symbol != null;
+            theme = room ? new OverlayColourProvider(OverlayColourScheme.Purple) :
+                studio.settings != null ? preferencesPalette : null;
             RelativeSizeAxes = Axes.Both;
             Depth = -100 - studio.dialogs.Count;
-            Card = new Container { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new(width, height), Masking = true, CornerRadius = 14 };
+            Card = new Container { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new(width, height), Masking = true, CornerRadius = 18 };
             Children = [
                 new Fill { RelativeSizeAxes = Axes.Both, Colour = Color4.Black, Alpha = .62f },
                 Card
             ];
             if (heading != null)
             {
-                Card.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(panel) });
-                Card.Add(new Fill { RelativeSizeAxes = Axes.X, Height = 72, Colour = Col("2D3935") });
-                Caption(heading, 30, 36, 25, bright, true);
-                Card.Add(new Fill { Position = new(30, 69), Size = new(62, 3), Colour = Col(cyan) });
-                Button("×", width - 66, 16, 38, 40, Close);
+                Card.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = room ? Col("28242D") : theme?.Background4 ?? Col(panel) });
+                Card.Add(new Fill { RelativeSizeAxes = Axes.X, Height = 72, Colour = room ? Col("3E3A44") : theme?.Background3 ?? Col("2D3935") });
+                string accent = room ? "FF8EBE" : PaletteHex(theme?.Highlight1 ?? studio.palette.Highlight1);
+                if (symbol != null) Card.Add(Glyph(symbol.Value, 42, 36, 23, accent));
+                Caption(heading, symbol == null ? 30 : 70, 36, 25, bright, true);
+                Card.Add(Block(30, 69, 62, 3, accent));
+                Card.Add(new QuietAction("", width - 65, 14, 44, 44, Close, FontAwesome.Solid.Times, bright));
             }
             Status = Caption("", 30, height - 47, 16, gold);
             Status.MaxWidth = width - 366;
@@ -80,17 +101,29 @@ public partial class Studio
         }
         public OsuSpriteText Caption(string name, float x, float y, int size = 17, string colour = muted, bool bold = false)
         {
+            if (theme != null && colour == muted) colour = PaletteHex(theme.Light1);
+            if (room && colour == cyan) colour = "FFAFD2";
             var t = new OsuSpriteText { Text = name, Position = new(x, y), Origin = Anchor.CentreLeft, Colour = Col(colour), Font = OsuFont.GetFont(size: size, weight: bold ? FontWeight.Bold : FontWeight.Medium) };
             Card.Add(t);
             return t;
         }
         public StudioButton Button(string title, float x, float y, int w, int h, Action click, bool primary = false, string accent = cyan)
         {
-            var button = new StudioButton { Position = new(x, y), Size = new(w, h), BackgroundColour = Col(primary ? accent : "394942"), Action = () => Run(click) };
+            var key = primary && accent == cyan && room ? Col("FF91C1") : Col(accent);
+            var button = new StudioButton { Position = new(x, y), Size = new(w, h),
+                BackgroundColour = primary ? key : theme?.Background2 ?? Col("394942"), Action = () => Run(click) };
             button.Set(title, 16, w, primary);
             Card.Add(button);
             return button;
         }
+        public SettingSwitch Check(string name, float x, float y, float width, Func<bool> get, Action<bool> change, bool enabled = true)
+        {
+            var control = new SettingSwitch(width < 170 ? 36 : 50) { Read = get };
+            control.Set(name, get(), x, y, width, 42, value => Run(() => change(value)), enabled);
+            Card.Add(control);
+            return control;
+        }
+
         public void Actions(string name, Action onSubmit, string accent = cyan, string cancel = "取消")
         {
             Submit = onSubmit;
@@ -143,7 +176,7 @@ public partial class Studio
         protected override void PopIn()
         {
             this.FadeInFromZero(150, Easing.OutQuint);
-            Card.ScaleTo(.97f).ScaleTo(1, 190, Easing.OutQuint);
+            Card.ScaleTo(.94f).ScaleTo(1, 340, Easing.OutElasticHalf);
         }
         protected override void PopOut() => this.FadeOut(90, Easing.OutQuint);
         protected override bool OnScroll(ScrollEvent e)
@@ -164,13 +197,12 @@ public partial class Studio
         }
     }
 
-    EditorDialog Popup(string? title, int width, int height)
+    EditorDialog Popup(string? title, int width, int height, IconUsage? symbol = null)
     {
         drag = "";
-        moveSlider = null;
         fastMetronome = false;
         GetContainingFocusManager()?.ChangeFocus(null);
-        var dialog = new EditorDialog(this, title, width, height);
+        var dialog = new EditorDialog(this, title, width, height, symbol);
         dialogs.Push(dialog);
         stage.Add(dialog);
         dialog.Show();
@@ -198,17 +230,47 @@ public partial class Studio
         change(v);
     });
 
+    static string[] WrapText(string message, int width)
+    {
+        var rows = new List<string>();
+        int length = 0;
+        var row = new System.Text.StringBuilder();
+        var parts = System.Globalization.StringInfo.GetTextElementEnumerator(message);
+        while (parts.MoveNext())
+        {
+            var s = parts.GetTextElement();
+            int size = s[0] < 128 ? 1 : 2;
+            if (length + size > width)
+            {
+                rows.Add(row.ToString());
+                row.Clear();
+                length = 0;
+            }
+            row.Append(s);
+            length += size;
+        }
+        if (row.Length != 0) rows.Add(row.ToString());
+        return rows.ToArray();
+    }
+
     void Confirm(string title, string description, string label, Action then, Action? completed = null)
     {
-        var d = Popup(title, 680, 260);
-        var caption = d.Caption(description, 30, 122, 19, bright);
-        caption.MaxWidth = 620;
-        ((SpriteText)caption).Truncate = true;
+        var lines = WrapText(description, 67);
+        int height = 264 + Math.Max(0, lines.Length - 1) * 28;
+        var d = Popup(null, 740, height);
+        d.Card.Add(Block(0, 0, 740, height, "221A21"));
+        d.Card.Add(new osu.Framework.Graphics.Shapes.Circle { Position = new(31, 26), Size = new(60), Colour = Col("4E3645") });
+        d.Card.Add(Glyph(FontAwesome.Solid.Exclamation, 61, 56, 29, gold));
+        d.Caption(title, 115, 57, 25, bright, true).MaxWidth = 585;
+        for (int i = 0; i < lines.Length; i++)
+            d.Caption(lines[i], 40, 128 + i * 28, 18, bright).MaxWidth = 655;
+        d.Card.Add(Block(0, height - 88, 740, 88, "30252E"));
+        d.Card.ChangeChildDepth(d.Status, -1);
         d.Actions(label, () => { then(); d.Close(); completed?.Invoke(); }, gold);
     }
     void Discard(Action action)
     {
-        if (!doc.Dirty)
+        if (!UnsavedWork)
             action();
         else
             Confirm("放弃未保存的更改？", title + "  ·  当前谱面有未保存的内容。", "放弃更改", action);
@@ -217,8 +279,7 @@ public partial class Studio
     {
         void Copy()
         {
-            doc.Set("inote_" + id, body);
-            Switch(id);
+            ApplySource(Document.Set(doc.Text, "inote_" + id, body), id);
         }
         if (doc.Get("inote_" + id) == "")
             Copy();
@@ -228,6 +289,7 @@ public partial class Studio
     void NewDoc() => CreateProject();
     void Recover()
     {
+        RequireOffline();
         if (!File.Exists(recovery))
         {
             Msg("没有可用的恢复副本");
@@ -244,7 +306,36 @@ public partial class Studio
     bool exitConfirmed, exitPrompt;
     protected override bool OnExiting()
     {
+#if !ANDROID
+        if (InRoom && !smoke && !exitConfirmed)
+        {
+            if (!exitPrompt)
+            {
+                exitPrompt = true;
+                LeaveRoomDialog(true);
+                dialogs.Peek().Closed += () => exitPrompt = false;
+            }
+            return true;
+        }
+#endif
         bool drafting = session?.Changed == true || pending.Complete;
+#if !ANDROID
+        if (ReviewDirty && !smoke && !exitConfirmed)
+        {
+            if (!exitPrompt)
+            {
+                exitPrompt = true;
+                Confirm("审阅包尚未保存", "直接退出将丢失未保存的对照和批注，可取消后先保存审阅包。", "仍然退出", () =>
+                {
+                    Store();
+                    exitConfirmed = true;
+                    Scheduler.Add(Exit);
+                });
+                dialogs.Peek().Closed += () => exitPrompt = false;
+            }
+            return true;
+        }
+#endif
         if (!smoke && (doc.Dirty || drafting) && !exitConfirmed)
         {
             if (!exitPrompt)
@@ -280,9 +371,12 @@ public partial class Studio
     }
     void Switch(int id)
     {
+        if (doc.Get("inote_" + id) == "")
+        {
+            ApplySource(Document.Set(doc.Text, "inote_" + id, "\n(120){4},,,,E"), id);
+            return;
+        }
         doc.Level = id;
-        if (Body == "")
-            doc.Set(doc.Key, "\n(120){4},,,,E");
         timingIndex = -1;
         chart = new();
         Reload();

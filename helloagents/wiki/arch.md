@@ -4,15 +4,23 @@ Windows 由 MaiEditor.Desktop 启动 osu!framework。Android 由 MaiEditor.Andro
 
 MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度计算。MaiEditor.Simai 负责文档、时值和局部编辑。MaiEditor.Rulesets.Mai 提供分区与轨迹几何。轨迹数据在构建时嵌入程序集。
 
+## Windows 协作与交接
+
+- `MaiEditor.Simai` 在本机提供局部文本替换、难度间隔离及两版物件匹配。`MaiEditor.Collaboration` 维护房间权威版本、占用、恢复日志、素材和两种文件格式。`MaiEditor.Game` 负责输入、绘制、编辑手势及权限提示。单机项目无需监听端口。
+- 房主开房才启动内置 ASP.NET Core Kestrel。`/sync` 使用 WSS 交换一次性邀请、快照、变更、位置和聊天。`/rooms/{room}/assets/{id}/{block}` 由同一端口的 HTTPS 按权限读取固定资源块。成员按邀请地址和本次房间证书指纹连接。客户端不启用自动重定向或主机代理。
+- 房主按顺序处理命令，核对修订号、身份和占用，先写恢复文件再发送回执。每 100 次变更、距上次快照超过 60 秒或日志超过 16 MiB 时随下一次提交写完整快照。Windows 预留 128 KiB 增量空间，按末个完整换行读取，检查点与旧的无预留格式兼容。恢复后重新发邀请。房间背景转为受限像素数据，缓存与用户原文件隔离。
+- `ReviewData` 记录两版原文、讨论和定位。`.maireview` 可单独携带音乐。`.maiz` 另存当前完整 `maidata.txt` 并按需附带审阅和素材，嵌套审阅只含文本。两种格式均检查 ZIP 目录和条目大小。导入使用独立临时目录，校验通过后整体改名。见[协作与审阅](协作与审阅.md)。
+- Windows 运行时继续使用包内的 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12)。NuGet 安全审计仍报告 NU1902 和 NU1903，媒体文件需要可信来源。房间素材默认关闭分发，导入谱面包可跳过全部素材。
+
 ## 启动资源
 
 MaiEditor.Resources/MaiEditor.png 根据用户提供的猫耳角色设计。浅色卷发、青绿色眼睛和蓝色蝴蝶结沿用参考图，金色星星与音符呼应 Slide 和音乐。MaiEditor.ico 包含 16 至 256 像素的七种尺寸。Windows 应用程序和框架窗口使用 ICO，欢迎页及菜单栏使用 PNG。
 
 ## 来源和边界
 
-- 固定 Osu_Miao b7f24628dbf275bd6cec6dbf4c7f4101a690df62。移入菜单、侧栏、字体、按钮、节拍器和波形比较等组件。适配层直接使用 Simai 计时和文档。
+- 固定 Osu_Miao b7f24628dbf275bd6cec6dbf4c7f4101a690df62。移入菜单、侧栏、字体、按钮、开关、滑杆、节拍器和波形比较等组件。适配层直接使用 Simai 计时和文档。
 - [MajdataView](https://github.com/LingFeng-bbben/MajdataView/tree/5786452b45647eb15229ad601dab959288c0d88a) 的 SlidePrefab 通过 tools/ReadSlideGeometry.ps1 提取为 SlideGeometry.json，保留上游 GPL v3 文本。音效事件设计参考 [MajdataEdit](https://github.com/LingFeng-bbben/MajdataEdit/blob/963812b6ec3e023360993f50fbbd7f51e9de9180/SoundEffect.cs)。
-- 固定 ppy.osu.Framework 2026.1117.0、ppy.osu.Game.Resources 2026.1112.1、SixLabors.ImageSharp 3.1.12。NuGet 对 ImageSharp 报出 NU1902 和 NU1903。背景转码后上传纹理。升级依赖和对外分发前需核对许可及安全公告。
+- 固定 ppy.osu.Framework 2026.1117.0、ppy.osu.Game.Resources 2026.1112.1、SixLabors.ImageSharp 3.1.12。NuGet 对 ImageSharp 报出 NU1902 和 NU1903。程序光标使用 osu! 资源包自带的菜单光标纹理。升级依赖和对外分发前需核对许可及安全公告。
 
 ## 兼容范围
 

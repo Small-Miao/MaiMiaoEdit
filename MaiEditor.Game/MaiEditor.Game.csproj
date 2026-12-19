@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
+    <ProjectReference Include="../MaiEditor.Collaboration/MaiEditor.Collaboration.csproj" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
     <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
     <PackageReference Include="ppy.osu.Framework" Version="2026.1117.0" />

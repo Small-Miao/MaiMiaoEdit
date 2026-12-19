@@ -40,7 +40,7 @@ public partial class Studio
             activeNode = null;
             nodeOwner = owner;
         }
-        if (full || page != 1 || Playing || tool is not (0 or 3) || splitting || connection != null)
+        if (full || !ComposeSurface || Playing || tool is not (0 or 3) || splitting || connection != null)
             return;
         if (pending.Active)
         {

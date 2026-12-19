@@ -1,0 +1,139 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using MaiEditor;
+using MaiEditor.Collaboration;
+
+internal static class PackageTests
+{
+    public static void Run(Action<bool, string> check)
+    {
+        var temp = Directory.CreateTempSubdirectory("MaiEditor-Pack-");
+        string Dir(string name) => Path.Combine(temp.FullName, name);
+        string imports = Dir("Imports");
+        string path = Dir("合谱 · 星海.maiz");
+        string music = Dir("个人音频名.wav"), bg = Dir("封面.png"), pv = Dir("影像.mp4");
+        string old = Document.Set(Document.Demo, "inote_4", "(156){8}1,2b,Ch[4:1],E") + "\n&custom=未修改\n";
+        string now = Document.Set(old, "inote_4", "(156){8}1,2b,Ch[4:2],E");
+        ReviewReply reply = new(Guid.NewGuid(), "搭档", "已加长", 1784512340000);
+        ReviewMark mark = new(Guid.NewGuid(), 4, 283.15, 2, "Ch[4:1]", "小星", "查看第 2 拍", true, true, 1, 1784512300000, [reply]);
+        var comparison = new ReviewData(old, now, [mark, mark with { Id = Guid.NewGuid(), Level = 5, Replies = null }], 4, 321.5);
+        var project = new ChartPackage(now, 4, 321.5, comparison, music, bg, pv);
+        void Refuse(Action action, string what)
+        {
+            bool refused = false;
+            try { action(); }
+            catch (Exception e) when (e is FormatException or InvalidDataException or IOException or JsonException or OperationCanceledException) { refused = true; }
+            check(refused, what);
+        }
+        try
+        {
+            // 二进制样本只用于验证归档与传输，不交给解码器。
+            byte[] audio = new byte[512 * 1024];
+            "RIFF____WAVE"u8.CopyTo(audio);
+            File.WriteAllBytes(music, audio);
+            File.WriteAllBytes(bg, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aPmQAAAAASUVORK5CYII="));
+            File.WriteAllBytes(pv, "____ftypisom_test"u8.ToArray());
+            project.Write(path);
+            byte[] original = File.ReadAllBytes(path);
+            using (var zip = ZipFile.OpenRead(path))
+            {
+                check(zip.Entries.Select(e => e.FullName).Order().SequenceEqual(
+                    new[] { "bg.png", "maidata.txt", "manifest.json", "pv.mp4", "review.maireview", "track.wav" }), "谱面包只含约定的六项");
+                using var manifest = new StreamReader(zip.GetEntry("manifest.json")!.Open());
+                string json = manifest.ReadToEnd();
+                check(!json.Contains("个人音频名") && !json.Contains("影像") && !json.Contains(temp.Name), "清单不携带本机路径");
+            }
+            var info = ChartPackage.Inspect(path);
+            check(info is { Level: 4, Position: 321.5, Comments: 2, HasMedia: true }, "预览列出难度、审阅与媒体");
+            var one = ChartPackage.Import(path, imports, info.Digest, true);
+            string folder = Path.GetDirectoryName(one.File)!;
+            var review = ReviewFile.Read(Path.Combine(folder, ChartPackage.ReviewName));
+            check(review.Music == null && review.Data.Before == old && review.Data.After == now &&
+                review.Data.Marks[0] is { Old: true, Resolved: true, Occurrence: 1 } && review.Data.Marks[0].Replies!.Single() == reply &&
+                review.Data.Marks[1].Level == 5, "独立审阅包还原原稿、跨难度批注、处理状态和回复");
+            check(File.ReadAllText(one.File) == now && File.ReadAllBytes(one.Music!).SequenceEqual(audio) &&
+                File.ReadAllBytes(bg).SequenceEqual(File.ReadAllBytes(Path.Combine(folder, "bg.png"))) &&
+                File.ReadAllBytes(pv).SequenceEqual(File.ReadAllBytes(Path.Combine(folder, "pv.mp4"))), "谱面、曲目和背景素材无损还原");
+            File.AppendAllText(one.File, "\n&user=1");
+            var two = ChartPackage.Import(path, imports, info.Digest, false);
+            check(two.File != one.File && File.ReadAllText(one.File).EndsWith("&user=1") && File.ReadAllText(two.File) == now &&
+                File.ReadAllBytes(path).SequenceEqual(original), "重复导入不覆盖旧目录或原包");
+            check(two.Music == null && two.Review != null && Directory.GetFiles(Path.GetDirectoryName(two.File)!).Length == 2,
+                "仅谱面与审阅不提取媒体");
+            int before = Directory.GetDirectories(imports).Length;
+            using (var cancel = new CancellationTokenSource())
+                Refuse(() => ChartPackage.Import(path, imports, info.Digest, true, cancel.Token, _ => cancel.Cancel()), "导入中途取消");
+            using (var cancel = new CancellationTokenSource())
+                Refuse(() => project.Write(path, cancel.Token, _ => cancel.Cancel()), "写入中途取消");
+            check(!Directory.EnumerateFiles(temp.FullName, "*.tmp").Any() && File.ReadAllBytes(path).SequenceEqual(original), "取消导出保留已有文件并清理临时文件");
+
+            void Corrupt(string label, Action<ZipArchive> change)
+            {
+                string changed = Dir("坏包.maiz");
+                File.Copy(path, changed, true);
+                using (var zip = ZipFile.Open(changed, ZipArchiveMode.Update)) change(zip);
+                Refuse(() => ChartPackage.Import(changed, imports, info.Digest, true), label);
+            }
+            Corrupt("拒绝过多条目", z => z.CreateEntry("extra.bin"));
+            // 保持条目总数不变，让检查深入目录名称和清单验证。
+            void RenameBackground(string name, string label) => Corrupt(label, z =>
+            {
+                z.GetEntry("bg.png")!.Delete();
+                z.CreateEntry(name);
+            });
+            RenameBackground("MAIDATA.txt", "拒绝重复名称");
+            RenameBackground("../escaped.txt", "拒绝路径穿越");
+            RenameBackground("images/bg.png", "拒绝带目录的文件");
+            RenameBackground("other.bin", "拒绝未知文件");
+            Corrupt("拒绝缺失审阅包", z => z.GetEntry("review.maireview")!.Delete());
+            Corrupt("拒绝损坏的曲谱", z => { using var entry = z.GetEntry("maidata.txt")!.Open(); entry.WriteByte(33); });
+            Corrupt("拒绝同长度音频篡改", z => { using var entry = z.GetEntry("track.wav")!.Open(); entry.Position = 512; entry.WriteByte(13); });
+            var skipped = ChartPackage.Import(Dir("坏包.maiz"), imports, info.Digest, false);
+            check(skipped.Music == null && File.ReadAllText(skipped.File) == now && skipped.Review?.Before == old &&
+                Directory.GetFiles(Path.GetDirectoryName(skipped.File)!).Length == 2, "跳过损坏素材仍可交接独立有效的正文和讨论");
+            before++;
+            Corrupt("拒绝链接类条目", z => z.GetEntry("track.wav")!.ExternalAttributes = unchecked((int)0xa0000000));
+            Corrupt("拒绝超长清单", z => { using var entry = z.GetEntry("manifest.json")!.Open(); entry.Write(new byte[33000]); });
+            check(!File.Exists(Dir("escaped.txt")) && Directory.GetDirectories(imports).Length == before, "错误或取消不生成半成品");
+            Refuse(() => (project with { Level = 2 }).Write(path), "防止审阅与当前难度不一致");
+            Refuse(() => (project with { Text = old }).Write(path), "防止审阅与当前新版不一致");
+            Refuse(() => (project with { Position = 322 }).Write(path), "防止审阅与交接时刻不一致");
+            Refuse(() => (project with { Review = comparison with { Marks = [mark, mark] } }).Write(path), "拒绝重复的审阅标识");
+            Refuse(() => (project with { Background = music }).Write(path), "拒绝错误媒介类型");
+            Refuse(() => (project with { Position = double.NaN }).Write(path), "拒绝无效播放位置");
+            Refuse(() => project.Write(Dir("错误格式.zip")), "拒绝错误扩展名");
+            new ChartPackage(now, 5, 0).Write(path);
+            check(Directory.GetFiles(temp.FullName, "*.bak").Length == 1 && File.ReadAllBytes(Directory.GetFiles(temp.FullName, "*.bak").Single()).SequenceEqual(original), "覆盖本地包前保留完整备份");
+            Refuse(() => ChartPackage.Import(path, imports, info.Digest, true), "确认期间文件发生变化");
+            var small = ChartPackage.Inspect(path);
+            check(small is { HasMedia: false, Comments: null, Items.Length: 1 } &&
+                File.ReadAllText(ChartPackage.Import(path, imports, small.Digest, false).File) == now, "仅谱面包完整保留自定义字段");
+        }
+        finally { temp.Delete(true); }
+    }
+
+    public static void CheckLocalChart(Document doc, string file, Action<bool, string> check)
+    {
+        var temp = Directory.CreateTempSubdirectory("MaiEditor-LocalPack-");
+        try
+        {
+            var source = new ProjectHistory().Resolve(file);
+            string bg = Path.Combine(Path.GetDirectoryName(file)!, "bg.png");
+            var snapshot = new ReviewData(doc.Text, doc.Text, [], doc.Level, 400);
+            string package = Path.Combine(temp.FullName, "测试.maiz");
+            new ChartPackage(doc.Text, doc.Level, 400, snapshot, source.AudioFile, File.Exists(bg) ? bg : null).Write(package);
+            var copy = ChartPackage.Import(package, temp.FullName, ChartPackage.Inspect(package).Digest, true);
+            check(Document.Open(copy.File).Text == doc.Text && copy.Review?.Before == doc.Text, "实谱全部难度与原稿逐字一致");
+            static string Digest(string path)
+            {
+                using var input = File.OpenRead(path);
+                return Convert.ToHexString(SHA256.HashData(input));
+            }
+            if (source.AudioFile != null) check(Digest(source.AudioFile) == Digest(copy.Music!), "本机实谱音乐摘要一致");
+            if (File.Exists(bg)) check(Digest(bg) == Digest(Path.Combine(Path.GetDirectoryName(copy.File)!, "bg.png")), "本机实谱背景摘要一致");
+            Console.WriteLine("已验证真实曲包往返并核对可用素材");
+        }
+        finally { temp.Delete(true); }
+    }
+}

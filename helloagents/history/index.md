@@ -2,6 +2,12 @@
 
 ## 2026 年 12 月
 
+- [202612192105_portable_chart](2026-12/202612192105_portable_chart/task.md) · Windows 便携谱面包、拖放、可选素材和审阅记录。
+
+- [202612191843_chart_review](2026-12/202612191843_chart_review/task.md) · Review 新版编辑、双盘对照、逐项恢复、批注线程与审阅文件。
+
+- [202612191700_collaborative_editing](2026-12/202612191700_collaborative_editing/task.md) · 局域网协作、素材续传、光标、聊天链接、设置抽屉与回归。
+
 - [202612190053_timeline_lane_drag](2026-12/202612190053_timeline_lane_drag/task.md) · 上方八轨长按换轨、通过音乐重开关联谱面和最近项目音轨恢复。
 
 - [202612182302_editing](2026-12/202612182302_editing/task.md) · Windows 0.11.0，重叠物件轮选、右键菜单、Slide 分段与分支编辑、自定义快捷键和 Note 修饰符。

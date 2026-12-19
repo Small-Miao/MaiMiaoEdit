@@ -1,0 +1,342 @@
+#if !ANDROID
+using System.Net;
+using System.Net.Sockets;
+using System.Threading.Tasks;
+using MaiEditor.Collaboration;
+using osuTK.Input;
+namespace MaiEditor;
+
+public partial class Studio
+{
+    // 使用本进程两个真实 TLS 客户端，一次以房主、一次以成员身份进入框架界面。
+    void RoomSmoke()
+    {
+        var w = new WindowChecks(this, "rooms");
+        var temp = Directory.CreateTempSubdirectory("MaiEditor-Window-");
+        string path = Path.Combine(temp.FullName, "maidata.txt");
+        string music = DemoTrack.Create(temp.FullName);
+        string bg = Path.Combine(temp.FullName, "bg.png");
+        using (var bitmap = new D.Bitmap(128, 128))
+        {
+            using var graphics = D.Graphics.FromImage(bitmap);
+            graphics.Clear(D.Color.FromArgb(46, 91, 102));
+            graphics.FillEllipse(D.Brushes.Coral, 20, 20, 75, 75);
+            bitmap.Save(bg, D.Imaging.ImageFormat.Png);
+        }
+        string chartSource = Document.Set(Document.Empty, "inote_5", "\n(120){4},,1/1/3h[4:2]/5-1[4:2],,E2,4,,,,E");
+        chartSource = Document.Set(Document.Set(chartSource, "title", "Mint Tea"), "inote_4", "(150){4}8,1,2,E");
+        var source = new Document(chartSource);
+        source.Save(path);
+        var self = new Document();
+        RoomClient guest = null!, local = null!;
+        RoomHost host = null!;
+        NoteLink link = null!;
+        long selectedId = 0;
+        Task? leaving = null;
+        Task<RoomHost>? guestRoom = null;
+        cfg.Master = cfg.Sfx = 0;
+        w.Do(() => ShowHome(false, false));
+        w.Do(() => w.Click(new(597, 43)), 420);
+        w.Until("起始页点击加入协作", () => modal && dialogs.Peek().Card.Children.OfType<DialogField>().Count() == 2);
+        w.Shot("join");
+        w.Do(() =>
+        {
+            dialogs.Peek().Close();
+            StartDocument(source, music, 1);
+            Background(bg);
+            Seek(740);
+        });
+        w.Do(() => w.Click(new(373, 21)), 450);
+        w.Until("编辑器顶栏点击协作", () => modal && dialogs.Peek().Card.Children.OfType<DialogField>().Count() == 2);
+        w.Shot("host");
+        w.Do(() =>
+        {
+            using var probe = new TcpListener(IPAddress.Loopback, 0);
+            probe.Start();
+            var fields = dialogs.Peek().Card.Children.OfType<DialogField>().ToArray();
+            fields[0].Text = "小喵";
+            fields[1].Text = ((IPEndPoint)probe.LocalEndpoint).Port.ToString();
+            probe.Stop();
+            w.InDialog(147, 376);
+            w.InDialog(435, 376);
+            dialogs.Peek().Submit!();
+        });
+        w.Until("桌面端通过创建面板开房", () => roomClient?.Online == true && roomHost != null && modal);
+        w.Do(() =>
+        {
+            host = roomHost!;
+            local = roomClient!;
+            w.Check(host.Address.StartsWith("127.0.0.1:") && local.Lobby!.Media.Length == 2 &&
+                local.Lobby.Media.All(a => a.Shared), "默认只监听本机，允许分享音乐与背景");
+            guest = new RoomClient(host.Invite(RoomRole.Editor), "薄荷");
+        });
+        w.Until("房主看到审批申请", () => host.Pending.Length == 1);
+        w.Shot("approve");
+        w.Do(() => w.InDialog(451, 151));
+        w.Until("成员取得谱面，音乐未匹配只读", () => guest.Online && !guest.CanWrite);
+        w.Do(() =>
+        {
+            guest.ConfirmMusic(guest.Lobby!.Media.First(m => m.Slot == MediaSlot.Music), music);
+            dialogs.Peek().Close();
+            guest.Move(new(5, 1000, CursorSurface.Disc, .44, -.52));
+        });
+        w.Until("音乐匹配并收到圆盘位置", () => guest.CanWrite && local.Lobby!.Members.Any(m => m.Cursor?.Surface == CursorSurface.Disc));
+        w.Do(() =>
+        {
+            var cursor = local.Lobby!.Members.First(m => m.Id == guest.Id).Cursor!;
+            w.Check(Vector2.Distance(RemotePoint(cursor)!.Value, centre + new Vector2(.44f, -.52f) * R) < .01f, "圆盘指针按半径还原");
+            guest.Say("副歌这里需要再加一条 Slide 吗？");
+            var note = chart.Notes[1];
+            selectedId = KeyAtIndex(1).Id;
+            ObjectMenu(new Vector2(340, 235), new Target(note, "move"), []);
+            w.Check(menuItems.Any(i => i.Title == "分享至聊天"), "右键菜单有分享入口");
+            RunMenuRow(menuItems.FindIndex(i => i.Title == "分享至聊天"));
+        });
+        w.Until("聊天中出现可以点击的物件", () => ChatVisible && local.Messages.Count == 2 && guest.Messages.Count == 2);
+        w.Do(() =>
+        {
+            link = guest.Messages.Single(m => m.Link != null).Link!;
+            w.Check(link.Id == selectedId && link.Level == 5 && link.Time == 1000, "重叠的第二个 Tap 有独立的链接");
+            w.Check(page == 1 && !compact, "展开聊天保留当前页面和属性栏");
+        });
+        w.Until("聊天框获得键盘焦点", () => ChatTyping && chatDrawer!.Y < 1);
+        w.Do(() =>
+        {
+            w.Check(Math.Abs(chatDrawer!.Height - H * .4f) < 1, "默认高度为窗口四成");
+            chatInput!.Text = "临时文字";
+            w.Press(Key.F8);
+        });
+        w.Until("F8 收起并保留草稿", () => !ChatVisible && !ChatTyping && chatDraft == "临时文字" && chatDrawer!.Alpha < .01f);
+        w.Do(() => w.Click(new(W - 415, H - 23)));
+        w.Until("点击底栏重新展开并恢复输入", () => ChatTyping && chatInput!.Text == chatDraft && chatDrawer!.Y < 1);
+        w.Do(() =>
+        {
+            var start = new Vector2(W / 2, H - chatDrawer!.Height + 20);
+            w.Drag(start, start - new Vector2(0, 75));
+        });
+        w.Until("拖动顶部改变聊天高度", () => cfg.ChatHeight > .45f);
+        w.Do(() =>
+        {
+            chatInput!.Text = "试一下第二个音";
+            w.Press(Key.Space);
+            w.Press(Key.Enter);
+            w.Check(!Playing && chart.Notes.Count == 6, "输入时没有触发播放和放置快捷键");
+        });
+        w.Until("回车发送中文聊天", () => guest.Messages.Any(m => m.Text == "试一下第二个音"));
+        w.Do(() =>
+        {
+            w.Press(Key.Escape);
+            guest.Say("好的，我来试。", 5, guest.Current!.Map(5).Keys[3].Id);
+            var key = guest.Current.Map(5).Keys[2];
+            guest.Acquire(new(Guid.NewGuid(), 5, 0, 0, [key]));
+        });
+        w.Until("可见物件占用", () => local.Lobby!.Locks.Length == 1 && local.Messages.Count == 4);
+        w.Until("关闭后底栏提示未读", () => !ChatVisible && lastUnread > 0 && chatDrawer!.Alpha < .01f);
+        w.Shot("chat-disc");
+        w.Do(() =>
+        {
+            w.Check(RoomPickHint(chart.Notes[2]).Contains("薄荷"), "重叠提示显示成员名");
+            var p = new Collaboration.Pointer(5, 400, CursorSurface.Timeline, 1500, 3.5);
+            guest.Move(p);
+            w.Check(Math.Abs(RemotePoint(p)!.Value.Y - NoteTracks.Centre(4)) < .01, "时间轴光标定位到第 4 轨");
+            zoom = targetZoom = startZoom = 4000;
+            w.Check(Math.Abs(RemotePoint(p)!.Value.X - Tx(1500)) < .01, "缩放后时间轴光标跟随时间坐标");
+            var occupied = chart.Notes[2];
+            selected.Clear();
+            selected.Add(occupied);
+            bool denied = false;
+            try { Reserve(selected); } catch (InvalidOperationException) { denied = true; }
+            w.Check(denied, "同一物件不允许重复拖拽");
+        });
+        w.Shot("chat-track");
+        w.Do(() =>
+        {
+            var map = guest.Current!.Map(5);
+            // 切换角色会撤销原有占用。
+            host.Moderate(guest.Id, RoomRole.Viewer);
+            host.Moderate(guest.Id, RoomRole.Editor);
+            guest.Send(new(Guid.NewGuid(), 5, map.Epoch, 0, 0, EditKind.Notes,
+                [new(selectedId, map.Keys[1].Version, "2", 1500)]));
+        });
+        w.Until("另一位成员移动物件", () => roomSheet!.Revision == 1);
+        w.Do(() =>
+        {
+            Switch(4);
+            w.Press(Key.F8);
+        });
+        w.Until("展开后已读", () => ChatTyping && lastUnread == 0 && chatDrawer!.Y < 1);
+        w.Shot("drawer");
+        w.Do(() => w.Click(new(79, H - chatDrawer!.Height + 111)));
+        w.Shot("links");
+        w.Do(() =>
+        {
+            w.Click(dockChat!.LinkPosition(local.Messages.Single(m => m.Link?.Id == selectedId).Serial));
+        });
+        w.Until("点击链接跨难度跳转到移动后的时刻", () => !ChatVisible && doc.Level == 5 && focus?.Raw == "2" && Math.Abs(Time - 1500) < 8);
+        w.Do(() =>
+        {
+            w.Check(noteIds[focus!] == selectedId && selected.Count == 1, "跳转精确选中原物件");
+            Transform(_ => "");
+        });
+        w.Until("提交删除同步到成员", () => roomSheet!.Revision == 2 && guest.Current!.Revision == 2);
+        w.Do(() => OpenNoteLink(link));
+        w.Until("删除后回到分享时刻，不误选同拍 Tap", () => focus == null && Math.Abs(Time - link.Time) < 8);
+        w.Do(() => UndoEdit(false));
+        w.Until("个人撤销恢复物件编号", () => roomSheet!.Revision == 3 && notesById.ContainsKey(selectedId));
+        w.Do(() => { OpenNoteLink(link); Duplicate(); });
+        w.Until("原位复制保留原物件和新副本", () => roomSheet!.Revision == 4 && focus != null && noteIds[focus] != selectedId);
+        w.Do(() => { chatOpen = false; StartSlideEdit(chart.Notes.First(n => n.Slides.Count != 0)); });
+        w.Until("Slide 占用整条物件", () => local.HasLease(reservation) && guest.Lobby!.Locks.Any(l => l.Targets.Length == 1));
+        w.Do(() => { session!.ReplaceRaw("5p1[4:3]"); EndSlideEdit(true); });
+        w.Until("确认 Slide 只提交一次", () => roomSheet!.Revision == 5 && body.Contains("5p1[4:3]"));
+        w.Do(ShowEditor);
+        w.Until("Simai 草稿持有难度独占", () => local.HasLease(reservation));
+        w.Do(() =>
+        {
+            var d = dialogs.Peek();
+            var fields = d.Card.Children.OfType<DialogField>().ToArray();
+            fields[0].Text = "E2";
+            fields[1].Text = "B7";
+            w.InDialog(839, 114);
+        });
+        w.Do(() =>
+        {
+            w.Check(!doc.Text.Contains("B7") && !guest.Current!.Source.Contains("B7"), "文本修改未提前广播");
+            w.InDialog(886, 811);
+        });
+        w.Until("明确提交后同步文本", () => roomSheet!.Revision == 6 && body.Contains("B7"));
+        w.Until("对端可见最新谱面", () => guest.Current!.Revision == 6);
+        w.Do(() =>
+        {
+            var reply = new ReviewReply(Guid.NewGuid(), "拾光", "已经调整。", 0);
+            var mark = new ReviewMark(Guid.NewGuid(), 5, 1000, 1, "1", "薄荷", "这里改成双押？", Replies: [reply]);
+            guest.ShareReview(new(chartSource, guest.Current!.Source, [mark], 5, 850));
+            RoomPanel();
+        });
+        w.Until("房间收到审阅快照链接", () => meetingChat != null && local.Messages.Any(m => m.Review != null));
+        w.Shot("lobby");
+        w.Do(() => w.Click(meetingChat!.LinkPosition(local.Messages.Single(m => m.Review != null).Serial)));
+        w.Until("点击链接提示只读原稿", () => modal && dialogs.Peek().Submit != null && meetingChat == null);
+        w.Shot("receive");
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Until("共享审阅只改变本地对照", () => Reviewing && !modal && review!.Baseline == chartSource &&
+            review.Marks.Single().Replies?.Single().Text == "已经调整。" && doc.Text == guest.Current!.Source && roomSheet!.Revision == 6);
+        w.Do(ShareReviewDialog);
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Until("本地确认分享后对端收到引用", () => !modal && guest.Messages.Count(m => m.Review != null) == 2);
+        w.Do(() =>
+        {
+            SaveRoom(path);
+            w.Check(Document.Open(path).Read().Notes.Count == chart.Notes.Count, "按房主确认版本保存并回读");
+            File.AppendAllText(path, "\n&external=1");
+            bool denied = false;
+            try { SaveRoom(path); } catch (IOException) { denied = true; }
+            w.Check(denied && File.ReadAllText(path).EndsWith("&external=1"), "阻止覆盖外部修改");
+            leaving = guest.DisposeAsync().AsTask();
+            LeaveRoom();
+        });
+        w.Until("本机房间释放端口", () => stoppingRoom.IsCompletedSuccessfully && leaving!.IsCompleted);
+        w.Do(() =>
+        {
+            StartDocument(self, null, 1);
+            review = new(doc.Text, doc.Text) { Draft = "待补充的本机批注", Writing = true };
+            var bundle = PrepareMedia(new(music, bg, null, 2, true, false, 0), default);
+            guestRoom = RoomHost.StartAsync(new RoomBoard(chartSource), bundle, IPAddress.Loopback, 0);
+        });
+        w.Until("新测试房间可用", () => guestRoom!.IsCompletedSuccessfully);
+        w.Do(() =>
+        {
+            host = guestRoom!.Result;
+            local = host.Local("拾光");
+            JoinDialog();
+            var fields = dialogs.Peek().Card.Children.OfType<DialogField>().ToArray();
+            fields[0].Text = "麦芽";
+            fields[1].Text = host.Invite(RoomRole.Editor).CopyText();
+            dialogs.Peek().Submit!();
+        });
+        w.Until("桌面通过加入面板申请", () => host.Pending.Length == 1);
+        w.Do(() => host.Approve(host.Pending[0].Id, false));
+        w.Until("申请被拒后可在原窗口重试", () => !InRoom && modal && dialogs.Peek().Submit != null && stoppingRoom.IsCompletedSuccessfully);
+        w.Do(() =>
+        {
+            var fields = dialogs.Peek().Card.Children.OfType<DialogField>().ToArray();
+            w.Check(fields[0].Text == "麦芽" && fields[1].Text == "", "重试保留昵称并清空失效邀请");
+            fields[1].Text = host.Invite(RoomRole.Editor).CopyText();
+            dialogs.Peek().Submit!();
+        });
+        w.Until("重新提交新邀请", () => host.Pending.Length == 1);
+        w.Do(() => host.Approve(host.Pending[0].Id, true));
+        w.Until("成员首次加入需同意接收", () => InRoom && modal && received.Count == 2 && !roomClient!.CanWrite);
+        w.Shot("media");
+        w.Do(() =>
+        {
+            w.InDialog(810, 176);
+            w.InDialog(810, 298);
+        });
+        w.Until("成员下载音乐并加载背景", () => roomClient!.CanWrite && audioFile != "" && backdrop != null);
+        w.Do(() =>
+        {
+            w.Check(backdrop!.Width == 128 && track.Length > 0 && roomClient!.Lobby!.Media.All(a => a.Shared), "合成音乐可解码，背景像素尺寸一致");
+            dialogs.Peek().Close();
+            var pending = chart.Notes.Count;
+            Put("A3", 500);
+            w.Check(pending == chart.Notes.Count, "回执前不提前改动谱面");
+        });
+        w.Until("成员编辑同步给房主", () => local.Current!.Revision == 1 && roomSheet!.Revision == 1 && focus?.Raw == "A3");
+        w.Do(() =>
+        {
+            Preview();
+            local.Send(new(Guid.NewGuid(), 5, 0, 1, 0, EditKind.Notes, [new(0, 0, "6b", 3500)]));
+        });
+        w.Until("全屏演示期间收到新版", () => roomClient!.Current!.Revision == 2);
+        w.Do(() => { w.Check(roomSheet!.Revision == 1, "演示期间保持当前版本"); Preview(); });
+        w.Until("退出演示后追到最新版", () => roomSheet!.Revision == 2 && body.Contains("6b"));
+        w.Do(() =>
+        {
+            for (int i = 0; i < 5; i++)
+                local.Say($"第 {i + 1} 段  " + string.Concat(Enumerable.Repeat("试着把这一段的两个折返换成单手轻触，间奏处留一点空白。", 10)));
+        });
+        w.Until("首次打开前已有长消息", () => lastUnread == 5);
+        w.Do(() => w.Press(Key.F8));
+        w.Until("首次展开长记录滚至末尾", () => ChatTyping && chatDrawer!.Y < 1 && dockChat!.MessageOffset > 80 && dockChat.AtBottom && lastUnread == 0);
+        w.Do(() => w.Wheel(new(W / 2, H - 168), 5));
+        w.Until("向上翻看历史聊天记录", () => !dockChat!.AtBottom);
+        w.Do(() => local.Say("收到，稍后再试听。"));
+        w.Until("阅读历史时保留未读且不跳到底部", () => lastUnread == 1 && !dockChat!.AtBottom);
+        w.Shot("history");
+        w.Do(() => w.Click(new(W - 84, H - 91)));
+        w.Until("点击最新消息返回底部并标记已读", () => lastUnread == 0 && dockChat!.AtBottom);
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("收起历史记录", () => !ChatVisible);
+        w.Do(() => review = new(doc.Text, doc.Text) { Changed = true });
+        w.Do(() => host.Moderate(roomClient!.Id, RoomRole.Viewer));
+        w.Until("界面识别旁观者", () => roomClient!.Self?.Role == RoomRole.Viewer);
+        w.Do(() =>
+        {
+            bool refused = false;
+            try { Put("1", 0); } catch (InvalidOperationException) { refused = true; }
+            w.Check(refused && roomSheet!.Revision == 2, "旁观者不能放置物件");
+            refused = false;
+            try { ExportPackageDialog(); } catch (InvalidOperationException) { refused = true; }
+            w.Check(refused && !modal, "旁观者不能从谱面包导出房间内容");
+            w.Check(ReviewDirty && ReviewReadOnly, "降为旁观者后仍提示本机未保存的审阅");
+            LeaveRoomDialog(exit: true);
+            dialogs.Peek().Submit!();
+            w.Check(modal && !exitConfirmed && ReviewDirty && review?.Draft == "待补充的本机批注", "关闭程序时再次保护入房前的本机审阅");
+            dialogs.Peek().Close();
+            w.Check(doc == self && audioFile == "" && backdrop == null, "离房后恢复原项目");
+            leaving = StopServices(local, host);
+        });
+        w.Until("两端安全断开", () => stoppingRoom.IsCompletedSuccessfully && leaving!.IsCompletedSuccessfully);
+        w.Run(() =>
+        {
+            if (InRoom) LeaveRoom();
+            if (host != null) _ = host.DisposeAsync();
+            if (local != null) _ = local.DisposeAsync();
+            if (guest != null) _ = guest.DisposeAsync();
+            foreach (var file in temp.EnumerateFiles()) file.Delete();
+            temp.Delete();
+        });
+    }
+}
+#endif

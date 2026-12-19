@@ -35,11 +35,22 @@ public partial class Studio : osu.Framework.Game
     float shiftX, shiftY;
     const string ink = "171C1A", panel = "222A27", muted = "94C2B3", bright = "FFFFFF", pink = "66FFCC", cyan = "66FFCC", gold = "FFD966", line = "394640", violet = "48C69D";
     readonly Container stage = new() { Size = new(1440, 900), Anchor = Anchor.Centre, Origin = Anchor.Centre, Masking = true };
-    readonly Container ui = new() { RelativeSizeAxes = Axes.Both };
-    readonly List<Sprite> pool = [];
+    // 副预览有独立的精灵、命中列表和同押线。共享谱面绘制逻辑，不操作编辑器的播放头或选区。
+    sealed partial class NoteLayer : Container
+    {
+        public readonly List<Sprite> Sprites = [];
+        public readonly Container<osu.Framework.Graphics.UserInterface.CircularProgress> Arcs = new() { RelativeSizeAxes = Axes.Both };
+        public readonly List<(Vector2 p, Note n)> Targets = [];
+        public readonly List<(string Skin, Vector2 Position, float Width, float Angle, float Opacity, Note Note, Slide Slide)> Stars = [];
+        public int Used;
+        public float Radius = 232;
+        public Vector2 Centre;
+    }
+    NoteLayer ui = new() { RelativeSizeAxes = Axes.Both };
+    List<Sprite> pool => ui.Sprites;
     readonly Dictionary<string, Texture> cache = [];
     readonly List<(D.RectangleF bounds, Action action)> clicks = [];
-    int used;
+    int used { get => ui.Used; set => ui.Used = value; }
     Vector2 mouse;
     [Resolved] private IRenderer renderer { get; set; } = null!;
     static Color4 Col(string c)

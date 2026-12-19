@@ -1,0 +1,235 @@
+#if !ANDROID
+using MaiEditor.Collaboration;
+using osuTK.Input;
+
+namespace MaiEditor;
+
+public partial class Studio
+{
+    void PackageSmoke()
+    {
+        var w = new WindowChecks(this, "packages");
+        var temp = Directory.CreateTempSubdirectory("MaiEditor-PackageTest-");
+        string song = DemoTrack.Create(temp.FullName);
+        string? movieFile = args.SkipWhile(a => a != "--package-video").Skip(1).FirstOrDefault();
+        string? sample = args.SkipWhile(a => a != "--package-demo").Skip(1).FirstOrDefault();
+        string picture = Path.Combine(temp.FullName, "sky.png");
+        using (var image = new D.Bitmap(128, 128))
+        {
+            using var brush = D.Graphics.FromImage(image);
+            brush.Clear(D.Color.DarkSlateBlue);
+            brush.FillEllipse(D.Brushes.Honeydew, 30, 15, 64, 64);
+            image.Save(picture, D.Imaging.ImageFormat.Png);
+        }
+        var before = new Document(Document.Set(Document.Demo, "title", "Starlight · 晚星"));
+        before.Save(Path.Combine(temp.FullName, "maidata.txt"));
+        before.Set("inote_4", "(120){4},1,2,3h[4:2],E");
+        before.Level = 4;
+        var mark = new ReviewMark(Guid.NewGuid(), 4, 500, 1, "1", "薄荷", "从这一拍衔接。", Replies:
+            [new(Guid.NewGuid(), "小喵", "收到", 1770000000000)]);
+        string file = Path.Combine(temp.FullName, "联合审阅.maiz");
+        string plain = Path.Combine(temp.FullName, "仅谱面.maiz");
+        string filtered = Path.Combine(temp.FullName, "背景与批注.maiz");
+        string unsaved = Path.Combine(temp.FullName, "从未保存的修改建立对照.maiz");
+        string broken = Path.Combine(temp.FullName, "坏包.maiz");
+        File.WriteAllText(broken, "无效的压缩包");
+        string first = "", sidecar = "";
+        var created = new List<string>();
+        cfg.Master = cfg.Sfx = 0;
+        DialogField[] Fields() => dialogs.Peek().Card.Children.OfType<DialogField>().ToArray();
+        void Pick(string path)
+        {
+            Fields().Last().Text = path;
+            dialogs.Peek().Submit!();
+        }
+        bool Confirming() => modal && dialogs.Peek().Submit != null && Fields().Length == 0;
+        void Export()
+        {
+            w.KeyState(Key.ShiftLeft, true);
+            w.Press(Key.E, true);
+            w.KeyState(Key.ShiftLeft, false);
+        }
+        void Capture()
+        {
+            string folder = Path.GetDirectoryName(doc.Path!)!;
+            if (!string.Equals(Path.GetDirectoryName(folder), importRoot, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("非测试导入目录");
+            created.Add(folder);
+        }
+        w.Do(() =>
+        {
+            StartDocument(before, song, 1);
+            Background(picture);
+            if (movieFile != null) Background(movieFile);
+            EnterReview();
+            review!.Marks.Add(mark);
+            review.Changed = true;
+            review.Compared = null;
+            RefreshReview();
+            Seek(350);
+            Seek(850);
+        });
+        w.Until("载入合成谱面与素材", () => track.IsLoaded && Duration > 4000 && Reviewing &&
+            (movieFile == null ? backdrop != null : video is { Failed: false }));
+        w.Until("异步音轨就绪后采用最新定位", () => Math.Abs(Time - 850) < 10);
+        w.Do(Export);
+        w.Until("从 Review 使用 Ctrl+Shift+E 导出", Confirming);
+        w.Shot("export");
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Until("默认建议 .maiz 文件名", () => modal && Fields().LastOrDefault()?.Text.EndsWith(".maiz") == true);
+        w.Do(() => Pick(Path.ChangeExtension(file, null)));
+        w.Until("补齐扩展名并导出", () => File.Exists(file) && Confirming());
+        w.Do(() =>
+        {
+            var preview = ChartPackage.Inspect(file);
+            w.Check(preview is { Comments: 1, HasMedia: true, Level: 4 } && preview.Items.Length == (movieFile == null ? 4 : 5), "只导出已选择的素材和一份讨论");
+            w.Check(before == doc && before.Dirty && ReviewDirty && File.ReadAllText(before.Path!) == before.SavedText,
+                "导出不替代本机保存");
+            dialogs.Peek().Close();
+            QueueFileDrop(file);
+        });
+        w.Until("未保存时拖入先确认", Confirming);
+        w.Shot("confirm");
+        w.Do(() => w.InDialog(115, 433));
+        w.Until("跳过素材也要明确确认放弃未保存内容", () => dialogs.Count == 2 && Confirming());
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("取消放弃后仍可选择导入方式", () => dialogs.Count == 1 && Confirming());
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("取消导入保留原项目与讨论", () => !modal && before == doc && review!.Marks.Count == 1);
+        w.Do(Export);
+        w.Until("选择需要交接的素材", Confirming);
+        w.Do(() => w.InDialog(75, 228), 450);
+        if (movieFile != null) w.Do(() => w.InDialog(75, 344));
+        w.Shot("selective");
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Do(() => Pick(filtered));
+        w.Until("关闭音乐和视频后只包含背景与审阅", () => File.Exists(filtered) && Confirming() &&
+            ChartPackage.Inspect(filtered).Items.Select(i => i.Name).Order().SequenceEqual(
+                new[] { "bg.png", "maidata.txt", "review.maireview" }));
+        w.Do(() => dialogs.Peek().Close());
+        w.Do(() =>
+        {
+            StartDocument(new Document(), null, 1);
+            ShowHome(false, false);
+            QueueFileDrop(file);
+        });
+        w.Until("从起始页拖入有素材的谱面包", Confirming);
+        w.Shot("import");
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Until("项目落地后直接打开审阅", () => Reviewing && !modal && track.IsLoaded && audioFile.EndsWith("track.wav") &&
+            (movieFile == null ? backdrop?.Width == 128 : video is { Failed: false } && File.Exists(imagePath)));
+        w.Until("导入后回到精确的交接时刻", () => Math.Abs(Time - 850) < 10);
+        w.Do(() =>
+        {
+            Capture();
+            first = doc.Path!;
+            sidecar = review!.File!;
+            w.Check(doc.Text == before.Text && doc.Level == 4 && !doc.Dirty && !ReviewDirty && review.Marks[0].Replies?.Single().Text == "收到", "恢复新版、跨难度、批注和回复");
+            w.Check(Math.Abs(Time - ChartPackage.Inspect(file).Position) < 10 && review.Baseline == before.SavedText, "回到审阅时刻和原稿");
+            w.Check(history.Entries[0].FileName == first && first != before.Path, "最近项目指向独立目录");
+        });
+        if (movieFile != null)
+        {
+            // Review 隐藏背景，切回编排页再检查解码后的画面。
+            w.Do(() => w.Press(Key.F2));
+            w.Until("导入的 PV 在编排页回到交接时刻", () => page == 1 && video?.Texture != null && Math.Abs(video.FrameTime - Time) < 90);
+            w.Shot("video");
+            w.Do(EnterReview);
+            w.Do(() => w.Check(File.ReadAllBytes(movieFile).SequenceEqual(File.ReadAllBytes(moviePath!)) &&
+                File.ReadAllBytes(picture).SequenceEqual(File.ReadAllBytes(imagePath!)), "独立保留 PV 和回退背景图"));
+        }
+        w.Shot("opened");
+        w.Do(() =>
+        {
+            StartDocument(new Document(), null, 1);
+            OpenRecent(history.Entries[0]);
+        });
+        w.Until("最近项目重新载入原稿与讨论", () => !modal && Reviewing && review!.Marks.Count == 1 && doc.Path == first);
+        w.Do(() =>
+        {
+            StartDocument(new Document(), null, 1);
+            OpenDialog();
+        });
+        w.Do(() => Pick(first));
+        w.Until("文件选择器重新打开已导入的正文后回到审阅，不残留对话框",
+            () => Reviewing && !modal && doc.Path == first && review!.Marks.Count == 1);
+        w.Do(() =>
+        {
+            string alternate = Path.Combine(Path.GetDirectoryName(first)!, "独立草稿.txt");
+            File.WriteAllText(alternate, Document.Empty);
+            Open(alternate);
+        });
+        w.Do(() => w.Check(!Reviewing && !modal && review == null && doc.Text == Document.Empty, "同目录的新草稿不会套用已导入的审阅"), 350);
+        w.Do(() => OpenDialog());
+        w.Do(() => Pick(file));
+        w.Until("文件浏览器与窗口拖入共用导入界面", Confirming);
+        w.Shot("reopen");
+        w.Do(() => w.InDialog(115, 433));
+        w.Shot("without-media");
+        w.Until("可以跳过素材并保留审阅", () => !modal && Reviewing && doc.Path != first && audioFile == "" && backdrop == null && video == null);
+        w.Do(() =>
+        {
+            Capture();
+            w.Check(File.Exists(first) && File.Exists(sidecar) && File.ReadAllText(first) == before.Text, "重复导入不会覆盖先前项目");
+            QueueFileDrop(broken);
+        });
+        w.Until("坏包留在错误提示页", () => modal && !string.IsNullOrEmpty(dialogs.Peek().Status.Text.ToString()));
+        w.Do(() =>
+        {
+            dialogs.Peek().Close();
+            w.Check(Reviewing && review?.Marks.Count == 1 && doc.Text == before.Text, "错误文件不切换当前编辑内容");
+            QueueFileDrop(file);
+            QueueFileDrop(file);
+        });
+        w.Until("多文件拖入不会连续替换", () => !modal && message.Contains("一次请只拖入一个"));
+        w.Do(Export);
+        w.Until("再次导出独立谱面", Confirming);
+        w.Do(() => w.InDialog(75, 402), 450);
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Do(() => Pick(plain));
+        w.Until("取消审阅后包内仅含谱面与清单", () => File.Exists(plain) && Confirming() && ChartPackage.Inspect(plain).Items.Length == 1);
+        w.Do(() => { dialogs.Peek().Close(); QueueFileDrop(plain); });
+        w.Until("纯谱面拖入直接打开 Compose", () => !modal && page == 1 && review == null && doc.Level == 4 && doc.Text == before.Text);
+        w.Do(() => { Capture(); QueueFileDrop(sidecar); });
+        w.Until("旧版 .maireview 也能拖入", () => !modal && Reviewing && review?.File == sidecar && doc.Path == null);
+        w.Do(() => StartDocument(before, null, 1));
+        w.Do(Export);
+        w.Until("未进入 Review 也可以使用上次保存的原稿", Confirming);
+        w.Do(() => w.InDialog(75, 402), 450);
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Do(() => Pick(unsaved));
+        w.Until("新建的对照不附加旧项目的批注或素材", () => File.Exists(unsaved) && Confirming() &&
+            ChartPackage.Inspect(unsaved) is { Comments: 0, HasMedia: false });
+        w.Do(() =>
+        {
+            dialogs.Peek().Close();
+            StartDocument(new Document(), null, 1);
+            QueueFileDrop(unsaved);
+        });
+        w.Until("从 Compose 交接的两版分别对应上次保存和当前正文", () => !modal && Reviewing &&
+            review!.Baseline == before.SavedText && doc.Text == before.Text && doc.Text != review.Baseline);
+        w.Do(Capture);
+        if (sample != null)
+        {
+            w.Do(() => Open(sample));
+            w.Until("接收独立示例", Confirming);
+            w.Do(() => dialogs.Peek().Submit!());
+            w.Until("独立示例音频、背景和批注可用", () => Reviewing && !modal && review?.Marks.Count == 2 &&
+                track.IsLoaded && Duration > 4000 && backdrop != null && Math.Abs(Time - 1500) < 10);
+            w.Do(Capture);
+            w.Shot("demo");
+        }
+        w.Do(() => StartDocument(new Document(), null, 1));
+        w.Run(() =>
+        {
+            foreach (var folder in created)
+            {
+                foreach (var item in Directory.GetFiles(folder)) File.Delete(item);
+                Directory.Delete(folder);
+            }
+            foreach (var item in temp.EnumerateFiles()) item.Delete();
+            temp.Delete();
+        });
+    }
+}
+#endif

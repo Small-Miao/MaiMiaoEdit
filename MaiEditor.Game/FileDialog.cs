@@ -10,10 +10,20 @@ public partial class Studio
 {
     enum FileModeChoice
     {
-        Chart, Audio, Background, Save
+        Chart, Audio, Background, Save, Baseline, Review, ExportReview, ExportPackage
     }
     string? recentFolder;
-    void OpenDialog(int kind = 0) => Browse((FileModeChoice)kind);
+    void OpenDialog(int kind = 0)
+    {
+        if (InRoom)
+        {
+            if (kind == 0) { RequireOffline(); return; }
+            if (roomHost == null) { MediaDialog(); return; }
+            Browse((FileModeChoice)kind, path => ChangeHostFile(kind, path));
+            return;
+        }
+        Browse((FileModeChoice)kind);
+    }
     void SaveDialog(bool copy)
     {
         if (chart.Errors.Count != 0)
@@ -23,27 +33,33 @@ public partial class Studio
         else
             Browse(FileModeChoice.Save);
     }
-    void Browse(FileModeChoice mode)
+    void Browse(FileModeChoice mode, Action<string>? useFile = null)
     {
-        bool save = mode == FileModeChoice.Save;
+        bool save = mode is FileModeChoice.Save or FileModeChoice.ExportReview or FileModeChoice.ExportPackage;
         string[] extensions = mode switch
         {
             FileModeChoice.Background => [".png", ".jpg", ".jpeg", .. videoTypes],
             FileModeChoice.Audio => [.. ProjectSource.AudioExtensions],
-            FileModeChoice.Save => [".txt"],
-            _ => [".txt", .. ProjectSource.AudioExtensions]
+            FileModeChoice.Save or FileModeChoice.Baseline => [".txt"],
+            FileModeChoice.Review or FileModeChoice.ExportReview => [Collaboration.ReviewFile.Extension],
+            FileModeChoice.ExportPackage => [Collaboration.ChartPackage.Extension],
+            _ => [".txt", Collaboration.ChartPackage.Extension, Collaboration.ReviewFile.Extension, .. ProjectSource.AudioExtensions]
         };
         string heading = mode switch
         {
             FileModeChoice.Background => "选择背景图片或视频",
             FileModeChoice.Audio => "载入音乐",
             FileModeChoice.Save => "另存为",
-            _ => "打开谱面或音乐"
+            FileModeChoice.Baseline => "选择旧版 maidata.txt",
+            FileModeChoice.Review => "打开审阅包",
+            FileModeChoice.ExportReview => "保存审阅包",
+            FileModeChoice.ExportPackage => "导出谱面包",
+            _ => "打开谱面、音乐或谱面包"
         };
         var d = Popup(heading, 1000, 798);
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         // 示例音轨保存在应用数据目录，不把这个目录当作用户的项目目录。
-        string? musicFolder = Path.GetDirectoryName(audioFile);
+        string? musicFolder = InRoom && roomHost == null ? null : Path.GetDirectoryName(audioFile);
         var current = doc.Path != null ? Path.GetDirectoryName(Path.GetFullPath(doc.Path))
             : save && !string.Equals(musicFolder, data, StringComparison.OrdinalIgnoreCase) ? musicFolder : null;
         string folder = new[] { current, recentFolder, home, Environment.CurrentDirectory }.First(Directory.Exists)!;
@@ -56,7 +72,10 @@ public partial class Studio
         (string path, bool directory)[] entries = [];
         DialogField address = null!, name = null!;
         address = d.Field(folder, 30, 93, 698, () => Go(), "输入文件或文件夹路径");
-        name = d.Field(save ? Path.GetFileName(doc.Path) ?? "maidata.txt" : "", 195, 642, 775, () => Choose(), "选择文件或输入完整路径");
+        string suggested = mode == FileModeChoice.ExportPackage ? PackageName() :
+            mode == FileModeChoice.ExportReview ? Path.GetFileName(review?.File) ?? "谱面审阅.maireview" :
+            save ? Path.GetFileName(doc.Path) ?? "maidata.txt" : "";
+        name = d.Field(suggested, 195, 642, 775, () => Choose(), "选择文件或输入完整路径");
         d.InitialFocus = save ? name : address;
         d.Caption("文件名", 30, 664, 18, bright, true);
         d.Caption(string.Join("    ", extensions).ToUpperInvariant(), 195, 703, 14);
@@ -204,17 +223,22 @@ public partial class Studio
                 return;
             }
             if (save && !Path.HasExtension(path))
-                path += ".txt";
+                path += extensions[0];
             if (!Supported(path))
                 throw new FormatException("不支持此文件格式");
             if (!save && !File.Exists(path))
                 throw new FileNotFoundException("找不到所选文件");
-            var source = mode == FileModeChoice.Chart ? history.Resolve(path) : null;
+            bool package = mode == FileModeChoice.Chart && IsPackage(path);
+            var source = mode == FileModeChoice.Chart && !package ? history.Resolve(path) : null;
             void Apply()
             {
-                if (save && smoke)
+                if (save && smoke && mode == FileModeChoice.Save)
                     throw new InvalidOperationException("界面测试不能写入谱面");
-                if (save)
+                if (package)
+                    Scheduler.Add(() => Safe(() => Open(path)));
+                else if (useFile != null)
+                    useFile(path);
+                else if (save)
                     Save(path);
                 else if (mode == FileModeChoice.Background)
                 {
@@ -229,7 +253,7 @@ public partial class Studio
             }
             if (save && File.Exists(path))
                 Confirm("覆盖已有文件？", Path.GetFileName(path) + "  ·  覆盖前将自动备份。", "覆盖", Apply, d.Close);
-            else if (source != null && doc.Dirty && (welcome != null || source.ChartFile != null))
+            else if (source != null && UnsavedWork && (welcome != null || source.ChartFile != null))
                 Confirm("放弃未保存的更改？", "打开 " + Path.GetFileName(source.ChartFile ?? path) + " 将替换当前谱面。", "放弃并打开", Apply, d.Close);
             else
             {

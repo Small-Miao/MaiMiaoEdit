@@ -46,6 +46,12 @@ NuGet.Config
 /charts/
 /songs/
 maidata.txt
+majdata.txt
+*.maireview
+*.maiz
+*.mjr
+*.mbg
+*.part
 track.*
 bg.*
 pv.*

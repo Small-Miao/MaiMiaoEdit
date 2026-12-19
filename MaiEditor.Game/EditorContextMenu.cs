@@ -7,7 +7,7 @@ public partial class Studio
 
     void ContextMenuAtMouse()
     {
-        if (full || page != 1)
+        if (full || !ComposeSurface)
             return;
         Vector2 at = mouse;
         bool onTrack = Over(NoteTracks.Gutter, 40, trackWidth, NoteTracks.Height);
@@ -33,7 +33,7 @@ public partial class Studio
                 return;
             }
         }
-        else if (at.X < (compact ? 0 : 240) || at.X > W - (compact ? 0 : 360) || at.Y < NoteTracks.Bottom || at.Y >= H - 50)
+        else if (page == 1 && (at.X < (compact ? 0 : 240) || at.X > W - (compact ? 0 : 360) || at.Y < NoteTracks.Bottom || at.Y >= H - 50))
             return;
         else if (PickDisc(at) is { } note)
         {
@@ -176,9 +176,13 @@ public partial class Studio
             new(note.Hidden ? "显示星头" : "隐藏星头", () => Transform(n => Codec.SetFlag(n, n.Flags.Contains('?') ? '?' : '!', !n.Hidden)))
         ]);
         List<Option> rows = [];
+#if !ANDROID
+        if (InRoom) rows.Add(new("分享至聊天", () => ShareNote(note), "Note"));
+        rows.Add(new("写批注", () => MarkNote(note), Shortcut(Cmd.Annotate)));
+#endif
         if (choices.Length > 1)
             rows.Add(new("切换重叠物件", () => Sub("选择物件或控制点", choices.Select(t =>
-                new Option((t == target ? "●  " : "") + t.Label, () => { Choose(t); ObjectMenu(at, t, choices); }, t.Hint, () => PreviewNote(t.Note)))),
+                new Option((t == target ? "●  " : "") + t.Label + RoomPickHint(t.Note), () => { Choose(t); ObjectMenu(at, t, choices); }, t.Hint, () => PreviewNote(t.Note)))),
                 choices.Length + "  ›"));
         if (slide)
         {

@@ -25,6 +25,13 @@ public partial class Studio
         if (selected.Count == 0)
             return;
         var indices = chart.Notes.Select((n, i) => (n, i)).Where(p => selected.Contains(p.n)).ToArray();
+#if !ANDROID
+        if (InRoom)
+        {
+            RoomNotes(indices.Select(x => new NoteEdit(x.i, edit(x.n), x.n.Time)).Where(e => e.Raw != chart.Notes[e.Index].Raw));
+            return;
+        }
+#endif
         bool preserve = true;
         var src = body;
         foreach (var (n, _) in indices.Reverse())
@@ -47,6 +54,13 @@ public partial class Studio
     }
     void Put(string raw, double when)
     {
+#if !ANDROID
+        if (InRoom)
+        {
+            RoomNotes(raw.Split('/').Select(s => new NoteEdit(-1, s, when)), cfg.AutoSeek ? when : null, true);
+            return;
+        }
+#endif
         Commit(Edits.Insert(body, chart, when, raw));
         if (cfg.AutoSeek)
             Seek(when);
@@ -66,6 +80,13 @@ public partial class Studio
             return;
         if (move && Math.Abs(when - group[0].Time) < .00001)
             return;
+#if !ANDROID
+        if (InRoom)
+        {
+            RoomNotes(group.Select(n => new NoteEdit(move ? NoteIndex(n) : -1, n.Raw, when + n.Time - group[0].Time)), when);
+            return;
+        }
+#endif
         string src = body;
         if (move)
             foreach (var n in group.OrderByDescending(n => n.Position))
@@ -93,6 +114,13 @@ public partial class Studio
             return;
         // 直接在原词元旁插入副本，保留反引号错位、变速和原有网格。
         var indices = chart.Notes.Select((note, index) => (note, index)).Where(x => selected.Contains(x.note)).ToList();
+#if !ANDROID
+        if (InRoom)
+        {
+            RoomNotes(indices.Select(x => new NoteEdit(x.index, x.note.Raw, x.note.Time, true)));
+            return;
+        }
+#endif
         string src = body;
         foreach (var (note, _) in indices.AsEnumerable().Reverse())
             src = Edits.Replace(src, note, note.Raw + "/" + note.Raw);
@@ -193,8 +221,6 @@ public partial class Studio
         }
         if (ObjectDrag)
             Safe(UpdateObjectDrag);
-        if (drag == "slider")
-            moveSlider?.Invoke(mouse.X);
         if (drag == "summary")
             Seek((mouse.X - 150) * Duration / summaryW);
         if (drag == "seek")
@@ -207,6 +233,12 @@ public partial class Studio
         UpdateMouse(e);
         if (modal || welcome != null)
             return true;
+#if !ANDROID
+        if (OverChat && !ObjectDrag) return true;
+        if (ChatVisible) { CloseChat(); return true; }
+        if (InRoom && mouse.Y >= H - 50 && mouse.X >= W - 340 - chatWidth && mouse.X < W - 340) return false;
+        if (following != default && mouse.Y >= 40) following = default;
+#endif
         if (popup != null)
         {
             if (InPopup(mouse) || !chooser)
@@ -246,6 +278,13 @@ public partial class Studio
                 Safe(FinishSlide);
                 return true;
             }
+#if !ANDROID
+            if (Reviewing)
+            {
+                Safe(ReviewRightClick);
+                return true;
+            }
+#endif
             Safe(ContextMenuAtMouse);
             return true;
         }
@@ -264,6 +303,8 @@ public partial class Studio
             return false;
         if (session != null && (mouse.Y <= NoteTracks.Bottom || mouse.Y >= H - 50))
             return true;
+        if (panelSwitches.Any(b => b.Alpha > 0 && b.IsHovered) || panelSliders.Values.Any(b => b.Alpha > 0 && b.IsHovered))
+            return false;
         if (buttons.Any(b => b.Alpha > 0 && b.IsHovered) || toolsUI.Any(b => b.Alpha > 0 && b.IsHovered) || tabs.IsHovered)
             return false;
         var action = clicks.LastOrDefault(c => c.bounds.Contains(mouse.X, mouse.Y)).action;
@@ -282,11 +323,31 @@ public partial class Studio
         {
             if (track.IsRunning)
                 Toggle();
+#if !ANDROID
+            if (Reviewing && !ReviewEditing)
+            {
+                drag = "seek";
+                return true;
+            }
+#endif
             if (!BeginTimelineDrag(e.ControlPressed, e.AltPressed))
                 drag = e.ShiftPressed ? "range" : "seek";
             return true;
         }
-        if (page != 1 || Vector2.Distance(centre, mouse) > R * 1.18f)
+#if !ANDROID
+        if (Reviewing)
+        {
+            if (mouse.X >= ReviewLeft || mouse.Y < NoteTracks.Bottom + reviewToolbar || mouse.Y > H - 50 - reviewFooter) return false;
+            if (OverOriginal)
+            {
+                Safe(OriginalClick);
+                return true;
+            }
+            if (ReviewEditing && mouse.X < reviewRail) return false;
+            if (ReviewEditing) review!.Old = false;
+        }
+#endif
+        if (!ComposeSurface || Vector2.Distance(centre, mouse) > R * 1.18f)
             return true;
         if (session != null && (!pending.Active || connection != null))
         {
@@ -352,11 +413,6 @@ public partial class Studio
                 Safe(ApplyNode);
             return;
         }
-        if (op == "slider")
-        {
-            moveSlider = null;
-            return;
-        }
         Safe(() =>
         {
             var dx = mouse.X - down.X;
@@ -387,6 +443,10 @@ public partial class Studio
     }
     protected override bool OnScroll(ScrollEvent e)
     {
+#if !ANDROID
+        if (Reviewing && !full && !modal && mouse.X >= ReviewLeft && mouse.Y >= NoteTracks.Bottom && mouse.Y < H - 50) return true;
+        if (OverChat && !modal) return true;
+#endif
         if (popup != null)
         {
             if (!chooser || InPopup(mouse))
@@ -408,7 +468,7 @@ public partial class Studio
         }
         if (e.ControlPressed)
             SetZoom(targetZoom * (e.ScrollDelta.Y > 0 ? .8 : 1.25));
-        else if (brushMode && tool == 3 && page == 1 && pending.Complete && choices.Length > 1 && (mouse - centre).Length < R * 1.18f)
+        else if (brushMode && tool == 3 && ComposeSurface && pending.Complete && choices.Length > 1 && (mouse - centre).Length < R * 1.18f)
             CycleStroke(e.ScrollDelta.Y > 0 ? -1 : 1);
         else if (page == 2 && Over(16, 200 + extraY / 2, W - 528, 540))
             pointScroll = Math.Clamp(pointScroll - Math.Sign(e.ScrollDelta.Y), 0, Math.Max(0, chart.Tempos.Count - 12));
@@ -419,6 +479,9 @@ public partial class Studio
     protected override void OnKeyUp(KeyUpEvent e)
     {
         fastMetronome = e.ControlPressed;
+#if !ANDROID
+        if (e.Key == compareKey) { heldOriginal = false; compareKey = Key.Unknown; }
+#endif
         if (e.Key == pressedTap && pressedTap != Key.Unknown)
         {
             tapButton.Release(e);
@@ -439,8 +502,12 @@ public partial class Studio
     }
     protected override bool OnKeyDown(KeyDownEvent e)
     {
+#if !ANDROID
+        if (HandleChatKey(e) || !modal && (ChatTyping || ReviewTyping)) return true;
+#endif
         if (welcome != null)
             return true;
+        if (settings != null && !modal) return true;
         if (ObjectDrag)
         {
             if (e.Key == Key.Escape)
@@ -501,6 +568,9 @@ public partial class Studio
             }
             if (e.Key == Key.Escape)
             {
+#if !ANDROID
+                if (!full && Reviewing && review!.Conversation != null) { FinishDiscussion(); return; }
+#endif
                 full = false;
                 CancelDrawing();
                 tool = 0;

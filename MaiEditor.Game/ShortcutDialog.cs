@@ -15,7 +15,7 @@ public partial class Studio
         var rows = new List<(osu.Game.Graphics.Sprites.OsuSpriteText Label, StudioButton Key)>();
         var pageLabel = d.Caption("", 32, 642);
         d.Caption("点击按键并输入组合。Esc 取消，滚轮翻页。", 32, 101, 15);
-        StudioButton hoverButton = null!, wheelButton = null!;
+        StudioButton hoverButton = null!;
         string DelayText() => hover == 0 ? "悬停列表已关" : $"悬停   {hover} ms";
         hoverButton = d.Button(DelayText(), 458, 84, 168, 34, () =>
             NumberDialog("重叠列表延时（0 关闭，最大 2000 ms）", hover, value =>
@@ -23,12 +23,7 @@ public partial class Studio
                 hover = (int)Math.Round(Math.Clamp(value, 0, 2000));
                 hoverButton.Set(DelayText(), 16, 168, false);
             }));
-        string WheelText() => invert ? "滚轮移轴   反向" : "滚轮移轴   正向";
-        wheelButton = d.Button(WheelText(), 636, 84, 162, 34, () =>
-        {
-            invert = !invert;
-            wheelButton.Set(WheelText(), 16, 162, false);
-        });
+        d.Check("反向移轴", 651, 80, 144, () => invert, next => invert = next);
         string[] names = ["文件", "编辑", "物件工具", "Note 修饰符", "播放与视图"];
         Cmd[] first = [Cmd.New, Cmd.Undo, Cmd.Select, Cmd.Break, Cmd.Play];
         var tabs = new List<StudioButton>();
@@ -104,7 +99,6 @@ public partial class Studio
             working.Clear();
             hover = 300;
             invert = false;
-            wheelButton.Set(WheelText(), 16, 162, false);
             hoverButton.Set(DelayText(), 16, 168, false);
             Page(offset);
             d.Status.Text = "已恢复默认，点击保存后生效";

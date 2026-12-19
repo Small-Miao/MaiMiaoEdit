@@ -7,7 +7,7 @@ public partial class Studio
         Sensors, Points, Brush
     }
     SlideMode slideMode = SlideMode.Sensors;
-    bool PickingZones => slideMode == SlideMode.Sensors && tool == 3 && page == 1 && !full && !Playing &&
+    bool PickingZones => slideMode == SlideMode.Sensors && tool == 3 && ComposeSurface && !full && !Playing &&
                          activeNode == null && connection == null && (focus == null || pending.Active);
     const string allowedZone = "97F1B0", blockedZone = "FFA5AD";
     TouchRoute? touchRoute;

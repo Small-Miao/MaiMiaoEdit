@@ -10,6 +10,35 @@ void Check(bool ok, string name)
     passed++;
 }
 void Equal(double a, double b, string name) => Check(Math.Abs(a - b) < .0001, $"{name} {a} != {b}");
+if (args is ["--room-write-probe", var probe])
+{
+    RoomTests.WriteProbe(Guid.ParseExact(probe, "N"));
+    return;
+}
+if (args.FirstOrDefault() == "--room-load")
+{
+    await RoomLoad.Run(args.Length > 1 ? int.Parse(args[1]) : 1800);
+    return;
+}
+PackageTests.Run(Check);
+if (args.Contains("--package"))
+{
+    Console.WriteLine($"谱面包测试通过 {passed} 项断言");
+    return;
+}
+ReviewTests.Run(Check);
+if (args.Contains("--review"))
+{
+    Console.WriteLine($"审阅测试通过 {passed} 项断言");
+    return;
+}
+RoomTests.Run(Check);
+RoomNetworkTests.Run(Check).GetAwaiter().GetResult();
+if (args.Contains("--rooms"))
+{
+    Console.WriteLine($"协同测试通过 {passed} 项断言");
+    return;
+}
 EditingTests.Run(Check);
 ProjectOpeningTests.Run(Check);
 for (int from = 1; from <= 8; from++)
@@ -453,7 +482,7 @@ foreach (var sensor in Sensor.All)
     Check(Sensor.At(Geometry.Key(sensor.Lane, sensor.Zone)) == sensor, sensor.Name + " 物件和感应区映射");
 }
 Check(Sensor.All.Length == 33, "触摸区域数量");
-foreach (var arg in args)
+foreach (var arg in args.Where(a => a is not ("--collab-chart" or "--package-chart")))
 {
     var file = Directory.Exists(arg) ? Path.Combine(arg, "maidata.txt") : arg;
     string hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file)));
@@ -468,7 +497,7 @@ foreach (var arg in args)
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var c = song.Read();
         watch.Stop();
-        Console.WriteLine($"{i} / {song.Get("lv_" + i)}   物件 {c.Notes.Count}  轨迹 {c.Notes.Sum(n => n.Slides.Count)}  触摸 {c.Notes.Count(n => n.Touch)}  BPM {c.Tempos.Count}  末物件 {c.Notes.Max(n => n.End):F3} ms  耗时 {watch.Elapsed.TotalMilliseconds:F2} ms  错误 {c.Errors.Count}");
+        Console.WriteLine($"{i} / {song.Get("lv_" + i)}   物件 {c.Notes.Count}  轨迹 {c.Notes.Sum(n => n.Slides.Count)}  触摸 {c.Notes.Count(n => n.Touch)}  BPM {c.Tempos.Count}  末物件 {c.Notes.Select(n => n.End).DefaultIfEmpty().Max():F3} ms  耗时 {watch.Elapsed.TotalMilliseconds:F2} ms  错误 {c.Errors.Count}");
         foreach (var err in c.Errors.Take(10))
             Console.WriteLine($"  行 {1 + text[..err.Position].Count(x => x == '\n')}  {err.Message}");
         if (c.Errors.Count > 0)
@@ -476,6 +505,7 @@ foreach (var arg in args)
             invalid = true;
             continue;
         }
+        if (c.Notes.Count == 0) continue;
         EditingTests.CheckChart(text, c, Check);
         foreach (var s in c.Notes.SelectMany(n => n.Slides))
         {
@@ -508,6 +538,9 @@ foreach (var arg in args)
         }
         finally { File.Delete(dest); }
     }
+    if (args.Contains("--package-chart") && !invalid) PackageTests.CheckLocalChart(song, file, Check);
+    if (args.Contains("--collab-chart") && !invalid)
+        RoomTests.CheckLocalChart(song, Check);
     Check(hash == Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(file))), "原文件未改变");
     Check(!invalid, "真实谱面存在语法错误");
 }

@@ -50,7 +50,7 @@ public partial class Studio
     }
     void DrawDraft()
     {
-        if (!pending.Active || tool != 3 || full || page != 1)
+        if (!pending.Active || tool != 3 || full || !ComposeSurface)
             return;
         void AnchorPoint(int lane, string label)
         {

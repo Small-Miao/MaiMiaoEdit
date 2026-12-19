@@ -20,7 +20,7 @@ public partial class Studio
         }
         Shot("intro", 820, () => Shot("home", 1400, () =>
         {
-            if (welcome == null || !welcome.IsPresent)
+            if (welcome == null || !welcome.IsPresent || modal)
                 throw new InvalidOperationException("起始页缺失");
             SetMaster(.36f);
             ToggleMute();
@@ -58,7 +58,7 @@ public partial class Studio
                     EnterEditor();
                     if (song != null)
                         Open(song);
-                    page = 5;
+                    OpenSettings();
                     Shot("master", 680, () =>
                     {
                         File.WriteAllText(Path.Combine(root, "welcome.txt"), $"OK  master={master.Value}  history={history.Entries.Count}  notes={chart.Notes.Count}");

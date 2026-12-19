@@ -82,7 +82,7 @@ public partial class Studio
                 Dot(x, y, 1.6f, bright);
         }
         Target? hover = null;
-        if (page == 1 && drag == "" && !Playing && !modal && session == null && !pending.Active &&
+        if (ComposeSurface && drag == "" && !Playing && !modal && session == null && !pending.Active &&
             popup == null && Over(NoteTracks.Gutter, NoteTracks.MenuHeight, trackWidth, NoteTracks.Height))
         {
             CollectPicks(mouse);

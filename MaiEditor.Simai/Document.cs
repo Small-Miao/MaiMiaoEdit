@@ -13,13 +13,17 @@ public sealed class Document
     public const string Empty = "&title=Untitled\n&artist=\n&des=\n&first=0\n&lv_5=12\n&inote_5=\n(120){4},,,,E\n";
     public const string Demo = "&title=Starlight\n&artist=MaiEditor\n&des=Studio\n&first=0\n&lv_5=13+\n&inote_5=\n(150){8}1/5,2,3b,4x,5h[4:1],,7$$,8,\n1p5[4:3]*-6[4:3],,A2/B4,,Cfh[4:1],,E3/D5,,\n2w6[4:2],,7/8,,3V51[4:2],,B3f,,\n(180){4}1-4q7[2:1],2x,3b,4h[2:1],\n5/1,6/2,7/3,8/4,,,,,E\n";
     static readonly Regex fields = new(@"(?m)^[ \t]*&(?<key>[\w-]+)[ \t]*=");
+    string text = "";
+    Dictionary<string, Range>? ranges;
     public string Text
     {
-        get; private set;
+        get => text;
+        private set { text = value; ranges = null; }
     }
     public int Level = 5;
     public string Key => "inote_" + Level;
     public bool Dirty => Text != saved;
+    public string SavedText => saved;
     public string? Path
     {
         get; private set;
@@ -34,26 +38,46 @@ public sealed class Document
             Level = Enumerable.Range(1, 7).LastOrDefault(i => Get("inote_" + i) != "", 5);
     }
     public static Document Open(string path) => new(File.ReadAllText(path, new UTF8Encoding(false, true)), path);
+    static IEnumerable<(string Key, int Start, int Length)> Fields(string source)
+    {
+        for (var match = fields.Match(source); match.Success;)
+        {
+            var next = match.NextMatch();
+            int a = match.Index + match.Length;
+            int b = next.Success ? next.Index : source.Length;
+            while (b > a && char.IsWhiteSpace(source[b - 1])) b--;
+            yield return (match.Groups["key"].Value, a, b - a);
+            match = next;
+        }
+    }
     static (int start, int len) Span(string src, string key)
     {
-        foreach (Match m in fields.Matches(src))
-        {
-            if (!m.Groups["key"].Value.Equals(key, StringComparison.OrdinalIgnoreCase))
-                continue;
-            int a = m.Index + m.Length;
-            var next = m.NextMatch();
-            int b = next.Success ? next.Index : src.Length;
-            while (b > a && char.IsWhiteSpace(src[b - 1]))
-                b--;
-            return (a, b - a);
-        }
+        foreach (var field in Fields(src))
+            if (field.Key.Equals(key, StringComparison.OrdinalIgnoreCase))
+                return (field.Start, field.Length);
         return (-1, 0);
     }
-    public string Get(string key, string fallback = "")
+
+    // 同一文本的多难度读取共用字段边界。沿用首次出现的同名字段，换谱和撤销都经 Text 使索引失效。
+    Dictionary<string, Range> Ranges
     {
-        var (a, n) = Span(Text, key);
-        return a < 0 ? fallback : Text.Substring(a, n);
+        get
+        {
+            if (ranges != null) return ranges;
+            var index = new Dictionary<string, Range>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, start, length) in Fields(Text)) index.TryAdd(key, start..(start + length));
+            return ranges = index;
+        }
     }
+    public string Get(string key, string fallback = "") => Ranges.TryGetValue(key, out var span) ? Text[span] : fallback;
+
+    public bool SameDifficulty(Document other, int level)
+    {
+        string chart = "inote_" + level, offset = "first_" + level;
+        ReadOnlySpan<char> Body(Document doc) => doc.Ranges.TryGetValue(chart, out var span) ? doc.Text.AsSpan(span) : [];
+        return Get(offset, Get("first", "0")) == other.Get(offset, other.Get("first", "0")) && Body(this).SequenceEqual(Body(other));
+    }
+
     public static string Set(string src, string key, string value)
     {
         var (a, n) = Span(src, key);

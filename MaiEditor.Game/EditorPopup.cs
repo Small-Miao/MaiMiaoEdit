@@ -205,7 +205,11 @@ public partial class Studio
     }
     void UpdatePopup()
     {
-        if (modal || full || page != 1)
+        if (modal || full || settings != null || (page != 1
+#if !ANDROID
+            && !Reviewing
+#endif
+            ))
         {
             ClosePopup();
             ResetPicks();
@@ -216,7 +220,7 @@ public partial class Studio
             menuMouse = mouse;
             SetMenuRow(PopupRow(mouse));
         }
-        if (popup == null || chooser)
+        if (ComposeSurface && (popup == null || chooser))
             UpdatePicks();
     }
 }

@@ -47,6 +47,9 @@ public class Settings
     public bool AutoSeek { get; set; } = true;
     public bool Each { get; set; } = true;
     public bool Effects { get; set; } = true;
+    public bool OsuCursor { get; set; } = true;
+    public float CursorSize { get; set; } = .8f;
+    public float ChatHeight { get; set; } = .4f;
     public bool Spin { get; set; } = true;
     public bool Paths { get; set; } = true;
     public bool Sensors { get; set; } = true;
@@ -136,6 +139,8 @@ public partial class Studio
             cfg.Background = false;
         }
         cfg.GlobalOffset = Math.Clamp(cfg.GlobalOffset, -1000, 1000);
+        cfg.CursorSize = Math.Clamp(cfg.CursorSize, .4f, 1.6f);
+        cfg.ChatHeight = Math.Clamp(cfg.ChatHeight, .28f, .78f);
         cfg.Shortcuts ??= [];
         cfg.HoverDelay = Math.Clamp(cfg.HoverDelay, 0, 2000);
         music.Value = cfg.Volume;
@@ -163,6 +168,31 @@ public partial class Studio
         PrepareControls();
         stage.Add(popupLayer = new PopupInput(this) { Depth = -20, RelativeSizeAxes = Axes.Both });
         Reload();
+#if !ANDROID
+        InitialisePointer();
+        dropWindow = Window;
+        dropWindow.DragDrop += QueueFileDrop;
+        if (smoke && args.Contains("--package-audit"))
+        {
+            PackageSmoke();
+            return;
+        }
+        if (smoke && args.Contains("--settings-audit"))
+        {
+            SettingsSmoke();
+            return;
+        }
+        if (smoke && args.Contains("--review-audit"))
+        {
+            ReviewSmoke();
+            return;
+        }
+        if (smoke && args.Contains("--room-audit"))
+        {
+            RoomSmoke();
+            return;
+        }
+#endif
         if (smoke && args.Contains("--edit-audit"))
         {
             EditingSmoke();
@@ -320,9 +350,10 @@ public partial class Studio
                     "timing" => 2,
                     "design" => 3,
                     "verify" => 4,
-                    "audio" => 5,
                     _ => 1
                 };
+                if (name == "audio") OpenSettings();
+                if (name == "preview") CloseSettings();
                 if (name == "zones")
                 {
                     foreach (var h in timelineHits)
@@ -421,7 +452,6 @@ public partial class Studio
                 }
                 if (name == "timing")
                 {
-                    metro = true;
                     music.Value = 0;
                     cfg.Sfx = 0;
                     Toggle();
@@ -502,10 +532,26 @@ public partial class Studio
             Seek(pos);
         }
     }
-    void Open(string path) => Open(history.Resolve(path));
+    void Open(string path)
+    {
+#if !ANDROID
+        if (path.EndsWith(Collaboration.ChartPackage.Extension, StringComparison.OrdinalIgnoreCase))
+        {
+            OpenChartPackage(path);
+            return;
+        }
+        if (path.EndsWith(Collaboration.ReviewFile.Extension, StringComparison.OrdinalIgnoreCase))
+        {
+            OpenReviewFile(path);
+            return;
+        }
+#endif
+        Open(history.Resolve(path));
+    }
 
     void Open(ProjectSource source)
     {
+        RequireOffline();
         if (source.ChartFile == null)
         {
             string path = source.AudioFile ?? throw new FormatException("未选择音乐");
@@ -514,6 +560,7 @@ public partial class Studio
                 var blank = new Document();
                 blank.Set("title", Path.GetFileNameWithoutExtension(path));
                 ChangeTrack(path);
+                ClearReview();
                 doc = blank;
                 timingIndex = -1;
                 Reload();
@@ -527,6 +574,7 @@ public partial class Studio
         }
         var next = Document.Open(source.ChartFile);
         string dir = Path.GetDirectoryName(source.ChartFile)!;
+        ClearReview();
         doc = next;
         chart = new();
         timingIndex = -1;
@@ -546,14 +594,24 @@ public partial class Studio
         catch (Exception ex) { ChangeTrack(null); Msg("音乐打开失败  " + ex.Message); }
         Remember();
         LoadBackground(dir);
+#if !ANDROID
+        CheckImportedReview(dir);
+#endif
     }
 
     static readonly string[] videoTypes = [".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi"];
     static bool IsVideo(string path) => videoTypes.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
-    bool BackgroundEnabled => video != null ? cfg.VideoBackground : cfg.Background;
+    bool BackgroundEnabled =>
+#if !ANDROID
+        InRoom && roomHost == null ? roomBackdrop :
+#endif
+        video != null ? cfg.VideoBackground : cfg.Background;
 
     void ShowBackground(bool show)
     {
+#if !ANDROID
+        if (InRoom && roomHost == null) { roomBackdrop = show; return; }
+#endif
         if (video != null)
             cfg.VideoBackground = show;
         else
@@ -591,6 +649,9 @@ public partial class Studio
     void SyncBackground()
     {
         bool visible = BackgroundEnabled && (full || page is 1 or 3) && cfg.Dim < 1;
+#if !ANDROID
+        if (Reviewing) visible = false;
+#endif
         backgroundArea.Alpha = visible ? 1 - cfg.Dim : 0;
         if (video == null || !visible)
             return;
@@ -612,6 +673,10 @@ public partial class Studio
         Texture? picture = null;
         if (path != null && IsVideo(path))
             clip = new ChartVideo(renderer, path);
+#if !ANDROID
+        else if (path != null && Path.GetExtension(path) == ".mbg")
+            picture = LoadRoomPixels(path);
+#endif
         else if (path != null)
         {
 #if ANDROID
@@ -652,8 +717,15 @@ public partial class Studio
         var parsed = new Codec().Parse(newBody);
         if (parsed.Errors.Count > 0)
             throw new FormatException(parsed.Errors[0].Message);
-        doc.Change(Document.Set(source ?? doc.Text, doc.Key, newBody));
-        Reload();
+#if !ANDROID
+        if (InRoom && (source == null || source == doc.Text))
+        {
+            if (roomHost == null) throw new InvalidOperationException("只有房主可以修改 Timing");
+            SendRoom(Collaboration.EditKind.Level, text: newBody);
+            return;
+        }
+#endif
+        ApplySource(Document.Set(source ?? doc.Text, doc.Key, newBody));
     }
     void SetTempo(double bpm, double delta, Tempo? target = null)
     {
@@ -669,6 +741,13 @@ public partial class Studio
     }
     void Save(string path)
     {
+#if !ANDROID
+        if (InRoom)
+        {
+            SaveRoom(path);
+            return;
+        }
+#endif
         if (chart.Errors.Count > 0)
             throw new FormatException("请修复语法错误后再保存");
         string original = doc.Text;
@@ -685,7 +764,7 @@ public partial class Studio
             return;
         cfg.Volume = (float)music.Value;
         File.WriteAllText(config, JsonSerializer.Serialize(cfg));
-        if (doc.Dirty)
+        if (!InRoom && doc.Dirty)
             File.WriteAllText(recovery, doc.Text);
         saveAt = 0;
     }
@@ -694,11 +773,16 @@ public partial class Studio
         base.Update();
         if (track == null)
             return;
+        FlushSeek();
         float scale = Math.Max(.01f, Math.Min(DrawWidth / 1440, DrawHeight / layoutHeight));
         W = (int)Math.Ceiling(DrawWidth / scale);
         H = (int)Math.Ceiling(DrawHeight / scale);
         stage.Size = new(W, H);
         stage.Scale = new(scale);
+#if !ANDROID
+        UpdatePointer();
+        UpdateRoom();
+#endif
         if (welcome != null)
         {
             if (saveAt > 0 && Clock.CurrentTime >= saveAt)
@@ -706,6 +790,17 @@ public partial class Studio
             return;
         }
         LayoutShell();
+#if !ANDROID
+        if (Reviewing)
+        {
+            RefreshReview();
+            SyncReviewSelection(review!);
+        }
+        if (heldOriginal && GetContainingInputManager()?.CurrentState.Keyboard.Keys.IsPressed(compareKey) != true) heldOriginal = false;
+        UpdateReviewSounds();
+        SyncReviewDock();
+        SyncReviewTools();
+#endif
         TickAudio();
         timelineTime = Time;
         UpdateWave();
@@ -723,13 +818,20 @@ public partial class Studio
             Chrome();
         else
             ShellFrame();
-        if (full || page == 1 || page == 3)
-            Disc();
-        if (full)
-            DrawPreviewStats();
-        if (!full)
-            Panels();
+#if !ANDROID
+        if (Reviewing)
+            DrawReview();
+        else
+#endif
+        {
+            if (full || page is 1 or 3) Disc();
+            if (full) DrawPreviewStats();
+            else Panels();
+        }
         shiftX = shiftY = 0;
+#if !ANDROID
+        if (!full && InRoom) DrawRoomPointers();
+#endif
         UpdatePopup();
         if (!full && messageUntil > Clock.CurrentTime)
         {

@@ -53,8 +53,7 @@ public partial class Studio
         var hint = d.Caption("", 320, 377, 16, muted);
         var durationInfo = d.Caption("", 320, 410, 16, cyan, true);
         bool unitChanged = false;
-        StudioButton unit = null!;
-        unit = d.Button("", 30, 145, 210, 42, ToggleUnits);
+        d.Check("按节拍吸附", 30, 145, 206, () => grid, _ => ToggleUnits());
         d.Caption($"{Number(Math.Round(60000 / beat, 3))} BPM    ·    每格 1 / {divisor} 拍    ·    {step:0.###} ms", 266, 166);
 
         if (slide)
@@ -63,7 +62,7 @@ public partial class Studio
             wait = d.Field("", 232, 220, 206, () => d.Focus(duration));
             AddSteps(wait, 220, 0);
             if (target != null)
-                d.Button("轨迹 Break", 544, 90, 166, 40, () => { br = !br; Refresh(); });
+                d.Check("轨迹 Break", 544, 90, 166, () => br, next => { br = next; Refresh(); });
         }
         else
             d.Caption("按当前节拍细分设置持续时间，或切换到毫秒。", 30, 242);
@@ -96,7 +95,6 @@ public partial class Studio
             var (branch, section) = rows[index];
             var active = slide ? note.Slides[branch] : null;
             caption.Text = slide ? $"分支 {branch + 1} / {note.Slides.Count}    ·    " + (active!.Shared ? "整条共用" : $"第 {section + 1} / {active.Parts.Count} 段") + (br ? "    ·    BREAK" : "") : "Hold";
-            unit.Set(grid ? "按节拍   ·   单位为格" : "按时间   ·   单位为 ms", 16, 210, false);
             hint.Text = grid ? "输入格数，应用时吸附到最近一格" : "输入毫秒，保留精确时间";
         }
         string Format(double ms) => Number(grid ? Math.Round(ms / step, 6) : ms);

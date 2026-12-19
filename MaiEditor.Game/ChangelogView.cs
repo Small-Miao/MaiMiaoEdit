@@ -16,7 +16,7 @@ public partial class Studio
     Texture? changelogBanner;
     void ShowChangelog()
     {
-        if (modal)
+        if (modal || welcome == null)
             return;
         var builds = ReleaseNotes.All.Value;
         if (builds.Count == 0)

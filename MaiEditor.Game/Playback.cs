@@ -25,7 +25,6 @@ public partial class Studio : IPreviewClock
     readonly WaveformGraph trackGraph = new() { RelativeSizeAxes = Axes.Y, BaseColour = new Color4(.4f, .8f, 1f, .2f), LowColour = Col("DDFFFF"), MidColour = Col("44AADD"), HighColour = Col("2299BB") };
     readonly Container waveClip = new() { Masking = true, Position = new(NoteTracks.Gutter, NoteTracks.Top), Height = NoteTracks.LaneHeight * NoteTracks.Count };
     double prevTime, loopA = -1, loopB = -1;
-    bool metro;
     internal double TrackLength => Duration;
     internal Tempo CurrentTempo => Point;
     internal double NextTempo => chart.Tempos.FirstOrDefault(q => q.Time > Point.Time)?.Time ?? Duration;
@@ -39,21 +38,39 @@ public partial class Studio : IPreviewClock
     double VisualTime => timelineTime - cfg.GlobalOffset + cfg.Offset;
     internal int MetroDivisor => fastMetronome && page == 2 ? (divisor % 3 == 0 ? 3 : divisor % 2 == 0 ? 2 : 1) : 1;
     bool fastMetronome;
-    internal bool MetronomeEnabled => metro;
+    internal bool MetronomeEnabled => page == 2 && !full && welcome == null;
+    int metronomeTicks;
     internal double ClockVolume => Gain("clock");
     readonly Container comparison = new() { Size = new(344, 180), Child = new osu.Game.Screens.Edit.Timing.WaveformComparisonDisplay() };
     double zoom = 6000, targetZoom = 6000, startZoom = 6000, zoomClock;
     string audioFile = "";
+    string AudioCaption
+    {
+        get
+        {
+            var name = Path.GetFileName(audioFile);
+            if (Path.GetFileNameWithoutExtension(name) is { Length: 64 } hash && hash.All(char.IsAsciiHexDigit))
+                return (InRoom ? "房间音乐" : "审阅音乐") + "    ·    " + Path.GetExtension(name).TrimStart('.').ToUpperInvariant();
+            return name.Length > 34 ? name[..20] + "…" + name[^11..] : name;
+        }
+    }
     public new double Time => track.CurrentTime;
     double Duration => Math.Max(1, track.Length);
+    double? deferredSeek;
     public void Seek(double t)
     {
-        if (!track.IsLoaded)
-        {
-            var current = track;
-            Scheduler.AddDelayed(() => { if (track == current && track.IsLoaded) Seek(t); }, 200);
-            return;
-        }
+#if !ANDROID
+        snippetEnd = -1;
+#endif
+        deferredSeek = t;
+        FlushSeek();
+    }
+
+    // 异步载入的音轨可能晚于首帧才给出长度。只应用当前曲目的最后一次定位。
+    void FlushSeek()
+    {
+        if (deferredSeek is not double t || !track.IsLoaded || track.Length <= 0) return;
+        deferredSeek = null;
         StopSounds();
         double target = Math.Clamp(t, 0, Duration);
         prevTime = target - cfg.GlobalOffset;
@@ -94,7 +111,15 @@ public partial class Studio : IPreviewClock
     {
         Track next;
         if (file == null)
-            next = Audio.Tracks.GetVirtual(Math.Max(60000, chart.End + 5000));
+        {
+            double end = chart.End;
+#if !ANDROID
+            if (review != null)
+                end = Math.Max(end, Math.Max(review.Previous.End, review.Marks.Where(m => m.Level == doc.Level)
+                    .Select(m => m.Time).DefaultIfEmpty().Max()));
+#endif
+            next = Audio.Tracks.GetVirtual(Math.Max(60000, end + 5000));
+        }
         else
         {
             var store = Audio.GetTrackStore(new StorageBackedResourceStore(new NativeStorage(Path.GetDirectoryName(file)!)));
@@ -109,6 +134,7 @@ public partial class Studio : IPreviewClock
         StopSounds();
         track?.Stop();
         track?.Dispose();
+        deferredSeek = null;
         track = next;
         track.AddAdjustment(AdjustableProperty.Tempo, rate);
         track.AddAdjustment(AdjustableProperty.Volume, music);
@@ -120,6 +146,9 @@ public partial class Studio : IPreviewClock
         audioFile = file ?? "";
         prevTime = -cfg.GlobalOffset;
         loopA = loopB = -1;
+#if !ANDROID
+        snippetEnd = -1;
+#endif
     }
     void SetZoom(double value)
     {
@@ -141,6 +170,9 @@ public partial class Studio : IPreviewClock
     }
     void BuildSounds()
     {
+#if !ANDROID
+        reviewSoundMap = null;
+#endif
         StopSounds();
         int.TryParse(doc.Get("clock_count"), out int count);
         events = SoundSchedule.Build(chart, count);
@@ -197,6 +229,9 @@ public partial class Studio : IPreviewClock
                     Sound(e.Name, e.Until);
         }
         bool loop = loopA >= 0 && loopB > loopA && Time >= loopB;
+#if !ANDROID
+        if (snippetEnd >= 0) loop = false;
+#endif
         double limit = loop ? loopB - cfg.GlobalOffset - .001 : now;
         if (limit > prevTime)
         {
@@ -221,8 +256,9 @@ public partial class Studio : IPreviewClock
             var p = chart.At(limit);
             double beat = p.Beat / MetroDivisor;
             int index = (int)Math.Floor((limit - p.Time) / beat);
-            if (metro && !clock && index != Math.Floor((prevTime - p.Time) / beat))
+            if (MetronomeEnabled && !clock && index != Math.Floor((prevTime - p.Time) / beat))
             {
+                metronomeTicks++;
                 if (metronome.HasSamples)
                     metronome.Tick(index % (meter * MetroDivisor) == 0, beat, ClockVolume);
                 else

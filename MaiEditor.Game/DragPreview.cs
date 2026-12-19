@@ -64,6 +64,9 @@ public partial class Studio
 
     void ClearObjectDrag()
     {
+#if !ANDROID
+        if (session == null) ReleaseReservation();
+#endif
         onClick = null;
         drag = "";
         grabbed = null;
@@ -116,6 +119,13 @@ public partial class Studio
         }
         float dx = mouse.X - down.X;
         bool active = drag == "track" || (drag == "lane" ? Vector2.Distance(mouse, down) : Math.Abs(dx)) >= 4;
+#if !ANDROID
+        if (active && !crossedThreshold && InRoom)
+        {
+            try { Reserve(selected); }
+            catch { ClearObjectDrag(); throw; }
+        }
+#endif
         crossedThreshold |= active;
         double delta = dx * dragScale;
         double beat = chart.At(n.Time).Beat;
@@ -211,7 +221,7 @@ public partial class Studio
                         double at = Time;
                         Scheduler.AddDelayed(() =>
                         {
-                            if (session == null && !Playing && drag == "" && popup == null && !modal && page == 1 &&
+                            if (session == null && !Playing && drag == "" && popup == null && !modal && ComposeSurface &&
                                 focus == n && selected.Count == 1 && Math.Abs(Time - at) < .001)
                                 Seek(n.Time);
                         }, 260);
@@ -237,7 +247,7 @@ public partial class Studio
 
     void DrawDiscGhosts(double now)
     {
-        if (full || page != 1)
+        if (full || !ComposeSurface)
             return;
         foreach (var n in dragGhosts)
         {

@@ -10,7 +10,10 @@ public partial class Studio
         Mirror, Flip, Left45, Right45, MoveHere, EditSlide, Append, Split, NewBranch,
         Select, Tap, Hold, Slide, Touch, TouchHold, Break, Ex, Star, Firework, Mine, Hidden, HeadTap, Ghost, SpinStar, PathBreak, PathMine,
         Play, Previous, Next, Home, End, TapBpm, Mute, Preview, Window, Panels, Setup, Compose, Design, Timing,
-        Lines, Metronome, LoopStart, LoopEnd, LoopClear, Keys
+        Lines, LoopStart, LoopEnd, LoopClear, Keys,
+#if !ANDROID
+        Chat, Annotate, PreviousChange, NextChange, ExportPackage,
+#endif
     }
     sealed record Binding(Cmd Id, string Name, string Default);
     static readonly Binding[] commands =
@@ -42,9 +45,14 @@ public partial class Studio
         new(Cmd.Window, "窗口 / 全屏", "F11"), new(Cmd.Panels, "收起面板", "Tab"),
         new(Cmd.Setup, "歌曲信息", "F1"), new(Cmd.Compose, "编排", "F2"),
         new(Cmd.Design, "背景", "F3"), new(Cmd.Timing, "Timing", "F4"),
-        new(Cmd.Lines, "节奏线模式", ""), new(Cmd.Metronome, "节拍器", ""),
+        new(Cmd.Lines, "节奏线模式", ""),
         new(Cmd.LoopStart, "设置循环起点", ""), new(Cmd.LoopEnd, "设置循环终点", ""),
-        new(Cmd.LoopClear, "清除循环", ""), new(Cmd.Keys, "快捷键设置", "Ctrl+K")
+        new(Cmd.LoopClear, "清除循环", ""), new(Cmd.Keys, "快捷键设置", "Ctrl+K"),
+#if !ANDROID
+        new(Cmd.Chat, "房间聊天", "F8"), new(Cmd.Annotate, "添加批注", "Ctrl+Alt+M"),
+        new(Cmd.PreviousChange, "上一处审阅", "PageUp"), new(Cmd.NextChange, "下一处审阅", "PageDown"),
+        new(Cmd.ExportPackage, "导出谱面包", "Ctrl+Shift+E"),
+#endif
     ];
     static readonly Dictionary<Cmd, char> flagCommands = new()
     {
@@ -59,6 +67,9 @@ public partial class Studio
         (e.ShiftPressed ? "Shift+" : "") + e.Key;
     Cmd? MatchKey(string chord) => commands.FirstOrDefault(b => KeyFor(b, cfg.Shortcuts) == chord)?.Id;
     Key pressedTap;
+#if !ANDROID
+    Key compareKey;
+#endif
     static Binding? Conflict(Dictionary<string, string> keys, Cmd id, string chord) =>
         chord == "" ? null : commands.FirstOrDefault(b => b.Id != id && KeyFor(b, keys) == chord);
 
@@ -180,9 +191,36 @@ public partial class Studio
 
     void RunCommand(Cmd cmd, KeyDownEvent? e = null)
     {
+#if !ANDROID
+        if (cmd == Cmd.ExportPackage && !full) { ExportPackageDialog(); return; }
+        if (cmd == Cmd.Chat && InRoom && !full) { ToggleChat(); return; }
+        if (cmd == Cmd.Annotate && !full && session == null) { MarkSelection(); return; }
+        if (Reviewing)
+        {
+            if (cmd == Cmd.Panels && e != null && !EditingGesture && !e.Repeat)
+            {
+                compareKey = e.Key;
+                heldOriginal = true;
+                return;
+            }
+            if (!full)
+            {
+                if (cmd is Cmd.Save or Cmd.SaveAs) { SaveReviewDialog(); return; }
+                if (cmd is Cmd.PreviousChange or Cmd.NextChange) { ReviewStep(cmd == Cmd.NextChange ? 1 : -1); return; }
+                if (cmd == Cmd.Panels) return;
+                if (!ReviewEditing && (cmd is >= Cmd.Select and <= Cmd.PathMine ||
+                    cmd is Cmd.Cut or Cmd.Paste or Cmd.Duplicate or Cmd.MoveHere or Cmd.Delete or Cmd.Mirror or Cmd.Flip or
+                    Cmd.Left45 or Cmd.Right45 or Cmd.EditSlide or Cmd.Undo or Cmd.Redo or Cmd.RedoAlt or Cmd.Text))
+                {
+                    Msg(ReviewReadOnly ? "旁观者只能查看" : "原稿为只读，切回新版后可编辑");
+                    return;
+                }
+            }
+        }
+#endif
         if (cmd is Cmd.PathBreak or Cmd.PathMine or Cmd.SpinStar)
         {
-            if (!full && page == 1)
+            if (!full && ComposeSurface)
             {
                 if (cmd == Cmd.SpinStar) ToggleSpinningStar();
                 else TogglePathFlag(cmd == Cmd.PathMine);
@@ -191,7 +229,7 @@ public partial class Studio
         }
         if (flagCommands.TryGetValue(cmd, out char flag))
         {
-            if (!full && page == 1)
+            if (!full && ComposeSurface)
                 ToggleModifier(flag);
             return;
         }
@@ -208,7 +246,7 @@ public partial class Studio
             case Cmd.Open: OpenDialog(); break;
             case Cmd.Save: case Cmd.SaveAs: SaveDialog(cmd == Cmd.SaveAs); break;
             case Cmd.Recover: Recover(); break;
-            case Cmd.Undo: case Cmd.Redo: case Cmd.RedoAlt: doc.Undo(cmd != Cmd.Undo); Reload(); break;
+            case Cmd.Undo: case Cmd.Redo: case Cmd.RedoAlt: UndoEdit(cmd != Cmd.Undo); break;
             case Cmd.All: selected.UnionWith(chart.Notes); break;
             case Cmd.Cut: case Cmd.Copy:
                 if (selected.Count == 0) return;
@@ -247,13 +285,12 @@ public partial class Studio
             case Cmd.Design: page = 3; break;
             case Cmd.Timing: page = 2; break;
             case Cmd.Lines: CycleBeatMode(); break;
-            case Cmd.Metronome: metro = !metro; break;
             case Cmd.LoopStart: loopA = Time; break;
             case Cmd.LoopEnd: loopB = Time; break;
             case Cmd.LoopClear: loopA = loopB = -1; break;
             case Cmd.Keys: ShortcutDialog(); break;
             case Cmd.EditSlide: case Cmd.Append: case Cmd.Split: case Cmd.NewBranch:
-                if (focus is { Slides.Count: > 0 } slide && selected.Count == 1 && page == 1)
+                if (focus is { Slides.Count: > 0 } slide && selected.Count == 1 && ComposeSurface)
                 {
                     StartSlideEdit(slide, picked is { Branch: >= 0 } p && p.Note == slide ? p.Branch : 0);
                     if (cmd != Cmd.EditSlide) RunSlideCommand(cmd);

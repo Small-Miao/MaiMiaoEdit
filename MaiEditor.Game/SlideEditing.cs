@@ -13,6 +13,7 @@ public partial class Studio
     Vector2 plusPoint;
     const int partRows = 6;
 
+    int returnAfterSlide;
     void StartSlideEdit(Note note, int branch = 0, int part = 0)
     {
         if (session != null || pending.Active || !chart.Notes.Contains(note) || note.Slides.Count == 0)
@@ -21,6 +22,13 @@ public partial class Studio
             Toggle();
         if (ObjectDrag)
             ClearObjectDrag();
+#if !ANDROID
+        if (InRoom)
+        {
+            try { Reserve([note]); }
+            catch (InvalidOperationException e) { Msg(e.Message); return; }
+        }
+#endif
         ResetPicks();
         ClosePopup();
         selected.Clear();
@@ -28,6 +36,7 @@ public partial class Studio
         wasCompact = compact;
         compact = false;
         tool = 0;
+        returnAfterSlide = page;
         page = 1;
         activeNode = null;
         drag = "";
@@ -48,6 +57,10 @@ public partial class Studio
             ReplaceOne(edit.Original, edit.Current.Raw);
         CancelDrawing();
         session = null;
+#if !ANDROID
+        ReleaseReservation();
+#endif
+        page = returnAfterSlide;
         compact = wasCompact;
         selected.RemoveWhere(n => !chart.Notes.Contains(n));
         Msg(commit ? "已确认 Slide 编辑" : "已放弃本次 Slide 编辑");
@@ -226,12 +239,12 @@ public partial class Studio
     }
     // 框架只向处理过第一次 Click 的控件分发 DoubleClick。
     protected override bool OnClick(ClickEvent e) =>
-        !modal && !full && page == 1 && e.Button == MouseButton.Left &&
+        !modal && !full && ComposeSurface && e.Button == MouseButton.Left &&
         (session != null || (tool == 0 || mouse.Y < NoteTracks.Bottom) && focus is { Slides.Count: > 0 });
 
     protected override bool OnDoubleClick(DoubleClickEvent e)
     {
-        if (welcome != null || modal || full || page != 1 || pending.Active || popup != null || e.Button != MouseButton.Left)
+        if (welcome != null || modal || full || !ComposeSurface || pending.Active || popup != null || e.Button != MouseButton.Left)
             return false;
         UpdateMouse(e);
         if (session != null)

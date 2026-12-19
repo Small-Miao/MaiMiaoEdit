@@ -34,9 +34,9 @@ Edits.Insert 拆分格子时优先采用标准细分。Document.Save 对有效�
 
 ## 更新日志
 
-起始页和编辑器共用 ShowChangelog，在现有 EditorDialog 栈中打开 ChangelogView，使用 osu! 的紫色 OverlayColourProvider、ChangelogB 图标、Headers/changelog.jpg、OsuScrollContainer 与 OsuSpriteText。详情页显示期间保留列表实例。Esc 由当前浮层的 Back 回调处理，其他对话框沿用原来的关闭行为。
+只有起始页的手动入口调用 ShowChangelog，升级后不会自动弹出更新日志。ChangelogView 在现有 EditorDialog 栈中打开，使用 osu! 的紫色 OverlayColourProvider、ChangelogB 图标、Headers/changelog.jpg、OsuScrollContainer 与 OsuSpriteText。详情页显示期间保留列表实例。Esc 由当前浮层的 Back 回调处理，其他对话框沿用原来的关闭行为。
 
-MaiEditor.Core 将 helloagents/CHANGELOG.md 编译为内置资源。每次发版在开头写入 `## 版本号 · yyyy-MM-dd`，用 `### 分类` 和 `- 条目` 记录改动。首条高亮，未发布段落不显示。同步更新 Directory.Build.props。自动测试检查最新版本与程序集一致、版本唯一、分类和空记录。桌面测试参数为 `--smoke --changelog-audit --window`，覆盖两个入口所在页面、列表滚动、版本切换、返回与未保存内容保护。
+MaiEditor.Core 将 helloagents/CHANGELOG.md 编译为内置资源。每次发版在开头写入 `## 版本号 · yyyy-MM-dd`，用 `### 分类` 和 `- 条目` 记录改动。首条高亮，未发布段落不显示。同步更新 Directory.Build.props。自动测试检查最新版本与程序集一致、版本唯一、分类和空记录。桌面测试参数为 `--smoke --changelog-audit --window`，覆盖起始页入口、编辑器隐藏入口、列表滚动、版本切换、返回与未保存内容保护。
 
 ## 启动与项目导航
 
@@ -92,7 +92,7 @@ TouchDrawing 记录未确认的途经点和已完成段，Backspace 可恢复上
 
 ## 谱面整体 Offset 与本机校准
 
-Setup 与 Timing 菜单、Timing 页面均有「谱面整体 Offset」。平移量默认按毫秒解析，也可输入带 s 或「秒」后缀的秒数，正值延后，负值提前。全部难度模式同时平移 first 和已有的 first_1 到 first_7，各难度相对时间差不变。未显式设置偏移的难度继续继承 first。仅当前难度模式只设置该难度的覆盖值。操作在内存中一次提交，Ctrl + Z 可一次撤销，Ctrl + S 才写入谱面。首拍对齐播放线以当前难度起始时间为基准计算平移量。
+Setup 和 Timing 页面均有「谱面整体 Offset」。平移量默认按毫秒解析，也可输入带 s 或「秒」后缀的秒数，正值延后，负值提前。全部难度模式同时平移 first 和已有的 first_1 到 first_7，各难度相对时间差不变。未显式设置偏移的难度继续继承 first。仅当前难度模式只设置该难度的覆盖值。操作在内存中一次提交，Ctrl + Z 可一次撤销，Ctrl + S 才写入谱面。首拍对齐播放线以当前难度起始时间为基准计算平移量。
 
 全局播放 Offset 以整数毫秒保存到本机设置，范围为 −1000 至 1000。以音轨时间减去此值驱动打击音、节拍器、圆盘及自动演示计数。旧版的画面微调继续单独生效，正值只提前画面。波形、音轨、PV、输入时间和循环区间使用原始音乐时间。可用 --smoke --offset-audit --window 加真实谱面路径验证平移、撤销和本机偏移。
 
@@ -130,10 +130,28 @@ NoteTracks 统一标尺、轨高、编号和鼠标坐标。Tap、Hold、星星�
 
 ### 音频 BPM 分析
 
-Timing 面板与菜单共用 BpmDialog。后台读取当前 Waveform，按音轨时长与波形点数的比例截取整曲或有效 A/B 区间，生成 5 ms 帧。BpmAnalyzer 提取双声道峰值、低频与高频的上升沿，在 60–240 BPM 内比较一至四拍自相关，再用多拍峰值细化周期。短于 4 秒、起音过少或周期不明显时不提供应用操作。
+Timing 页面打开 BpmDialog。后台读取当前 Waveform，按音轨时长与波形点数的比例截取整曲或有效 A/B 区间，生成 5 ms 帧。BpmAnalyzer 提取双声道峰值、低频与高频的上升沿，在 60–240 BPM 内比较一至四拍自相关，再用多拍峰值细化周期。短于 4 秒、起音过少或周期不明显时不提供应用操作。
 
 分析开始时记录目标控制点，关闭弹窗会取消任务。确认时检查音轨与谱面仍一致，沿用 SetTempo、调整已有物件设置与文档撤销。运行桌面入口并传入 `--smoke --window --bpm-audit` 可用内置示例验证取消、区间分析、控制点定位和撤销，结果位于 `MaiEditor.VisualTests/bpm`。
 
+## 设置与光标
+
+`SettingsDrawer` 覆盖整个窗口并压暗未占用区域。左侧目录通过滚动容器的实际布局定位，等待首帧测量完成再处理跳转。目录和内容均接收滚轮。右侧 `SpeedPreview` 根据流速设置独立预演。Timing 仅在该页面启用节拍器，退出、切换或进入 F5 时停止。Windows 可以从设置切回系统指针。`EditorCursor` 和协作者位置各自渲染，均不参与命中检测。
+
+## 协作与聊天
+
+`RoomEditing` 将现有物件操作转换为事务，`RoomSession` 把房主回执和远端更新送回框架更新线程。手势期间保存目标编号和版本，同一条 Slide 按整个物件占用。成员可独立切换难度与播放位置。`RoomChatDrawer` 由 F8 呼出，支持拖动高度、保留输入、显示未读和跳转到物件。分享链接包含难度、物件编号和原时间，找不到物件时只跳转到当初的时间。
+
+## Review
+
+`ChartComparison` 按难度匹配原稿和正在编辑的文档。`ReviewOutline` 按贴图可见轮廓绘制新增、变更和已删除物件。`ReviewList` 仅创建可见行。按住 Tab 查看原稿，切换并排时两盘共用音频和播放时钟。Ctrl+Alt+M 从当前物件或时间发起讨论。`ReviewStorage` 单独保存批注及两版内容，房间内通过聊天分享经过明确确认的静态版本。
+
+## 导入与导出
+
+文件菜单或 Ctrl+Shift+E 打开 `PackageExport`。导出快照保留所有难度，不清除当前修改状态。`PackageImport` 将窗口单文件拖放、打开菜单和命令行参数统一交给后台导入，询问是否加载素材。导入时恢复交接难度和时间，异步音轨准备好后应用最后一次定位。重开导入目录内的 `maidata.txt` 时，使用磁盘正文和同目录的审阅原稿、批注。其他文件不会自动附加该审阅。操作步骤见[协作与审阅](../协作与审阅.md)。
+
 ## 验证范围
+
+Windows 桌面回放使用 `--smoke --window` 加一项参数。`--settings-audit` 检查跳转、滚动与光标，`--room-audit` 检查协作和聊天，`--review-audit` 检查审阅，`--package-audit` 检查谱面包交接。谱面包测试可追加 `--package-video 路径` 和 `--package-demo 路径`。`MaiEditor.Tests` 可用 `--rooms`、`--review`、`--package` 分别执行回归，`--room-load 1800` 运行本机四人半小时模拟。
 
 真实曲目《系ぎて》的五个难度分别解析出 336、535、652、1127、1323 个谱面词元，每个难度有 18 个 BPM 控制点。测试包含临时文件保存回读、其余难度文本比对和原文件 SHA-256 复核。界面审计覆盖 2560×1440 无边框与 1280×800 窗口。音效测试验证调度和采样加载，不能代替实际声卡延迟测量。

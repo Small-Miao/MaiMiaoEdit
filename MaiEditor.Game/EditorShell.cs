@@ -15,7 +15,11 @@ public partial class Studio
     int timelineW => W - 155;
     int trackWidth => timelineW - NoteTracks.Gutter;
     float playheadX => NoteTracks.Gutter + trackWidth / 2f;
-    int summaryW => W - 490;
+    int summaryW => W - 490
+#if !ANDROID
+        - (InRoom ? chatWidth : 0)
+#endif
+        ;
     readonly Container chrome = new() { RelativeSizeAxes = Axes.Both, Depth = -5 };
     readonly OsuSpriteText clockLabel = new() { Font = OsuFont.Torus.With(size: 23, fixedWidth: true), Position = new(15, 854) };
     readonly OsuSpriteText bpmLabel = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col("FFD966"), Origin = Anchor.TopRight, Position = new(135, 879) };
@@ -46,36 +50,35 @@ public partial class Studio
             MaxHeight = 600,
             Items = [
             new MenuItem(T("文件","File","ファイル")){Items=[
-                Item("返回起始页",ReturnHome),Bound("新建",Cmd.New),Bound("打开谱面",Cmd.Open),Item("载入音乐",()=>OpenDialog(1)),
-                Bound("保存",Cmd.Save),Bound(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为",Cmd.SaveAs),
-                Item("切换难度",NextLevel),Bound("恢复副本",Cmd.Recover)]},
+                Item("返回起始页",ReturnHome),Bound("打开谱面",Cmd.Open),Bound("保存",Cmd.Save),
+                Bound(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为",Cmd.SaveAs),
+#if !ANDROID
+                Bound("导出谱面包",Cmd.ExportPackage),
+#endif
+            ]},
             new MenuItem(T("编辑","Edit","編集")){Items=[
                 Bound("撤销",Cmd.Undo),Bound("重做",Cmd.Redo),Bound("剪切",Cmd.Cut),Bound("复制",Cmd.Copy),
-                Bound("粘贴",Cmd.Paste),Bound("原位复制",Cmd.Duplicate),Bound("全部选中",Cmd.All),
-                Bound("左右翻转",Cmd.Mirror),Bound("上下翻转",Cmd.Flip),Bound("编辑 Slide",Cmd.EditSlide),
-                Bound("Simai",Cmd.Text),Bound("操作与快捷键",Cmd.Keys)]},
-            new MenuItem(T("查看","View","表示")){Items=[
-                Item("波形透明度",()=>NumberDialog("波形透明度 %",cfg.Wave*100,v=>cfg.Wave=(float)Math.Clamp(v/100,0,1))),
-                Item("时间轴刻度",()=>cfg.Ticks=!cfg.Ticks),Item("时间控制点",()=>cfg.Timing=!cfg.Timing),
-                Bound("切换圆盘节奏线模式",Cmd.Lines),Item("触摸区域",()=>cfg.Sensors=!cfg.Sensors),
+                Bound("粘贴",Cmd.Paste),Bound("原位复制",Cmd.Duplicate),Bound("全部选中",Cmd.All)]},
+            new MenuItem(T("播放","Playback","再生")){Items=[
+                Bound("循环起点",Cmd.LoopStart), Bound("循环终点",Cmd.LoopEnd), Bound("取消循环",Cmd.LoopClear),
 #if !ANDROID
                 Bound("窗口 / 全屏",Cmd.Window),
 #endif
-                Bound("侧栏",Cmd.Panels),Bound("预览",Cmd.Preview)]},
-            new MenuItem("Timing"){Items=[
-                Item("分析 BPM",AnalyzeBpm),
-                Item("谱面整体 Offset",()=>OffsetDialog(false)), Item("全局播放 Offset",()=>OffsetDialog(true)),
-                Item("添加控制点",()=>Commit(Edits.Insert(body,chart,Time,"("+Number(Point.Bpm)+")",true))),
-                Bound("节拍器",Cmd.Metronome),Bound("打拍",Cmd.TapBpm),Bound("循环起点",Cmd.LoopStart),Bound("循环终点",Cmd.LoopEnd),
-                Bound("取消循环",Cmd.LoopClear),Item("自定义吸附",CustomSnap)]},
-            Item(T("设置","Settings","設定"),()=>page=5),
-            Item(T("更新日志","Changelog","更新履歴"),ShowChangelog)
+            ]},
+            Item(T("设置","Settings","設定"),OpenSettings),
+#if !ANDROID
+            roomMenu = Item("协作", RoomPanel),
+#endif
         ]
         };
         tabs.Anchor = tabs.Origin = Anchor.BottomRight;
         tabs.X = -10;
         top.Add(mainMenu);
         top.Add(tabs);
+#if !ANDROID
+        stage.Add(chatLauncher = new QuietAction("聊天", 0, 0, chatWidth, 50, () => Safe(ToggleChat),
+            FontAwesome.Solid.Comments, roomPink, 17) { Alpha = 0, Depth = -8 });
+#endif
         chrome.AddRange([
             new TimelineButton{Position=new(timelineW,40),Size=new(25,NoteTracks.Height/2),Icon=FontAwesome.Solid.SearchPlus,Action=()=>SetZoom(targetZoom/1.3)},
             new TimelineButton{Position=new(timelineW,40+NoteTracks.Height/2),Size=new(25,NoteTracks.Height/2),Icon=FontAwesome.Solid.SearchMinus,Action=()=>SetZoom(targetZoom*1.3)},
@@ -100,7 +103,7 @@ public partial class Studio
         if (full)
             return;
         if (session == null)
-            Label(title + (doc.Dirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level, W / 2f, 20, 15, muted, false, true, 421);
+            Label(title + (DocumentDirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level, W / 2f, 20, 15, muted, false, true, 421);
         else
         {
             Box(0, 0, W, 40, "30423B");

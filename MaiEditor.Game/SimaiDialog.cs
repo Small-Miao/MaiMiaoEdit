@@ -14,9 +14,16 @@ public partial class Studio
     void ShowEditor() => ShowEditorAt(focus?.Position ?? chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0);
     void ShowEditorAt(int position)
     {
+        var editing = InRoom ? new Document(doc.Text) { Level = doc.Level } : doc;
+        Chart? draftChart = null;
+        Chart Displayed() => draftChart ?? chart;
+        string TextBody() => editing.Get(editing.Key);
+#if !ANDROID
+        if (InRoom) Reserve(null);
+#endif
         var d = Popup($"Simai    /    {levels[doc.Level]}    {level}", 1160, 864);
         var newline = doc.Text.Contains("\r\n") ? "\r\n" : "\n";
-        int Offset(int index) => body[..Math.Clamp(index, 0, body.Length)].Replace("\r", "").Length;
+        int Offset(int index) => TextBody()[..Math.Clamp(index, 0, TextBody().Length)].Replace("\r", "").Length;
         var buffer = new SimaiBuffer(body, Offset(position));
         var view = new CodeView(buffer, d) { Position = new(30, 159) };
         d.Card.Add(view);
@@ -28,8 +35,8 @@ public partial class Studio
         d.Status.Colour = Col(gold);
         void Refresh()
         {
-            var err = chart.Errors.FirstOrDefault();
-            summary.Text = $"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {chart.Notes.Count} 物件      ·      " + (doc.Dirty ? "未保存" : "已保存");
+            var err = Displayed().Errors.FirstOrDefault();
+            summary.Text = $"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      " + (InRoom ? "本地草稿" : doc.Dirty ? "未保存" : "已保存");
             d.Status.Text = err?.Message ?? "";
             view.Error = err == null ? -1 : Offset(err.Position);
         }
@@ -37,9 +44,11 @@ public partial class Studio
         {
             // 字段间的换行由文档保留，避免输入时重复追加分隔空白。
             var value = buffer.Text.TrimEnd().ReplaceLineEndings(newline);
-            doc.Set(doc.Key, value);
-            var parsed = doc.Read();
-            if (parsed.Errors.Count == 0)
+            editing.Set(editing.Key, value);
+            var parsed = editing.Read();
+            if (InRoom)
+                draftChart = parsed;
+            else if (parsed.Errors.Count == 0)
                 Reload();
             else
             {
@@ -52,13 +61,25 @@ public partial class Studio
         }
         void UndoText(bool redo)
         {
-            doc.Undo(redo);
-            Reload();
-            buffer.Reset(body, buffer.Caret);
+            editing.Undo(redo);
+            if (InRoom) draftChart = editing.Read();
+            else Reload();
+            buffer.Reset(TextBody(), buffer.Caret);
             view.Reveal();
         }
         void SaveText(bool copy)
         {
+#if !ANDROID
+            if (InRoom)
+            {
+                if (Displayed().Errors.Count > 0) throw new FormatException("请先修复草稿中的语法错误");
+                if (roomClient?.HasLease(reservation) != true) throw new InvalidOperationException("尚未获得难度独占，请等待或复制草稿");
+                var value = buffer.Text.TrimEnd().ReplaceLineEndings(newline);
+                if (value != body) SendRoom(MaiEditor.Collaboration.EditKind.Level, text: value, draft: value);
+                d.Close();
+                return;
+            }
+#endif
             SaveDialog(copy);
             if (d.Current)
             {
@@ -72,14 +93,17 @@ public partial class Studio
         view.Status = Refresh;
         view.Locate = () =>
         {
-            if (chart.Errors.Count > 0)
+            if (Displayed().Errors.Count > 0)
                 return;
             int raw = buffer.Caret + (newline.Length - 1) * buffer.Row;
-            var note = chart.Notes.LastOrDefault(n => n.Position <= raw);
+            var note = Displayed().Notes.LastOrDefault(n => n.Position <= raw);
             if (note == null)
                 return;
-            selected.Clear();
-            selected.Add(note);
+            if (!InRoom)
+            {
+                selected.Clear();
+                selected.Add(note);
+            }
             Seek(note.Time);
         };
         DialogField query = null!, replacement = null!;
@@ -101,7 +125,7 @@ public partial class Studio
                 Changed();
                 view.Reveal();
             }
-            if (chart.Errors.Count == 0)
+            if (Displayed().Errors.Count == 0)
                 d.Status.Text = count == 0 ? "未找到匹配项" : $"已替换 {count} 处";
             d.Focus(view);
         }
@@ -111,9 +135,22 @@ public partial class Studio
         d.Button("全部替换", 773, 93, 131, 44, Replace);
         d.Button("撤销", 916, 93, 100, 44, () => { UndoText(false); d.Focus(view); });
         d.Button("重做", 1028, 93, 102, 44, () => { UndoText(true); d.Focus(view); });
-        d.Button("保存   Ctrl S", 826, 790, 145, 46, () => SaveText(false));
-        d.Button("完成", 984, 790, 146, 46, d.Close, true);
-        d.Caption("实时同步    ·    Esc 返回编辑器", 806, 36, 16);
+        d.Button(InRoom ? "提交   Ctrl S" : "保存   Ctrl S", 826, 790, 145, 46, () => SaveText(false), InRoom);
+        d.Button(InRoom ? "取消" : "完成", 984, 790, 146, 46, d.Close, !InRoom);
+        var caption = d.Caption(InRoom ? "正在申请难度独占" : "实时同步    ·    Esc 返回编辑器", 801, 36, 16);
+#if !ANDROID
+        if (InRoom)
+        {
+            d.Button("复制草稿", 665, 790, 145, 46, () => { roomClipboard.SetText(buffer.Text); d.Status.Text = "草稿已复制"; });
+            d.RefreshPanel = () => caption.Text = roomClient?.HasLease(reservation) == true
+                ? "已独占本难度    ·    提交后同步" : "未取得独占    ·    仅本地草稿";
+            d.Closed = () =>
+            {
+                if (reservation != default && editing.Dirty) backupDraft = buffer.Text;
+                ReleaseReservation();
+            };
+        }
+#endif
         d.Shortcut = e =>
         {
             if (!e.ControlPressed)

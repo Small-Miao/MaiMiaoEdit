@@ -13,13 +13,47 @@
 [![Android ARM64 测试版](https://img.shields.io/badge/Android-ARM64%20Beta-23875b?style=flat-square)](helloagents/wiki/Android.md)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-585d70?style=flat-square)](LICENSE)
 
-[功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
+[功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
 
 </div>
 
 ![在 Compose 中依次点选 A1、B2、C，预览通往 A5 的 Z 形 Slide](helloagents/wiki/images/slide-preview.png)
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
+
+## Windows 主分支预览
+
+**用一个文件交谱**　按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> 导出 `.maiz`。按需带上音乐、背景、PV 和审阅记录。对方把文件拖入 MaiEditor 即可导入独立副本，继续编辑同一难度、查看原稿和回复批注。
+
+<details>
+<summary><b>查看谱面包导出与接收界面</b></summary>
+
+![可选择音乐、背景、视频和审阅记录](helloagents/wiki/images/package-export.png)
+
+![打开时可以只导入谱面和讨论](helloagents/wiki/images/package-import.png)
+
+</details>
+
+**两人一起改谱**　房主打开谱面，在 **协作** 中选择网卡和分享范围，再复制一次性邀请。对方从起始页点 **加入协作**。房主批准后，两人可以在同一难度编辑不同物件。用 <kbd>F8</kbd> 打开底部聊天，选中一个 Note 即可附带位置发送。点击卡片会跳到同一物件。
+
+**独立审阅一段**　在 **Review** 中选择原稿，在新版直接修改。按住 <kbd>Tab</kbd> 临时对照，或选 **并排** 同步播放。按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> 写批注。保存为 `.maireview` 就能把两个版本和讨论一起交给对方。
+
+![并排检查同一拍的 Slide 和 Hold，右侧查看变动与讨论](helloagents/wiki/images/review-compare.png)
+
+<details>
+<summary><b>查看聊天、批注与光标设置</b></summary>
+
+![按 F8 从底部展开聊天，跳转到对方分享的 Tap 或 Slide](helloagents/wiki/images/room-chat.png)
+
+![在右侧回复批注，左侧新版可以继续编辑](helloagents/wiki/images/review-thread.png)
+
+在 **设置 → 操作与快捷键** 中切换 osu! 菜单光标与系统光标。默认大小 80%，按下时显示粉色反馈。左侧分类可点击，左右栏均支持滚轮。在 **物件与流速** 中可以边调边看预览。
+
+![操作与快捷键分组内的 osu! 光标开关和大小滑杆](helloagents/wiki/images/cursor-settings.png)
+
+</details>
+
+以上功能在主分支 Windows 构建中提供。局域网连接、用户自配 TCP 转发、素材授权、审阅交接和恢复方式见 [协作与审阅](helloagents/wiki/协作与审阅.md)。只与信任的成员分享你有权分发的内容。
 
 ## Windows 0.11.0 编辑操作
 
@@ -46,7 +80,7 @@
 ## 从一首歌开始
 
 1. **准备项目**　打开已有的 `maidata.txt`，或从起始页新建项目，在 **Setup** 载入音乐。把 `track.mp3`、`bg.png` 或 `pv.mp4` 放在谱面同一目录，重新打开时会自动查找这些素材。
-2. **校准节拍**　选择 **Timing → 分析 BPM** 估算整曲速度。变速曲可先设置至少 4 秒的循环区间，分段分析。核对估算值、半速和倍速后，点击「应用 BPM」更新目标控制点，再用逐拍波形和节拍器检查。整首谱面需要延后 1.27 秒时，在「谱面整体 Offset」输入 `1.27s`。只想补偿设备延迟时，用「全局播放 Offset」。
+2. **校准节拍**　在 **Timing** 页点击 **分析 BPM** 估算整曲速度。变速曲可先用 **播放** 菜单设置至少 4 秒的循环区间，分段分析。核对估算值、半速和倍速后，点击「应用 BPM」更新目标控制点，再用逐拍波形和节拍器检查。整首谱面需要延后 1.27 秒时，在「谱面整体 Offset」输入 `1.27s`。只想补偿设备延迟时，用「全局播放 Offset」。
 3. **放置物件**　在圆盘的 33 个触摸区和八轨时间轴之间切换。支持 Tap、Hold、Slide、Touch、Touch Hold，以及 Break、EX、星星和烟花等修饰。Slide 还可以逐点搭建或用画笔拖出轨迹。
 4. **试听与修正**　拖动 Hold 尾端、Slide 启动点和结束点，观察虚影预览。用变速和区间循环检查密集段，按 <kbd>F5</kbd> 全屏自动演示。
 5. **保存 Simai**　按 <kbd>Ctrl</kbd> + <kbd>T</kbd> 查看或编辑文本。保存时优先使用标准拍格，例如 140 BPM 下会将 `{#0.107142857142}` 写为 `{16}`。精度不足时保留秒数。
@@ -103,10 +137,11 @@ dotnet publish "MaiEditor.Android/MaiEditor.Android.csproj" -c Release -o "publi
 | --- | --- |
 | [MaiEditor.Desktop](MaiEditor.Desktop) · [MaiEditor.Android](MaiEditor.Android) | Windows 桌面宿主、Android 横屏入口与系统文档选择器 |
 | [MaiEditor.Game](MaiEditor.Game) | 菜单与面板、八轨时间轴、圆盘交互、波形、音视频和实时预览 |
+| [MaiEditor.Collaboration](MaiEditor.Collaboration) | Windows 按需启动的 Kestrel 房间、WebSocket 同步、素材传输、谱面包、审阅文件和恢复记录 |
 | [MaiEditor.Core](MaiEditor.Core) | 音频 BPM 估算、节拍网格、物件模型、播放事件、历史项目与更新日志 |
 | [MaiEditor.Simai](MaiEditor.Simai) | 多难度读写、语法解析、局部编辑、撤销重做和拍格导出 |
 | [MaiEditor.Rulesets.Mai](MaiEditor.Rulesets.Mai) | 触摸区几何、滑轨采样与轨迹识别 |
-| [MaiEditor.Tests](MaiEditor.Tests) | 解析、编辑、计时、轨迹及实谱往返回归测试 |
+| [MaiEditor.Tests](MaiEditor.Tests) | 解析、编辑、计时、轨迹、审阅、回环房间与实谱往返测试 |
 
 进一步阅读 [架构与来源](helloagents/wiki/arch.md) · [编辑与验证](helloagents/wiki/modules/editor.md) · [项目约定](AGENTS.md)
 
