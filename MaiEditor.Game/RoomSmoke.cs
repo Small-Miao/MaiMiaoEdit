@@ -377,6 +377,59 @@ public partial class Studio
         w.Until("全屏演示期间收到新版", () => roomClient!.Current!.Revision == 2);
         w.Do(() => { w.Check(roomSheet!.Revision == 1, "演示期间保持当前版本"); Preview(); });
         w.Until("退出演示后追到最新版", () => roomSheet!.Revision == 2 && body.Contains("6b"));
+        int beforeSlides = 0;
+        w.Do(() =>
+        {
+            beforeSlides = chart.Notes.Count;
+            SetSlideMode(SlideMode.Sensors);
+            StartNewSlide(1, 2500);
+        });
+        w.Do(() => w.Click(OnDisc(Sensor.All.Single(s => s.Name == "A5").Centre)));
+        w.Until("房间内用触摸区绘出一条 Slide", () => pending.Complete);
+        w.Do(() => w.Click(centre, MouseButton.Right));
+        w.Until("房主确认右键提交", () => local.Current!.Revision >= 3 && sentEdit == default && !roomClient!.Busy);
+        w.Do(() => w.Press(Key.Enter));
+        w.Until("再次按回车后没有待确认操作", () => sentEdit == default && !roomClient!.Busy);
+        w.Do(() =>
+        {
+            w.Check(!EditingGesture && PickingZones && touchRoute == null && priorRoutes.Count == 0 && local.Current!.Revision == 3 &&
+                roomSheet!.Revision == 3 && chart.Notes.Count == beforeSlides + 1,
+                $"右键结束后按回车不能再提交，房主 r{local.Current!.Revision}，本机 r{roomSheet!.Revision}，绘制中 {pending.Active}");
+            UndoEdit(false);
+        });
+        w.Until("右键绘制可一次撤销", () => roomSheet!.Revision == 4 && chart.Notes.Count == beforeSlides);
+        w.Do(() =>
+        {
+            SetSlideMode(SlideMode.Points);
+            StartNewSlide(2, 2500);
+        });
+        w.Do(() => w.Click(KeyAt(6)));
+        w.Until("逐点绘制就绪", () => pending.Complete);
+        w.Do(() =>
+        {
+            w.KeyState(Key.Enter, true);
+            w.Check(!pending.Active && sentEdit != default && chart.Notes.Count == beforeSlides, "按下回车立即结束绘制，等待房主回执再更改谱面");
+            w.Click(KeyAt(2));
+            w.Check(!pending.Active, "等待回执时误点不能锁住下一份草稿");
+        });
+        w.Do(() => w.KeyState(Key.Enter, false), 700);
+        w.Until("长按回车只生成一条 Slide", () => local.Current!.Revision == 5 && roomSheet!.Revision == 5 && !EditingGesture &&
+            chart.Notes.Count == beforeSlides + 1 && chart.Notes.Count(n => n.Lane == 2 && n.Slides.Count > 0) == 1);
+        w.Do(() => { w.Press(Key.KeypadEnter); UndoEdit(false); });
+        w.Until("回车完成的 Slide 一次撤销", () => roomSheet!.Revision == 6 && chart.Notes.Count == beforeSlides);
+        w.Do(() =>
+        {
+            var tap = chart.Notes.First(n => n.Raw == "6b");
+            StartNewSlide(6, tap.Time);
+            converting = tap;
+            conversionModifiers = new() { Head = "b" };
+            Place(KeyAt(2));
+            w.Press(Key.KeypadEnter);
+        });
+        w.Until("转换物件提交后解除草稿并恢复选择工具", () => roomSheet!.Revision == 7 && !EditingGesture && tool == 0 &&
+            chart.Notes.Count == beforeSlides && focus is { Lane: 6, Slides.Count: 1 });
+        w.Do(() => UndoEdit(false));
+        w.Until("转换撤销回到 Tap", () => roomSheet!.Revision == 8 && chart.Notes.Any(n => n.Raw == "6b"));
         w.Do(() =>
         {
             for (int i = 0; i < 5; i++)
@@ -403,7 +456,13 @@ public partial class Studio
         {
             bool refused = false;
             try { Put("1", 0); } catch (InvalidOperationException) { refused = true; }
-            w.Check(refused && roomSheet!.Revision == 2, "旁观者不能放置物件");
+            w.Check(refused && roomSheet!.Revision == 8, "旁观者不能放置物件");
+            StartNewSlide(2, 2500);
+            Place(KeyAt(6));
+            refused = false;
+            try { FinishSlide(); } catch (InvalidOperationException) { refused = true; }
+            w.Check(refused && pending.Complete && roomSheet?.Revision == 8, "发送失败时保留可重试的 Slide 草稿");
+            CancelDrawing();
             refused = false;
             try { ExportPackageDialog(); } catch (InvalidOperationException) { refused = true; }
             w.Check(refused && !modal, "旁观者不能从谱面包导出房间内容");

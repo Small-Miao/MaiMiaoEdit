@@ -42,11 +42,17 @@ public partial class Studio
         {
             ReplaceOne(source, raw);
             tool = 0;
-            return;
         }
-        Put(raw, pending.Time);
-        if (slideMode == SlideMode.Sensors)
-            selected.Clear();
+        else
+        {
+            Put(raw, pending.Time);
+            if (slideMode == SlideMode.Sensors)
+                selected.Clear();
+        }
+        // 单机提交会立即重载，房间要等回执。成功发送后立刻收起草稿，否则绘制状态会阻止套用回执。
+        // 验证或发送抛错时保留原草稿，方便调整后重试。
+        pending.Clear();
+        ResetDrawing();
     }
     void DrawDraft()
     {

@@ -381,11 +381,21 @@ public partial class Studio
         {
             Click(KeyAt(5, "A"));
             KeyPress(Key.Enter);
+            KeyPress(Key.KeypadEnter);
+            Check(!pending.Active && touchRoute == null && priorRoutes.Count == 0, "回车提交后清空草稿，重复确认无效");
             var drawn = chart.Notes.Single(n => n.Slides.Count == 1);
             Check(drawn.Flags == "bx$" && drawn.Slides[0].Break && drawn.Slides[0].Mine, "新滑轨分别继承起点与绘制期间设置的修饰符");
             Undo();
             KeyPress(Key.Escape);
             Check(doc.Text == original, "修饰符与放置共用一步撤销");
+            StartNewSlide(2, 2000);
+            Click(KeyAt(6, "A"));
+            Click(centre, MouseButton.Right);
+            KeyPress(Key.Enter);
+            Check(!pending.Active && chart.Notes.Count(n => n.Slides.Count == 1) == 1, "右键后再次回车只放置一次");
+            Undo();
+            Check(doc.Text == original, "右键放置可一步撤销");
+            KeyPress(Key.Escape);
             Seek(1000);
         });
         Do(() =>

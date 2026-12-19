@@ -215,7 +215,11 @@ public partial class Studio
         }
         if (seekAfterCommit.HasValue) Seek(seekAfterCommit.Value);
         if (playOnCommit && focus is { } note)
+        {
             Sound(note.Touch ? "touch" : note.Flags.Contains('b') ? "break" : "judge");
+            // 与单机放置一致，触摸区模式完成后应能直接选择下一条 Slide 的起点。
+            if (tool == 3 && slideMode == SlideMode.Sensors && note.Slides.Count > 0) selected.Clear();
+        }
         afterSelection = null;
         switchAfterCommit = 0;
         seekAfterCommit = null;

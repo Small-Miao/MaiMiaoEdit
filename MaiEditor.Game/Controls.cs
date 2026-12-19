@@ -349,6 +349,13 @@ public partial class Studio
 #endif
         if (!ComposeSurface || Vector2.Distance(centre, mouse) > R * 1.18f)
             return true;
+#if !ANDROID
+        if (tool == 3 && !pending.Active && sentEdit != default)
+        {
+            Msg("上一条编辑正在同步，请稍候");
+            return true;
+        }
+#endif
         if (session != null && (!pending.Active || connection != null))
         {
             Safe(() => SlideDown());
