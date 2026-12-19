@@ -98,7 +98,7 @@
 
 ### Windows
 
-需要 Windows 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。首次构建会还原 NuGet 依赖。仓库已包含运行所需的贴图、音效和滑轨数据，无需另行克隆上游项目。
+需要 Windows 和 [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0)。首次构建会还原 NuGet 依赖。仓库已包含 Windows 框架核心源码、贴图、音效和滑轨数据，无需另行克隆上游项目。
 
 ```powershell
 git clone https://github.com/Small-Miao/MaiMiaoEdit.git
@@ -136,6 +136,7 @@ dotnet publish "MaiEditor.Android/MaiEditor.Android.csproj" -c Release -o "publi
 | 工程 | 职责 |
 | --- | --- |
 | [MaiEditor.Desktop](MaiEditor.Desktop) · [MaiEditor.Android](MaiEditor.Android) | Windows 桌面宿主、Android 横屏入口与系统文档选择器 |
+| [MaiEditor.Framework](MaiEditor.Framework) | 基于固定版本的 osu!framework 构建 Windows 桌面框架，使用系统鼠标与 SDL 输入，无需 OpenTabletDriver。详见[构建与来源](helloagents/wiki/arch.md#windows-框架与输入)和 [MIT 许可](MaiEditor.Resources/OSU-FRAMEWORK-LICENCE.txt) |
 | [MaiEditor.Game](MaiEditor.Game) | 菜单与面板、八轨时间轴、圆盘交互、波形、音视频和实时预览 |
 | [MaiEditor.Collaboration](MaiEditor.Collaboration) | Windows 按需启动的 Kestrel 房间、WebSocket 同步、素材传输、谱面包、审阅文件和恢复记录 |
 | [MaiEditor.Core](MaiEditor.Core) | 音频 BPM 估算、节拍网格、物件模型、播放事件、历史项目与更新日志 |

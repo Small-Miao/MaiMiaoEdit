@@ -48,6 +48,8 @@ Simai 谱面编辑器，版本 0.12.0。Windows 桌面版主入口为 MaiEditor.
 
 [GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows x64、Windows ARM64。Windows x64 任务先运行回归测试。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载自动构建)。
 
+Windows 使用 [MaiEditor.Framework](wiki/arch.md#windows-框架与输入) 中的固定源码。构建不需要额外安装数位板驱动，也不修改本机已安装的设备驱动。
+
 在工程根目录执行以下命令，测试参数可传入真实谱面目录或文本路径。
 
 ```powershell

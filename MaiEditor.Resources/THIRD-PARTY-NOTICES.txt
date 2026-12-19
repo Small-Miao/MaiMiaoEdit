@@ -4,7 +4,11 @@ osu! 编辑器
 本地 Osu_Miao 版本 b7f24628dbf275bd6cec6dbf4c7f4101a690df62
 https://github.com/ppy/osu
 移植和适配的界面、动画与节拍器代码位于 MaiEditor.Game/Osu，节拍细分预设位于 MaiEditor.Game。开关和滑杆适配自 Nub、OsuCheckbox、OsuSliderBar、RoundedSliderBar。EditorCursor.cs 按 MenuCursorContainer 和 GlobalCursorDisplay 适配，使用 osu.Game.Resources 内的 menu-cursor 和 menu-cursor-additive。设置抽屉、房间、成员列表及聊天参考 SettingsOverlay、MultiplayerMatchSubScreen、ParticipantPanel 和 ChatOverlay。ConversationView.cs 的分钟分组、时间列和日期分隔参考 DrawableChannel、ChatLine、DaySeparator 和 StandAloneChatDisplay。保留 ppy Pty Ltd 的版权声明。随附 OSU-LICENCE.txt。
-osu!framework 2026.1117.0 与 osu.Game.Resources 2026.1112.1 通过 NuGet 引用，字体、音效和美术资源遵循各自许可。
+osu.Game.Resources 2026.1112.1 通过 NuGet 引用，字体、音效和美术资源遵循各自许可。
+
+osu!framework 2026.1117.0
+https://github.com/ppy/osu-framework/tree/932a5529e34eb8a0f993d51f3c3d501faf921055
+Windows 版由 MaiEditor.Framework 编译上游核心源码和资源，移除了 OpenTabletDriver 及其输入处理器，在 Platform/SDLGameHost.cs 调整设备注册。保留 ppy Pty Ltd 的版权声明及 OSU-FRAMEWORK-LICENCE.txt。原始字体和其他资源遵循各自许可。
 
 MajdataView
 https://github.com/LingFeng-bbben/MajdataView/tree/5786452b45647eb15229ad601dab959288c0d88a

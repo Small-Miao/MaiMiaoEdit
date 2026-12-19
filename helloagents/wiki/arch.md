@@ -16,11 +16,20 @@ MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度�
 
 MaiEditor.Resources/MaiEditor.png 根据用户提供的猫耳角色设计。浅色卷发、青绿色眼睛和蓝色蝴蝶结沿用参考图，金色星星与音符呼应 Slide 和音乐。MaiEditor.ico 包含 16 至 256 像素的七种尺寸。Windows 应用程序和框架窗口使用 ICO，欢迎页及菜单栏使用 PNG。
 
+## Windows 框架与输入
+
+桌面项目通过 MaiEditor.Game 引用 MaiEditor.Framework，编译为 osu.Framework.dll。核心库固定在 [2026.1117.0 对应提交](https://github.com/ppy/osu-framework/tree/932a5529e34eb8a0f993d51f3c3d501faf921055)，MIT 声明在 [OSU-FRAMEWORK-LICENCE.txt](../../MaiEditor.Resources/OSU-FRAMEWORK-LICENCE.txt)。保留 SDL、音频、图形和视频相关依赖的版本，ImageSharp 沿用桌面项目已选用的 3.1.12。Android 项目保持原状。
+
+- [SDLGameHost.cs](../../MaiEditor.Framework/Platform/SDLGameHost.cs) 单独跟踪，删除上游的数位板设备注册。核心库未引入 OpenTabletDriver、其专用处理器和 HidSharpCore。键盘、Windows 鼠标、触摸、SDL3 笔、手柄和 MIDI 仍由框架管理。旧输入配置中已不存在的类型由框架跳过。
+- [源码包](../../MaiEditor.Framework/osu.Framework-2026.1117.0.sources.zip) 包含 1002 份上游 C# 文件和 64 份资源。构建时 MSBuild 校验 SHA-256 并展开到中间目录，不下载上游仓库。资源文本沿用原 Windows 发行库的 CRLF，二进制资源逐字节复制。
+- 复核来源时，将[固定提交压缩包](https://codeload.github.com/ppy/osu-framework/zip/932a5529e34eb8a0f993d51f3c3d501faf921055)保存为本地文件，使用 PowerShell 7 运行 `./tools/Import-FrameworkSources.ps1 -Archive "原始文件.zip" -Output "待核对.zip"`。脚本验证原始包且拒绝覆盖已有文件。用项目文件中的 FrameworkHash 复核输出，再单独比较 SDL 宿主和上游。升级时同步调整版本、依赖、许可证、预期文件数和校验值。
+- 验证桌面发布目录及 MaiEditor.deps.json 不含驱动，运行 `--smoke --window --settings-audit` 检查输入处理器和绝对指针。旧版安装目录可能残留旧 DLL，推荐把便携包解压到空目录。
+
 ## 来源和边界
 
 - 固定 Osu_Miao b7f24628dbf275bd6cec6dbf4c7f4101a690df62。移入菜单、侧栏、字体、按钮、开关、滑杆、节拍器和波形比较等组件。适配层直接使用 Simai 计时和文档。
 - [MajdataView](https://github.com/LingFeng-bbben/MajdataView/tree/5786452b45647eb15229ad601dab959288c0d88a) 的 SlidePrefab 通过 tools/ReadSlideGeometry.ps1 提取为 SlideGeometry.json，保留上游 GPL v3 文本。音效事件设计参考 [MajdataEdit](https://github.com/LingFeng-bbben/MajdataEdit/blob/963812b6ec3e023360993f50fbbd7f51e9de9180/SoundEffect.cs)。
-- 固定 ppy.osu.Framework 2026.1117.0、ppy.osu.Game.Resources 2026.1112.1、SixLabors.ImageSharp 3.1.12。NuGet 对 ImageSharp 报出 NU1902 和 NU1903。程序光标使用 osu! 资源包自带的菜单光标纹理。升级依赖和对外分发前需核对许可及安全公告。
+- 固定 osu!framework 2026.1117.0、ppy.osu.Game.Resources 2026.1112.1、SixLabors.ImageSharp 3.1.12。NuGet 对 ImageSharp 报出 NU1902 和 NU1903。程序光标使用 osu! 资源包自带的菜单光标纹理。升级依赖和对外分发前需核对许可及安全公告。
 
 ## 兼容范围
 

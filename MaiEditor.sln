@@ -17,6 +17,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MaiEditor.Tests", "MaiEdito
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MaiEditor.Collaboration", "MaiEditor.Collaboration\MaiEditor.Collaboration.csproj", "{5007588E-82C6-44A4-8FC8-5AFD06F2655F}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "MaiEditor.Framework", "MaiEditor.Framework\MaiEditor.Framework.csproj", "{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -111,6 +113,18 @@ Global
 		{5007588E-82C6-44A4-8FC8-5AFD06F2655F}.Release|x64.Build.0 = Release|Any CPU
 		{5007588E-82C6-44A4-8FC8-5AFD06F2655F}.Release|x86.ActiveCfg = Release|Any CPU
 		{5007588E-82C6-44A4-8FC8-5AFD06F2655F}.Release|x86.Build.0 = Release|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Debug|x64.Build.0 = Debug|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Debug|x86.Build.0 = Debug|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Release|x64.ActiveCfg = Release|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Release|x64.Build.0 = Release|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Release|x86.ActiveCfg = Release|Any CPU
+		{6FC142F3-1F4F-46B2-AF6D-60BF305EC55E}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

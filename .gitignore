@@ -35,6 +35,7 @@ NuGet.Config
 *.ipa
 *.msix
 *.zip
+!/MaiEditor.Framework/osu.Framework-2026.1117.0.sources.zip
 *.7z
 *.rar
 *.dmp

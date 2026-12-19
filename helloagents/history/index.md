@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612200112_framework_input](2026-12/202612200112_framework_input/task.md) · Windows 框架移除 OpenTabletDriver，保留系统输入与原版资源。
+
 - [202612200111_touch_art](2026-12/202612200111_touch_art/task.md) · Touch 与 Touch Hold 完整拼合图标、八轨和拖动虚影。
 
 - [202612192347_release_windows_0120](2026-12/202612192347_release_windows_0120/task.md) · 发布 Windows 0.12.0，包含局域网协作、谱面包与审阅。

@@ -12,6 +12,16 @@ public partial class Studio
         bool Absolute() => mice.Length > 0 && mice.All(m => !m.UseRelativeMode.Value);
         bool TipAligned() => menuPointer != null &&
             (menuPointer.ToScreenSpace(Vector2.Zero) - GetContainingInputManager()!.CurrentState.Mouse.Position).Length < .1f;
+        w.Do(() =>
+        {
+            var inputs = Host.AvailableInputHandlers.Select(h => h.GetType()).ToArray();
+            w.Check(inputs.All(t => t.Namespace != "osu.Framework.Input.Handlers.Tablet") &&
+                !typeof(osu.Framework.Platform.GameHost).Assembly.GetReferencedAssemblies()
+                    .Any(a => a.Name?.StartsWith("OpenTabletDriver", StringComparison.OrdinalIgnoreCase) == true),
+                "框架未注册数位板驱动，也未引用其程序集");
+            w.Check(inputs.Any(t => t.Name == "KeyboardHandler") && inputs.Any(t => t.Name == "TouchHandler") &&
+                mice.Length > 0, "Windows 键盘、鼠标和触摸输入仍可用");
+        });
         w.Do(() => w.Check(Absolute(), "启动时沿用 Windows 指针位置，覆盖旧配置的相对模式"));
         cfg.Master = cfg.Sfx = 0;
         cfg.Ticks = true;

@@ -4,6 +4,7 @@
 
 ### Windows 编辑器
 
+- Windows 版从框架移除 OpenTabletDriver 与配套库，保留系统鼠标、键盘、触摸和 SDL3 笔输入。已有数位板软件和系统设置不受影响。
 - Touch 和 Touch Hold 在 Compose、Review、八轨时间轴与拖动预览中显示完整的四片和中心点，保留同押配色和长按进度。
 
 ## 0.12.0 · 2026-12-19
