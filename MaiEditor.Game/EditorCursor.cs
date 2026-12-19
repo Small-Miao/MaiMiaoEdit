@@ -2,6 +2,7 @@
 // 适配 Osu_Miao 的 MenuCursorContainer 与 GlobalCursorDisplay。贴图直接取已引用的 osu.Game.Resources。
 #if !ANDROID
 using osu.Framework.Input.StateChanges;
+using osu.Framework.Input.Handlers.Mouse;
 using osu.Framework.Platform;
 using osu.Game.Graphics;
 using osu.Game.Resources;
@@ -18,6 +19,10 @@ public partial class Studio
 
     void InitialisePointer()
     {
+        // 隐藏系统光标时框架默认启用相对输入。编辑器始终沿用 Windows 的绝对位置和指针加速。
+        foreach (var mouse in Host.AvailableInputHandlers.OfType<MouseHandler>())
+            mouse.UseRelativeMode.Value = false;
+
         Texture? CursorTexture(string part)
         {
             using var stream = OsuResources.ResourceAssembly.GetManifestResourceStream($"osu.Game.Resources.Textures.Cursor.{part}.png");

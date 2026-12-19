@@ -1,4 +1,5 @@
 #if !ANDROID
+using osu.Framework.Input.Handlers.Mouse;
 using osuTK.Input;
 namespace MaiEditor;
 
@@ -7,6 +8,11 @@ public partial class Studio
     void SettingsSmoke()
     {
         var w = new WindowChecks(this, "settings");
+        var mice = Host.AvailableInputHandlers.OfType<MouseHandler>().ToArray();
+        bool Absolute() => mice.Length > 0 && mice.All(m => !m.UseRelativeMode.Value);
+        bool TipAligned() => menuPointer != null &&
+            (menuPointer.ToScreenSpace(Vector2.Zero) - GetContainingInputManager()!.CurrentState.Mouse.Position).Length < .1f;
+        w.Do(() => w.Check(Absolute(), "启动时沿用 Windows 指针位置，覆盖旧配置的相对模式"));
         cfg.Master = cfg.Sfx = 0;
         cfg.Ticks = true;
         cfg.Speed = 7.5f;
@@ -17,9 +23,11 @@ public partial class Studio
         w.Do(() => w.Move(new(129, 433)));
         w.Until("osu! 光标尖端对齐鼠标", () => menuPointer is { Alpha: 1 } &&
             (menuPointer.Position - new Vector2(129, 433)).Length < .1 && Host.Window!.CursorState.HasFlag(osu.Framework.Platform.CursorState.Hidden));
+        w.Until("隐藏系统指针后仍沿用绝对坐标", () => Absolute() && TipAligned());
         w.Shot("general");
         w.Do(() => w.MouseState(MouseButton.Left, true));
         w.Until("按下光标高亮", () => menuPointer!.Pressing && menuPointer.Highlight.Alpha > .4f);
+        w.Until("按下动画没有改变指针落点", TipAligned);
         w.Shot("cursor");
         w.Do(() => w.MouseState(MouseButton.Left, false));
         w.Until("松开光标高亮消退", () => !menuPointer!.Pressing && menuPointer.Highlight.Alpha < .05f);
@@ -61,12 +69,13 @@ public partial class Studio
         w.Until("快捷键标题对齐顶部", () => Math.Abs(settingsDrawer!.Scroll.Current - settingsDrawer.SectionOffset(5)) < 1);
         w.Do(() => w.Drag(new(310, 231), new(523, 231)));
         w.Until("拖动滑杆放大光标", () => cfg.CursorSize > 1.20f);
+        w.Until("放大光标只改变图像尺寸", () => Absolute() && TipAligned());
         w.Do(() => w.Click(new(471, 200)));
         w.Until("恢复光标默认大小", () => Math.Abs(cfg.CursorSize - .8f) < .001);
         w.Do(() => w.Click(new(244, 160)));
-        w.Until("切回系统光标", () => menuPointer!.Alpha == 0 && !hidSystemCursor);
+        w.Until("切回系统光标", () => menuPointer!.Alpha == 0 && !hidSystemCursor && Absolute());
         w.Do(() => w.Click(new(560, 160)));
-        w.Until("重新启用 osu! 光标", () => menuPointer!.Alpha == 1 && hidSystemCursor);
+        w.Until("重新启用 osu! 光标", () => menuPointer!.Alpha == 1 && hidSystemCursor && Absolute() && TipAligned());
         w.Do(() => w.Click(new(65, 152)));
         w.Until("圆盘与背景定位", () => settingsDrawer!.CurrentSection == 1 && settingsDrawer.Scroll.Current < 460);
         w.Do(() => w.Click(new(70, 101)));

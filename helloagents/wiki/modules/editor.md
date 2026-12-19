@@ -136,7 +136,7 @@ Timing 页面打开 BpmDialog。后台读取当前 Waveform，按音轨时长与
 
 ## 设置与光标
 
-`SettingsDrawer` 覆盖整个窗口并压暗未占用区域。左侧目录通过滚动容器的实际布局定位，等待首帧测量完成再处理跳转。目录和内容均接收滚轮。右侧 `SpeedPreview` 根据流速设置独立预演。Timing 仅在该页面启用节拍器，退出、切换或进入 F5 时停止。Windows 可以从设置切回系统指针。`EditorCursor` 和协作者位置各自渲染，均不参与命中检测。
+`SettingsDrawer` 覆盖整个窗口并压暗未占用区域。左侧目录通过滚动容器的实际布局定位，等待首帧测量完成再处理跳转。目录和内容均接收滚轮。右侧 `SpeedPreview` 根据流速设置独立预演。Timing 仅在该页面启用节拍器，退出、切换或进入 F5 时停止。Windows 可以从设置切回系统指针。桌面初始化时关闭 [MouseHandler.UseRelativeMode](https://github.com/ppy/osu-framework/blob/932a5529e34eb8a0f993d51f3c3d501faf921055/osu.Framework/Input/Handlers/Mouse/MouseHandler.cs#L168-L192)，使系统指针和自绘光标都使用窗口绝对坐标。指针位置只做一次舞台坐标转换，光标大小和点击动画仅缩放图像。`EditorCursor` 和协作者位置各自渲染，均不参与命中检测。
 
 ## 协作与聊天
 
