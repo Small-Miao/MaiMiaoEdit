@@ -1,11 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
-    <UseWindowsForms>true</UseWindowsForms>
+    <TargetFramework>$(DesktopTarget)</TargetFramework>
+    <UseWindowsForms Condition="'$(TargetFramework)' == 'net10.0-windows'">true</UseWindowsForms>
     <ImplicitUsings>disable</ImplicitUsings>
-    <OutputType>WinExe</OutputType>
+    <OutputType>Exe</OutputType>
+    <OutputType Condition="'$(TargetFramework)' == 'net10.0-windows'">WinExe</OutputType>
     <AssemblyName>MaiEditor</AssemblyName>
-    <ApplicationIcon>../MaiEditor.Resources/MaiEditor.ico</ApplicationIcon>
+    <ApplicationIcon Condition="'$(TargetFramework)' == 'net10.0-windows'">../MaiEditor.Resources/MaiEditor.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MaiEditor.Game/MaiEditor.Game.csproj" />

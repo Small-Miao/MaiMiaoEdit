@@ -8,7 +8,7 @@ public partial class Studio
         string kind = n.Star ? "star" : n.IsHold ? "hold" : "tap";
         return Paint("timeline/" + kind, 96, 96, g =>
         {
-#if ANDROID
+#if ANDROID || LINUX
             g.Glyph(kind);
 #else
             using var path = new D.Drawing2D.GraphicsPath();

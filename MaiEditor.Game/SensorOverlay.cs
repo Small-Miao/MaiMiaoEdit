@@ -21,7 +21,7 @@ public partial class Studio
             fontSize *= .74f;
         if (sensor.Zone == "C")
             p.Y = -.215f;
-#if ANDROID
+#if ANDROID || LINUX
         g.Text(sensor.Name, fontSize, color, sensorExtent + p.X * sensorRadius, sensorExtent + p.Y * sensorRadius);
 #else
         using var font = new D.Font("Segoe UI", fontSize, D.FontStyle.Bold, D.GraphicsUnit.Pixel);

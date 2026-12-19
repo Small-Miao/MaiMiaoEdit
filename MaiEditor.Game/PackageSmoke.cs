@@ -14,6 +14,9 @@ public partial class Studio
         string? movieFile = args.SkipWhile(a => a != "--package-video").Skip(1).FirstOrDefault();
         string? sample = args.SkipWhile(a => a != "--package-demo").Skip(1).FirstOrDefault();
         string picture = Path.Combine(temp.FullName, "sky.png");
+#if LINUX
+        LinuxRaster.TestImage(picture);
+#else
         using (var image = new D.Bitmap(128, 128))
         {
             using var brush = D.Graphics.FromImage(image);
@@ -21,6 +24,7 @@ public partial class Studio
             brush.FillEllipse(D.Brushes.Honeydew, 30, 15, 64, 64);
             image.Save(picture, D.Imaging.ImageFormat.Png);
         }
+#endif
         var before = new Document(Document.Set(Document.Demo, "title", "Starlight · 晚星"));
         before.Save(Path.Combine(temp.FullName, "maidata.txt"));
         before.Set("inote_4", "(120){#2.109375}{#0.5},1,2,3h[4:2],E");

@@ -26,6 +26,10 @@ public partial class Studio
     // 房主解码后分享固定尺寸的 RGBA，成员无需执行远程 JPEG/PNG 的解码。
     static void RoomPixels(string file, Stream output)
     {
+#if LINUX
+        using var image = LinuxRaster.Background(file);
+        MediaPixels.Write(output, image.Width, image.Height, image.Bytes);
+#else
         using var image = D.Image.FromFile(file);
         if (image.Width > 16384 || image.Height > 16384 || (long)image.Width * image.Height > 64000000)
             throw new FormatException("背景图过大");
@@ -42,6 +46,7 @@ public partial class Studio
         finally { bitmap.UnlockBits(pixels); }
         for (int j = 0; j < rgba.Length; j += 4) (rgba[j], rgba[j + 2]) = (rgba[j + 2], rgba[j]);
         MediaPixels.Write(output, width, height, rgba);
+#endif
     }
 
     Texture LoadRoomPixels(string path)

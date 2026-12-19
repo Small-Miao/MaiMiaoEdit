@@ -1,4 +1,4 @@
-name: Build Android and Windows
+name: Build Windows, Linux and Android
 
 on:
   push:
@@ -34,6 +34,77 @@ jobs:
         with:
           name: MaiEditor-${{ matrix.rid }}
           path: publish/${{ matrix.rid }}/
+          if-no-files-found: error
+
+  linux:
+    name: Linux (${{ matrix.rid }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - rid: linux-x64
+            runner: ubuntu-24.04
+            machine: x86_64
+          - rid: linux-arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+    env:
+      PACKAGE: MaiEditor-${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: 选择 .NET 10 并验证原生架构
+        run: |
+          test "$(uname -m)" = "${{ matrix.machine }}"
+          dotnet new globaljson --sdk-version 10.0.100 --roll-forward latestFeature
+      - name: 运行 Linux 回归测试
+        if: matrix.rid == 'linux-x64'
+        run: dotnet run --project MaiEditor.Tests -c Release
+      - name: 发布自包含桌面版并打包
+        run: |
+          dotnet publish MaiEditor.Desktop -c Release -r "${{ matrix.rid }}" --self-contained true -o "publish/$PACKAGE"
+          chmod +x "publish/$PACKAGE/MaiEditor"
+          tar -C publish -czf "$PACKAGE.tar.gz" "$PACKAGE"
+          sha256sum "$PACKAGE.tar.gz" > "$PACKAGE.tar.gz.sha256"
+      - name: 安装虚拟显示器和图形运行库
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 libfontconfig1 fonts-dejavu-core libasound2t64 libpulse0 libxrandr2 libxi6 libxcursor1 libxfixes3 libxinerama1 libxss1
+      - name: 从压缩包启动并检查圆盘交互
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          OSU_GRAPHICS_SURFACE: OpenGL
+          OSU_GRAPHICS_RENDERER: gl
+          SDL_VIDEO_DRIVER: x11
+        shell: bash
+        run: |
+          sha256sum --check "$PACKAGE.tar.gz.sha256"
+          mkdir -p "$RUNNER_TEMP/maieditor"
+          tar -C "$RUNNER_TEMP/maieditor" -xzf "$PACKAGE.tar.gz"
+          cd "$RUNNER_TEMP/maieditor/$PACKAGE"
+          test -x ./MaiEditor
+          for asset in libcoreclr.so libSDL3.so libSkiaSharp.so libbass.so libavcodec.so.58 libveldrid-spirv.so osu.Framework.dll SkiaSharp-LICENSE.txt SkiaSharp-NOTICES.txt Skin/tap.png; do
+            test -s "$asset" || { echo "缺少 $asset"; exit 1; }
+          done
+          test -d SFX
+          if grep -Eq 'WindowsDesktop.App|OpenTabletDriver|HidSharpCore|System.Drawing.Common' MaiEditor.deps.json; then
+            echo 'Linux 发布包含意外的桌面依赖'
+            exit 1
+          fi
+          timeout 150s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --zone-audit
+          grep -q '^OK 33 zones' MaiEditor.VisualTests/zones/result.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.PACKAGE }}
+          path: |
+            ${{ env.PACKAGE }}.tar.gz
+            ${{ env.PACKAGE }}.tar.gz.sha256
           if-no-files-found: error
 
   android:

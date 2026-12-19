@@ -1,6 +1,6 @@
 # 架构和来源
 
-Windows 由 MaiEditor.Desktop 启动 osu!framework。Android 由 MaiEditor.Android 的 AndroidGameActivity 启动，复用编辑器与谱面工程，使用 Android 图形接口与系统文档选择器。MaiEditor.Game 组合 Osu_Miao 控件与自绘时间轴、属性栏及圆盘。编辑器对话框由框架内的 OverlayContainer 绘制。文件列表在后台读取，编辑命令和界面更新由框架更新线程处理。多行谱面编辑通过 TextInputSource 接收文本和输入法结果。项目保留 Windows Desktop 引用以使用 System.Drawing。
+Windows 和 Linux 由 MaiEditor.Desktop 启动 osu!framework。Android 由 MaiEditor.Android 的 AndroidGameActivity 启动，复用编辑器与谱面工程，使用 Android 图形接口与系统文档选择器。MaiEditor.Game 组合 Osu_Miao 控件与自绘时间轴、属性栏及圆盘。编辑器对话框由框架内的 OverlayContainer 绘制。文件列表在后台读取，编辑命令和界面更新由框架更新线程处理。多行谱面编辑通过 TextInputSource 接收文本和输入法结果。仅 Windows 目标引用 Windows Desktop 并使用 GDI+。
 
 MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度计算。MaiEditor.Simai 负责文档、时值和局部编辑。MaiEditor.Rulesets.Mai 提供分区与轨迹几何。轨迹数据在构建时嵌入程序集。
 
@@ -24,6 +24,12 @@ MaiEditor.Resources/MaiEditor.png 根据用户提供的猫耳角色设计。浅�
 - [源码包](../../MaiEditor.Framework/osu.Framework-2026.1117.0.sources.zip) 包含 1002 份上游 C# 文件和 64 份资源。构建时 MSBuild 校验 SHA-256 并展开到中间目录，不下载上游仓库。资源文本沿用原 Windows 发行库的 CRLF，二进制资源逐字节复制。
 - 复核来源时，将[固定提交压缩包](https://codeload.github.com/ppy/osu-framework/zip/932a5529e34eb8a0f993d51f3c3d501faf921055)保存为本地文件，使用 PowerShell 7 运行 `./tools/Import-FrameworkSources.ps1 -Archive "原始文件.zip" -Output "待核对.zip"`。脚本验证原始包且拒绝覆盖已有文件。用项目文件中的 FrameworkHash 复核输出，再单独比较 SDL 宿主和上游。升级时同步调整版本、依赖、许可证、预期文件数和校验值。
 - 验证桌面发布目录及 MaiEditor.deps.json 不含驱动，运行 `--smoke --window --settings-audit` 检查输入处理器和绝对指针。旧版安装目录可能残留旧 DLL，推荐把便携包解压到空目录。
+
+## Linux 构建与渲染
+
+- 桌面入口和编辑器按构建主机选择 DesktopTarget。Linux 使用 net10.0，Windows 使用 net10.0-windows。从 Windows 交叉发布时额外传 `-p:DesktopTarget=net10.0`，并为每个架构指定不同的 `--artifacts-path`。运行时标识选择 linux-x64 或 linux-arm64。
+- LinuxRaster 使用 [SkiaSharp 4.159.0](https://www.nuget.org/packages/SkiaSharp/4.159.0) 和同版本 [Linux 原生库](https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux/4.159.0) 绘制圆盘遮罩、触摸区与物件图标。上传前转换为未预乘的 RGBA。背景图解码前检查宽高和总像素，最长边缩至 4096 像素以内。协作仍发送相同的 RGBA 格式。
+- GitHub Actions 使用 Ubuntu 24.04 x64、ARM64 原生运行器。对自包含目录打包，校验哈希、执行权限、资源和动态库后，经 Xvfb 和 Mesa 软件渲染执行 `--smoke --window --zone-audit`。验证结果须包含 33 个触摸区的检查成功记录。操作方法见 [Linux 下载与运行](../../README.md#linux)。
 
 ## 来源和边界
 

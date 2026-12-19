@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612200201_linux_actions](2026-12/202612200201_linux_actions/task.md) · Linux x64、ARM64 桌面构建、打包及启动检查。
+
 - [202612200112_framework_input](2026-12/202612200112_framework_input/task.md) · Windows 框架移除 OpenTabletDriver，保留系统输入与原版资源。
 
 - [202612200111_touch_art](2026-12/202612200111_touch_art/task.md) · Touch 与 Touch Hold 完整拼合图标、八轨和拖动虚影。

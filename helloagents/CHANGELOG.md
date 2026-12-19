@@ -2,6 +2,10 @@
 
 ## 尚未发布
 
+### Linux 桌面版
+
+- GitHub Actions 新增 Linux x64 和 ARM64 自包含构建，提供保留执行权限的 tar.gz 和 SHA-256 校验文件。两种架构均从解压后的应用执行圆盘交互测试。
+
 ### Windows 编辑器
 
 - Windows 版从框架移除 OpenTabletDriver 与配套库，保留系统鼠标、键盘、触摸和 SDL3 笔输入。已有数位板软件和系统设置不受影响。

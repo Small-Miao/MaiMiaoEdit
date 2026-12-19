@@ -71,6 +71,9 @@ public partial class Studio
         string path = Path.Combine(temp.FullName, "maidata.txt");
         string music = DemoTrack.Create(temp.FullName);
         string bg = Path.Combine(temp.FullName, "bg.png");
+#if LINUX
+        LinuxRaster.TestImage(bg);
+#else
         using (var bitmap = new D.Bitmap(128, 128))
         {
             using var graphics = D.Graphics.FromImage(bitmap);
@@ -78,6 +81,7 @@ public partial class Studio
             graphics.FillEllipse(D.Brushes.Coral, 20, 20, 75, 75);
             bitmap.Save(bg, D.Imaging.ImageFormat.Png);
         }
+#endif
         string chartSource = Document.Set(Document.Empty, "inote_5", "\n(120){4},,1/1/3h[4:2]/5-1[4:2],,E2,4,,,,E");
         chartSource = Document.Set(Document.Set(chartSource, "title", "Mint Tea"), "inote_4", "(150){4}8,1,2,E");
         var source = new Document(chartSource);

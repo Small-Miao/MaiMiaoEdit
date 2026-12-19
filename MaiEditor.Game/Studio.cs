@@ -681,6 +681,9 @@ public partial class Studio
         {
 #if ANDROID
             picture = MobileBackground(path);
+#elif LINUX
+            using var image = LinuxRaster.Background(path);
+            picture = UploadPixels(image);
 #else
             using var image = D.Image.FromFile(path);
             if (image.Width > 16384 || image.Height > 16384)

@@ -12,6 +12,8 @@ global using osuTK.Graphics;
 global using D = System.Drawing;
 #if ANDROID
 global using Raster = MaiEditor.MobileRaster;
+#elif LINUX
+global using Raster = MaiEditor.LinuxRaster;
 #else
 global using Raster = System.Drawing;
 #endif
@@ -73,7 +75,7 @@ public partial class Studio : osu.Framework.Game
         using var stream = File.OpenRead(Path.Combine(AssetRoot, "Skin", name + ".png"));
         return cache[name] = Load(stream);
     }
-#if !ANDROID
+#if WINDOWS
     Texture Paint(string key, int w, int h, Action<D.Graphics> draw)
     {
         if (cache.TryGetValue(key, out var tex))
@@ -127,7 +129,7 @@ public partial class Studio : osu.Framework.Game
         }
         int a = (int)Math.Ceiling(w), b = (int)Math.Ceiling(h);
         int d = (int)Math.Min(Math.Min(a, b) - 1, r * 2);
-#if ANDROID
+#if ANDROID || LINUX
         var t = Paint($"box{a} {b} {d}", a, b, g => g.RoundRect(a, b, d));
 #else
         var t = Paint($"box{a} {b} {d}", a, b, g =>
@@ -153,7 +155,7 @@ public partial class Studio : osu.Framework.Game
         const int n = 640;
         var tex = Paint("ring" + thickness, n, n, g =>
         {
-#if ANDROID
+#if ANDROID || LINUX
             g.Ring(n, thickness);
 #else
             using var pen = new D.Pen(D.Color.White, thickness);

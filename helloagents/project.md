@@ -1,6 +1,6 @@
 # MaiEditor
 
-Simai 谱面编辑器，版本 0.12.0。Windows 桌面版主入口为 MaiEditor.sln，需要 .NET 10 SDK，框架依赖版需要 .NET 10 Desktop Runtime 及 ASP.NET Core Runtime。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
+Simai 谱面编辑器，版本 0.12.0。Windows 和 Linux 桌面项目使用 MaiEditor.sln 与 .NET 10 SDK。框架依赖版需要 .NET 和 ASP.NET Core 运行时，Windows 另需桌面运行时。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
 
 ## 源码管理
 
@@ -46,9 +46,9 @@ Simai 谱面编辑器，版本 0.12.0。Windows 桌面版主入口为 MaiEditor.
 
 ## 构建与测试
 
-[GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows x64、Windows ARM64。Windows x64 任务先运行回归测试。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载自动构建)。
+[GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载自动构建)。
 
-Windows 使用 [MaiEditor.Framework](wiki/arch.md#windows-框架与输入) 中的固定源码。构建不需要额外安装数位板驱动，也不修改本机已安装的设备驱动。
+桌面版使用 [MaiEditor.Framework](wiki/arch.md#windows-框架与输入) 中的固定源码。构建不需要额外安装数位板驱动，也不修改本机已安装的设备驱动。
 
 在工程根目录执行以下命令，测试参数可传入真实谱面目录或文本路径。
 

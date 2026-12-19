@@ -8,7 +8,11 @@ osu.Game.Resources 2026.1112.1 通过 NuGet 引用，字体、音效和美术资
 
 osu!framework 2026.1117.0
 https://github.com/ppy/osu-framework/tree/932a5529e34eb8a0f993d51f3c3d501faf921055
-Windows 版由 MaiEditor.Framework 编译上游核心源码和资源，移除了 OpenTabletDriver 及其输入处理器，在 Platform/SDLGameHost.cs 调整设备注册。保留 ppy Pty Ltd 的版权声明及 OSU-FRAMEWORK-LICENCE.txt。原始字体和其他资源遵循各自许可。
+Windows 与 Linux 版由 MaiEditor.Framework 编译上游核心源码和资源，移除了 OpenTabletDriver 及其输入处理器，在 Platform/SDLGameHost.cs 调整设备注册。保留 ppy Pty Ltd 的版权声明及 OSU-FRAMEWORK-LICENCE.txt。原始字体和其他资源遵循各自许可。
+
+SkiaSharp 4.159.0 及 SkiaSharp.NativeAssets.Linux 4.159.0
+https://github.com/mono/SkiaSharp
+仅 Linux 桌面目标使用。发布目录附带来自 NuGet 包的 SkiaSharp-LICENSE.txt 和 SkiaSharp-NOTICES.txt，包含 MIT 许可与原生组件声明。
 
 MajdataView
 https://github.com/LingFeng-bbben/MajdataView/tree/5786452b45647eb15229ad601dab959288c0d88a

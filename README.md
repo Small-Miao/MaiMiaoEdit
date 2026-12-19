@@ -10,10 +10,11 @@
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
+[![Linux x64 / ARM64](https://img.shields.io/badge/Linux-x64%20%7C%20ARM64-e8af35?style=flat-square)](#linux)
 [![Android ARM64 测试版](https://img.shields.io/badge/Android-ARM64%20Beta-23875b?style=flat-square)](helloagents/wiki/Android.md)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-585d70?style=flat-square)](LICENSE)
 
-[下载 Windows 版](#下载自动构建) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
+[下载桌面版](#下载自动构建) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
 
 </div>
 
@@ -89,9 +90,10 @@
 
 ## 下载自动构建
 
-本次 **v0.12.0 仅发布 Windows 版**。登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择标记为 `v0.12.0` 的成功构建，在 **Artifacts** 中下载对应架构。将 ZIP 完整解压到新目录即可运行，无需另装 .NET。
+登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择 `main` 的最新成功构建，从 **Artifacts** 下载对应架构的自包含版本。原有标签 `v0.12.0` 仅提供 Windows 版。
 
 - **Windows**　普通 Intel 或 AMD 电脑选择 `MaiEditor-win-x64`，ARM64 电脑选择 `MaiEditor-win-arm64`。保留整个目录，运行 `MaiEditor.exe`。
+- **Linux**　用 `uname -m` 确认架构。x86_64 下载 `MaiEditor-linux-x64`，aarch64 下载 `MaiEditor-linux-arm64`。解开 GitHub 的 ZIP 后，按[下方步骤](#linux)校验并解开 tar.gz，以保留执行权限。
 - **Android**　暂缓本次适配与打包。已有测试版的导入、备份和导出方法见 [Android 说明](helloagents/wiki/Android.md)。
 
 ## 从源码运行
@@ -119,6 +121,26 @@ ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-
 
 </details>
 
+### Linux
+
+面向有图形桌面的 glibc 系统，使用 Ubuntu 24.04 构建。运行便携版无需安装 .NET。请保留整个目录，确保系统提供 OpenGL、Fontconfig、字体、X11 或 Wayland，以及可用的音频设备。
+
+在解开 GitHub ZIP 的目录中执行以下命令。ARM64 请将首行改为 `app=MaiEditor-linux-arm64`。
+
+```bash
+app=MaiEditor-linux-x64
+sha256sum --check "$app.tar.gz.sha256"
+tar -xzf "$app.tar.gz"
+"./$app/MaiEditor"
+```
+
+从源码在 Linux 上发布需要 .NET 10 SDK。指定本机对应的 `linux-x64` 或 `linux-arm64`。
+
+```bash
+dotnet publish MaiEditor.Desktop -c Release -r linux-x64 --self-contained true -o publish/linux-x64
+./publish/linux-x64/MaiEditor
+```
+
 ### Android
 
 ARM64 横屏测试版单独构建。准备 .NET 10 Android 工作负载、Android SDK 36 与 JDK 21 后执行以下命令。
@@ -131,12 +153,12 @@ dotnet publish "MaiEditor.Android/MaiEditor.Android.csproj" -c Release -o "publi
 
 ## 框架与工程
 
-编辑器基于 **C# / .NET 10** 与 **osu!framework**。Windows 和 Android 共用谱面模型、编辑操作与圆盘渲染逻辑。两个入口分别处理窗口、图形资源和文件访问。
+编辑器基于 **C# / .NET 10** 与 **osu!framework**。Windows、Linux 与 Android 共用谱面模型、编辑操作与圆盘渲染逻辑。桌面端与 Android 分别处理窗口、图形资源和文件访问。
 
 | 工程 | 职责 |
 | --- | --- |
-| [MaiEditor.Desktop](MaiEditor.Desktop) · [MaiEditor.Android](MaiEditor.Android) | Windows 桌面宿主、Android 横屏入口与系统文档选择器 |
-| [MaiEditor.Framework](MaiEditor.Framework) | 基于固定版本的 osu!framework 构建 Windows 桌面框架，使用系统鼠标与 SDL 输入，无需 OpenTabletDriver。详见[构建与来源](helloagents/wiki/arch.md#windows-框架与输入)和 [MIT 许可](MaiEditor.Resources/OSU-FRAMEWORK-LICENCE.txt) |
+| [MaiEditor.Desktop](MaiEditor.Desktop) · [MaiEditor.Android](MaiEditor.Android) | Windows 与 Linux 桌面宿主、Android 横屏入口与系统文档选择器 |
+| [MaiEditor.Framework](MaiEditor.Framework) | 基于固定版本的 osu!framework 构建 Windows 和 Linux 桌面框架，使用系统鼠标与 SDL 输入，无需 OpenTabletDriver。详见[构建与来源](helloagents/wiki/arch.md#windows-框架与输入)和 [MIT 许可](MaiEditor.Resources/OSU-FRAMEWORK-LICENCE.txt) |
 | [MaiEditor.Game](MaiEditor.Game) | 菜单与面板、八轨时间轴、圆盘交互、波形、音视频和实时预览 |
 | [MaiEditor.Collaboration](MaiEditor.Collaboration) | Windows 按需启动的 Kestrel 房间、WebSocket 同步、素材传输、谱面包、审阅文件和恢复记录 |
 | [MaiEditor.Core](MaiEditor.Core) | 音频 BPM 估算、节拍网格、物件模型、播放事件、历史项目与更新日志 |

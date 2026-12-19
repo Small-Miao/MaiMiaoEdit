@@ -55,7 +55,7 @@ public partial class Studio
             if (frame > 0)
                 border = Paint("touch-progress" + frame, border.Width, border.Height, g =>
                 {
-#if ANDROID
+#if ANDROID || LINUX
                     g.Progress(Path.Combine(AssetRoot, "Skin", "touchhold_border.png"), frame);
 #else
                     using var src = D.Image.FromFile(Path.Combine(AssetRoot, "Skin", "touchhold_border.png"));
