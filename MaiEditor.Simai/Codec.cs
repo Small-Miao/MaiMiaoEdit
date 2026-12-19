@@ -157,7 +157,7 @@ public sealed partial class Codec : ISimaiCodec
                     ended = true;
                     break;
                 }
-                chart.Cells.Add(new((double)t, step, div, i, raw.Length, text.Substring(i, raw.Length)));
+                chart.Cells.Add(new((double)t, step, div, i, raw.Length, text.Substring(i, raw.Length)) { Comma = end });
                 double at = (double)t;
                 foreach (Match token in Regex.Matches(raw, @"[^/\x60]+|\x60"))
                 {

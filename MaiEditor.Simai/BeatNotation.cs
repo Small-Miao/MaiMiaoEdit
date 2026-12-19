@@ -6,17 +6,44 @@ namespace MaiEditor;
 public sealed partial class Codec
 {
     // 常用二分、三连音及编辑器内可选的特殊细分，按能用最少空格表达的顺序尝试。
-    static readonly int[] divisions = [1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 28, 32, 36, 48, 64, 96, 128, 192];
-    internal static (string division, int count) BeatGap(double ms, double bpm, string fallback)
+    static readonly int[] divisions = [1, 2, 3, 4, 6, 8, 12, 16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 80, 96, 112, 128, 144, 160, 192];
+
+    internal readonly record struct BeatGrid(string Division, int Count, string? Tail = null, int TailCount = 0)
     {
-        foreach (int division in divisions)
+        public string EndDivision => Tail ?? Division;
+        public string Grid => "{" + Division + "}";
+        public string Commas => new string(',', Count) + (Tail == null ? "" : "{" + Tail + "}" + new string(',', TailCount));
+    }
+
+    internal static BeatGrid BeatGap(double ms, double bpm, string fallback)
+    {
+        double measure = 240000 / bpm;
+        BeatGrid? Match(double duration)
         {
-            double step = 240000 / bpm / division;
-            double count = Math.Round(ms / step);
-            if (count is >= 1 and <= 128 && Math.Abs(ms - step * count) <= .000001)
-                return (division.ToString(CultureInfo.InvariantCulture), (int)count);
+            foreach (int division in divisions)
+            {
+                double step = measure / division;
+                double count = Math.Round(duration / step);
+                if (count is >= 1 and <= 128 && Math.Abs(duration - step * count) <= .000001)
+                    return new(division.ToString(CultureInfo.InvariantCulture), (int)count);
+            }
+            return null;
         }
-        return (fallback, 1);
+
+        BeatGrid? best = Match(ms);
+        if (best is { Count: <= 16 } simple) return simple;
+        // 长休止先写大拍，再补余拍。例如 135/128 小节可拆成一小节和 7 个 128 分格。
+        ReadOnlySpan<int> prefixes = [1, 2, 4, 8, 16];
+        foreach (int division in prefixes)
+        {
+            double step = measure / division;
+            double count = Math.Floor(ms / step);
+            if (count is < 1 or >= 128 || Match(ms - count * step) is not { } tail) continue;
+            double total = count + tail.Count;
+            if (total > 128 || best is { } old && total >= old.Count + old.TailCount) continue;
+            best = new(division.ToString(CultureInfo.InvariantCulture), (int)count, tail.Division, tail.Count);
+        }
+        return best ?? new(fallback, 1);
     }
 
     // 一条秒数指令可跨越多个 BPM。逐格看实际生效的 BPM，注释里的逗号和指令不参与转换。
@@ -30,39 +57,53 @@ public sealed partial class Codec
         int cursor = 0, tempo = 0;
         double bpm = 120;
         string previous = "";
+        int extraCells = Math.Max(0, 60000 - chart.Cells.Count);
+
+        // 只读取逗号后的指令，不触碰注释、Hold 或 Slide 内的秒数。没有逗号的相邻指令只取最后生效的一条。
+        void CopyWithoutGrid(int end)
+        {
+            int copy = cursor;
+            for (int i = cursor; i < end;)
+            {
+                var token = head.Match(masked, i);
+                if (!token.Success) break;
+                if (token.Groups["d"].Success)
+                {
+                    output.Append(source, copy, i - copy);
+                    copy = i + token.Length;
+                }
+                i += token.Length;
+            }
+            output.Append(source, copy, end - copy);
+        }
+
         foreach (var cell in chart.Cells)
         {
             while (tempo < chart.Tempos.Count && chart.Tempos[tempo].Position <= cell.Position)
                 bpm = chart.Tempos[tempo++].Bpm;
-            int comma = masked.IndexOf(',', cell.Position + cell.Length);
-            if (comma < 0) return source;
-            var (division, count) = cell.Division.StartsWith('#')
-                ? BeatGap(cell.Step, bpm, cell.Division)
-                : (cell.Division, 1);
-            if (cell.Division.StartsWith('#') || masked.AsSpan(cursor, cell.Position - cursor).Contains("{#", StringComparison.Ordinal))
+            int comma = cell.Comma;
+            bool seconds = cell.Division.StartsWith('#');
+            if (seconds || masked.AsSpan(cursor, cell.Position - cursor).Contains("{#", StringComparison.Ordinal))
             {
-                int copy = cursor;
-                for (int i = cursor; i < cell.Position;)
-                {
-                    var token = head.Match(masked, i);
-                    if (!token.Success) return source;
-                    if (token.Groups["d"].Success)
-                    {
-                        output.Append(source, copy, i - copy);
-                        copy = i + token.Length;
-                    }
-                    i += token.Length;
-                }
-                output.Append(source, copy, cell.Position - copy);
-                if (division != previous) output.Append('{').Append(division).Append('}');
+                var gap = seconds ? BeatGap(cell.Step, bpm, cell.Division) : new BeatGrid(cell.Division, 1);
+                int added = gap.Count + gap.TailCount - 1;
+                if (added > extraCells) gap = new(cell.Division, 1);
+                else extraCells -= added;
+                CopyWithoutGrid(cell.Position);
+                if (gap.Division != previous) output.Append(gap.Grid);
+                output.Append(source, cell.Position, comma - cell.Position).Append(gap.Commas);
+                previous = gap.EndDivision;
             }
             else
-                output.Append(source, cursor, cell.Position - cursor);
-            output.Append(source, cell.Position, comma + 1 - cell.Position).Append(',', count - 1);
-            previous = division;
+            {
+                output.Append(source, cursor, comma + 1 - cursor);
+                previous = cell.Division;
+            }
             cursor = comma + 1;
         }
-        output.Append(source, cursor, source.Length - cursor);
+        // E 前没有下一格，恢复旧拍格的指令不会再生效。
+        if (masked.AsSpan(cursor).Contains("{#", StringComparison.Ordinal)) CopyWithoutGrid(source.Length);
+        else output.Append(source, cursor, source.Length - cursor);
         string result = output.ToString();
         if (result == source) return source;
 

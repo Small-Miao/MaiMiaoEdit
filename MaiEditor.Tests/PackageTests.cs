@@ -28,6 +28,27 @@ internal static class PackageTests
         }
         try
         {
+            string legacy = "&title={#0.25}\r\n&inote_4=(128){#2.109375}{#0.234375}1,2,E\r\n&inote_5=(120){#0.25}1,2,E";
+            string expected = "&title={#0.25}\r\n&inote_4=(128){8}1,2,E\r\n&inote_5=(120){8}1,2,E";
+            var input = new Document(legacy);
+            var legacyReview = new ReviewData(legacy, legacy, [mark], 4, 0);
+            foreach (bool includeReview in new[] { true, false })
+            {
+                string formatted = Dir(includeReview ? "带审阅.maiz" : "仅谱面.maiz");
+                new ChartPackage(input.Text, 4, 0, includeReview ? legacyReview : null).Write(formatted);
+                var opened = ChartPackage.Import(formatted, imports, ChartPackage.Inspect(formatted).Digest, false);
+                check(File.ReadAllText(opened.File) == expected && input.Text == legacy && !input.Dirty,
+                    "谱面包与文件保存使用相同的标准拍格，不回写编辑中的原文");
+                check(includeReview ? opened.Review?.Before == legacy && opened.Review.After == expected &&
+                    opened.Review.Marks[0].Id == mark.Id : opened.Review == null, "仅同步包内审阅新版，留下原稿和批注");
+            }
+            Refuse(() => new ChartPackage(legacy, 4, 0, legacyReview with { After = expected }).Write(Dir("不匹配.maiz")),
+                "标准化前检查审阅和谱面，即使标准化后内容一致也拒绝不匹配的输入");
+            string nearLimit = "&custom=" + new string(',', 99997) + "\n&inote_5=(128){#2.109375}1,E";
+            string limitedFile = Dir("接近上限.maiz");
+            new ChartPackage(nearLimit, 5, 0).Write(limitedFile);
+            var unchanged = ChartPackage.Import(limitedFile, imports, ChartPackage.Inspect(limitedFile).Digest, false);
+            check(File.ReadAllText(unchanged.File) == nearLimit, "展开逗号后会超出包内限制时保留已验证的有效原文");
             // 二进制样本只用于验证归档与传输，不交给解码器。
             byte[] audio = new byte[512 * 1024];
             "RIFF____WAVE"u8.CopyTo(audio);
@@ -124,7 +145,9 @@ internal static class PackageTests
             string package = Path.Combine(temp.FullName, "测试.maiz");
             new ChartPackage(doc.Text, doc.Level, 400, snapshot, source.AudioFile, File.Exists(bg) ? bg : null).Write(package);
             var copy = ChartPackage.Import(package, temp.FullName, ChartPackage.Inspect(package).Digest, true);
-            check(Document.Open(copy.File).Text == doc.Text && copy.Review?.Before == doc.Text, "实谱全部难度与原稿逐字一致");
+            string exported = doc.ExportText();
+            check(Document.Open(copy.File).Text == exported && copy.Review?.Before == doc.Text && copy.Review.After == exported,
+                "实谱各难度与标准保存一致，审阅原稿逐字保留");
             static string Digest(string path)
             {
                 using var input = File.OpenRead(path);

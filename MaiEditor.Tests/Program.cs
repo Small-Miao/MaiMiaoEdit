@@ -448,6 +448,68 @@ Check(Codec.StandardizeGaps("(120){#0.25}1,(240)2,(123)3,E") == "(120){8}1,(240)
 Check(Codec.StandardizeGaps("(120){#0.25}1,|| {#0.375},\r\n<HS*2>2h[#0.25]/3-6[0.5##0.75],E")
     == "(120){8}1,|| {#0.375},\r\n<HS*2>2h[#0.25]/3-6[0.5##0.75],E", "保留注释、换行、流速、Hold 与 Slide 内部秒数");
 Check(Codec.StandardizeGaps("(120){#0.25}1,,") == "(120){#0.25}1,,", "不改写未完成难度");
+const string consecutive = "(128){#2.109375}{#0.234375}1,2,E";
+Check(Codec.StandardizeGaps(consecutive) == "(128){8}1,2,E", "无逗号时只有最后一条指令生效");
+const string separated = "(128){#2.109375}1,{#0.234375}2,E";
+Check(Codec.StandardizeGaps(separated) == "(128){8}1,,,,,,,,,2,E", "有逗号时第一段保留九格");
+Check(Codec.StandardizeGaps("(128){8}1,{#2.109375}|| 备注 {#3},\r\n(100){#0.234375}E")
+    == "(128){8}1,|| 备注 {#3},\r\n(100)E", "去掉 E 前无效秒数但保留变速、注释与换行");
+Check(Codec.StandardizeGaps("(128){#2.109375}<HS*2>{#0.234375}1,2,{#0.37}{16}3,E")
+    == "(128)<HS*2>{8}1,2,{16}3,E", "保留流速和最后生效的普通拍格");
+Check(Codec.StandardizeGaps("(128){#2.109375}{#0.123456789}1,{#0.123456789}2,E")
+    == "(128){#0.123456789}1,2,E", "只合并无效或相同的自由间隔");
+string longGrid = Codec.StandardizeGaps("(120){#2.109375}1,{#0.234375}2,E");
+Check(!longGrid.Contains("{#") && Codec.StandardizeGaps(longGrid) == longGrid, "过长细分用整小节加余拍，重复保存不变");
+var longChart = Parse(longGrid);
+Equal(longChart.Notes[1].Time, 2109.375, "长间隔物件时间");
+Equal(longChart.Cells[^1].Time + longChart.Cells[^1].Step, 2343.75, "包含末尾休止的总时长");
+foreach (double bpm in new[] { 96d, 120, 128, 140, 150, 175.5, 240 })
+{
+    foreach (var (division, count) in new[] { (8, 1), (12, 5), (16, 9), (20, 7), (128, 135), (192, 31) })
+    {
+        double step = 240000 / bpm / division * count;
+        string sample = "(" + Chart.Number(bpm) + "){#" + Chart.Number(step / 1000) + "}1h[4:1],2-5[8:1],<H2>C,E";
+        string output = Codec.StandardizeGaps(sample);
+        var formatted = Parse(output);
+        Check(!output.Contains("{#") && output == Codec.StandardizeGaps(output), "标准拍格可重复保存 " + sample);
+        Equal(formatted.Notes[1].Time, step, "不同 BPM 的标准间隔");
+        Equal(formatted.Notes[2].Time, 2 * step, "不同 BPM 下重复间隔不漂移");
+    }
+}
+string fromSeconds = Edits.Insert(separated, Parse(separated), 234.375, "3");
+Check(!fromSeconds.Contains("{#") && Parse(fromSeconds).Notes.Count == 3, "插入后不恢复被下一拍覆盖的秒数");
+Equal(Parse(fromSeconds).Notes[2].Time, 2109.375, "拆分秒数格保留下个物件时间");
+const string annotated = "(128){#2.109375}1 || 保留, {#2}\r\n,2,3,E";
+string annotatedSplit = Edits.Insert(annotated, Parse(annotated), 234.375, "4");
+Check(annotatedSplit.Contains("|| 保留, {#2}\r\n,"), "拆格使用实际分隔符，不在注释的逗号后写入拍格");
+Equal(Parse(annotatedSplit).Notes.Last().Time, 4218.75, "行尾逗号注释后恢复原始拍格");
+const string atEnd = "(128){8}1 || 结束, 注释\r\n,E";
+string extended = Edits.Insert(atEnd, Parse(atEnd), 468.75, "2");
+Equal(Parse(extended).Notes.Single(n => n.Raw == "2").Time, 468.75, "注释后续写物件");
+const string splitLong = "(120){#2.34375}1,2,E";
+var combined = Parse(Edits.Insert(splitLong, Parse(splitLong), 2109.375, "3"));
+Equal(combined.Notes[1].Time, 2109.375, "长间隔中插入物件");
+Equal(combined.Notes[2].Time, 2343.75, "长间隔尾部接续正确的细分");
+const string points = "(128){8}1,2,(128){8}3,4,E";
+var pointsChart = Parse(points);
+var movedPoint = Edits.Timing(points, pointsChart, pointsChart.Tempos[1], 128, -117.1875, false);
+var movedChart = Parse(movedPoint);
+Check(!movedPoint.Contains("{#") && movedChart.Tempos[1].Time == 351.5625, "提前 Timing 点使用标准细分");
+Equal(movedChart.Notes[2].Time, 468.75, "提前 Timing 仍保持物件的绝对时刻");
+const string spacedHold = "(128){#0.234375}1h [4:1], 2-5 [8:1],E";
+var spacedChart = Parse(spacedHold);
+string timedHold = Edits.Timing(spacedHold, spacedChart, spacedChart.Tempos[0], 256, 0, false);
+Check(timedHold == "(256){4}1h[128#4:1], 2-5[128#8:1],E", "保持绝对时长时支持物件中的空白");
+const int denseCount = 4096;
+string dense = "(128){8}" + new string(',', denseCount) + "1,E";
+var denseChart = Parse(dense);
+var denseTimed = Edits.Timing(dense, denseChart, denseChart.Tempos[0], 256, 0, false);
+Check(denseTimed == "(256){4}" + new string(',', denseCount) + "1,E", "整段保持绝对时间，数千格共用一条拍格指令");
+string fixedGrid = Edits.Timing(body, before, before.Tempos[0], 150, 0, false);
+Check(!fixedGrid.Contains("{#") && fixedGrid.Contains("2h[120#4:1]"), "保持绝对时间时，Timing 用标准格和原始长按时值");
+string repeated = Edits.Timing(fixedGrid, fixedTime, fixedTime.Tempos[0], 150, 0, false);
+Check(!repeated.Contains("{#") && Parse(repeated).Notes.Select(n => n.Time).SequenceEqual(before.Notes.Select(n => n.Time)),
+    "连续调整 Timing 不堆叠秒数指令");
 string splitGrid = Edits.Insert("(140){4}1,2,E", Parse("(140){4}1,2,E"), 60000d / 140 / 4, "8");
 Check(splitGrid == "(140){16}1,8,,,{4}2,E", "标准拍格插入不使用秒数或重复指令");
 Equal(Parse(splitGrid).Notes.Last().Time, 60000d / 140, "标准拍格拆分保持后续物件时间");

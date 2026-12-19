@@ -23,7 +23,8 @@ public partial class Studio
         }
         var before = new Document(Document.Set(Document.Demo, "title", "Starlight · 晚星"));
         before.Save(Path.Combine(temp.FullName, "maidata.txt"));
-        before.Set("inote_4", "(120){4},1,2,3h[4:2],E");
+        before.Set("inote_4", "(120){#2.109375}{#0.5},1,2,3h[4:2],E");
+        string formatted = Document.Set(before.Text, "inote_4", "(120){4},1,2,3h[4:2],E");
         before.Level = 4;
         var mark = new ReviewMark(Guid.NewGuid(), 4, 500, 1, "1", "薄荷", "从这一拍衔接。", Replies:
             [new(Guid.NewGuid(), "小喵", "收到", 1770000000000)]);
@@ -83,7 +84,7 @@ public partial class Studio
         {
             var preview = ChartPackage.Inspect(file);
             w.Check(preview is { Comments: 1, HasMedia: true, Level: 4 } && preview.Items.Length == (movieFile == null ? 4 : 5), "只导出已选择的素材和一份讨论");
-            w.Check(before == doc && before.Dirty && ReviewDirty && File.ReadAllText(before.Path!) == before.SavedText,
+            w.Check(before == doc && before.Dirty && before.Text != formatted && ReviewDirty && File.ReadAllText(before.Path!) == before.SavedText,
                 "导出不替代本机保存");
             dialogs.Peek().Close();
             QueueFileDrop(file);
@@ -124,7 +125,7 @@ public partial class Studio
             Capture();
             first = doc.Path!;
             sidecar = review!.File!;
-            w.Check(doc.Text == before.Text && doc.Level == 4 && !doc.Dirty && !ReviewDirty && review.Marks[0].Replies?.Single().Text == "收到", "恢复新版、跨难度、批注和回复");
+            w.Check(doc.Text == formatted && doc.Level == 4 && !doc.Dirty && !ReviewDirty && review.Marks[0].Replies?.Single().Text == "收到", "恢复标准拍格的新版、跨难度、批注和回复");
             w.Check(Math.Abs(Time - ChartPackage.Inspect(file).Position) < 10 && review.Baseline == before.SavedText, "回到审阅时刻和原稿");
             w.Check(history.Entries[0].FileName == first && first != before.Path, "最近项目指向独立目录");
         });
@@ -170,14 +171,14 @@ public partial class Studio
         w.Do(() =>
         {
             Capture();
-            w.Check(File.Exists(first) && File.Exists(sidecar) && File.ReadAllText(first) == before.Text, "重复导入不会覆盖先前项目");
+            w.Check(File.Exists(first) && File.Exists(sidecar) && File.ReadAllText(first) == formatted, "重复导入不会覆盖先前项目");
             QueueFileDrop(broken);
         });
         w.Until("坏包留在错误提示页", () => modal && !string.IsNullOrEmpty(dialogs.Peek().Status.Text.ToString()));
         w.Do(() =>
         {
             dialogs.Peek().Close();
-            w.Check(Reviewing && review?.Marks.Count == 1 && doc.Text == before.Text, "错误文件不切换当前编辑内容");
+            w.Check(Reviewing && review?.Marks.Count == 1 && doc.Text == formatted, "错误文件不切换当前编辑内容");
             QueueFileDrop(file);
             QueueFileDrop(file);
         });
@@ -189,7 +190,7 @@ public partial class Studio
         w.Do(() => Pick(plain));
         w.Until("取消审阅后包内仅含谱面与清单", () => File.Exists(plain) && Confirming() && ChartPackage.Inspect(plain).Items.Length == 1);
         w.Do(() => { dialogs.Peek().Close(); QueueFileDrop(plain); });
-        w.Until("纯谱面拖入直接打开 Compose", () => !modal && page == 1 && review == null && doc.Level == 4 && doc.Text == before.Text);
+        w.Until("纯谱面拖入直接打开 Compose", () => !modal && page == 1 && review == null && doc.Level == 4 && doc.Text == formatted);
         w.Do(() => { Capture(); QueueFileDrop(sidecar); });
         w.Until("旧版 .maireview 也能拖入", () => !modal && Reviewing && review?.File == sidecar && doc.Path == null);
         w.Do(() => StartDocument(before, null, 1));
@@ -207,16 +208,18 @@ public partial class Studio
             QueueFileDrop(unsaved);
         });
         w.Until("从 Compose 交接的两版分别对应上次保存和当前正文", () => !modal && Reviewing &&
-            review!.Baseline == before.SavedText && doc.Text == before.Text && doc.Text != review.Baseline);
+            review!.Baseline == before.SavedText && doc.Text == formatted && doc.Text != review.Baseline);
         w.Do(Capture);
         if (sample != null)
         {
             w.Do(() => Open(sample));
             w.Until("接收独立示例", Confirming);
             w.Do(() => dialogs.Peek().Submit!());
-            w.Until("独立示例音频、背景和批注可用", () => Reviewing && !modal && review?.Marks.Count == 2 &&
-                track.IsLoaded && Duration > 4000 && backdrop != null && Math.Abs(Time - 1500) < 10);
+            w.Until("独立示例打开审阅并恢复两条批注", () => Reviewing && !modal && review?.Marks.Count == 2);
             w.Do(Capture);
+            w.Until("独立示例背景可用", () => backdrop != null);
+            w.Until("独立示例音频可用", () => track.IsLoaded && Duration > 4000);
+            w.Until("独立示例回到 1500 毫秒", () => Math.Abs(Time - 1500) < 10);
             w.Shot("demo");
         }
         w.Do(() => StartDocument(new Document(), null, 1));

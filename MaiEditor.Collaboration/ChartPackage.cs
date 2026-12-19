@@ -76,9 +76,25 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         token.ThrowIfCancellationRequested();
         CheckPosition(Level, Position);
         if (Review != null) CheckReview(Text, Level, Position, Review);
-        else ReviewData.ValidateChart(Text);
-        byte[] chart = utf8.GetBytes(Text);
-        byte[]? review = Review == null ? null : ReviewFile.WithoutMusic(Review);
+        string exported = Text;
+        if (Text.Contains("{#", StringComparison.Ordinal))
+        {
+            ReviewData.ValidateChart(Text);
+            string candidate = new Document(Text).ExportText();
+            if (candidate != Text)
+            {
+                // 细分展开后若超出谱面包对格数或时长的限制，仍可分享已校验的原谱。
+                try
+                {
+                    ReviewData.ValidateChart(candidate);
+                    exported = candidate;
+                }
+                catch (FormatException) { exported = Text; }
+            }
+        }
+        else if (Review == null) ReviewData.ValidateChart(Text);
+        byte[] chart = utf8.GetBytes(exported);
+        byte[]? review = Review == null ? null : ReviewFile.WithoutMusic(Review with { After = exported });
         var assets = new List<(string Name, string Source, long Bytes)>();
         void Include(string key, string? source)
         {

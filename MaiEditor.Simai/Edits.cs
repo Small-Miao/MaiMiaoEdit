@@ -1,4 +1,5 @@
 // 修改格内文本或拆分时间格，保留周边注释和节拍细分。
+using System.Text;
 using System.Text.RegularExpressions;
 using static MaiEditor.Chart;
 namespace MaiEditor;
@@ -7,14 +8,7 @@ public static class Edits
 {
     public static string Replace(string src, Note n, string raw)
     {
-        int a = n.Position, b = a;
-        foreach (char ch in n.Raw)
-        {
-            while (b < src.Length && char.IsWhiteSpace(src[b]))
-                b++;
-            if (b >= src.Length || src[b++] != ch)
-                throw new FormatException("物件已改变，请重新选择");
-        }
+        int a = n.Position, b = NoteEnd(src, n);
         bool adjacent(int i) => i >= 0 && i < src.Length && src[i] is >= '1' and <= '8';
         if (raw == "")
         {
@@ -32,6 +26,19 @@ public static class Edits
         }
         return new Patch(a, b - a, raw).Apply(src);
     }
+    static int NoteEnd(string src, Note n)
+    {
+        int b = n.Position;
+        foreach (char ch in n.Raw)
+        {
+            while (b < src.Length && char.IsWhiteSpace(src[b]))
+                b++;
+            if (b >= src.Length || src[b++] != ch)
+                throw new FormatException("物件已改变，请重新选择");
+        }
+        return b;
+    }
+
     static string Gap(double ms) => "{#" + Number(ms / 1000) + "}";
     // 同一批粘贴先一次写入已有拍格，再拆分剩下的非拍格位置，避免逐个复制整张谱面。
     public static string InsertGroup(string src, Chart chart, double when, IReadOnlyList<Note> group)
@@ -42,7 +49,7 @@ public static class Edits
             throw new FormatException("请先修复当前谱面");
         double offset = when - group.Min(n => n.Time);
         var pending = new List<(double Time, string Raw)>();
-        var output = new System.Text.StringBuilder(src.Length);
+        var output = new StringBuilder(src.Length);
         int cursor = 0, index = 0;
         foreach (var set in group.GroupBy(n => n.Time).OrderBy(g => g.Key))
         {
@@ -65,15 +72,15 @@ public static class Edits
         var codec = new Codec();
         double start = chart.Cells.FirstOrDefault()?.Time ?? chart.Tempos.FirstOrDefault()?.Time ?? 0;
         foreach (var (time, raw) in pending)
-            result = Insert(result, codec.Parse(result, start), time, raw);
-        return result;
+            result = InsertCore(result, codec.Parse(result, start), time, raw, false);
+        return Codec.StandardizeGaps(result);
     }
-    static (string grid, string commas) GapOnBeat(double ms, double bpm)
-    {
-        var (division, count) = Codec.BeatGap(ms, bpm, "#" + Number(ms / 1000));
-        return ("{" + division + "}", new string(',', count));
-    }
+    static Codec.BeatGrid GapOnBeat(double ms, double bpm) => Codec.BeatGap(ms, bpm, "#" + Number(ms / 1000));
+
     public static string Insert(string src, Chart chart, double time, string raw, bool directive = false)
+        => Codec.StandardizeGaps(InsertCore(src, chart, time, raw, directive));
+
+    static string InsertCore(string src, Chart chart, double time, string raw, bool directive)
     {
         if (chart.Errors.Count > 0)
             throw new FormatException("请先修复当前谱面");
@@ -87,7 +94,7 @@ public static class Edits
             var delay = time - chart.At(time).Time;
             if (delay <= .00001) return "(120){4}" + raw + ",E";
             var lead = GapOnBeat(delay, 120);
-            return "(120)" + lead.grid + lead.commas + "{4}" + raw + ",E";
+            return "(120)" + lead.Grid + lead.Commas + "{4}" + raw + ",E";
         }
         double dt = time - c.Time;
         if (Math.Abs(dt) < .00001)
@@ -97,31 +104,27 @@ public static class Edits
                 return new Patch(existing.Position, existing.Length, raw).Apply(src);
             return src.Insert(c.Position, raw + (directive || c.Length == 0 ? "" : "/"));
         }
+        if (c.Comma >= src.Length || src[c.Comma] != ',')
+            throw new FormatException("缺少结束逗号");
         double bpm = chart.Tempos.LastOrDefault(t => t.Position <= c.Position)?.Bpm ?? 120;
         if (dt < c.Step - .00001)
         {
             var left = GapOnBeat(dt, bpm);
             var right = directive && c.Division.StartsWith('#')
-                ? (grid: Gap(c.Step - dt), commas: ",")
+                ? new Codec.BeatGrid("#" + Number((c.Step - dt) / 1000), 1)
                 : GapOnBeat(c.Step - dt, bpm);
-            string rest = right.grid == left.grid ? "" : right.grid;
-            if (directive && !c.Division.StartsWith('#') && right.grid.StartsWith("{#", StringComparison.Ordinal))
+            string rest = right.Division == left.EndDivision ? "" : right.Grid;
+            if (directive && !c.Division.StartsWith('#') && right.Division.StartsWith('#'))
                 rest = "{" + Number(240000 / bpm / (c.Step - dt)) + "}";
-            var prefix = left.grid + c.Text + left.commas + (directive ? raw + rest : rest + raw);
+            var prefix = left.Grid + c.Text + left.Commas + (directive ? raw + rest : rest + raw);
             string originalGrid = "{" + c.Division + "}";
             int replace = src.AsSpan(0, c.Position).EndsWith(originalGrid, StringComparison.Ordinal) ? originalGrid.Length : 0;
-            var split = new Patch(c.Position - replace, c.Length + replace, prefix).Apply(src);
-            var next = split.IndexOf(',', c.Position - replace + prefix.Length);
-            if (next < 0)
-                throw new FormatException("缺少结束逗号");
-            return split.Insert(next + 1, right.commas[1..] + originalGrid);
+            var restored = src.Insert(c.Comma + 1, right.Commas[1..] + originalGrid);
+            return new Patch(c.Position - replace, c.Length + replace, prefix).Apply(restored);
         }
-        int index = src.IndexOf(',', c.Position + c.Length);
-        if (index < 0)
-            throw new FormatException("缺少结束逗号");
         double extra = dt - c.Step;
         var gap = GapOnBeat(extra, bpm);
-        return src.Insert(index + 1, (extra > .00001 ? gap.grid + gap.commas + "{" + c.Division + "}" : "") + raw + ",");
+        return src.Insert(c.Comma + 1, (extra > .00001 ? gap.Grid + gap.Commas + "{" + c.Division + "}" : "") + raw + ",");
     }
     public static string Timing(string src, Chart chart, Tempo target, double bpm, double offset, bool adjust)
     {
@@ -134,7 +137,7 @@ public static class Edits
         var affected = chart.Cells.Where(c => c.Time >= target.Time && (next == null || c.Time < next.Time)).ToList();
         var edits = new List<Patch> { new(target.Position, target.Length, "(" + Number(bpm) + ")") };
         if (affected.Count == 0)
-            return edits[0].Apply(src);
+            return Codec.StandardizeGaps(edits[0].Apply(src));
         var prev = chart.Cells.LastOrDefault(c => c.Time < target.Time);
         if (prev != null && offset != 0)
         {
@@ -176,12 +179,20 @@ public static class Edits
             {
                 var raw = Regex.Replace(n.Raw, @"\[(\d+:\d+)\]", "[" + Number(target.Bpm) + "#$1]");
                 if (raw != n.Raw)
-                    edits.Add(new(n.Position, n.Raw.Length, raw));
+                    edits.Add(new(n.Position, NoteEnd(src, n) - n.Position, raw));
             }
         }
-        foreach (var p in edits.OrderByDescending(p => p.Start).ThenByDescending(p => p.Count))
-            src = p.Apply(src);
-        return src;
+        // 保持绝对时间时每格都有指令。一次拼接整段，避免为每个补丁复制整张谱面。
+        // 同一位置先写入拍格，随后才是已换算时长的物件。
+        var output = new StringBuilder(src.Length);
+        int from = 0;
+        foreach (var p in edits.OrderByDescending(p => p.Start).ThenByDescending(p => p.Count).Reverse())
+        {
+            output.Append(src, from, p.Start - from).Append(p.Text);
+            from = p.Start + p.Count;
+        }
+        output.Append(src, from, src.Length - from);
+        return Codec.StandardizeGaps(output.ToString());
     }
     // 先沿左右轴镜像，再按 45° 的整数倍顺时针旋转。镜像后转四格即上下翻转。
     public static string Transform(string raw, int rotate, bool mirror) => Codec.MapNote(raw, rotate, mirror);

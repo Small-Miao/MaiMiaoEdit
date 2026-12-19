@@ -38,7 +38,11 @@ public record Tempo(double Time, double Bpm, int Position, int Length)
     public double Beat => 60000 / Bpm;
     public double Snap(double ms, int divisor) => Time + Math.Round((ms - Time) * divisor / Beat) * Beat / divisor;
 }
-public record Cell(double Time, double Step, string Division, int Position, int Length, string Text);
+public record Cell(double Time, double Step, string Division, int Position, int Length, string Text)
+{
+    // 尾随注释中也可能有逗号，拆格时沿用解析器确认的分隔位置。
+    public int Comma { get; init; } = Position + Length;
+}
 public record Issue(int Position, string Message);
 public interface ITimingMap
 {

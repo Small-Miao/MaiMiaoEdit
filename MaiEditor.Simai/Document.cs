@@ -149,7 +149,8 @@ public sealed class Document
             chart.Errors.Add(new(0, "起始偏移无效"));
         return chart;
     }
-    string ExportText()
+    // 文件保存和谱面包共用同一份输出，只有成功保存文件才更新文档和撤销栈。
+    public string ExportText()
     {
         if (!Text.Contains("{#", StringComparison.Ordinal)) return Text;
         var output = new StringBuilder(Text.Length);
