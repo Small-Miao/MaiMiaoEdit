@@ -8,6 +8,61 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+    sealed partial class ConversationView
+    {
+        public Vector2 LinkPosition(long id)
+        {
+            var item = entries[id].Link!;
+            return app.stage.ToLocalSpace(item.ToScreenSpace(item.Size / 2));
+        }
+
+        public void CheckGrouping(WindowChecks w)
+        {
+            // 独立记录固定在本地时间的分钟和日期边界，避免在实时时钟换分时产生偶发失败。
+            var midnight = new DateTimeOffset(new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Local)).ToUnixTimeMilliseconds();
+            var first = new ChatLine(1, client.Id, "青柠", midnight - 60003, "开始", null);
+            var second = first with { Serial = 2, Sent = midnight - 60002, Text = "继续" };
+            var other = first with { Serial = 3, Sent = midnight - 60001, Member = client.Messages.First(m => m.Member != client.Id).Member };
+            var minute = other with { Serial = 4, Sent = midnight - 60000 };
+            var day = other with { Serial = 5, Sent = midnight };
+            using var view = new ConversationView(app, client, width, (int)Height);
+            view.ArrangeMessages([first, second, other, minute, day]);
+            var rows = view.entries;
+            w.Check(rows[1].Heading == Start.Day && rows[1].Author.Alpha == 1 && rows[1].TimeLabel.Alpha == 1 &&
+                rows[2].Heading == Start.Continuation && rows[2].Author.Alpha == 0 && rows[2].TimeLabel.Alpha == 0 &&
+                rows[1].Shaded == rows[2].Shaded, "连续消息合并时间和署名，保留独立正文");
+            w.Check(rows[3].Author.Alpha == 1 && rows[3].TimeLabel.Alpha == 0 && rows[3].Shaded != rows[2].Shaded,
+                "同名成员换人只省略时间");
+            w.Check(rows[4].Heading == Start.Minute && rows[4].TimeLabel.Alpha == 1 && rows[4].Author.Alpha == 1 &&
+                rows[5].Heading == Start.Day, "跨自然分钟重显时间与署名，午夜增加日期分隔");
+            var history = Enumerable.Range(1, 101).Select(i => first with { Serial = i, Sent = midnight + i }).ToArray();
+            view.ArrangeMessages(history[..100]);
+            var retained = view.entries[50];
+            view.ArrangeMessages(history[1..]);
+            w.Check(view.entries.Count == 100 && view.entries[2].Heading == Start.Day && view.entries[2].Author.Alpha == 1 &&
+                view.entries[3].Heading == Start.Continuation && view.entries[50] == retained, "第 101 条裁剪后补回首条署名并复用未变的记录");
+        }
+
+        public void CheckVisibleLinks(WindowChecks w)
+        {
+            var visible = entries.Values.Where(r => r.Link != null).ToArray();
+            w.Check(visible.Length == 3 && visible[0].Heading == Start.Day &&
+                visible[1].Heading != Start.Continuation && visible[1].Author.Alpha == 1 &&
+                visible[1].Link != visible[2].Link, "链接筛选重算消息组，连续两张卡片独立可点");
+        }
+
+        public bool HasExactTime(long id) => entries.TryGetValue(id, out var row) &&
+            row.TimeLabel.Alpha == 1 && row.TimeLabel.Text.ToString().Length == 8;
+        public void ScrollIntoGroup()
+        {
+            var middle = entries.Values.First(r => r.Heading == Start.Continuation);
+            scroll.ScrollTo(middle.Y + 24, false);
+        }
+
+        public bool ReadingGroup => leading?.Heading == Start.Continuation && leading.Author.Alpha == 1 && leading.TimeLabel.Alpha == 1 &&
+            leading.Author.Y + leading.Y >= scroll.Current;
+    }
+
     // 使用本进程两个真实 TLS 客户端，一次以房主、一次以成员身份进入框架界面。
     void RoomSmoke()
     {
@@ -86,6 +141,10 @@ public partial class Studio
             var cursor = local.Lobby!.Members.First(m => m.Id == guest.Id).Cursor!;
             w.Check(Vector2.Distance(RemotePoint(cursor)!.Value, centre + new Vector2(.44f, -.52f) * R) < .01f, "圆盘指针按半径还原");
             guest.Say("副歌这里需要再加一条 Slide 吗？");
+        });
+        w.Until("房主收到第一条消息", () => local.Messages.Count == 1);
+        w.Do(() =>
+        {
             var note = chart.Notes[1];
             selectedId = KeyAtIndex(1).Id;
             ObjectMenu(new Vector2(340, 235), new Target(note, "move"), []);
@@ -126,12 +185,14 @@ public partial class Studio
         w.Do(() =>
         {
             w.Press(Key.Escape);
-            guest.Say("好的，我来试。", 5, guest.Current!.Map(5).Keys[3].Id);
+            guest.Say("好的，我来试。");
+            guest.Say("这颗星星晚半拍起滑怎么样？", 5, guest.Current!.Map(5).Keys[3].Id);
+            guest.Say("这里的长押也保留吗？", 5, guest.Current.Map(5).Keys[2].Id);
             var key = guest.Current.Map(5).Keys[2];
             guest.Acquire(new(Guid.NewGuid(), 5, 0, 0, [key]));
         });
-        w.Until("可见物件占用", () => local.Lobby!.Locks.Length == 1 && local.Messages.Count == 4);
-        w.Until("关闭后底栏提示未读", () => !ChatVisible && lastUnread > 0 && chatDrawer!.Alpha < .01f);
+        w.Until("可见物件占用", () => local.Lobby!.Locks.Length == 1 && local.Messages.Count == 6);
+        w.Until("关闭后底栏提示未读", () => !ChatVisible && lastUnread == 3 && chatDrawer!.Alpha < .01f);
         w.Shot("chat-disc");
         w.Do(() =>
         {
@@ -165,9 +226,34 @@ public partial class Studio
             w.Press(Key.F8);
         });
         w.Until("展开后已读", () => ChatTyping && lastUnread == 0 && chatDrawer!.Y < 1);
+        w.Do(() =>
+        {
+            w.Move(new(W - 104, H - 36));
+            dockChat!.CheckGrouping(w);
+        });
         w.Shot("drawer");
+        w.Do(() => w.Move(dockChat!.LinkPosition(local.Messages[^1].Serial)));
+        w.Until("悬停卡片显示该条消息的秒数", () => dockChat!.HasExactTime(local.Messages[^1].Serial));
+        w.Do(() => w.Move(new(51, H - chatDrawer!.Height + 32)));
+        w.Until("移开光标恢复分钟分组", () => !dockChat!.HasExactTime(local.Messages[^1].Serial));
         w.Do(() => w.Click(new(79, H - chatDrawer!.Height + 111)));
         w.Shot("links");
+        w.Do(() =>
+        {
+            dockChat!.CheckVisibleLinks(w);
+            w.Click(dockChat.LinkPosition(local.Messages[^1].Serial));
+        });
+        w.Until("合并组第二张卡片跳到 Hold", () => !ChatVisible && focus?.Raw == "3h[4:2]");
+        w.Do(() => w.Press(Key.F8));
+        w.Until("重开后保留链接筛选", () => ChatTyping && chatDrawer!.Y < 1);
+        w.Do(() => w.Click(dockChat!.LinkPosition(local.Messages[^2].Serial)));
+        w.Until("合并组第一张卡片跳到 Slide", () => !ChatVisible && focus?.Raw == "5-1[4:2]");
+        w.Do(() =>
+        {
+            Switch(4);
+            w.Press(Key.F8);
+        });
+        w.Until("切换难度后继续浏览链接", () => ChatTyping && chatDrawer!.Y < 1);
         w.Do(() =>
         {
             w.Click(dockChat!.LinkPosition(local.Messages.Single(m => m.Link?.Id == selectedId).Serial));
@@ -303,6 +389,8 @@ public partial class Studio
         w.Until("向上翻看历史聊天记录", () => !dockChat!.AtBottom);
         w.Do(() => local.Say("收到，稍后再试听。"));
         w.Until("阅读历史时保留未读且不跳到底部", () => lastUnread == 1 && !dockChat!.AtBottom);
+        w.Do(() => dockChat!.ScrollIntoGroup());
+        w.Until("阅读合并长记录的中段仍显示发言人和时间", () => dockChat!.ReadingGroup);
         w.Shot("history");
         w.Do(() => w.Click(new(W - 84, H - 91)));
         w.Until("点击最新消息返回底部并标记已读", () => lastUnread == 0 && dockChat!.AtBottom);

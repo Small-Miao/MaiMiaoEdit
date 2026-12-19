@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612192256_chat_grouping](2026-12/202612192256_chat_grouping/task.md) · 聊天栏和房间面板的连续消息合并、滚动署名与秒级时间。
+
 - [202612192105_portable_chart](2026-12/202612192105_portable_chart/task.md) · Windows 便携谱面包、拖放、可选素材和审阅记录。
 
 - [202612191843_chart_review](2026-12/202612191843_chart_review/task.md) · Review 新版编辑、双盘对照、逐项恢复、批注线程与审阅文件。

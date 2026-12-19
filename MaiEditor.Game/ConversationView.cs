@@ -1,5 +1,5 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// 对应 osu!lazer 的 MatchChatDisplay、ChatLine 与 ChatTextBar，频道改为本机房间，不接入 osu! 在线服务。
+// 对应 osu!lazer 的 MatchChatDisplay、DrawableChannel、ChatLine 与 ChatTextBar，频道改为本机房间，不接入 osu! 在线服务。
 #if !ANDROID
 using System.Globalization;
 using osu.Framework.Allocation;
@@ -31,8 +31,11 @@ public partial class Studio
         bool reflow;
         readonly OsuScrollContainer scroll = new() { RelativeSizeAxes = Axes.Both };
         readonly Container messages = new() { RelativeSizeAxes = Axes.X };
-        readonly Dictionary<long, Container> entries = [];
-        readonly Dictionary<long, QuietAction> links = [];
+        Dictionary<long, MessageRow> entries = [];
+        IReadOnlyList<ChatLine>? rendered;
+        MessageRow? leading;
+        float lastTop;
+        double? restoreScroll;
         readonly QuietAction latest, share;
         readonly Container empty;
         readonly OsuSpriteText? count;
@@ -43,7 +46,6 @@ public partial class Studio
         float contentHeight;
         public double MessageOffset => scroll.Current;
         public bool AtBottom => scroll.Current >= messages.Height - scroll.DrawHeight - 3;
-
 
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
         {
@@ -155,51 +157,191 @@ public partial class Studio
             if (drawer && onlyLinks && !withNote) app.chatDrawer?.Filter(false);
             endRequested = true;
         }
-        public Vector2 LinkPosition(long id)
+        // DrawableChannel 每个自然分钟显示一次时间。房间还按成员编号合并同一分钟内的连续发言。
+        enum Start { Continuation, Sender, Minute, Day }
+
+        static Start Group(ChatLine? previous, ChatLine current)
         {
-            var item = links[id];
-            return app.stage.ToLocalSpace(item.ToScreenSpace(item.Size / 2));
+            if (previous == null) return Start.Day;
+            if (previous.Sent / 60000 != current.Sent / 60000)
+                return Local(previous).Date == Local(current).Date ? Start.Minute : Start.Day;
+            return previous.Member == current.Member ? Start.Continuation : Start.Sender;
         }
 
-        Container Line(ChatLine chat)
+        static DateTime Local(ChatLine line) => DateTimeOffset.FromUnixTimeMilliseconds(line.Sent).LocalDateTime;
+
+        sealed partial class MessageRow : Container
         {
-            var tint = app.MemberColour(chat.Member);
-            var row = new Container { Width = width - 14 };
-            var time = DateTimeOffset.FromUnixTimeMilliseconds(chat.Sent).LocalDateTime.ToString("HH:mm", CultureInfo.InvariantCulture);
-            row.Add(UiText(time, 15, 15, 14, PaletteHex(chatColours.Foreground1)));
-            row.Add(UiText(chat.Name + (chat.Member == client.Id ? "  ·  我" : ""), 68, 15, 16, tint, true, drawer ? 169 : 115));
-            int x = drawer ? 252 : 191;
-            int remaining = width - x - 30;
-            int top = 3;
-            var parts = WrapText(chat.Text, (int)(remaining / 9.4));
-            foreach (var part in parts)
+            public readonly ChatLine Line;
+            public readonly Start Heading;
+            public readonly QuietAction? Link;
+            public readonly OsuSpriteText TimeLabel, Author;
+            readonly string minute, exact;
+            readonly float baseline;
+            readonly Fill shade;
+            bool leading;
+            public float ContentY => Y + baseline;
+            public bool Shaded
             {
-                var text = UiText(part, x, top + 11, 16, bright);
-                text.Font = OsuFont.Inter.With(size: 16);
-                row.Add(text);
-                top += 24;
+                get => shade.Alpha > 0;
+                set => shade.Alpha = value ? .045f : 0;
             }
-            if (chat.Link != null || chat.Review != null)
+
+            public MessageRow(ConversationView view, ChatLine line, Start heading)
             {
-                bool audit = chat.Review != null;
-                string caption = audit ? ReviewCaption(chat.Review!) : LinkCaption(chat.Link!);
-                var link = new QuietAction(caption, x - 3, top + 2, remaining + 6, 34, () => Run(() =>
+                Line = line;
+                Heading = heading;
+                Width = view.width - 14;
+                int x = view.drawer ? 226 : 191;
+                int remaining = view.width - x - 30;
+                var sent = Local(line);
+                minute = sent.ToString("HH:mm", CultureInfo.InvariantCulture);
+                exact = sent.ToString("HH:mm:ss", CultureInfo.InvariantCulture);
+
+                int day = heading == Start.Day ? 28 : 0;
+                if (day > 0)
                 {
-                    parent?.Close();
-                    app.CloseChat();
-                    if (audit) app.RequestReview(chat.Review!);
-                    else app.OpenNoteLink(chat.Link!);
-                }), audit ? FontAwesome.Solid.CodeBranch : FontAwesome.Solid.Link, audit ? accent : linkColour, 16);
-                link.Active = true;
-                row.Add(link);
-                links[chat.Serial] = link;
-                top += 40;
+                    Add(Block(14, 14, x - 150, 1, light, .28f));
+                    var date = UiText(sent.ToString("yyyy 年 M 月 d 日", CultureInfo.InvariantCulture), x - 14, 14, 14, light, true);
+                    date.Origin = Anchor.CentreRight;
+                    Add(date);
+                    Add(Block(x, 14, remaining, 1, light, .28f));
+                }
+                Add(shade = Block(6, day, Width - 12, 1, light, 0));
+                int top = day + (heading == Start.Continuation ? 1 : 5);
+                var parts = WrapText(line.Text, (int)(remaining / 9.4));
+                baseline = top + (parts.Length == 0 ? 18 : 12);
+                TimeLabel = UiText(minute, 74, baseline, 15, PaletteHex(chatColours.Foreground1));
+                var name = line.Name + (line.Member == view.client.Id ? "  ·  我" : "");
+                Author = UiText(name, x - 14, baseline, 17, view.app.MemberColour(line.Member), true, x - 97);
+                TimeLabel.Origin = Author.Origin = Anchor.CentreRight;
+                Add(TimeLabel);
+                Add(Author);
+
+                foreach (var part in parts)
+                {
+                    var text = UiText(part, x, top + 12, 18, bright);
+                    text.Font = OsuFont.Inter.With(size: 18);
+                    Add(text);
+                    top += 24;
+                }
+                if (line.Link != null || line.Review != null)
+                {
+                    bool audit = line.Review != null;
+                    string caption = audit ? ReviewCaption(line.Review!) : LinkCaption(line.Link!);
+                    Link = new QuietAction(caption, x - 3, top + 1, Math.Min(remaining + 6, 422), 34, () => view.OpenLink(line),
+                        audit ? FontAwesome.Solid.CodeBranch : FontAwesome.Solid.Link, audit ? accent : "88D9FF", 17) { Active = true };
+                    Add(Link);
+                    top += 37;
+                }
+                Height = top + (heading == Start.Continuation ? 1 : 5);
+                shade.Height = Height - day;
+                SetLeading(false, 0);
             }
-            row.Height = Math.Max(37, top + 9);
-            row.Add(Block(16, row.Height - 1, width - 42, 1, bright, .055f));
-            return row;
+
+            // 翻到一组消息中间时，读者仍能在首个可见行左侧看到署名。
+            public void SetLeading(bool visible, float offset)
+            {
+                leading = visible;
+                TimeLabel.Y = Author.Y = Math.Clamp(offset + 12, baseline, Height - 10);
+                Author.Alpha = visible || Heading != Start.Continuation ? 1 : 0;
+                TimeLabel.Alpha = IsHovered || ShowTime ? 1 : 0;
+            }
+
+            bool ShowTime => leading || Heading is Start.Minute or Start.Day;
+
+            protected override bool OnHover(HoverEvent e)
+            {
+                TimeLabel.Text = exact;
+                TimeLabel.Alpha = 1;
+                return false;
+            }
+
+            protected override void OnHoverLost(HoverLostEvent e)
+            {
+                TimeLabel.Text = minute;
+                TimeLabel.Alpha = ShowTime ? 1 : 0;
+                base.OnHoverLost(e);
+            }
         }
-        const string linkColour = "88D9FF";
+
+        void OpenLink(ChatLine line) => Run(() =>
+        {
+            parent?.Close();
+            app.CloseChat();
+            if (line.Review != null) app.RequestReview(line.Review);
+            else if (line.Link != null) app.OpenNoteLink(line.Link);
+        });
+
+        void ArrangeMessages(IReadOnlyList<ChatLine> list)
+        {
+            var last = list.LastOrDefault();
+            if (AtBottom || serial == 0 || (last?.Member == client.Id && last.Serial != serial))
+                endRequested = true;
+
+            // 以视口中的消息编号为锚。裁去最旧的一条时，新首行会补上日期、时间和署名，不能只减去旧行高度。
+            var anchor = endRequested ? null : RowAt(restoreScroll ?? scroll.Current);
+            leading?.SetLeading(false, 0);
+            leading = null;
+            double anchorOffset = (anchor?.ContentY ?? 0) - (restoreScroll ?? scroll.Current);
+            restoreScroll = null;
+            var next = new Dictionary<long, MessageRow>(list.Count);
+            ChatLine? previous = null;
+            float y = 5;
+            bool shaded = false;
+            foreach (var line in list)
+            {
+                if (onlyLinks && line.Link == null && line.Review == null) continue;
+                if (next.ContainsKey(line.Serial)) continue;
+                var start = Group(previous, line);
+                entries.TryGetValue(line.Serial, out var row);
+                if (previous == null) shaded = row?.Shaded ?? false;
+                else if (start != Start.Continuation) shaded = !shaded;
+                if (reflow || row == null || row.Line != line || row.Heading != start)
+                {
+                    row = new MessageRow(this, line, start);
+                    messages.Add(row);
+                }
+                else entries.Remove(line.Serial);
+                row.Shaded = shaded;
+                row.Y = y;
+                y += row.Height;
+                next[line.Serial] = row;
+                previous = line;
+            }
+            foreach (var stale in entries.Values) messages.Remove(stale, true);
+            entries = next;
+            if (anchor != null && next.TryGetValue(anchor.Line.Serial, out var retained))
+            {
+                var target = retained.ContentY - anchorOffset;
+                if (Math.Abs(target - scroll.Current) > .5) restoreScroll = target;
+            }
+            contentHeight = y + 5;
+            rendered = list;
+            serial = last?.Serial ?? 0;
+            reflow = false;
+        }
+
+        MessageRow? RowAt(double position)
+        {
+            if (rendered == null) return null;
+            for (int i = 0; i < rendered.Count; i++)
+                if (entries.TryGetValue(rendered[i].Serial, out var row) && row.Y + row.Height > position)
+                    return row;
+            return null;
+        }
+
+        void UpdateLeadingRow()
+        {
+            // 视口顶部剩余空间不足一行时，将时间和署名移交给下一条。
+            var top = (float)scroll.Current;
+            if (leading != null && lastTop == top) return;
+            lastTop = top;
+            var first = RowAt(top + 20);
+            if (leading != first) leading?.SetLeading(false, 0);
+            leading = first;
+            if (first != null) first.SetLeading(true, top - first.Y);
+        }
 
         protected override void Update()
         {
@@ -207,7 +349,6 @@ public partial class Studio
             if (app.roomClient != client) return;
             if (Active && !Input.HasFocus && Input.Text != app.chatDraft) Input.Text = app.chatDraft;
             var list = client.Messages;
-            var last = list.LastOrDefault()?.Serial ?? 0;
             if (count != null) count.Text = client.Online ? $"{client.Lobby?.Members.Length} 在线" : "重连中";
             var note = app.focus;
             bool canShare = note != null && client.Online && !app.EditingGesture && app.sentEdit == default;
@@ -220,43 +361,7 @@ public partial class Studio
             }
             hint.Text = client.Online ? "本房间保留最近 100 条消息" : "连接中断，草稿已保留";
             if (canShare) share.Title.Text = $"附带 {note!.Kind} 发送    ·    {Stamp(note.Time)}";
-            float viewport = DrawHeight - header - footer;
-            bool atEnd = scroll.Current > messages.Height - viewport - 16;
-            if (reflow)
-            {
-                messages.Clear();
-                links.Clear();
-                entries.Clear();
-                serial = 0;
-                reflow = false;
-            }
-            if (last != serial)
-            {
-                if (atEnd || serial == 0 || list.LastOrDefault()?.Member == client.Id) endRequested = true;
-                serial = last;
-                float removed = 0;
-                foreach (var id in entries.Keys.Where(i => list.Count == 0 || i < list[0].Serial).ToArray())
-                {
-                    removed += entries[id].Height;
-                    messages.Remove(entries[id], true);
-                    entries.Remove(id);
-                    links.Remove(id);
-                }
-                float y = 10;
-                foreach (var m in list)
-                {
-                    if (onlyLinks && m.Link == null && m.Review == null) continue;
-                    if (!entries.TryGetValue(m.Serial, out var row))
-                    {
-                        entries[m.Serial] = row = Line(m);
-                        messages.Add(row);
-                    }
-                    row.Y = y;
-                    y += row.Height;
-                }
-                contentHeight = y + 5;
-                if (!endRequested && removed > 0) scroll.ScrollTo(Math.Max(0, scroll.Current - removed), false);
-            }
+            if (reflow || rendered != list) ArrangeMessages(list);
             empty.Alpha = entries.Count == 0 ? 1 : 0;
         }
 
@@ -276,6 +381,10 @@ public partial class Studio
                 scroll.ScrollTo(scroll.ScrollableExtent, false);
                 endRequested = false;
             }
+            else if (restoreScroll is double target)
+                scroll.ScrollTo(Math.Clamp(target, 0, scroll.ScrollableExtent), false);
+            restoreScroll = null;
+            UpdateLeadingRow();
             if (Active && AtBottom && !onlyLinks) app.chatRead = serial;
             latest.Alpha = !AtBottom && entries.Count > 0 ? 1 : 0;
         }

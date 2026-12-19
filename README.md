@@ -34,7 +34,7 @@
 
 </details>
 
-**两人一起改谱**　房主打开谱面，在 **协作** 中选择网卡和分享范围，再复制一次性邀请。对方从起始页点 **加入协作**。房主批准后，两人可以在同一难度编辑不同物件。用 <kbd>F8</kbd> 打开底部聊天，选中一个 Note 即可附带位置发送。点击卡片会跳到同一物件。
+**两人一起改谱**　房主打开谱面，在 **协作** 中选择网卡和分享范围，再复制一次性邀请。对方从起始页点 **加入协作**。房主批准后，两人可以在同一难度编辑不同物件。用 <kbd>F8</kbd> 打开底部聊天。同一分钟内的连续发言共用署名，悬停可查看秒数。选中一个 Note 即可附带位置发送，点击卡片跳到对应物件。
 
 **独立审阅一段**　在 **Review** 中选择原稿，在新版直接修改。按住 <kbd>Tab</kbd> 临时对照，或选 **并排** 同步播放。按 <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>M</kbd> 写批注。保存为 `.maireview` 就能把两个版本和讨论一起交给对方。
 
@@ -43,7 +43,7 @@
 <details>
 <summary><b>查看聊天、批注与光标设置</b></summary>
 
-![按 F8 从底部展开聊天，跳转到对方分享的 Tap 或 Slide](helloagents/wiki/images/room-chat.png)
+![按 F8 展开聊天，同一人连续发送的 Slide 和 Hold 卡片共用署名](helloagents/wiki/images/room-chat.png)
 
 ![在右侧回复批注，左侧新版可以继续编辑](helloagents/wiki/images/review-thread.png)
 
