@@ -28,7 +28,7 @@ public partial class Studio
             Safe(UpdateObjectDrag);
         ShellFrame();
         rulerMarks.Clear();
-        if (chart.Alpha != null) rulerMarks.AddRange(GroupMarkers(false));
+        if (chart.Alpha != null) rulerMarks.AddRange(GroupMarkers());
         if (cfg.Ticks)
         {
             for (int i = 0; i < EditMap.Tempos.Count; i++)

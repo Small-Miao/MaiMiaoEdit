@@ -184,7 +184,11 @@ Design 从主谱或叠加流的变速记录直接查找事件 BPM。AlphaReader 
 
 ## 底部概览和 F5
 
-NoteTracks.TimingChanges 合并相同时刻的 BPM 声明，取最后一项，只在与上一时刻不同的位置绘制青线。首个基准、重复 BPM、普通物件及循环区间均不画标记。`GroupMarkers` 根据缩放合并屏幕上过近的节点，菱形与普通事件圆点分别保留命中区域。菱形按流编号调用 `ChooseStream` 并定位，合并节点仅显示该组候选流。同一时刻的普通事件可点击圆点轮换。白色指针和定位、A/B 循环保持可用。
+上方标尺的 `GroupMarkers` 按缩放合并过近的节点。普通事件圆点和流起点菱形各自保留命中区。单流直接调用 `ChooseStream`，同组多条流交给流选择器。Timing 的事件列表可逐条选择同拍事件。
+
+下方概览将 `AlphaTimeline.Tokens` 的原始时间分别投影到两行纹理。普通事件画在横线上方，叠加流起点在下方。同像素的线可以自然重叠，两个区域互不覆盖。仅在标记来源、音轨时长或实际像素宽度变化时重新上传。概览没有事件命中区，点击和拖动只按指针位置定位。白色播放头最后绘制，A/B 循环行为不变。
+
+`NoteTracks.TimingChanges` 在同一时刻取最后一条 BPM 声明，仅在 BPM 发生变化时在横线上方绘制较长的青线。首个基准、重复 BPM、普通物件及循环区间均不画标记。
 
 AutoPreview 按谱面建立累计判定表，按当前时间二分查询。Hold 和 Touch Hold 在结束时计数，Slide 星头计一次，隐藏头跳过，每条分支独立在终点结算。Break 单独统计，假物件、噪域、地雷和纯展示轨迹不计入。F5 左下显示自动 Critical Perfect、其余判定与 Fast/Late、播放时间。右下显示物件进度和 AUTO 模式。FiNALE 和 DELUXE 参照 MajdataView 的 ObjectCounter.cs，基本权重依次为 Tap 1、Hold 2、Slide 3、Touch 1、Break 5，FiNALE 的 Break 额外加 100 分，DELUXE 的 Break 全部完成额外加 1 个百分点。此处为自动演示的累计数据，不记录玩家成绩。
 

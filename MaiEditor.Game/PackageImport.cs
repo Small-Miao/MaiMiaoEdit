@@ -25,6 +25,7 @@ public partial class Studio
             ReleaseAlphaAudio();
             ClearAlphaImages();
             comboNumber.Glyphs?.Dispose();
+            summaryTicks?.Dispose();
         }
         base.Dispose(isDisposing);
     }

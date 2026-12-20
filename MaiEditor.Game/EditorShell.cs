@@ -157,10 +157,12 @@ public partial class Studio
         Box(0, H - 50, 150, 50, panel);
         Box(150, H - 50, summaryW, 50, ink);
         Box(150, H - 26, summaryW, 1, "45534D");
-        foreach (double t in timingChanges)
-            if (t >= 0 && t <= Duration)
-                Box(150 + (float)(summaryW * t / Duration), H - 44, 2, 38, pink);
-        Box(150 + (float)(summaryW * Time / Duration), H - 50, 2, 50, bright);
         AlphaSummary();
+        double duration = Duration;
+        float tickWidth = 1 / stage.Scale.X;
+        foreach (double t in timingChanges)
+            if (t >= 0 && t <= duration)
+                Box(150 + Math.Min(summaryW - tickWidth, (float)(summaryW * t / duration)), H - 48, tickWidth, 21, cyan);
+        Box(150 + (float)(summaryW * Time / duration), H - 50, 2, 50, bright);
     }
 }

@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612201920_overview_ticks](2026-12/202612201920_overview_ticks/task.md) · 全曲进度条分区，事件在上、叠加流起点在下，点击和拖动仅定位。
+
 - [202612201906_note_skin_styles](2026-12/202612201906_note_skin_styles/task.md) · 经典与 maimai DX 物件皮肤、即时预览和桌面发布。
 
 - [202612201542_alpha_parity](2026-12/202612201542_alpha_parity/task.md) · v0.14.0 的 Alpha 语法、噪域着色器、物件和演出效果检查。

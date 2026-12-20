@@ -1,4 +1,6 @@
 using MajdataCore;
+using osu.Framework.Graphics.Rendering;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace MaiEditor;
 
@@ -39,30 +41,26 @@ public partial class Studio
     static string EventColour(AlphaToken item) => item.Directive.kind == EditorDirectiveKind.SectionColor
         ? item.Directive.color : EventTint(item.Name);
 
-    // 两种时间轴使用相同的分组规则。叠加流和普通事件各自保留命中区域，
-    // 不能让同拍排在前面的字幕、变速等遮住流入口，也不能让缩小时相邻的流消失。
+    // 只有上方标尺合并相邻命中区。同拍的普通事件与叠加流仍能分别操作。
     readonly record struct MarkerGroup(float X, AlphaToken[][] Source, int First, int End,
-        AlphaToken? Event, int Events, AlphaToken? Stream, int Streams, bool Selected, bool Active)
+        AlphaToken? Event, int Events, AlphaToken? Stream, int Streams, bool Active)
     {
-        public AlphaToken[] Items(bool streams) => Source[First..End].SelectMany(set => set)
-            .Where(t => (t.Name == "叠加流") == streams).ToArray();
+        public AlphaToken[] StreamItems() => Source[First..End].SelectMany(set => set)
+            .Where(t => t.Name == "叠加流").ToArray();
     }
 
-    IEnumerable<MarkerGroup> GroupMarkers(bool overview)
+    IEnumerable<MarkerGroup> GroupMarkers()
     {
         if (chart.Alpha is not { Markers.Length: > 0 } alpha) yield break;
         var marks = alpha.Markers;
-        float Position(double time) => overview
-            ? Math.Clamp(150 + (float)(summaryW * time / Duration), 154, 150 + summaryW - 4) : Tx(time);
         for (int i = 0; i < marks.Length;)
         {
-            double time = marks[i][0].Time;
-            float x = Position(time);
-            if (overview ? time < 0 : x < trackGutter) { i++; continue; }
-            if (overview ? time > Duration : x > timelineW) yield break;
+            float x = Tx(marks[i][0].Time);
+            if (x < trackGutter) { i++; continue; }
+            if (x > timelineW) yield break;
             int first = i, events = 0, streams = 0;
             AlphaToken? ordinary = null, stream = null;
-            bool chosen = false, active = false;
+            bool active = false;
             do
             {
                 foreach (var token in marks[i++])
@@ -73,18 +71,16 @@ public partial class Studio
                         streams++;
                         active |= page == 1 && composeStream == token.Stream;
                     }
-                    else if (overview || page != 3)
+                    else if (page != 3)
                     {
                         ordinary ??= token;
                         events++;
-                        chosen |= eventsTab && page == 2 && eventPosition == token.Position;
                     }
                 }
             }
-            while (i < marks.Length && (!overview || marks[i][0].Time <= Duration) &&
-                Position(marks[i][0].Time) - x < (overview ? 10 : streams > 0 && events > 0 ? 28 : 14));
+            while (i < marks.Length && Tx(marks[i][0].Time) - x < (streams > 0 && events > 0 ? 28 : 14));
             if (events != 0 || streams != 0)
-                yield return new(x, marks, first, i, ordinary, events, stream, streams, chosen, active);
+                yield return new(x, marks, first, i, ordinary, events, stream, streams, active);
         }
     }
 
@@ -95,17 +91,14 @@ public partial class Studio
 #endif
         ;
 
-    void StreamMarker(MarkerGroup group, float y, bool overview)
+    void StreamMarker(MarkerGroup group, float y)
     {
         float x = group.X;
-        bool mixed = group.Events > 0;
-        float half = overview ? 5 : 7;
-        float top = overview ? (mixed ? H - 37 : H - 50) : NoteTracks.MenuHeight;
-        float height = overview ? (mixed ? 10 : 21) : NoteTracks.RulerHeight;
+        const float half = 7, top = NoteTracks.MenuHeight, height = NoteTracks.RulerHeight;
         bool enabled = CanPickMarker && page is 1 or 2 or 3;
         bool hover = enabled && Over(x - half, top, half * 2, height);
         string colour = group.Active ? bright : cyan;
-        float side = overview ? 7 : hover || group.Active ? 10 : 8;
+        float side = hover || group.Active ? 10 : 8;
         Draw(renderer.WhitePixel, x, y, side + 2, side + 2, ink, 1, 45);
         Draw(renderer.WhitePixel, x, y, side, side, colour, hover || group.Active ? 1 : .86f, 45);
         if (group.Streams > 1) Dot(x, y, 2, ink);
@@ -113,56 +106,67 @@ public partial class Studio
         Hit(x - half, top, half * 2, height, () =>
         {
             if (group.Streams == 1) ChooseStream(group.Stream!.Stream, true);
-            else OpenStreamBrowser(group.Items(true), new(x, y));
+            else OpenStreamBrowser(group.StreamItems(), new(x, y));
         });
         if (!hover) return;
         string title = group.Streams == 1 ? StreamCaption(group.Stream!.Stream) : $"{group.Streams} 条叠加流";
-        float left = overview ? Math.Clamp(x - 70, 6, W - 166) : x + 202 < timelineW ? x + 36 : x - 168;
-        float labelY = overview ? H - 88 : NoteTracks.Top + 2;
+        float left = x + 202 < timelineW ? x + 36 : x - 168;
+        float labelY = NoteTracks.Top + 2;
         Box(left, labelY, 160, 28, ink, .98f, 5);
         Label(title, left + 12, labelY + 14, 15, colour, true, false, 136);
     }
 
-    // 上沿显示事件与流起点。混合标记的上半是事件，下半是流，进度条底部留给拖动。
-    void AlphaSummary()
+    // 全曲概览用两行像素保存细线。每个词元独立投影，不扩大间距或注册点击区域。
+    // 同一像素内的线自然覆盖，分界线上下互不遮挡。
+    static void PaintSummaryTicks(List<AlphaToken> tokens, double duration, Span<Rgba32> pixels)
     {
-        if (summaryW < 20) return;
-        foreach (var mark in GroupMarkers(true))
+        int width = pixels.Length / 2;
+        pixels.Clear();
+        foreach (var token in tokens)
         {
-            float x = mark.X;
-            if (mark.Stream != null) StreamMarker(mark, H - (mark.Event == null ? 42 : 32), true);
-            if (mark.Event is not { } item) continue;
-            float h = mark.Stream == null ? 21 : 13;
-            bool hover = CanPickMarker && Over(x - 5, H - 50, 10, h);
-            string colour = EventColour(item);
-            Box(x - 1, H - 41, 2, mark.Stream == null ? 13 : 4, colour, hover || mark.Selected ? 1 : .65f);
-            Dot(x, H - 42, hover || mark.Selected ? 5 : 4, colour);
-            if (mark.Events > 1) Dot(x, H - 42, 1.8f, ink);
-            if (!CanPickMarker) continue;
-            Hit(x - 5, H - 50, 10, h, () => SelectSummaryEvent(mark.Items(false)));
-            if (!hover) continue;
-            float left = Math.Clamp(x - 125, 150, Math.Max(150, 150 + summaryW - 250));
-            string title = AlphaWorkbench.NameOf(item.Name) + (mark.Events > 1 ? $"   +{mark.Events - 1}" : "");
-            Box(left, H - 91, 250, 36, panel, .99f, 6);
-            Label(title, left + 14, H - 73, 17, colour, true, false, 115);
-            Label(Stamp(item.Time), left + 138, H - 73, 16, bright, true, false, 100);
+            if (!(token.Time >= 0 && token.Time <= duration)) continue;
+            int x = Math.Min(width - 1, (int)(token.Time / duration * width));
+            if (token.Name == "叠加流")
+                pixels[width + x] = Rgba32.ParseHex(cyan);
+            else
+                pixels[x] = Rgba32.ParseHex(EventColour(token));
         }
     }
 
-    void SelectSummaryEvent(AlphaToken[] group)
+    Texture? summaryTicks, eventTicks, streamTicks;
+    AlphaToken[][]? summarySource;
+    double summaryDuration;
+
+    void AlphaSummary()
     {
-        if (group.Length == 0) return;
-        int index = page == 2 && eventsTab ? Array.FindIndex(group, t => t.Position == eventPosition) : -1;
-        var target = group[(index + 1) % group.Length];
-        if (Playing) Toggle();
-        page = 2;
-        eventsTab = true;
-        eventGroup = 0;
-        eventQuery = "";
-        FilterEvents();
-        eventPosition = target.Position;
-        eventScroll = Math.Max(0, Array.IndexOf(filteredEvents, target) - 5);
-        Seek(target.Time);
+        if (summaryW < 1 || chart.Alpha is not { Tokens.Count: > 0 } alpha)
+        {
+            summarySource = null;
+            return;
+        }
+
+        // 大谱有数万条事件。只在谱面、音轨时长或实际显示宽度改变时重新上传。
+        int width = Math.Clamp((int)MathF.Round(summaryW * stage.Scale.X), 1, renderer.MaxTextureSize);
+        double duration = Duration;
+        if (summaryTicks == null || summaryTicks.Width != width)
+        {
+            summaryTicks?.Dispose();
+            summaryTicks = renderer.CreateTexture(width, 2, true, TextureFilteringMode.Nearest);
+            eventTicks = summaryTicks.Crop(new(0, 0, width, 1));
+            streamTicks = summaryTicks.Crop(new(0, 1, width, 1));
+            summarySource = null;
+        }
+        if (summarySource != alpha.Markers || summaryDuration != duration)
+        {
+            var upload = new ArrayPoolTextureUpload(width, 2);
+            PaintSummaryTicks(alpha.Tokens, duration, upload.RawData[..(2 * width)]);
+            summaryTicks.SetData(upload);
+            summarySource = alpha.Markers;
+            summaryDuration = duration;
+        }
+        float centreX = 150 + summaryW / 2f;
+        Draw(eventTicks!, centreX, H - 36, summaryW, 16, bright, .85f);
+        Draw(streamTicks!, centreX, H - 15, summaryW, 16, bright, .85f);
     }
 
     readonly List<MarkerGroup> rulerMarks = [];
@@ -189,7 +193,7 @@ public partial class Studio
             float x = mark.X;
             if (mark.Stream != null)
             {
-                StreamMarker(mark, y, false);
+                StreamMarker(mark, y);
                 x += x + 21 < timelineW ? 14 : -14;
             }
             if (mark.Event is not { } item) continue;

@@ -1,6 +1,7 @@
 #if !ANDROID
 using osuTK.Input;
 using MajdataEdit;
+using SixLabors.ImageSharp.PixelFormats;
 
 namespace MaiEditor;
 
@@ -273,10 +274,18 @@ public partial class Studio
         w.Do(() => { w.Press(Key.Z, true); w.Press(Key.Z, true); });
         w.Until("撤销剪切和粘贴", () => doc.Text == before && !modal);
         w.Do(() => w.Click(new(154, H - 42)));
-        w.Until("下方进度条标记打开 Timing 事件表", () => eventsTab && page == 2 && eventPosition == chart.Alpha!.Tokens[0].Position);
+        w.Until("Design 底部只按鼠标位置定位，不跳转事件表", () => page == 3 && alphaDesk == null &&
+            Math.Abs(Time - 4 * Duration / summaryW) < 1 && doc.Text == before);
+        w.Do(() => { page = 2; eventsTab = true; eventGroup = 0; eventQuery = ""; FilterEvents(); });
+        w.Until("Timing 事件表列出同拍的多个事件", () => page == 2 && eventsTab && filteredEvents.Length > 1);
+        w.Do(() => w.Click(new(108, 240 + extraY / 2)));
+        w.Until("事件表可单独选择首个事件", () => eventPosition == chart.Alpha!.Tokens[0].Position);
         w.Shot("events");
         w.Do(() => w.Click(new(154, H - 42)));
-        w.Until("重复点击切换同拍事件", () => eventPosition == chart.Alpha!.Tokens[1].Position);
+        w.Until("重复点击概览不切换同拍事件", () => eventPosition == chart.Alpha!.Tokens[0].Position &&
+            Math.Abs(Time - 4 * Duration / summaryW) < 1);
+        w.Do(() => w.Click(new(108, 282 + extraY / 2)));
+        w.Until("事件表仍可切换同拍事件", () => eventPosition == chart.Alpha!.Tokens[1].Position);
         w.Do(() => w.Click(new(108, 797 + extraY / 2)));
         w.Until("选择 SV 预览不改文档", () => alphaDesk is { CanApply: true, Raw: "<SV*2>" } && doc.Text == before);
         w.Shot("sv");
@@ -439,12 +448,14 @@ public partial class Studio
                 "@{16}<COLOR*00BBFF><ANGLE*45>,(240)<SIZE*0.8>" + new string(',', 127) + "\n", 6393)) +
                 "<TEXT*(\"测试\",4:1)><NEON*(0.1,0.3,0.15,1)><JLINE*77FFD9><COMBODISPLAY*(Combo)>1,E";
         DesignRow[] rows = [];
+        Texture? overview = null;
         void ClickTab(float fraction) => w.Click(new(W - 10 - tabs.DrawWidth * fraction, 20));
         w.Do(() => StartDocument(new Document(source), null, 1));
         w.Until("多流谱面已在 Compose 就绪", () => page == 1 && composeStream == allStreams && tabs.DrawWidth > 0);
         w.Do(() =>
         {
             designOffset = 0;
+            overview = summaryTicks;
             timer.Restart();
             ClickTab(.56f);
         });
@@ -464,6 +475,10 @@ public partial class Studio
         w.Until("滚动事件轨道后复用分行结果", () => designOffset == 1 && rows == designRowsCache);
         w.Do(() => Seek(Duration * .75));
         w.Shot("design");
+        w.Do(() => w.Check(overview != null && overview == summaryTicks && summarySource == chart.Alpha!.Markers &&
+            pool.Take(used).Count(s => s.Texture == eventTicks || s.Texture == streamTicks) == 2 &&
+            !clicks.Any(c => c.bounds.IntersectsWith(new D.RectangleF(150, H - 50, summaryW, 50))),
+            "切页和定位复用概览，两行标记合计两个精灵，无独立点击区域"));
         w.Do(() => { Seek(0); w.Press(Key.A, true); });
         w.Until("全选保留每个源事件，重合的选区描边有界", () => designSelection.Count == rows.Sum(r => r.Clips.Length) &&
             visibleSelection.Count == designSelection.Count && designOutlines.Count <= designRows * (trackWidth / 6 + 2));
@@ -908,14 +923,27 @@ public partial class Studio
         w.Do(() => Click(2000));
         w.Until("顶栏叠加流菱形单击切换并定位，同拍普通事件不拦截", () => On(1, 2000));
         w.Until("标尺 BPM 为同拍流与事件让位", () => RulerTextX(Tx(2000)) >= Tx(2000) + 22);
-        w.Do(() => w.Click(new(At(6000), H - 42)));
-        w.Until("底部独立节点也可直达叠加流", () => On(4, 6000));
-        w.Do(() => w.Click(new(At(2000), H - 32)));
-        w.Until("底部混合标记的菱形直达目标", () => On(1, 2000));
-        w.Do(() => w.Click(new(At(2000), H - 42)));
-        w.Until("混合标记的圆点保留普通事件访问", () => page == 2 && eventsTab && eventPosition ==
-            chart.Alpha!.Tokens.Single(t => t.Name == "COLOR").Position);
-        w.Do(() => Seek(4000));
+        w.Do(() =>
+        {
+            var colour = chart.Alpha!.Tokens.Single(t => t.Name == "COLOR");
+            var stream = chart.Alpha.Streams[0];
+            var pixels = new Rgba32[32];
+            PaintSummaryTicks([colour with { Time = 0 }, colour with { Time = 125 }, colour with { Time = 187.5 },
+                stream with { Time = 125 }, stream with { Time = 1000 }, colour with { Time = -1 },
+                stream with { Time = 1001 }], 1000, pixels);
+            w.Check(pixels.Select((pixel, i) => (pixel, i)).Where(p => p.pixel.A != 0).Select(p => p.i)
+                .SequenceEqual([0, 2, 3, 18, 31]), "相邻事件各占一线，同拍流单列在下半区，首尾可见");
+            w.Check(pool.Take(used).Any(s => s.Texture == eventTicks && s.Y + s.Height / 2 < H - 26) &&
+                pool.Take(used).Any(s => s.Texture == streamTicks && s.Y - s.Height / 2 > H - 25),
+                "事件与叠加流分列在分界线上下");
+            w.Click(new(At(6000), H - 15));
+        });
+        w.Until("底部叠加流只定位，不切换正在编辑的流", () => On(1, 6000));
+        w.Do(() => w.Click(new(At(2000) + 3, H - 42)));
+        w.Until("底部事件附近不吸附或切页", () => On(1, 2000 + 3 * Duration / summaryW));
+        w.Do(() => w.Drag(new(At(2000), H - 32), new(At(4000), H - 15)));
+        w.Until("从事件细线拖过分界线只移动播放头", () => On(1, 4000));
+        w.Do(() => { page = 2; eventsTab = true; Seek(4000); });
         w.Do(() => Click(4000));
         w.Until("同拍节点仅列出该拍两条流，Timing 中可选", () => popup is StreamBrowser { Matches: 2, FirstStream: 2 });
         w.Do(() => { w.Press(Key.Number3); w.Press(Key.Enter); });
