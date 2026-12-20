@@ -53,6 +53,7 @@ public partial class Studio
         Scene("original", "<GLITCH*(False)>");
         Scene("flip", "<FLIP*(True,0,False)>");
         Scene("notes-only", "<FLIP*(True,0,True)>");
+        Scene("shake", "<SHAKE*(True,1,18)>", 500);
         Scene("gaussian", "<GAUSSIAN*(True,7)>");
         Scene("glitch", "<GLITCH*(True,1)>");
         Scene("neon", "<NEON*(True,1)>");
@@ -75,6 +76,7 @@ public partial class Studio
             using var original = Shot("original");
             using var flip = Shot("flip");
             using var noteFlip = Shot("notes-only");
+            using var shake = Shot("shake");
             using var blur = Shot("gaussian");
             using var glitch = Shot("glitch");
             using var neon = Shot("neon");
@@ -90,6 +92,9 @@ public partial class Studio
             w.Check(original[x + 40, cy].R > 250 && original[x - 15, cy].R == 0, "基准帧使用测试图实际边界");
             w.Check(flip[x + 40, cy].R < 5 && flip[x + 40, height - cy].R > 250 &&
                 noteFlip[x + 40, cy].R > 250, "全屏和仅音符镜像的作用层不同");
+            int sx = x + (int)Math.Round(width * 19d / 1280), sy = y - (int)Math.Round(height * 3d / 800);
+            w.Check(shake[sx - 1, cy].R < 100 && shake[sx + 1, cy].R > 200 &&
+                shake[sx + 22, sy - 1].R < 100 && shake[sx + 22, sy + 1].R > 200, "抖动与参考帧的像素偏移一致");
             w.Check(blur[x - 3, cy].R is > 43 and < 57 && blur[x - 10, cy].R < 5 && blur[x - 3, y - 3].R < 5,
                 "高斯模糊四个轴向采样，斜角不串色");
             int shifted = 0, colored = 0, postColor = 0, primary = 0;

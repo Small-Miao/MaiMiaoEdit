@@ -6,7 +6,9 @@
 
 `GlassGeometry` 使用固定种子 6173、66 个站点和共享边生成带正背面及厚边的玻璃网格。`GlassMap` 在渲染线程按需建立带深度的两张图，将坐标拆成 16 位保存，反射和透射各用 8 位。暂停时复用参数相同的结果。`sh_AlphaScreen.fs` 先处理屏幕坐标、采样、残影与折射，再处理调色、光圈、闪光和染色。
 
-用桌面程序参数 `--smoke --window --alpha-audit --alpha-effects` 验证。检查读取最终画面，覆盖移位方向、分色、轴向模糊、叠加次序、三种碎裂阶段、噪域镜像及回拖。独立测试窗口在 Windows 的 Direct3D 11、OpenGL 和 Vulkan 上各通过 49 项。
+用桌面程序参数 `--smoke --window --alpha-audit --alpha-effects` 验证。检查读取最终画面，覆盖移位方向、分色、轴向模糊、叠加次序、三种碎裂阶段、噪域镜像及回拖。独立测试窗口在 Windows 的 Direct3D 11、OpenGL 和 Vulkan 上各通过 52 项。
+
+`AlphaShake` 在标准改进噪声的两个固定切片上预计算梯度，采用 [Ken Perlin 的算法](https://cs.nyu.edu/~perlin/noise/) 和 [Unity 的归一化取值](https://discussions.unity.com/t/mathf-perlinnoise-returns-values-outside-the-0-1-range/1640920)。对齐 `ScreenEffectController` 的采样点、相位与方向，用 1280 × 800 的 MajdataViewAlpha v0.6.2 合成录制实测判定圈中心。默认频率 18、强度 1，从 0.5 秒起按 30 fps 采样 45 帧，平均偏差约 0.19 像素，最大约 0.37 像素。断言保留坐标，不提交视频或曲包。
 
 ## Alpha 噪域
 

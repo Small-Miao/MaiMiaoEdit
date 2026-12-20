@@ -33,6 +33,34 @@ internal static class AlphaTests
         check(flipScreen.ScreenMirrorAxis == default && flipScreen["Flip"].Event?.flipNotesOnly == true, "仅镜像物件");
         flipScreen.Seek(1003);
         check(flipScreen.ScreenMirrorAxis == default && flipScreen["Flip"].Event == null, "解除镜像");
+        // 参考版 0.6.2，1280 × 800，0.5 秒起 30 fps。由四个判定圈边界的中点测得。
+        var shake = new AlphaScreen(Read("(120){4}<SHAKE*(True,1,18)>1,,,,,,2,E").Alpha!);
+        (float X, float Y)[] offsets =
+        [
+            (19f, -3f), (-0.5f, 20.5f), (-27f, -11f), (-6.5f, 3f), (14f, -11f),
+            (-13.5f, 16f), (-5.5f, 0f), (2.5f, 16f), (-16.5f, -11f), (-4.5f, -24.5f),
+            (33.5f, -3f), (8.5f, -3.5f), (7f, 15.5f), (13.5f, 19.5f), (-38.5f, -3f),
+            (-13.5f, -10.5f), (11.5f, -19f), (-27f, 11.5f), (-43.5f, 2f), (-33f, -31.5f),
+            (-13.5f, -3f), (-47f, 29f), (-10.5f, 7f), (2.5f, 11f), (20f, 35.5f),
+            (10f, 2.5f), (14.5f, 2.5f), (17f, 19.5f), (21.5f, 14f), (12f, -17.5f),
+            (19f, 8.5f), (10f, 0.5f), (-6.5f, -6f), (6f, 5.5f), (7.5f, -10f),
+            (33.5f, 2.5f), (-10f, -2.5f), (15f, -25.5f), (-38.5f, 4.5f), (-1.5f, -1.5f),
+            (4.5f, -10.5f), (6f, -10.5f), (6f, 3.5f), (-29.5f, -15f), (9.5f, -2f),
+        ];
+        for (int i = 0; i < offsets.Length; i++)
+        {
+            shake.Seek(500 + i * 1000d / 30);
+            var delta = shake.ShakeOffset * new System.Numerics.Vector2(1280, -800)
+                - new System.Numerics.Vector2(offsets[i].X, offsets[i].Y);
+            check(delta.Length() < .5f, $"抖动第 {i} 帧圆心偏差 {delta}");
+        }
+        shake.Seek(500);
+        var direction = new AlphaScreen(Read("(120){4}<SHAKE*(True,1,18,90)>,,<SHAKE*(False)>,E").Alpha!);
+        direction.Seek(500);
+        check(Math.Abs(direction.ShakeOffset.X) < .00001 && Math.Abs(direction.ShakeOffset.Y - shake.ShakeOffset.X) < .00001,
+            "指定角度后沿同一噪声路径投影");
+        direction.Seek(1010);
+        check(direction.ShakeOffset == default, "关闭抖动立即复位");
         int examples = 0;
         foreach (var cmd in AlphaCommandGrammar.Commands)
         {

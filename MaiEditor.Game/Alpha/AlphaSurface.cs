@@ -55,12 +55,6 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
         float Unit(string name) => Math.Clamp(Get(name), 0, 1);
         float Since(string name) => t - (float)(screen[name].Event?.time ?? time);
         var tint = AlphaStyle.ParseColor(screen["Tint"].Event?.color);
-        var (amount, shake) = screen["Shake"];
-        float frequency = shake?.paramA is > 0 ? shake.paramA : 18;
-        float phase = t * frequency;
-        float dx = (.62f * MathF.Sin(phase * 2.3f) + .38f * MathF.Sin(phase * 4.41f)) * amount * .05f;
-        float dy = (.64f * MathF.Cos(phase * 2.7f) + .36f * MathF.Sin(phase * 4.81f)) * amount * .05f;
-        if (shake?.hasDirection == true) (dx, dy) = (dx * MathF.Cos(shake.paramB), dx * MathF.Sin(shake.paramB));
         trail = Unit("Trail") > .001f;
         prepareTrail = !trail && screen.PrepareTrail;
         parameters = new()
@@ -68,7 +62,7 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
             Clock = new Vector4(t, Width / Math.Max(1, Height), Since("Ripple"), Since("Shatter")),
             Optics = new Vector4(Get("Gaussian"), Get("Neon"), trail ? Unit("Trail") : 0, Math.Clamp(Get("Flash"), -1, 1)),
             Tone = new Vector4(Get("Brightness"), Unit("Saturation"), Get("Contrast"), Unit("Rainbow")),
-            Shift = new Vector4(dx, dy, Unit("Glitch"), Unit("TVNoise")),
+            Shift = new Vector4(screen.ShakeOffset.X, screen.ShakeOffset.Y, Unit("Glitch"), Unit("TVNoise")),
             Extra = new Vector4(Unit("RadialBlur"), Unit("Ripple"), Unit("Pixelate"), Math.Clamp(Get("LensDistort"), -1, 1)),
             Glass = new Vector4(Unit("Shatter"), Unit("Split"), Unit("KaleidoscopeBlend"), float.DegreesToRadians(Get("Kaleidoscope"))),
             Tint = new Vector4(tint.X, tint.Y, tint.Z, tint == default ? 0 : Unit("Tint")),

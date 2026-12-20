@@ -57,6 +57,7 @@ public sealed partial class AlphaScreen
     public DiscDisplay InitialDisplay { get; set; } = DiscDisplay.Normal;
     public DiscDisplay Display { get; private set; } = DiscDisplay.Normal;
     public bool PrepareTrail => effects.TryGetValue("Trail", out var track) && track.IsUpcoming((float)Time, .5f);
+    public Vector2 ShakeOffset { get; private set; }
     public Vector2 ScreenMirrorAxis { get; private set; }
     public bool HasEffects => effects.Count != 0;
     public Vector2 Offset { get; private set; }
@@ -70,6 +71,7 @@ public sealed partial class AlphaScreen
             float amount = track.Evaluate((float)Time, out var source);
             sampled[name] = new(amount, source);
         }
+        ShakeOffset = AlphaShake.At((float)Time, this["Shake"]);
         var flip = this["Flip"].Event;
         ScreenMirrorAxis = flip?.flipNotesOnly == false ? MirrorAxis(flip.paramA) : default;
         Offset = Move("Move");
