@@ -14,6 +14,8 @@ public partial class Studio
         captionHits.Clear();
         movePivot = null;
         bool editing = page == 3 && !full;
+        // 字号和阴影偏移按输出像素指定，位置按可见区域归一化。
+        float pixel = 1 / Math.Max(.01f, stage.Scale.X);
         var contents = screen.Text;
         if (editing && !Playing && captionClips.FirstOrDefault(p => designSelection.Contains(p.Value.Token) || designDrag?.Current == p.Value.Token).Key is { } selected)
         {
@@ -23,14 +25,14 @@ public partial class Studio
         foreach (var line in contents)
         {
             var e = line.Caption;
-            float size = e.size > 0 ? Math.Clamp(e.size, 4, 320) : 32;
-            bool center = e.origin == "Center";
+            float size = e.size > 0 ? Math.Clamp(MathF.Round(e.size), 1, 320) : 32;
+            bool center = string.Equals(e.origin, "Center", StringComparison.OrdinalIgnoreCase);
             var origin = new Vector2(e.x, e.y) + (center ? new Vector2(.5f) : Vector2.Zero);
             if (!float.IsFinite(origin.X) || !float.IsFinite(origin.Y) || Math.Abs(origin.X) > 20 || Math.Abs(origin.Y) > 20) continue;
             var pos = origin * captionLayer.Size;
             var color = AlphaStyle.ParseColor(e.color);
             string[] lines = line.Text.Replace("\r", "").Split('\n');
-            if (center) pos.Y -= (lines.Length - 1) * size * .55f;
+            if (center) pos.Y -= (lines.Length - 1) * size * .55f * pixel;
             Vector2 min = new(float.MaxValue), max = new(float.MinValue);
             foreach (var text in lines)
             {
@@ -64,19 +66,20 @@ public partial class Studio
                             t = slot.Text;
                         }
                         t.Origin = center ? Anchor.Centre : Anchor.TopLeft;
-                        t.Position = pass == 0 ? pos + new Vector2(2) : pos;
+                        t.Scale = new(pixel);
+                        t.Position = pass == 0 ? pos + new Vector2(2 * pixel) : pos;
                         t.Colour = pass == 0 ? Color4.Black : new Color4(color.X, color.Y, color.Z, 1);
                         t.Alpha = (pass == 0 ? .85f : color.W) * line.Opacity;
                         if (pass == 1 && editing)
                         {
-                            var extent = t.DrawSize;
+                            var extent = t.DrawSize * pixel;
                             Vector2 a = captionLayer.Position + pos - (center ? extent / 2 : Vector2.Zero);
                             min = Vector2.ComponentMin(min, a);
                             max = Vector2.ComponentMax(max, a + extent);
                         }
                     }
                 }
-                pos.Y += size * 1.1f;
+                pos.Y += size * 1.1f * pixel;
             }
             if (editing && max.X > min.X && captionClips.TryGetValue(e, out var clip))
                 CaptionBounds(clip, min, max);

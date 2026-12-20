@@ -43,6 +43,14 @@ void main(void)
 {
     vec2 uv = wrap(v_TexCoord, v_TexRect);
     vec4 tex = wrappedSampler(uv, v_TexRect, m_Texture, m_Sampler, -0.9);
+    if (options.y > 0.5)
+    {
+        // 框架白像素在图集中的 UV 范围小于一个像素。直接用屏幕坐标确定圆盘边界。
+        float r = length(v_MaskingPosition - tint.zw);
+        float shade = mix(tint.x, tint.y, smoothstep(options.x - 1.0, options.x + 1.0, r));
+        o_Colour = getRoundedColor(vec4(0, 0, 0, shade), uv);
+        return;
+    }
     if (options.z < -0.5) tex = drawAlphaStar(uv);
     if (options.x < -1.5)
     {
@@ -64,12 +72,6 @@ void main(void)
         vec3 rgb = clamp(abs(mod(h * 6.0 + vec3(0, 4, 2), 6.0) - 3.0) - 1.0, 0.0, 1.0);
         tex.rgb *= mix(vec3(1.0), rgb * rgb * (3.0 - 2.0 * rgb), 0.545);
         tex.a *= tint.x * inner * outer;
-    }
-    else if (options.y > 0.5)
-    {
-        vec2 p = (uv - v_TexRect.xy) / max(v_TexRect.zw - v_TexRect.xy, vec2(0.000001)) - 0.5;
-        float r = length(p * vec2(tint.z, 1.0));
-        tex = vec4(0, 0, 0, mix(tint.x, tint.y, smoothstep(tint.w - 0.0015, tint.w + 0.0015, r)));
     }
     else if (options.x >= 0.0 && tint.w > 0.0)
     {

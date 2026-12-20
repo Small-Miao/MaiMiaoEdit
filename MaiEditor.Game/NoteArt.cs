@@ -21,7 +21,7 @@ public partial class Studio
     {
         var custom = LocalImage(skin);
         var texture = custom ?? Skin(name);
-        string sliceKey = custom == null ? name : "alpha:" + skin;
+        string sliceKey = custom == null ? SkinKey(name) : "alpha:" + skin;
         if (!holdSlices.TryGetValue(sliceKey, out var parts))
         {
             Texture Slice(float y, float height) => texture.Crop(new RectangleF(0, y, texture.Width, height), Axes.None);

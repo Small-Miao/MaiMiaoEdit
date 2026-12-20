@@ -29,6 +29,7 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
     [BackgroundDependencyLoader]
     void Load(ShaderManager shaders)
     {
+        buffers.Noise.LoadSkin();
         copy = shaders.Load(VertexShaderDescriptor.TEXTURE_2, FragmentShaderDescriptor.TEXTURE);
         TextureShader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "AlphaScreen");
         noiseShader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "AlphaNoiseComposite");

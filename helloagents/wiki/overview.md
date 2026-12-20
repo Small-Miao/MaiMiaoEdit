@@ -7,10 +7,10 @@
 - [变更记录](../CHANGELOG.md)
 - [历史方案](../history/index.md)
 
-## 桌面版 0.13.1
+## 桌面版 0.14.0
 
-- [Windows 与 Linux 便携包](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.1) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.1/SHA256SUMS.txt)
-- [设计事件、扩展物件与预览](Simai-Alpha.md) · [独立编辑叠加流](Simai-Alpha.md#单独编辑一条叠加流)
+- [Windows 与 Linux 便携包](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.0/SHA256SUMS.txt)
+- [设计事件、扩展物件与预览](Simai-Alpha.md) · [Alpha 兼容性检查](Alpha-audit.md) · [独立编辑叠加流](Simai-Alpha.md#单独编辑一条叠加流)
 
 - [功能介绍](MaiEditor-功能介绍.md) · [谱面包、局域网协作、房间聊天与审阅](协作与审阅.md)
 - [协作实现和验证](../history/2026-12/202612191700_collaborative_editing/task.md) · [审阅](../history/2026-12/202612191843_chart_review/task.md) · [可携带谱面包](../history/2026-12/202612192105_portable_chart/task.md)

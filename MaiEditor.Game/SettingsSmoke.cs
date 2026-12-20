@@ -41,6 +41,8 @@ public partial class Studio
         w.Shot("cursor");
         w.Do(() => w.MouseState(MouseButton.Left, false));
         w.Until("松开光标高亮消退", () => !menuPointer!.Pressing && menuPointer.Highlight.Alpha < .05f);
+        string skinDocument = "";
+        Texture? classic = null;
         double scrolled = 0;
         w.Do(() =>
         {
@@ -51,8 +53,29 @@ public partial class Studio
         {
             scrolled = settingsDrawer!.Scroll.Current;
             w.Check(scrolled > 880 && settingsDrawer.ShowSpeed, $"直接点击物件与流速，当前偏移 {scrolled:0}");
-            w.Wheel(new(365, 516), -3);
+            skinDocument = doc.Text;
+            classic = Skin("tap");
+            w.Check(!cfg.DxSkin, "经典皮肤为默认值");
+            w.Click(new(507, 163));
         }, 760);
+        w.Until("切换到 maimai DX 并刷新预览", () => cfg.DxSkin && settings?.Preview.VisibleObjects > 0 &&
+            Skin("tap") != classic && Skin("tap").Width == classic!.Width);
+        w.Shot("skin-dx");
+        w.Do(() =>
+        {
+            string json = System.Text.Json.JsonSerializer.Serialize(cfg);
+            w.Check(System.Text.Json.JsonSerializer.Deserialize<Settings>(json)?.DxSkin == true &&
+                System.Text.Json.JsonSerializer.Deserialize<Settings>("{}")?.DxSkin == false, "重启保留 DX，旧配置仍为经典");
+            w.Click(new(338, 163));
+        });
+        w.Until("回切经典", () => !cfg.DxSkin);
+        w.Do(() =>
+        {
+            w.Check(Skin("tap") == classic, "经典复用原图");
+            w.Check(doc.Text == skinDocument, "切换皮肤不修改当前谱面");
+        });
+        w.Shot("skin-classic");
+        w.Do(() => w.Wheel(new(365, 516), -3));
         w.Do(() =>
         {
             double pos = settingsDrawer!.Scroll.Current;
@@ -110,9 +133,14 @@ public partial class Studio
         {
             w.Check(settingsDrawer!.Search.HasFocus, "搜索框接收输入");
             settingsDrawer.Search.Text = "流速";
-            w.Press(Key.Space);
+            if (Playing) Toggle();
+        });
+        w.Until("搜索框获得焦点且主音轨暂停", () => settingsDrawer!.Search.HasFocus && !Playing);
+        w.Do(() => w.Press(Key.Space));
+        w.Do(() =>
+        {
             w.Check(!Playing, "搜索期间按空格不触发播放");
-            settingsDrawer.Search.Text = "流速";
+            settingsDrawer!.Search.Text = "Tap / Slide 流速";
         });
         w.Until("右侧独立示例播放", () => settings?.Preview.VisibleObjects > 0);
         w.Shot("search");

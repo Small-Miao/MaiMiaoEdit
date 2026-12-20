@@ -81,7 +81,13 @@ public partial class Studio
     {
         centre = new(W / 2f - (full || compact && page == 1 ? 0 : 60), H / 2f + (full ? 0 : (NoteTracks.Bottom - 50) / 2f));
         R = (full ? Math.Min(W, H) * .404f : Math.Min(workHeight * .385f, (W - (compact && page == 1 ? 0 : 600)) * .40f)) * cfg.Scale;
-        video?.Layout(R, backgroundArea.Size, cfg.FillVideo);
+        video?.Layout(R, backgroundArea.Size, cfg.FillVideo, onAlphaSurface);
+        if (onAlphaSurface)
+        {
+            if (artwork.Texture != null) artwork.Size = ChartVideo.FrameSize(artwork.Texture, R, backgroundArea.Size, cfg.FillVideo, true);
+            outgoing.Layout(R, backgroundArea.Size, cfg.FillVideo);
+            incoming.Layout(R, backgroundArea.Size, cfg.FillVideo);
+        }
         if ((cfg.Sensors || extensionShelf != null || alphaDesk?.Picking == true) && !full && !PickingZones)
             DrawSensors();
         else if (BackgroundEnabled && !onAlphaSurface)

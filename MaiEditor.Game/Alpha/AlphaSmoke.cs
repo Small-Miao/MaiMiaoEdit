@@ -378,6 +378,8 @@ public partial class Studio
             {
                 var media = new Document("&title=Media\n&inote_5=(120){4}<AUDIO*(True,track.wav)><PVOVERLAY*(True,bg.png)>1," +
                     "<PVOVERLAY*(True,pv.mp4,4:1)>2,3,<AUDIO*(False)><PVOVERLAY*(False,4:1)>4,E", Path.Combine(mediaRoot, "alpha-test.txt"));
+                cfg.FillVideo = false;
+                cfg.Background = cfg.VideoBackground = true;
                 StartDocument(media, null, 3);
                 Seek(250);
             });
@@ -386,6 +388,12 @@ public partial class Studio
             w.Do(() => { Seek(750); });
             w.Until("视频叠加和图片交叉淡入", () => incoming.Movie is { FrameTime: >= 0 } &&
                 outgoing.Path == "bg.png" && Math.Abs(incoming.Alpha - .5) < .02 && Math.Abs(alphaAudio!.CurrentTime - 750) < 35);
+            w.Do(() =>
+            {
+                w.Check(outgoing.Picture != null && Math.Abs(outgoing.Picture.Height - R * 2.25f) < .1f &&
+                    Math.Abs(incoming.Movie!.Height - R * 2.25f) < .1f && backgroundArea.Alpha < .001f,
+                    "Alpha 交叉淡入的图片和视频按同一判定圈高度等比缩放，底图不透出");
+            });
             w.Shot("media");
             w.Do(() =>
             {
@@ -398,12 +406,21 @@ public partial class Studio
                 && comboLayer.Alpha > 0 && captionEdge.Children.Count == 9 && numberEdge.Children.Count == 9 &&
                 numberEdge.Children.Cast<ComboText>().All(c => c.Text == comboNumber.Text && c.Glyphs == comboNumber.Glyphs) &&
                 captionEdge.Children.Cast<ComboText>().All(c => c.Text == comboCaption.Text && c.Glyphs == comboCaption.Glyphs));
+            w.Do(() =>
+            {
+                w.Check(Math.Abs(incoming.Movie!.Height - R * 2.25f) < .1f, "切换全屏时媒体使用本帧判定圈尺寸");
+                cfg.FillVideo = true;
+            });
+            w.Until("手动铺满保留媒体比例", () => incoming.Movie is { Texture: { } texture } clip &&
+                Math.Abs(clip.Width - Math.Max(backgroundArea.Width, backgroundArea.Height * texture.DisplayWidth / texture.DisplayHeight)) < .1f);
             w.Shot("combo-video");
-            w.Do(() => { full = false; Seek(750); });
+            w.Do(() => { cfg.FillVideo = false; full = false; Seek(750); });
             w.Do(() => { rate.Value = .5; Toggle(); });
             w.Until("变速后双音轨同时播放", () => Playing && alphaAudio?.IsRunning == true && Time > 875 && Math.Abs(alphaAudio.CurrentTime - Time) < 95);
             w.Do(() => { Toggle(); rate.Value = 1; Seek(1670); });
             w.Until("关闭附加音轨与过渡", () => alphaAudio == null && incoming.Path == null && outgoing.Movie?.FrameTime >= 0);
+            w.Until("PV 淡出同步恢复底图", () => Math.Abs(backgroundArea.Alpha - .34f) < .015f &&
+                Math.Abs(outgoing.Alpha - .66f) < .015f);
             w.Do(() => Seek(270));
             w.Until("回拖重建媒体状态", () => alphaAudio is { IsLoaded: true, IsRunning: false } && incoming.Path == "bg.png" && outgoing.Path == null);
             w.Do(() => StartDocument(new Document(Document.Demo), null, 1));

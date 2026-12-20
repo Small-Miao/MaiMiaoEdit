@@ -40,8 +40,8 @@ internal sealed partial class AlphaSprite : Sprite
         Apply(new(colour.X, colour.Y, colour.Z, colour.W),
             new(grayscale ? -2 : isBreak ? 1 : 0, baseArrow ? -1 : 0, roundStar ? -1 : 0, progress));
 
-    public void Cover(float inner, float outer, float radius) =>
-        Apply(new(inner, outer, Width / Math.Max(1, Height), radius / Math.Max(1, Height)), new(0, 1, 0, 0));
+    public void Cover(float inner, float outer, float radius, Vector2 centre) =>
+        Apply(new(inner, outer, centre.X, centre.Y), new(radius, 1, 0, 0));
 
     public void TouchProgress(float fraction)
     {

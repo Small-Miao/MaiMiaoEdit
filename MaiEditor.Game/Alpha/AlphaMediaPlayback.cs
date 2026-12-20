@@ -8,8 +8,8 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    readonly Container alphaVideoArea = new() { Depth = -5, Masking = true };
-    readonly MediaLayer outgoing = new(), incoming = new();
+    readonly Container alphaVideoArea = new() { Depth = -5 };
+    MediaLayer outgoing = new(), incoming = new();
     Track? alphaAudio;
     string? alphaAudioSource;
     double lastAudioSync = double.NegativeInfinity;
@@ -19,6 +19,15 @@ public partial class Studio
     {
         public string? Path { get; private set; }
         public ChartVideo? Movie { get; private set; }
+        public Sprite? Picture { get; private set; }
+        public bool Ready => Picture != null || Movie is { FrameTime: >= 0 } && !ended;
+        bool ended;
+
+        public void Layout(float radius, Vector2 area, bool fill)
+        {
+            Movie?.Layout(radius, area, fill, true);
+            if (Picture?.Texture != null) Picture.Size = ChartVideo.FrameSize(Picture.Texture, radius, area, fill, true);
+        }
         public MediaLayer()
         {
             RelativeSizeAxes = Axes.Both;
@@ -28,6 +37,8 @@ public partial class Studio
             Clear();
             Path = null;
             Movie = null;
+            Picture = null;
+            ended = false;
             Alpha = 0;
         }
 
@@ -57,11 +68,7 @@ public partial class Studio
                 }
                 else if (app.LocalImage(Path) is { } picture)
                 {
-                    Add(new Sprite
-                    {
-                        Texture = picture, Origin = Anchor.Centre, Anchor = Anchor.Centre,
-                        FillMode = FillMode.Fill, RelativeSizeAxes = Axes.Both
-                    });
+                    Add(Picture = new Sprite { Texture = picture, Origin = Anchor.Centre, Anchor = Anchor.Centre });
                 }
             }
             Alpha = opacity;
@@ -74,19 +81,20 @@ public partial class Studio
                 return;
             }
             double local = AlphaMediaFrame.LocalTime(change, app.VisualTime);
-            if (local >= Movie.Length)
+            ended = local >= Movie.Length;
+            if (ended)
             {
                 Alpha = 0;
                 return;
             }
             Movie.Sync(local, app.Clock.CurrentTime);
-            Movie.Layout(app.R, app.backgroundArea.Size, app.cfg.FillVideo);
         }
     }
 
     void PrepareMedia()
     {
         alphaBackground.Add(alphaVideoArea);
+        outgoing.Depth = 1;
         alphaVideoArea.Add(outgoing);
         alphaVideoArea.Add(incoming);
     }
@@ -116,8 +124,20 @@ public partial class Studio
         alphaVideoArea.Size = backgroundArea.Size;
         alphaVideoArea.Position = backgroundArea.Position;
         alphaVideoArea.Alpha = draw ? 1 : 0;
-        outgoing.Sync(this, draw ? frame.Previous : null, 1 - frame.Blend);
-        incoming.Sync(this, draw ? frame.Overlay : null, frame.Blend);
+        if (draw && ((incoming.Path != null && incoming.Path == frame.Previous?.path && incoming.Path != frame.Overlay?.path)
+            || (outgoing.Path != null && outgoing.Path == frame.Overlay?.path && outgoing.Path != frame.Previous?.path)))
+        {
+            // 切片和反向定位时沿用上一层的解码器及最后一帧，避免为同一视频反复打开文件。
+            (outgoing, incoming) = (incoming, outgoing);
+            alphaVideoArea.ChangeChildDepth(outgoing, 1);
+            alphaVideoArea.ChangeChildDepth(incoming, 0);
+        }
+        outgoing.Sync(this, draw ? frame.Previous : null, frame.PreviousOpacity);
+        incoming.Sync(this, draw ? frame.Overlay : null, frame.OverlayOpacity);
+        if (!draw) return;
+        // 未就绪、已结束或丢失的媒体不应遮黑主背景。
+        if (frame.Overlay != null && !incoming.Ready && outgoing.Ready) outgoing.Alpha = 1;
+        if (incoming.Ready || outgoing.Ready) backgroundArea.Alpha *= 1 - frame.Coverage;
     }
 
     void SyncAlphaAudio(MediaChange? change)

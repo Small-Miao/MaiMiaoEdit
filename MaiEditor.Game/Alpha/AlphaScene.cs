@@ -40,6 +40,11 @@ public partial class Studio
             var after = active ? alphaBackground : backgroundSlot;
             before.Remove(backgroundArea, false);
             after.Add(backgroundArea);
+            // Alpha 由外层视口统一裁剪，移动或旋转前保留媒体完整画幅。
+            backgroundArea.Masking = !active;
+            artwork.RelativeSizeAxes = active ? Axes.None : Axes.Both;
+            artwork.FillMode = active ? FillMode.Stretch : FillMode.Fill;
+            if (!active) artwork.Size = Vector2.One;
             var from = onAlphaSurface ? alphaDisc : ui;
             var to = active ? alphaDisc : ui;
             from.Remove(beatLayer, false);
@@ -119,7 +124,9 @@ public partial class Studio
         alphaCover.Texture = renderer.WhitePixel;
         alphaCover.Position = backgroundArea.Position;
         alphaCover.Size = backgroundArea.Size;
-        alphaCover.Cover(display.Inner, display.Outer, R);
+        var coverCentre = stage.ToScreenSpace(alphaDisc.Position);
+        float coverRadius = (stage.ToScreenSpace(alphaDisc.Position + new Vector2(R * scale, 0)) - coverCentre).Length;
+        alphaCover.Cover(display.Inner, display.Outer, coverRadius, coverCentre);
         var warningLayer = alphaSurface.Warnings;
         if (noiseFrame.Warnings.Length > 0 && warningLayer.Depth != warningDepth)
             alphaDisc.ChangeChildDepth(warningLayer, warningDepth);
@@ -155,7 +162,7 @@ public partial class Studio
     void DrawJudgeLine()
     {
         if (display.Opacity <= .001) return;
-        float opacity = .8f * display.Opacity * display.Color.W;
+        float opacity = (onAlphaSurface ? 1 : .8f) * display.Opacity;
         int first = used;
         if (display.Style == 3)
         {
@@ -168,6 +175,7 @@ public partial class Studio
             }
         }
         else Pic("outline", centre.X, centre.Y, R * 2.04f, 0, opacity);
+        for (int i = first; i < used; i++) pool[i].Colour = new Color4(display.Color.X, display.Color.Y, display.Color.Z, 1);
         if (display.Overlay > 0)
         {
             Ring(centre.X, centre.Y, R * .974f, bright, 2, display.Overlay * .65f);
@@ -177,7 +185,6 @@ public partial class Studio
                 Dot(p.X, p.Y, R * .013f, bright, display.Overlay);
             }
         }
-        for (int i = first; i < used; i++) pool[i].Colour = new Color4(display.Color.X, display.Color.Y, display.Color.Z, 1);
         if (display.Expansion is float angle) Pic("outline", centre.X, centre.Y, R * 2.04f, angle, opacity);
     }
 }

@@ -1,4 +1,4 @@
-# Simai Alpha · 桌面版 0.13.1
+# Simai Alpha · 桌面版 0.14.0
 
 在 **Compose** 画物件，在 **Design** 编排画面，在 **Timing** 管理整张谱面的事件。按 `F5` 可在同一播放位置查看全屏演示。
 
@@ -77,6 +77,8 @@ Design 和 F5 的圆心标题与数字支持 [Minimoon](https://www.dafont.com/m
 
 ## 单独编辑一条叠加流
 
+`@{1}<FAKE*True>,` 可以放在叠加流行首。逗号用半角 `,`。如果要让当前格直接出现一个只展示的物件，可以写 `@{1}<FAKE*True>1,`。不要在 `<` 或 `*` 前添加反斜杠。
+
 打开带叠加流的谱面，点 **Compose** 左上方曲名下的 **全部**。顶部固定「全部」「主谱」「+ 新建」，底下最多显示六条流。
 
 - **看见了流起点**　单击上方时间轴或下方进度条上的菱形，即可进入该流并定位到起点。若同一标记合并了多条流，选择器只列出这些流。普通事件用圆点表示，和流起点同拍时仍可分别点击。
@@ -141,7 +143,9 @@ Design 和 F5 的圆心标题与数字支持 [Minimoon](https://www.dafont.com/m
 - `<COLOR*blockarea=0080FF><ALPHA*blockarea=0.7>XC[4:2]` 将中心噪域设为半透明蓝色。也可以用 `SIZE` 及实时指令 `COLORV`、`ALPHAV`、`SIZEV`。
 - `HS` 和 `SV` 影响预警时机。移动、旋转、镜像和缩放会作用于区域。单流编辑只采样当前流，双盘审阅只显示可选范围线。
 
-着色器改写自 [MajdataViewAlpha](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915/Assets/Resources)。位移与闪点用程序生成，相同时间点可以重复预览，细小颗粒与上游的位置会有差异。
+着色器改写自 [MajdataViewAlpha](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915/Assets/Resources)。默认的位移与闪点由程序生成，相同时间点可以重复预览，细小颗粒与上游的位置会有差异。
+
+如有可使用的个人噪声纹理，退出程序，将两张 PNG 放在程序目录下的 `Skin/NoiseZone/`，然后重新启动。位移图 `BlockNoise1.png` 为 256 × 256，闪点图 `PointNoise.png` 为 128 × 128，每张不超过 1 MiB。两张图都取红色通道。尺寸不对或缺少其中一张时使用默认效果。谱面目录无法替换这两张全局纹理。
 
 ### 轨迹继承和 Mine Slide
 
@@ -182,6 +186,10 @@ Design 和 F5 的圆心标题与数字支持 [Minimoon](https://www.dafont.com/m
 | 媒体 | `TEXT`、`AUDIO`、`PVOVERLAY` |
 
 先保存谱面，把贴图、字体、附加音轨和叠加视频放进曲包目录或其子目录。使用相对路径，例如 `<AUDIO*(True,sound.ogg)>`、`<PVOVERLAY*(True,video/intro.mp4,8:1)>`。以 `False` 结束媒体。主 PV 的音频保持静音。超出曲包的路径、网址和符号链接不作为资源加载。
+
+Alpha 默认按判定圈直径的 1.125 倍设定背景高度，保持图片与视频的原始宽高比。开启「PV 铺满画面」会等比填满视口。切片中途加入新的过渡时，前一片段从此时的透明度继续淡出。字幕位置按画面宽高的比例指定，字号与阴影偏移使用输出像素。
+
+[查看 56 类指令的验证范围与已知差异](Alpha-audit.md)
 
 分享时请一并提供有权分发的附加文件，并保留目录结构。现有 `.maiz` 和协作房间按选定的主音乐、背景与 PV 传输，尚不自动收集 Alpha 指令引用的额外文件。旧版本编辑器可能无法解析扩展谱面。
 

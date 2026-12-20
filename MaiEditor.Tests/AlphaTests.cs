@@ -295,6 +295,16 @@ internal static class AlphaTests
             "附加音轨和 PV 交叉淡入");
         check(media.Sample(1400, 1125) is { Audio: null, Overlay: null, Previous.path: "2.mp4", Blend: .5f }
             && media.Sample(1400, 1500).Previous == null && media.Sample(750, 750) == picture, "媒体停止定位与回拖");
+        check(picture is { Coverage: 1, OverlayOpacity: .5f, PreviousOpacity: .5f } &&
+            media.Sample(1400, 1125) is { Coverage: .5f, PreviousOpacity: .5f, OverlayOpacity: 0 },
+            "叠加切换不泄露底图，关闭时底图跟随恢复");
+        var overlap = Read("(120){4}<PVOVERLAY*(True,1.png,4:2)>1,<PVOVERLAY*(True,2.mp4,4:2)>2," +
+            "<PVOVERLAY*(False,4:1)>3,E").Alpha!.Clips!;
+        var crossfade = overlap.Sample(0, 750);
+        check(crossfade is { Coverage: .625f, OverlayOpacity: .15625f, PreviousOpacity: .375f } &&
+            overlap.Sample(0, 1250) is { Coverage: .375f, PreviousOpacity: .375f } &&
+            overlap.Sample(0, 250) is { Coverage: .25f, OverlayOpacity: .25f } && overlap.Sample(0, 750) == crossfade,
+            "连续切片与回拖保留被打断的淡入进度");
         var noHit = Read("(120){4}<FAKE*True>1-5[4:1],2h[4:1],<FAKE*False>XD1[4:1],1~[5-7[8:1]],E");
         check(SoundSchedule.Build(noHit).Count == 0 && new AutoPreview(noHit.Notes).Total.Total == 0, "视觉事件不发音也不计分");
         check(new AutoPreview(noHit.Notes).Recent(1000, 2000).IsEmpty, "假物件、噪域和轨迹继承不显示判定");
@@ -317,6 +327,29 @@ internal static class AlphaTests
             "Default 恢复本机预览设置");
         screen.Seek(250);
         check(screen.Display == middle, "回拖重建显示指令");
+        var lines = new AlphaScreen(Read("(120){4}<JUDGELINE*2><JLINE*FF000000>1," +
+            "<JUDGELINE*(False,4:2)><JLINE*(0000FF,4:2)>," +
+            "<JUDGELINE*(3,4:1)><JLINE*(NULL,4:1)>," +
+            "<JUDGELINE*(Default,4:1)>,E").Alpha!);
+        lines.Seek(750);
+        var fading = lines.Display;
+        check(fading is { Style: 2, Opacity: .75f, Overlay: .75f, Color: { X: .75f, Y: 0, Z: .25f, W: 1 } },
+            "关闭判定线保留旧样式，颜色的 Alpha 通道不覆盖样式淡出");
+        lines.Seek(1250);
+        check(lines.Display is { Style: 3, Opacity: .75f, Overlay: 0, Color: { X: .75f, Y: .5f, Z: .75f } },
+            "打断淡出从当前透明度和颜色接续，切换样式关掉附加图层");
+        lines.InitialDisplay = DiscDisplay.Normal with { Style = 2 };
+        lines.Seek(1750);
+        check(lines.Display is { Style: 2, Opacity: 1, Overlay: .5f }, "Default 取预览判定线样式");
+        lines.Seek(750);
+        check(lines.Display == fading, "倒放时判定线图案和过渡可重复");
+        var captions = new AlphaScreen(Read("(120){4}<TEXT*(\"á😺星\",2,0,0,32,Allerta,0,Typewriter,1)>1," +
+            "<TEXT*(\"x\",0.2,0,0,32,Allerta,0,Typewriter,0.1)>,,E").Alpha!);
+        foreach (var (at, visibleText) in new[] { (0, ""), (200, "á"), (400, "á😺"), (600, "x"), (800, ""), (200, "á") })
+        {
+            captions.Seek(at);
+            check(string.Concat(captions.Text.Select(c => c.Text)) == visibleText, "打字机按字素显示，同槽短字幕结束后不回退 " + at);
+        }
         var stats = new AutoPreview(hud.Notes);
         check(stats.Total == new PreviewCounts(2, 1, 1, 1, 1) && stats.At(0).Total == 4 &&
             stats.At(500).Total == 5 && stats.At(1000).Total == 6, "D 键、Break、Touch、长按尾和 Slide 尾结算");

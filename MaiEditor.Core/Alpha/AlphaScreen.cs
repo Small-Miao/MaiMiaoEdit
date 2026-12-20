@@ -17,9 +17,12 @@ public readonly record struct DiscDisplay(int Style, Vector4 Color, float Opacit
 public sealed partial class AlphaScreen
 {
     readonly Dictionary<string, EffectTrack> effects = new(StringComparer.OrdinalIgnoreCase);
-    readonly Dictionary<string, List<DisplayChange>> tracks = [];
-    readonly List<ColorChange> lineColors;
+    readonly Dictionary<string, DisplayChange[]> tracks;
+    readonly Dictionary<string, LevelTrack> levels = [];
+    readonly LineTint[] lineColors;
+    readonly DisplayChange?[] visibleStyles;
     readonly SubtitleChange[][] captions;
+    readonly Dictionary<int, (string Source, int[] Starts)> typewriter = [];
     readonly Dictionary<string, AlphaEffect> sampled = new(StringComparer.OrdinalIgnoreCase);
 
     public AlphaScreen(AlphaTimeline a)
@@ -41,12 +44,33 @@ public sealed partial class AlphaScreen
                 effects.Add(key + "PV", new(group.Select(e => e.rotatePV || e.movePV ? e :
                     new EffectChange { time = e.time, stateful = e.stateful, transition = e.transition }).ToList(), true));
         }
-        foreach (var item in a.Displays)
+        tracks = a.Displays.GroupBy(d => d.property).ToDictionary(g => g.Key, g => g.ToArray());
+        foreach (var (property, changes) in tracks)
+            if (property is "ShowJudgeInfo" or "ShowComboInfo" or "ShowJudgeText" or "InnerBrightness" or "OuterBrightness")
+                levels.Add(property, new(changes, static value => Math.Clamp(value, 0, 1)));
+
+        var styles = tracks.GetValueOrDefault("JudgeLineStyle") ?? [];
+        levels.Add("Line", new(styles, static value => value == 0 ? 0 : 1));
+        levels.Add("Overlay", new(styles, static value => value == 2 ? 1 : 0));
+        // 淡出到 0 时沿用最后一张可见图案。Default 恢复当前预览设置。
+        visibleStyles = new DisplayChange?[styles.Length];
+        DisplayChange? last = null;
+        for (int i = 0; i < styles.Length; i++)
         {
-            if (!tracks.TryGetValue(item.property, out var list)) tracks[item.property] = list = [];
-            list.Add(item);
+            if (styles[i].resetToDefault || styles[i].target != 0) last = styles[i];
+            visibleStyles[i] = last;
         }
-        lineColors = a.Colors.Where(x => x.noteType == "judgeline").ToList();
+        var tints = new List<LineTint>();
+        foreach (var color in a.Colors.Where(e => string.Equals(e.noteType, "judgeline", StringComparison.OrdinalIgnoreCase)))
+        {
+            var from = tints.Count == 0 ? Vector4.One : tints[^1].At(color.time);
+            var to = string.IsNullOrEmpty(color.color) || color.color.Equals("NULL", StringComparison.OrdinalIgnoreCase)
+                ? Vector4.One : AlphaStyle.ParseColor(color.color);
+            // 判定线的透明度由 JUDGELINE 单独控制。
+            to.W = 1;
+            tints.Add(new(color.time, color.duration, from, to));
+        }
+        lineColors = tints.ToArray();
         captions = a.Captions.GroupBy(t => t.index).OrderBy(g => g.Key).Select(g => g.ToArray()).ToArray();
     }
 
@@ -90,7 +114,9 @@ public sealed partial class AlphaScreen
             bool type = caption.style.Equals("Typewriter", StringComparison.OrdinalIgnoreCase);
             if (type && progress < 1)
             {
-                int[] characters = StringInfo.ParseCombiningCharacters(message);
+                if (!typewriter.TryGetValue(caption.index, out var cached) || cached.Source != message)
+                    typewriter[caption.index] = cached = (message, StringInfo.ParseCombiningCharacters(message));
+                int[] characters = cached.Starts;
                 int count = (int)Math.Ceiling(progress * characters.Length);
                 if (count < characters.Length) message = message[..characters[count]];
             }
@@ -134,55 +160,68 @@ public sealed partial class AlphaScreen
     static float Progress(double now, double at, float duration) =>
         duration <= 0 ? 1 : (float)Math.Clamp((now - at) / duration, 0, 1);
 
-    float Property(string name, float initial, Func<float, float>? convert = null)
+    readonly record struct LineTint(double Time, float Duration, Vector4 From, Vector4 To)
     {
-        if (!tracks.TryGetValue(name, out var list)) return initial;
-        float from = initial, to = initial, duration = 0;
-        double at = 0;
-        foreach (var e in list)
-        {
-            if (e.time > Time) break;
-            from = float.Lerp(from, to, Progress(e.time, at, duration));
-            to = e.resetToDefault ? initial : convert?.Invoke(e.target) ?? e.target;
-            duration = e.duration;
-            at = e.time;
-        }
-        return float.Lerp(from, to, Progress(Time, at, duration));
+        public Vector4 At(double time) => Vector4.Lerp(From, To, Progress(time, Time, Duration));
     }
+
+    // 分别存储默认设置的权重和固定值，允许拖回任意时刻或修改设置，无需每帧重跑历史事件。
+    sealed class LevelTrack
+    {
+        readonly record struct Segment(double Time, float Duration, Vector2 From, Vector2 To)
+        {
+            public Vector2 At(double time) => Vector2.Lerp(From, To, Progress(time, Time, Duration));
+        }
+
+        readonly Segment[] segments;
+        public LevelTrack(DisplayChange[] changes, Func<float, float> convert)
+        {
+            segments = new Segment[changes.Length];
+            for (int i = 0; i < changes.Length; i++)
+            {
+                var change = changes[i];
+                var from = i == 0 ? Vector2.UnitX : segments[i - 1].At(change.time);
+                var to = change.resetToDefault ? Vector2.UnitX : new Vector2(0, convert(change.target));
+                segments[i] = new(change.time, change.duration, from, to);
+            }
+        }
+
+        public float At(double time, float initial)
+        {
+            int i = Last(segments, time, static s => s.Time);
+            if (i < 0) return initial;
+            var value = segments[i].At(time);
+            return value.X * initial + value.Y;
+        }
+    }
+
+    float Property(string name, float initial) =>
+        levels.TryGetValue(name, out var level) ? level.At(Time, initial) : initial;
 
     DisplayChange? Current(string property)
     {
         if (!tracks.TryGetValue(property, out var list)) return null;
         int i = Last(list, Time, static x => x.time);
-        return i < 0 ? null : list[i];
+        if (i < 0) return null;
+        return property == "JudgeLineStyle" ? visibleStyles[i] : list[i];
     }
 
     DiscDisplay SampleDisplay()
     {
-        Vector4 from = Vector4.One, to = from;
-        double at = 0;
-        float duration = 0;
-        foreach (var e in lineColors)
-        {
-            if (e.time > Time) break;
-            from = Vector4.Lerp(from, to, Progress(e.time, at, duration));
-            to = e.color == "NULL" ? Vector4.One : AlphaStyle.ParseColor(e.color);
-            at = e.time;
-            duration = e.duration;
-        }
-        Vector4 color = Vector4.Lerp(from, to, Progress(Time, at, duration));
+        int tint = Last(lineColors, Time, static s => s.Time);
+        Vector4 color = tint < 0 ? Vector4.One : lineColors[tint].At(Time);
         var style = Current("JudgeLineStyle");
+        int id = style == null || style.resetToDefault ? InitialDisplay.Style : JudgeLineStyles.Supported((int)style.target);
+        float opacity = Property("Line", InitialDisplay.Style == 0 ? 0 : 1);
+        float overlay = id == 2 ? Math.Min(opacity, Property("Overlay", InitialDisplay.Style == 2 ? 1 : 0)) : 0;
         var combo = Current("ComboDisplay");
         var expand = Current("JudgeLineExpand");
-        return new(
-            style == null || style.resetToDefault ? 1 : JudgeLineStyles.Supported((int)style.target),
-            color, Property("JudgeLineStyle", 1, static x => x > 0 ? 1 : 0),
-            Property("JudgeLineStyle", 0, static x => x == 2 ? 1 : 0),
+        return new(id, color, opacity, overlay,
             expand is { target: not 0 } ? -expand.target * Progress(Time, expand.time, expand.duration) : null,
             Property("ShowJudgeInfo", InitialDisplay.JudgeInfo), Property("ShowComboInfo", InitialDisplay.ComboInfo),
             Property("ShowJudgeText", InitialDisplay.JudgeText),
-            Property("InnerBrightness", BackgroundDim, x => Math.Clamp(x, 0, 1)),
-            Property("OuterBrightness", BackgroundDim, x => Math.Clamp(x, 0, 1)),
+            Property("InnerBrightness", BackgroundDim),
+            Property("OuterBrightness", BackgroundDim),
             combo == null || combo.resetToDefault ? InitialDisplay.Combo : (EditorComboIndicator)combo.target);
     }
 }

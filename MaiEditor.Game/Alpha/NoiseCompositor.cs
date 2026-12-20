@@ -33,11 +33,63 @@ internal sealed class NoiseCompositor : IDisposable
         return rings.Select(k => k / total).TakeWhile(w => w >= .01f).ToArray();
     }
 
+    const int size = 256;
+    Rgba32[]? skinPixels;
+
+    // 只读取应用本地皮肤。谱面、协作房间和网络资源均不能替换这两张全局采样图。
+    public void LoadSkin()
+    {
+        var displacement = AlphaAssets.Resolve(AppContext.BaseDirectory, "Skin/NoiseZone/BlockNoise1.png", ".png");
+        var spark = AlphaAssets.Resolve(AppContext.BaseDirectory, "Skin/NoiseZone/PointNoise.png", ".png");
+        if (displacement == null || spark == null) return;
+        try
+        {
+            using var first = File.OpenRead(displacement);
+            using var second = File.OpenRead(spark);
+            skinPixels = ReadPattern(first, second);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or
+            NotSupportedException or SixLabors.ImageSharp.UnknownImageFormatException or SixLabors.ImageSharp.InvalidImageContentException)
+        {
+            skinPixels = null;
+        }
+    }
+
+    internal static Rgba32[]? ReadPattern(Stream displacement, Stream spark)
+    {
+        var options = new SixLabors.ImageSharp.Formats.DecoderOptions { MaxFrames = 1, SkipMetadata = true };
+        var png = SixLabors.ImageSharp.Formats.Png.PngDecoder.Instance;
+        bool Matches(Stream file, int side)
+        {
+            if (file.Length > 1024 * 1024) return false;
+            var info = png.Identify(options, file);
+            file.Position = 0;
+            return info.Width == side && info.Height == side;
+        }
+        if (!Matches(displacement, size) || !Matches(spark, size / 2)) return null;
+        using var block = png.Decode<Rgba32>(options, displacement);
+        using var point = png.Decode<Rgba32>(options, spark);
+        var pixels = new Rgba32[size * size];
+        // Unity 的纹理原点在左下。两张线性纹理均使用最近邻，128 的闪点图每个样本恰好覆盖 2×2。
+        for (int y = 0; y < size; y++)
+        for (int x = 0; x < size; x++)
+            pixels[y * size + x] = new Rgba32(block[x, size - 1 - y].R, point[x / 2, (size - 1 - y) / 2].R, 0, 255);
+        return pixels;
+    }
+
     public Texture Pattern(IRenderer renderer)
     {
         if (pattern != null) return pattern;
+        var pixels = skinPixels ?? GeneratePattern();
+        skinPixels = null;
+        pattern = renderer.CreateTexture(size, size, true, TextureFilteringMode.Nearest);
+        pattern.SetData(new TextureUpload(Image.LoadPixelData<Rgba32>(pixels, size, size)));
+        return pattern;
+    }
+
+    static Rgba32[] GeneratePattern()
+    {
         // 两个独立的程序化通道。R 是分层位移噪声，G 是稀疏闪点。不给工程引入游戏原贴图。
-        const int size = 256;
         var random = new Random(0x4D4149);
         var values = new float[size * size];
         for (int step = 1; step <= 32; step *= 2)
@@ -67,9 +119,7 @@ internal sealed class NoiseCompositor : IDisposable
                 pixels[i] = new Rgba32(Math.Clamp(.5f + values[i], 0, 1), spark, 0f, 1f);
             }
         }
-        pattern = renderer.CreateTexture(size, size, true, TextureFilteringMode.Nearest);
-        pattern.SetData(new TextureUpload(Image.LoadPixelData<Rgba32>(pixels, size, size)));
-        return pattern;
+        return pixels;
     }
 
     public IFrameBuffer Composite(IRenderer renderer, IShader shader, IFrameBuffer scene,

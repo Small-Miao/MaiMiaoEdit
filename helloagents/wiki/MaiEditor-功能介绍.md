@@ -1,10 +1,12 @@
 # MaiEditor 功能介绍
 
-**maimai 可视化谱面编辑器 · v0.13.1 · Windows 与 Linux · x64 / ARM64**
+**maimai 可视化谱面编辑器 · v0.14.0 · Windows 与 Linux · x64 / ARM64**
 
-从 [发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.1) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。本版暂缓 Android 适配与打包。已有移动测试版的说明见 [Android 使用与构建](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.10.0/helloagents/wiki/Android.md)。
+从 [发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。本版暂缓 Android 适配与打包。已有移动测试版的说明见 [Android 使用与构建](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.10.0/helloagents/wiki/Android.md)。
 
 MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境里。你可以跟着音乐在圆盘上点选物件，在时间轴上拖动调拍，再按 `F5` 检查整段演出。想精确修改某一组音符时，按 `Ctrl + T` 就能直接编辑对应的 Simai 文本。
+
+在 **设置 → 物件与流速 → 物件皮肤** 中可选 **经典** 或 **maimai DX**。经典保留原有外观。DX 使用圆角星、带高光的音符和亮边滑轨。选择会在右侧圆盘立即生效，下次启动自动沿用。它只影响本机，曲包中的指定贴图优先，协作者不受影响。
 
 编辑器基于 osu!framework 开发，波形和节拍校准参考 osu! Editor，圆盘预览与背景视频的显示方式参考 MajdataView。
 

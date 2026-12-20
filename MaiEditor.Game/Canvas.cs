@@ -63,6 +63,10 @@ public partial class Studio : osu.Framework.Game
     Texture Load(Stream stream)
     {
         var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(stream);
+        return UploadSkin(image);
+    }
+    Texture UploadSkin(SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> image)
+    {
         var data = new TextureUpload(image);
         var t = renderer.CreateTexture(image.Width, image.Height);
         t.SetData(data);
@@ -75,12 +79,21 @@ public partial class Studio : osu.Framework.Game
         return File.Exists(viewX) ? viewX : Path.Combine(AssetRoot, "Skin", file);
     }
 
+    string SkinKey(string name) => cfg.DxSkin && DxNoteSkin.Supports(name) ? "dx:" + name : name;
+
+    SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> SkinImage(string name, bool dx)
+    {
+        using var stream = File.OpenRead(SkinPath(name));
+        var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(stream);
+        if (dx) DxNoteSkin.Draw(name, image);
+        return image;
+    }
+
     Texture Skin(string name)
     {
-        if (cache.TryGetValue(name, out var found))
-            return found;
-        using var stream = File.OpenRead(SkinPath(name));
-        return cache[name] = Load(stream);
+        string key = SkinKey(name);
+        if (cache.TryGetValue(key, out var found)) return found;
+        return cache[key] = UploadSkin(SkinImage(name, key != name));
     }
 #if WINDOWS
     Texture Paint(string key, int w, int h, Action<D.Graphics> draw)

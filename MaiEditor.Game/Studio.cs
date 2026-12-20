@@ -69,6 +69,7 @@ public class Settings
     public bool ShowJudgeInfo { get; set; } = true;
     public bool ShowComboInfo { get; set; } = true;
     public bool ShowJudgeText { get; set; } = true;
+    public bool DxSkin { get; set; }
     public MajdataEdit.EditorComboIndicator ComboDisplay { get; set; } = MajdataEdit.EditorComboIndicator.Combo;
     public bool Timing { get; set; } = true;
     public bool Breaks { get; set; } = true;

@@ -17,6 +17,25 @@ public partial class Studio
             RelativePositionAxes = Axes.Both, RelativeSizeAxes = Axes.Both,
             Position = new(x, y), Size = new(width, height), Colour = color
         };
+        w.Do(() =>
+        {
+            using var block = new Frame(256, 256);
+            using var spark = new Frame(128, 128);
+            block[3, 255] = new Rgba32(77, 24, 0, 255);
+            spark[1, 127] = new Rgba32(135, 27, 0, 255);
+            using var a = new MemoryStream();
+            using var b = new MemoryStream();
+            var png = new SixLabors.ImageSharp.Formats.Png.PngEncoder();
+            block.Save(a, png);
+            spark.Save(b, png);
+            a.Position = b.Position = 0;
+            var packed = NoiseCompositor.ReadPattern(a, b);
+            w.Check(packed is { Length: 65536 } && packed[3].R == 77 && packed[3].G == 135 &&
+                packed[258].G == 135 && packed[4].G == 0 && packed[515].G == 0,
+                "噪域皮肤使用两张图的红通道，翻转纵轴并保持闪点的最近邻采样");
+            a.Position = b.Position = 0;
+            w.Check(NoiseCompositor.ReadPattern(b, a) == null, "噪域皮肤尺寸不符时回退到程序生成纹理");
+        });
         var white = Region(.25f, .25f, .375f, .125f, Color4.White);
         var pattern = new Container
         {
@@ -178,6 +197,33 @@ public partial class Studio
             }
             w.Check(y > scene.Height / 2 && covered > 555 && stale == 0,
                 $"全屏与物件镜像的噪域在反射后的传感器重合，覆盖 {covered}/625，原位置残留 {stale}");
+        });
+
+        w.Do(() =>
+        {
+            cfg.Scale = .8f;
+            alphaBackground.Add(Region(0, 0, 1, 1, Color4.White));
+        });
+        Scene("open-cover", "<INNERBRIGHTNESS*(0)><OUTERBRIGHTNESS*(0)><JUDGELINE*False>", 1250, ",,,,,,,,1,E", false);
+        w.Do(() =>
+        {
+            using var background = Shot("open-cover");
+            w.Check(background[background.Width / 2, background.Height / 2].R > 245,
+                "关闭内外暗度后完整显示底图");
+        });
+        Scene("moving-cover", "<INNERBRIGHTNESS*(0)><OUTERBRIGHTNESS*(1)><JUDGELINE*False>" +
+            "<MOVE*(True,0.1,0,0,False)><ZOOM*(True,1.2)>", 1250, ",,,,,,,,1,E", false);
+        w.Do(() =>
+        {
+            using var image = Shot("moving-cover");
+            int Brightness(float x, float y)
+            {
+                var point = alphaDisc.ToScreenSpace(centre + new Vector2(x, y) * R);
+                return image[(int)point.X, (int)point.Y].R;
+            }
+            int right = Brightness(.92f, 0), left = Brightness(-1.07f, 0), top = Brightness(0, -.93f);
+            w.Check(right > 245 && left < 10 && top > 245 && alphaDisc.Scale.X > 1.1f,
+                $"圆盘内外遮罩跟随平移和缩放，内侧 {right}/{top} 外侧 {left}");
         });
     }
 }

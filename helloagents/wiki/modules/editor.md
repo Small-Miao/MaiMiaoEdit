@@ -1,12 +1,26 @@
 # 编辑、预览与验证
 
+## 物件皮肤
+
+设置抽屉的两项互斥选择写入 `Settings.DxSkin`，旧配置默认为经典。DX 使用本项目的几何绘制与现有皮肤，不附带街机原版素材。入口在 `Canvas.Skin`，位置、判定和播放时钟共用。内置贴图、Hold 三片和 Review 轮廓分别按风格缓存。谱面给出的自定义贴图直接走曲包缓存。
+
+用 `--smoke --window --settings-audit` 测试抽屉切换、序列化和回切，再用 `--smoke --window --alpha-audit --alpha-render` 检查同一时刻的五种继承物件。
+
+## Alpha 显示与资源
+
+[语法、渲染与检查记录](../Alpha-audit.md) 列出了本次对照的对象、证据和范围。
+
+`AlphaScreen` 为渐变段保存默认值权重和固定项，按时刻二分检索。判定线关闭时沿用最后一个可见样式，主线、附层和展开线分别着色。打字机为每个字幕索引缓存最近一段文字的字素边界。
+
+`AlphaMedia` 在切片时记录前一画面的实际亮度，交叉淡入中途切换或回拖时均可重建。主背景仅在叠加层就绪后衰减。图片和视频在更新本帧半径后统一布局，默认高度为半径的 2.25 倍。普通谱面维持原有缩放。白像素在框架纹理图集中的坐标范围很小，内外暗度遮罩直接按最终屏幕坐标和半径绘制。
+
 ## Alpha 画面合成
 
 `AlphaScene` 只对仅音符的镜像变换物件层和位移。全屏镜像在 `AlphaSurface` 完成噪域合成后对整幅画面采样，拾取点以相同的像素坐标轴反射。残影预热窗为 0.5 秒，播放推进五帧后轮换三个历史帧。换谱和回拖会重建状态。
 
 `GlassGeometry` 使用固定种子 6173、66 个站点和共享边生成带正背面及厚边的玻璃网格。`GlassMap` 在渲染线程按需建立带深度的两张图，将坐标拆成 16 位保存，反射和透射各用 8 位。暂停时复用参数相同的结果。`sh_AlphaScreen.fs` 先处理屏幕坐标、采样、残影与折射，再处理调色、光圈、闪光和染色。
 
-用桌面程序参数 `--smoke --window --alpha-audit --alpha-effects` 验证。检查读取最终画面，覆盖移位方向、分色、轴向模糊、叠加次序、三种碎裂阶段、噪域镜像及回拖。独立测试窗口在 Windows 的 Direct3D 11、OpenGL 和 Vulkan 上各通过 52 项。
+用桌面程序参数 `--smoke --window --alpha-audit --alpha-effects` 验证。检查读取最终画面，覆盖移位方向、分色、轴向模糊、叠加次序、三种碎裂阶段、噪域镜像及回拖。独立测试窗口在 Windows 的 Direct3D 11、OpenGL 和 Vulkan 上各通过 60 项，其中包括本地皮肤的双通道读取、遮罩跟随与默认纹理回退。
 
 `AlphaShake` 在标准改进噪声的两个固定切片上预计算梯度，采用 [Ken Perlin 的算法](https://cs.nyu.edu/~perlin/noise/) 和 [Unity 的归一化取值](https://discussions.unity.com/t/mathf-perlinnoise-returns-values-outside-the-0-1-range/1640920)。对齐 `ScreenEffectController` 的采样点、相位与方向，用 1280 × 800 的 MajdataViewAlpha v0.6.2 合成录制实测判定圈中心。默认频率 18、强度 1，从 0.5 秒起按 30 fps 采样 45 帧，平均偏差约 0.19 像素，最大约 0.37 像素。断言保留坐标，不提交视频或曲包。
 
@@ -20,7 +34,7 @@
 
 `NoiseField` 按 SampleScene 的 33 个感应器中心构建区域，按流过滤并合并同区连续跨度。预警按 Touch 运动进度取值，样式只读取 `blockarea` 对应轨道。选择优先最近开始的物件，预警阶段优先下一个物件。
 
-`NoiseWarnings` 在物件图层用相加混合绘制预警网格、白闪和联合轮廓。`NoiseMask` 在输出的八分之一分辨率按像素中心投影，样式沿四邻域外推八格。渲染线程中的 `NoiseCompositor` 依次处理位移、种子、逐圈扩张与合成，结果用于后续残影和全屏滤镜。遮罩和中间帧只在使用时分配。纹理采用固定种子的程序化通道。
+`NoiseWarnings` 在物件图层用相加混合绘制预警网格、白闪和联合轮廓。`NoiseMask` 在输出的八分之一分辨率按像素中心投影，样式沿四邻域外推八格。渲染线程中的 `NoiseCompositor` 依次处理位移、种子、逐圈扩张与合成，结果用于后续残影和全屏滤镜。遮罩和中间帧只在使用时分配。默认纹理采用固定种子。启动时若应用目录下同时存在有效的 `Skin/NoiseZone/BlockNoise1.png` 与 `PointNoise.png`，只以 PNG 解码器读取首帧。两张图的红色通道按左下原点写入同一纹理的 R 和 G 分量。闪点图使用 2 × 2 最近邻采样。
 
 `NoiseTests` 覆盖边界、脉冲、邻域、叠加流、样式和镜像。桌面 `--smoke --window --alpha-audit --alpha-render` 在最终帧检查预警、生效硬边、回拖、清除、移动与旋转。谱面写法见[噪域](../Simai-Alpha.md#噪域)。
 

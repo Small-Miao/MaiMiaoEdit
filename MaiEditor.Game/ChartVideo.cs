@@ -46,14 +46,18 @@ internal partial class ChartVideo : Sprite
     [BackgroundDependencyLoader]
     private void load(ShaderManager shaders) => TextureShader = shaders.Load("Texture2D", "Video");
 
-    public void Layout(float radius, Vector2 area, bool fill)
+    public static Vector2 FrameSize(Texture texture, float radius, Vector2 area, bool fill, bool alpha)
     {
-        if (Texture == null)
-            return;
-        // MajdataView 的背景精灵宽 10.8，初始横向缩放 1.1626，判定半径 4.8。
-        float aspect = Texture.DisplayWidth / Texture.DisplayHeight;
-        float width = fill ? Math.Max(area.X, area.Y * aspect) : radius * (10.8f * 1.1626f / 4.8f);
-        Size = new(width, width / aspect);
+        float aspect = texture.DisplayWidth / Math.Max(1, texture.DisplayHeight);
+        // Alpha 的 1080 正方形遮罩以高度为基准。普通谱面仍沿用 MajdataView 的横向缩放。
+        float height = fill ? Math.Max(area.Y, area.X / aspect)
+            : alpha ? radius * (10.8f / 4.8f) : radius * (10.8f * 1.1626f / 4.8f) / aspect;
+        return new(height * aspect, height);
+    }
+
+    public void Layout(float radius, Vector2 area, bool fill, bool alpha)
+    {
+        if (Texture != null) Size = FrameSize(Texture, radius, area, fill, alpha);
     }
 
     public void Sync(double time, double clock)

@@ -47,6 +47,16 @@ public partial class Studio
         w.Until("五类继承物件可见，无额外引导星和箭头", () =>
             alphaDisc.Targets.Count(t => t.n.Carrier) == 5 && alphaDisc.Stars.Count == 0 && !Sprites("slide").Any());
         w.Shot("carrier");
+        w.Do(() => cfg.DxSkin = true);
+        w.Until("DX 切换五种继承物件，Hold 使用独立的三片贴图", () =>
+            Sprites("tap").Any() && Sprites("star").Any() && Sprites("touch").Count() == 4 &&
+            holdSlices.TryGetValue("dx:hold", out var dx) && holdSlices.TryGetValue("hold", out var old) &&
+            dx[0] != old[0] && alphaDisc.Sprites.Take(alphaDisc.Used).Count(s => dx.Contains(s.Texture)) == 3);
+        w.Shot("carrier-dx");
+        w.Do(() => cfg.DxSkin = false);
+        w.Until("经典贴图和判定位置恢复", () => Sprites("tap").Any() && Sprites("star").Any() &&
+            alphaDisc.Targets.Count(t => t.n.Carrier) == 5 && holdSlices.TryGetValue("hold", out var parts) &&
+            alphaDisc.Sprites.Take(alphaDisc.Used).Count(s => parts.Contains(s.Texture)) == 3);
         w.Do(() =>
         {
             float unit = R / 480;

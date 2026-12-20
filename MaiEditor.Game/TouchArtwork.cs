@@ -31,22 +31,42 @@ public partial class Studio
     static TouchPiece[] TouchPieces(bool hold, bool each, bool isBreak = false, bool mine = false) =>
         touchArtwork[(hold ? 1 : 0) | (each ? 2 : 0) | (isBreak ? 4 : 0) | (mine ? 8 : 0)];
 
+    // 左侧工具和 Review 会复用图标。只在切换皮肤时更换贴图，不重建整个面板。
+    sealed partial class NoteSkinSprite : Sprite
+    {
+        readonly Studio owner;
+        readonly string key;
+        bool dx;
+        public NoteSkinSprite(Studio owner, string key)
+        {
+            this.owner = owner;
+            this.key = key;
+            dx = owner.cfg.DxSkin;
+            Texture = owner.Skin(key);
+        }
+
+        protected override void Update()
+        {
+            if (dx != owner.cfg.DxSkin)
+            {
+                dx = owner.cfg.DxSkin;
+                Texture = owner.Skin(key);
+            }
+            base.Update();
+        }
+    }
+
     Drawable NoteToolIcon(int index)
     {
         if (index is not (4 or 5))
-            return new Sprite
-            {
-                Texture = Skin(index switch { 1 => "tap", 2 => "hold", 3 => "star", _ => throw new ArgumentOutOfRangeException(nameof(index)) }),
-                FillMode = FillMode.Fit
-            };
+            return new NoteSkinSprite(this, index switch { 1 => "tap", 2 => "hold", 3 => "star", _ => throw new ArgumentOutOfRangeException(nameof(index)) }) { FillMode = FillMode.Fit };
 
         var icon = new Container();
         foreach (var piece in TouchPieces(index == 5, false))
         {
             var texture = Skin(piece.Name);
-            icon.Add(new Sprite
+            icon.Add(new NoteSkinSprite(this, piece.Name)
             {
-                Texture = texture,
                 Anchor = Anchor.Centre,
                 Origin = Anchor.Centre,
                 RelativePositionAxes = Axes.Both,

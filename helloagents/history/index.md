@@ -2,6 +2,10 @@
 
 ## 2026 年 12 月
 
+- [202612201906_note_skin_styles](2026-12/202612201906_note_skin_styles/task.md) · 经典与 maimai DX 物件皮肤、即时预览和桌面发布。
+
+- [202612201542_alpha_parity](2026-12/202612201542_alpha_parity/task.md) · v0.14.0 的 Alpha 语法、噪域着色器、物件和演出效果检查。
+
 - [202612201535_design_overlap_timing](2026-12/202612201535_design_overlap_timing/task.md) · 统一 Design 事件轨、重叠选择和 Timing 列表滚动。
 
 - [202612201515_alpha_timeline_glyphs](2026-12/202612201515_alpha_timeline_glyphs/task.md) · 12 种扩展物件的八轨与工具栏图标。

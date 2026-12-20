@@ -102,7 +102,8 @@ public partial class Studio
     {
         static readonly string accent = PaletteHex(preferencesPalette.Highlight1);
         static readonly string secondary = PaletteHex(preferencesPalette.Light1);
-        public bool ShowSpeed => highlighted == 2 || Search.Text.Contains("流速", StringComparison.OrdinalIgnoreCase);
+        public bool ShowSpeed => highlighted == 2 || Search.Text.Contains("流速", StringComparison.OrdinalIgnoreCase) ||
+            Search.Text.Trim() is { Length: > 0 } query && "物件皮肤 经典 maimai DX".Contains(query, StringComparison.OrdinalIgnoreCase);
         const int side = 170, bodyWidth = drawerWidth - side, inner = bodyWidth - 52;
         readonly Studio app;
         public readonly DialogField Search;
@@ -343,6 +344,22 @@ public partial class Studio
             Adjust("节拍线粗细", () => c.RingThickness, v => c.RingThickness = v, .5f, 6, .25f, 1.5f, " px");
 
             SectionHeader("物件与流速", FontAwesome.Solid.Star);
+            var skins = new Container { Width = inner, Height = 51 };
+            skins.Add(UiText("物件皮肤", 0, 25, 17, secondary, true));
+            for (int i = 0; i < 2; i++)
+            {
+                bool dx = i == 1;
+                float width = (inner - 96) / 2;
+                var option = new QuietAction(dx ? "maimai DX" : "经典", 92 + i * (width + 4), 5, width, 40,
+                    () => Apply(() => c.DxSkin = dx), colour: secondary, centred: true);
+                skins.Add(option);
+                updates.Add(() =>
+                {
+                    option.Active = c.DxSkin == dx;
+                    option.Title.Colour = option.Active ? preferencesPalette.Highlight1 : preferencesPalette.Light1;
+                });
+            }
+            Entry("物件皮肤 经典 maimai DX", skins);
             Adjust("Tap / Slide 流速", () => c.Speed, v => c.Speed = v, 1, 20, .25f, 7.5f, "");
             Adjust("Touch 流速", () => c.TouchSpeed, v => c.TouchSpeed = v, 1, 20, .25f, 7.5f, "");
             Check("Hold 流速跟随 Tap", () => c.HoldSpeed == 0, () => c.HoldSpeed = c.HoldSpeed == 0 ? c.Speed : 0);

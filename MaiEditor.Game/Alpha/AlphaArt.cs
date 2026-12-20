@@ -79,6 +79,8 @@ public partial class Studio
     void StyleSprites(int begin, Vector2 pivot, AlphaStyle style, bool isBreak = false, bool flat = false,
         float axis = 0, int roundStar = -1, bool baseArrow = false)
     {
+        // DX 的星形和白边已包含在皮肤纹理里，继续保留谱面自己的染色与透明度。
+        if (cfg.DxSkin) roundStar = -1;
         if (style == AlphaStyle.Normal && roundStar == -1) return;
         Vector2 scale = new(style.Size.X, style.Size.Y);
         // Unity 的正角为逆时针，屏幕坐标 Y 向下。Hold 的长轴始终从头部沿局部 Y 伸展。
