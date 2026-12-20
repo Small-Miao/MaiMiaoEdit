@@ -31,6 +31,7 @@ public partial class Studio
         designShelf?.CloseShelf(swap);
         designShelf = null;
         designSelection.Clear();
+        visibleSelection.Clear();
     }
 
     sealed partial class AlphaWorkbench
@@ -60,8 +61,8 @@ public partial class Studio
             {
                 if (ReferenceEquals(original, app.chart)) return;
                 // 撤销或外部刷新后按源位置重新绑定，避免把修改写入其他事件。
-                app.SetDesignSelection(app.designSelection.Select(old => app.chart.Alpha?.Tokens.FirstOrDefault(e =>
-                    e.Name == old.Name && e.Position == old.Position && e.Stream == old.Stream)).OfType<AlphaToken>());
+                var positions = app.designSelection.Select(t => (t.Position, t.Stream, t.Name)).ToHashSet();
+                app.SetDesignSelection(app.chart.Alpha?.Tokens.Where(t => positions.Contains((t.Position, t.Stream, t.Name))) ?? []);
                 return;
             }
             var map = app.chart.Alpha;

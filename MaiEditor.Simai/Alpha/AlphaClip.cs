@@ -8,7 +8,12 @@ public sealed class AlphaClip
     public AlphaToken Token { get; }
     public string Target { get; }
     public string Caption { get; }
-    public string Key => $"{Token.Stream}/{Token.Name}/{Target}";
+    // 合并同一属性的初始值与实时变化，流号、作用对象和原始命令仍属于独立片段。
+    public string Key => Token.Name switch
+    {
+        "ALPHAV" => "ALPHA", "ANGLEV" => "ANGLE", "COLORV" => "COLOR", "SIZEV" => "SIZE",
+        _ => Token.Name
+    };
     public double Start => Token.Time;
     public double Length { get; }
     public double End => Start + Length;

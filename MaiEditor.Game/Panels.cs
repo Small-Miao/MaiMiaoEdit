@@ -3,7 +3,29 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+    const int timingRows = 12;
     int pointScroll;
+    bool browsingPoints;
+
+    void FollowPoint()
+    {
+        timingIndex = -1;
+        browsingPoints = false;
+        pointScroll = Math.Clamp(chart.Tempos.IndexOf(Point) - 5, 0, Math.Max(0, chart.Tempos.Count - timingRows));
+    }
+
+    void ScrollTiming(int by)
+    {
+        if (eventsTab)
+            eventScroll = Math.Clamp(eventScroll + by, 0, Math.Max(0, filteredEvents.Length - timingRows));
+        else
+        {
+            int next = Math.Clamp(pointScroll + by, 0, Math.Max(0, chart.Tempos.Count - timingRows));
+            if (next == pointScroll) return;
+            pointScroll = next;
+            browsingPoints = true;
+        }
+    }
     void Panels()
     {
         switch (page)
@@ -256,14 +278,14 @@ public partial class Studio
     {
         var p = Point;
         int count = chart.Tempos.Count;
-        if (timingIndex < 0 && Playing)
-            pointScroll = Math.Clamp(chart.Tempos.IndexOf(p) - 5, 0, Math.Max(0, count - 12));
-        pointScroll = Math.Clamp(pointScroll, 0, Math.Max(0, count - 12));
+        if (!browsingPoints && timingIndex < 0 && Playing)
+            pointScroll = chart.Tempos.IndexOf(p) - 5;
+        pointScroll = Math.Clamp(pointScroll, 0, Math.Max(0, count - timingRows));
         Label("TIME", 28, 199, 14, muted, true);
         Label("BPM", width * .34f, 199, 14, muted, true);
         Label("BEAT LENGTH", width * .56f, 199, 14, muted, true);
         Label("拍号", width * .86f, 199, 14, muted, true);
-        for (int i = pointScroll; i < Math.Min(count, pointScroll + 12); i++)
+        for (int i = pointScroll; i < Math.Min(count, pointScroll + timingRows); i++)
         {
             int k = i;
             var q = chart.Tempos[k];
@@ -277,11 +299,11 @@ public partial class Studio
             Label($"{signature.Numerator} / {signature.Denominator}", width * .86f, y + 19, 15, muted);
             Hit(16, y, width - 32, 39, () => { timingIndex = k; Seek(q.Time); });
         }
-        Label($"{pointScroll + 1} – {Math.Min(count, pointScroll + 12)}    /    {count}", 24, 750, 14, muted);
+        Label($"{pointScroll + 1} – {Math.Min(count, pointScroll + timingRows)}    /    {count}", 24, 750, 14, muted);
         Btn("+  添加控制点", 18, 779, 164, () => { Commit(Edits.Insert(body, chart, Time, "(" + Number(p.Bpm) + ")", true)); timingIndex = -1; });
         Btn("删除", 192, 779, 116, () => { if (count > 1) { Commit(body.Remove(p.Position, p.Length)); timingIndex = -1; } });
         Btn("整体 Offset", 318, 779, 155, () => OffsetDialog(false));
-        Btn("跟随播放", width - 163, 779, 145, () => timingIndex = -1, timingIndex < 0);
+        Btn("跟随播放", width - 163, 779, 145, FollowPoint, !browsingPoints && timingIndex < 0);
 
     }
 

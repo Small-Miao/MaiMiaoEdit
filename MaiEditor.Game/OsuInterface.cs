@@ -145,6 +145,12 @@ public partial class Studio
         label.Alpha = 1;
         label.Scale = new Vector2(Math.Min(1, max / Math.Max(1, label.Width)), 1);
     }
+    // 这里的原生侧栏只绘制底色和标题。列表与按钮在上层，空的内部滚动区不能吃掉滚轮。
+    sealed partial class PanelBackdrop : EditorSidebar
+    {
+        public override bool PropagatePositionalInputSubTree => false;
+    }
+
     void Panel(float x, float w, string heading)
     {
         if (panelCount == sidebars.Count)
@@ -166,7 +172,7 @@ public partial class Studio
         }
         host.Name = heading;
         host.Clear();
-        host.Add(new EditorSidebar { Width = w, Child = new EditorSidebarSection(heading) });
+        host.Add(new PanelBackdrop { Width = w, Child = new EditorSidebarSection(heading) });
     }
     void BeginControls()
     {

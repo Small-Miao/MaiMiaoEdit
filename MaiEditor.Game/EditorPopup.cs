@@ -51,8 +51,9 @@ public partial class Studio
             return;
         popup.FadeOut(80).Expire();
         popup = null;
-        hoverStarted = Clock.CurrentTime;
+        designHoverSince = hoverStarted = Clock.CurrentTime;
         chooser = false;
+        previewEffect = null;
         menuItems.Clear();
         popupRows.Clear();
         popupRange = null;
@@ -147,6 +148,7 @@ public partial class Studio
         if (!refresh && i == menuIndex)
             return;
         menuIndex = i;
+        previewEffect = null;
         for (int j = 0; j < popupRows.Count; j++)
             popupRows[j].Background.FadeTo(menuOffset + j == i ? .9f : 0, 70);
         ClearPreview();
@@ -249,7 +251,9 @@ public partial class Studio
             menuMouse = mouse;
             SetMenuRow(PopupRow(mouse));
         }
-        if (ComposeSurface && (popup == null || chooser))
+        if (page == 3 && (popup == null || chooser))
+            UpdateDesignPicks();
+        else if (ComposeSurface && (popup == null || chooser))
             UpdatePicks();
     }
 }

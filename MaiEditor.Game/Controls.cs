@@ -510,6 +510,7 @@ public partial class Studio
     }
     protected override bool OnScroll(ScrollEvent e)
     {
+        UpdateMouse(e);
 #if !ANDROID
         if (Reviewing && !full && !modal && mouse.X >= ReviewLeft && mouse.Y >= NoteTracks.Bottom && mouse.Y < H - 50) return true;
         if (OverChat && !modal) return true;
@@ -542,11 +543,8 @@ public partial class Studio
             SetZoom(targetZoom * (e.ScrollDelta.Y > 0 ? .8 : 1.25));
         else if (brushMode && tool == 3 && ComposeSurface && pending.Complete && choices.Length > 1 && (mouse - centre).Length < R * 1.18f)
             CycleStroke(e.ScrollDelta.Y > 0 ? -1 : 1);
-        else if (page == 2 && Over(16, 200 + extraY / 2, W - 528, 540))
-        {
-            if (eventsTab) eventScroll = Math.Clamp(eventScroll - Math.Sign(e.ScrollDelta.Y), 0, Math.Max(0, filteredEvents.Length - 12));
-            else pointScroll = Math.Clamp(pointScroll - Math.Sign(e.ScrollDelta.Y), 0, Math.Max(0, chart.Tempos.Count - 12));
-        }
+        else if (page == 2 && alphaDesk == null && Over(0, 178 + extraY / 2, W - 512, 592))
+            ScrollTiming(-Math.Sign(e.ScrollDelta.Y));
         else
             Step(e.ScrollDelta.Y > 0 ^ cfg.InvertWheel ? -1 : 1);
         return true;

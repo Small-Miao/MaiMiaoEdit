@@ -13,6 +13,13 @@ public partial class Studio
             DesignStressSmoke(args.FirstOrDefault(a => a.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)));
             return;
         }
+        if (args.Contains("--design-input"))
+        {
+            var checks = new WindowChecks(this, "design-input");
+            DesignInputSmoke(checks);
+            checks.Run();
+            return;
+        }
         var w = new WindowChecks(this, "alpha");
         const string source = """
             &title=Alpha · Orbit
@@ -338,6 +345,7 @@ public partial class Studio
         StreamSmoke(w, MenuItem);
         StreamScrollSmoke(w);
         StreamMarkerSmoke(w);
+        DesignInputSmoke(w);
         PreviewHudSmoke(w);
         ComboDepthSmoke(w);
         w.Do(() => { StartDocument(new Document(Document.Demo), null, 1); });
@@ -390,7 +398,8 @@ public partial class Studio
         var timer = new System.Diagnostics.Stopwatch();
         string source = file != null ? File.ReadAllText(file) :
             "&title=Design Stress\n&inote_5=(120){4}\n" + string.Concat(Enumerable.Repeat(
-                "@{16}<COLOR*00BBFF><ANGLE*45>,(240)<SIZE*0.8>" + new string(',', 127) + "\n", 6393)) + "E";
+                "@{16}<COLOR*00BBFF><ANGLE*45>,(240)<SIZE*0.8>" + new string(',', 127) + "\n", 6393)) +
+                "<TEXT*(\"测试\",4:1)><NEON*(0.1,0.3,0.15,1)><JLINE*77FFD9><COMBODISPLAY*(Combo)>1,E";
         DesignRow[] rows = [];
         void ClickTab(float fraction) => w.Click(new(W - 10 - tabs.DrawWidth * fraction, 20));
         w.Do(() => StartDocument(new Document(source), null, 1));
@@ -408,6 +417,8 @@ public partial class Studio
             timer.Stop();
             rows = designRowsCache;
             int clips = rows.Sum(r => r.Clips.Length);
+            w.Check(rows.Select(r => r.Type).Distinct().Count() == rows.Length &&
+                rows.All(row => row.Clips.All(c => c.Key == row.Type)), $"按类型合并为 {rows.Length} 轨，保留不同流及作用对象");
             w.Check(timer.Elapsed.TotalSeconds < 14 && clips == chart.Alpha!.Tokens.Count(AlphaClip.IsDesignEvent),
                 $"首次切页 {timer.ElapsedMilliseconds} ms，{chart.Alpha!.Streams.Length} 条流，已排入 {clips} 个事件");
             w.Wheel(new(58, NoteTracks.Top + 37), -1);
@@ -415,6 +426,11 @@ public partial class Studio
         w.Until("滚动事件轨道后复用分行结果", () => designOffset == 1 && rows == designRowsCache);
         w.Do(() => Seek(Duration * .75));
         w.Shot("design");
+        w.Do(() => { Seek(0); w.Press(Key.A, true); });
+        w.Until("全选保留每个源事件，重合的选区描边有界", () => designSelection.Count == rows.Sum(r => r.Clips.Length) &&
+            visibleSelection.Count == designSelection.Count && designOutlines.Count <= designRows * (trackWidth / 6 + 2));
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("取消全选后没有残留描边", () => designSelection.Count == 0 && visibleSelection.Count == 0 && designOutlines.Count == 0);
         w.Do(() => ClickTab(.75f));
         w.Until("可以返回 Compose", () => page == 1 && designShelf == null);
         w.Do(() => { timer.Restart(); ClickTab(.56f); });
@@ -422,6 +438,104 @@ public partial class Studio
         w.Do(() => w.Check(rows == designRowsCache && doc.Text == source,
             $"再次切页 {timer.ElapsedMilliseconds} ms，缓存复用且原文未变"), 0);
         w.Run();
+    }
+
+    void DesignInputSmoke(WindowChecks w)
+    {
+        string source = """
+            &title=Design · Streams
+            &inote_5=
+            (120){4}
+            @{4}<ALPHAV*tap=0.25><TEXT*("副流",4:4)>,,,,
+            @{4}<ALPHA*hold=0.5>,<TEXT*("短片段",4:1)>,,
+            <ALPHA*0.75>1,
+            """ + "\n" + string.Concat(Enumerable.Range(1, 24).Select(i => $"({120 + i})<ANGLE*{i}>1,")) + "E";
+        int delay = cfg.HoverDelay;
+        Vector2 point = default;
+        Vector2 Row(int index) => new(popup!.X + 72, popup.Y + menuTop + (index + .5f) * menuRow);
+        w.Do(() =>
+        {
+            cfg.HoverDelay = 160;
+            StartDocument(new Document(source), null, 3);
+            designOffset = 0;
+            Seek(850);
+            w.Check(chart.Errors.Count == 0, "合轨交互样例 " + string.Join(" ", chart.Errors.Select(e => e.Message)));
+        });
+        w.Until("跨音符流、目标与实时变体合并在同一条透明度轨", () =>
+            designRowsCache.SingleOrDefault(r => r.Type == "ALPHA")?.Clips.Length == 3 &&
+            designHits.Count(h => h.Clip.Key == "ALPHA") == 3);
+        w.Do(() =>
+        {
+            var items = designHits.Where(h => h.Clip.Key == "ALPHA").ToArray();
+            w.Check(items.All(h => h.Y == items[0].Y), "透明度同拍三条均可命中");
+            point = new(items[0].Left + 15, items[0].Y);
+            w.Move(point);
+        });
+        w.Until("悬停列出所有流、类型与参数", () => chooser && menuItems.Count == 3 &&
+            menuItems[0].Title.Contains("实时透明度") && menuItems[1].Hint.Contains("hold") && menuItems[2].Title.Contains("主谱"));
+        w.Do(() => w.Move(Row(1)));
+        w.Until("悬停预览不改选择或原文", () => previewEffect?.Stream == 2 && designSelection.Count == 0 && doc.Text == source);
+        w.Shot("overlap");
+        w.Do(() => w.Click(Row(1)));
+        w.Until("选择列表中的指定叠加流", () => designSelection is [{ Stream: 2, Name: "ALPHA" }] && previewEffect == null);
+        w.Do(() => w.Click(point));
+        w.Until("重复点击轮选到主谱", () => designSelection is [{ Stream: 0, Name: "ALPHA" }]);
+        w.Do(() => w.Drag(point, point + new Vector2(Tx(500) - Tx(0), 0)));
+        w.Until("拖动仅改变主谱的透明度", () => designSelection is [{ Stream: 0, Time: 500 }] &&
+            chart.Alpha!.Tokens.Count(t => t.Stream > 0 && t.Name.StartsWith("ALPHA") && t.Time == 0) == 2);
+        w.Do(() => { w.Press(Key.Z, true); w.Move(new(90, 52)); });
+        w.Until("合轨移动可撤销", () => doc.Text == source);
+        w.Do(() =>
+        {
+            ClearEffects();
+            var longer = designHits.Single(h => h.Clip.Caption == "副流");
+            var shorter = designHits.Single(h => h.Clip.Caption == "短片段");
+            w.Check(longer.EndsHere && longer.Right > shorter.Right && longer.Y == shorter.Y,
+                "相交片段保留真实尾点");
+            point = new(shorter.Left + 18, shorter.Y);
+            w.Move(point);
+        });
+        w.Until("部分交叠的两条字幕也能展开", () => chooser && menuItems.Count == 2);
+        w.Do(() =>
+        {
+            w.Click(Row(0));
+            w.KeyState(Key.ShiftLeft, true);
+            w.Click(point);
+            w.KeyState(Key.ShiftLeft, false);
+        });
+        w.Until("Shift 可在重叠处再选一条", () => designSelection.Count == 2);
+        w.Do(() => w.Click(point, MouseButton.Right));
+        w.Until("右键可切换候选并保留多选", () => menuItems.FirstOrDefault()?.Title == "切换重叠事件" && designSelection.Count == 2);
+        w.Do(() =>
+        {
+            w.Press(Key.Escape);
+            cfg.HoverDelay = delay;
+            eventsTab = false;
+            page = 2;
+            Seek(0);
+            FollowPoint();
+            Toggle();
+        });
+        w.Until("Timing 播放中", () => Playing && page == 2 && chart.Tempos.Count == 25);
+        w.Do(() =>
+        {
+            for (int i = 0; i < 5; i++) w.Wheel(new(160, 240 + extraY / 2), -1);
+        });
+        w.Do(() =>
+        {
+            w.Check(pointScroll == 5 && Playing && timingIndex == -1, "手动滚动后播放不抢回视口，也不改变当前控制点");
+            w.Click(new(W - 595, 797 + extraY / 2));
+        }, 500);
+        w.Until("跟随播放恢复定位", () => !browsingPoints && pointScroll == 0);
+        w.Do(() => { Toggle(); w.Click(new(325, 146 + extraY / 2)); });
+        w.Until("切到谱面事件列表", () => eventsTab && filteredEvents.Length > 12);
+        w.Do(() =>
+        {
+            for (int i = 0; i < 4; i++) w.Wheel(new(W - 570, 240 + extraY / 2), -1);
+            w.Wheel(new(120, 261 + extraY / 2), 1);
+        });
+        w.Until("编辑按钮与行间空白均可滚动", () => eventScroll == 3 && doc.Text == source);
+        w.Do(() => { eventsTab = false; page = 1; });
     }
 
     void TimelineGlyphSmoke(WindowChecks w)

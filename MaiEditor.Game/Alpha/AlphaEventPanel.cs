@@ -20,11 +20,11 @@ public partial class Studio
     {
         eventSource = chart.Alpha;
         var input = eventQuery;
-        filteredEvents = eventSource?.Tokens.Where(t =>
+        filteredEvents = eventSource?.Markers.SelectMany(set => set).Where(t =>
                 (eventGroup == 0 || EventGroup(t) == eventGroup) &&
                 (input.Length == 0 || t.Name.Contains(input, StringComparison.OrdinalIgnoreCase) ||
                  t.Raw.Contains(input, StringComparison.OrdinalIgnoreCase) || AlphaWorkbench.NameOf(t.Name).Contains(input)))
-            .OrderBy(t => t.Time).ToArray() ?? [];
+            .ToArray() ?? [];
         eventScroll = 0;
     }
 
@@ -32,8 +32,25 @@ public partial class Studio
     {
         if (!ReferenceEquals(eventSource, chart.Alpha)) FilterEvents();
         var rows = filteredEvents;
-        eventScroll = Math.Clamp(eventScroll, 0, Math.Max(0, rows.Length - 12));
-        var chosen = rows.FirstOrDefault(t => t.Position == eventPosition) ?? rows.MinBy(t => Math.Abs(t.Time - Time));
+        eventScroll = Math.Clamp(eventScroll, 0, Math.Max(0, rows.Length - timingRows));
+        var chosen = eventPosition >= 0 ? rows.FirstOrDefault(t => t.Position == eventPosition) : null;
+        if (chosen == null && rows.Length > 0)
+        {
+            double time = Time;
+            int lo = 0, hi = rows.Length;
+            while (lo < hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (rows[mid].Time < time) lo = mid + 1;
+                else hi = mid;
+            }
+            if (lo == rows.Length || lo > 0 && time - rows[lo - 1].Time <= rows[lo].Time - time)
+            {
+                lo--;
+                while (lo > 0 && rows[lo - 1].Time == rows[lo].Time) lo--;
+            }
+            chosen = rows[lo];
+        }
         Btn(eventNames[eventGroup] + "   ›", width - 381, 126, 131, () =>
         {
             eventGroup = (eventGroup + 1) % eventNames.Length;
@@ -46,7 +63,7 @@ public partial class Studio
         Label("音符流", 401, 199, 17, muted, true);
         Label("参数", 525, 199, 17, muted, true);
         if (rows.Length == 0) Label("暂无事件", width / 2, 457, 21, muted, true, true);
-        for (int i = eventScroll; i < Math.Min(rows.Length, eventScroll + 12); i++)
+        for (int i = eventScroll; i < Math.Min(rows.Length, eventScroll + timingRows); i++)
         {
             var item = rows[i];
             float y = 221 + 42 * (i - eventScroll);
@@ -64,7 +81,7 @@ public partial class Studio
             Hit(16, y, width - 144, 39, () => { eventPosition = item.Position; Seek(item.Time); });
             Btn("编辑", width - 104, y + 3, 80, () => ShowAlpha(item), active, 32, cyan, 16);
         }
-        Label(rows.Length == 0 ? "0" : $"{eventScroll + 1} – {Math.Min(rows.Length, eventScroll + 12)}   /   {rows.Length}", 25, 750, 16, muted);
+        Label(rows.Length == 0 ? "0" : $"{eventScroll + 1} – {Math.Min(rows.Length, eventScroll + timingRows)}   /   {rows.Length}", 25, 750, 16, muted);
         Btn("+  新增事件", 18, 779, 166, () => ShowAlpha(), true, 38, cyan, 17);
         if (chosen != null)
         {

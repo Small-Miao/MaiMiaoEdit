@@ -14,6 +14,7 @@ public partial class Studio
         var next = selectedEvents.DistinctBy(t => t.Position).OrderBy(t => t.Time).ThenBy(t => t.Position).ToArray();
         designSelection.Clear();
         designSelection.AddRange(next);
+        UpdateDesignHighlight();
         designShelf?.SelectEffect(reveal);
     }
 
@@ -101,14 +102,21 @@ public partial class Studio
             var t = hit.Clip.Token;
             if (!designSelection.Contains(t)) InspectDesign(t, ShiftDown);
             string title = designSelection.Count == 1 ? AlphaWorkbench.NameOf(t.Name) : $"已选 {designSelection.Count} 个事件";
-            ShowPopup(title, [
+            var actions = new List<Option>
+            {
                 CommandOption(Cmd.Cut, "剪切"),
                 CommandOption(Cmd.Copy, "复制"),
                 paste,
                 CommandOption(Cmd.Duplicate, "复制一份"),
                 new("定位到开头", () => Seek(t.Time)),
                 CommandOption(Cmd.Delete, "删除", danger: true)
-            ], mouse);
+            };
+            if (designPicks.Count > 1)
+            {
+                Vector2 origin = mouse;
+                actions.Insert(0, new("切换重叠事件", () => ShowDesignChoices(origin, false), designPicks.Count.ToString()));
+            }
+            ShowPopup(title, actions, mouse);
             return;
         }
 

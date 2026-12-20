@@ -92,6 +92,8 @@ public partial class Studio
         doc = next;
         chart = new();
         timingIndex = -1;
+        pointScroll = 0;
+        browsingPoints = false;
         full = compact = false;
         page = targetPage;
         tool = 0;

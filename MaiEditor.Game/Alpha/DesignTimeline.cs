@@ -8,9 +8,32 @@ public partial class Studio
     // Design 保留波形、拍格、时间标尺。只画效果自身的轨道，空谱显示常用轨道入口。
     const int designRows = 6, designHeight = (NoteTracks.Bottom - NoteTracks.Top) / designRows;
     int trackGutter => page == 3 ? 112 : NoteTracks.Gutter;
-    sealed record DesignRow(string Name, string Colour, string Type, AlphaClip[] Clips);
+    sealed record DesignRow(string Name, string Colour, string Type, AlphaClip[] Clips)
+    {
+        // 片段可交叠。按前缀最晚结束时间查找，保留从窗口左边延伸过来的长片段。
+        readonly double[] latest = EndTimes(Clips);
+        static double[] EndTimes(AlphaClip[] clips)
+        {
+            var result = new double[clips.Length];
+            double end = double.NegativeInfinity;
+            for (int i = 0; i < clips.Length; i++) result[i] = end = Math.Max(end, clips[i].End);
+            return result;
+        }
+
+        public int FirstVisible(double from)
+        {
+            int lo = 0, hi = latest.Length;
+            while (lo < hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (latest[mid] < from) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo;
+        }
+    }
     readonly record struct ClipHit(AlphaClip Clip, float Left, float Right, float Y, bool EndsHere);
-    readonly List<ClipHit> designHits = [];
+    readonly List<ClipHit> designHits = [], designOutlines = [];
     DesignRow[] designRowsCache = [];
     AlphaTimeline? designMap;
     int designOffset;
@@ -36,24 +59,7 @@ public partial class Studio
                 captionClips[caption] = clip;
         moveClips = clips.Where(c => c.Token.Name == "MOVE").ToArray();
         foreach (var group in clips.OrderBy(RowOrder).GroupBy(c => c.Key))
-        {
-            // 同一轨上覆盖的片段分行，始终可以独立命中。媒体终点保留成可点击的关闭事件。
-            var parallel = new List<List<AlphaClip>>();
-            foreach (var clip in group)
-            {
-                var free = parallel.FirstOrDefault(row => row[^1].Start + .001 < clip.Start && row[^1].End <= clip.Start + .001);
-                if (free == null) parallel.Add(free = []);
-                free.Add(clip);
-            }
-            foreach (var row in parallel)
-            {
-                var c = row[0];
-                string name = AlphaWorkbench.NameOf(c.Token.Name);
-                if (c.Target.Length > 0 && c.Target != "0") name += " " + c.Target;
-                if (c.Token.Stream > 0) name += " ·" + c.Token.Stream;
-                rows.Add(new(name, EventColour(c.Token), c.Token.Name, row.ToArray()));
-            }
-        }
+            rows.Add(new(AlphaWorkbench.NameOf(group.Key), EventTint(group.Key), group.Key, group.ToArray()));
         foreach (var lane in emptyLanes)
         {
             if (rows.Count >= designRows) break;
@@ -70,6 +76,7 @@ public partial class Studio
 
     void ScrollDesign(int by)
     {
+        if (chooser) ClosePopup();
         designOffset = Math.Clamp(designOffset + by, 0, Math.Max(0, designRowsCache.Length - designRows));
     }
 
@@ -105,53 +112,13 @@ public partial class Studio
         timelineHits.Clear();
         timelineTails.Clear();
         designHits.Clear();
+        designOutlines.Clear();
         for (int r = 0; r < designRows && r + designOffset < designRowsCache.Length; r++)
-        {
-            var row = designRowsCache[r + designOffset];
-            float y = NoteTracks.Top + r * designHeight + designHeight / 2f;
-            for (int i = 0; i < row.Clips.Length; i++)
-            {
-                var clip = row.Clips[i];
-                float start = Tx(clip.Start);
-                if (start >= timelineW) break;
-                float end = Tx(clip.End);
-                float cut = i == row.Clips.Length - 1 ? timelineW : Math.Min(timelineW, Tx(row.Clips[i + 1].Start) - 2);
-                float left = Math.Max(trackGutter, start);
-                float right = Math.Min(cut, clip.Length > .001 ? Math.Max(end, start + 9) : start + 78);
-                if (right <= left + 1) continue;
-                float width = right - left;
-                bool hot = Over(left, y - 11, width, 22);
-                bool active = designSelection.Contains(clip.Token) || designDrag?.Current == clip.Token ||
-                    designDrag?.Moved.Contains(clip.Token) == true;
-                string color = row.Colour;
-                Box(left, y - 10, width, 20, ink, 1, 4);
-                Box(left, y - 10, width, 20, color, active ? .84f : hot ? .47f : clip.Length > .001 ? .31f : .16f, 4);
-                if (start >= trackGutter) Box(left, y - 9, Math.Min(3, width), 18, color, 1, 1);
-                string caption = AlphaWorkbench.NameOf(clip.Token.Name);
-                if (clip.Caption.Length > 0) caption += "  ·  " + clip.Caption;
-                float nameWidth = Math.Min(cut - left - 8, width - 16);
-                float nameX = left + 8;
-                bool outside = nameWidth < Math.Min(caption.Length, 6) * 14 && cut - right > 46;
-                if (outside)
-                {
-                    nameX = right + 5;
-                    nameWidth = cut - nameX - 4;
-                }
-                if (nameWidth > 18)
-                {
-                    int max = Math.Max(1, (int)(nameWidth / 13));
-                    if (caption.Length > max) caption = caption[..Math.Max(1, max - 1)] + "…";
-                    Label(caption, nameX, y, 14, outside ? color : active ? ink : bright, true, false, nameWidth);
-                }
-                bool handle = clip.Resizable && end <= timelineW + .5f && width > 4;
-                if (handle)
-                {
-                    Box(right - 5, y - 7, 3, 14, active ? ink : color, 1, 1);
-                    if (hot && mouse.X >= right - 10) Box(right - 9, y - 7, 2, 14, bright);
-                }
-                designHits.Add(new(clip, left, right, y, handle));
-            }
-        }
+            DrawDesignRow(designRowsCache[r + designOffset], NoteTracks.Top + r * designHeight + designHeight / 2f);
+        foreach (var outline in designOutlines) DrawOutline(outline, cyan);
+        if (previewEffect != null)
+            foreach (var hit in designHits)
+                if (hit.Clip.Token == previewEffect) { DrawOutline(hit, bright); break; }
         if (drag == "event-range")
             Box(Math.Min(down.X, mouse.X), Math.Min(down.Y, mouse.Y), Math.Abs(down.X - mouse.X), Math.Abs(down.Y - mouse.Y), cyan, .22f);
         if (designDrag is { Changed: true, Coordinate: null } d)
@@ -160,6 +127,98 @@ public partial class Studio
             Box(x - 111, 41, 222, 15, ink, .98f, 3);
             Label((d.Resize ? "时长   " + DragDuration(d.Length, d.Grid.At(d.Time).Beat) : "起点   " + DragAt(d.Time, d.Grid)), x, 48, 13, cyan, true, true);
         }
+    }
+
+    readonly HashSet<int> visibleSelection = [];
+
+    void UpdateDesignHighlight()
+    {
+        visibleSelection.Clear();
+        if (designDrag is { } d)
+        {
+            visibleSelection.Add(d.Current.Position);
+            foreach (var t in d.Moved) visibleSelection.Add(t.Position);
+        }
+        else foreach (var t in designSelection) visibleSelection.Add(t.Position);
+    }
+
+    void DrawDesignRow(DesignRow row, float y)
+    {
+        var clips = row.Clips;
+        int i = row.FirstVisible(Ms(trackGutter - 78));
+        while (i < clips.Length)
+        {
+            float x = Tx(clips[i].Start);
+            if (x >= timelineW) break;
+            int start = i++;
+            // 像素过近的起点合画一个标记，每个源事件仍有独立的命中范围和真实尾点。
+            while (i < clips.Length && Tx(clips[i].Start) < Math.Min(x + 6, timelineW)) i++;
+            float cut = i == clips.Length ? timelineW : Math.Min(timelineW, Tx(clips[i].Start) - 2);
+            int before = designHits.Count;
+            ClipHit front = default;
+            float right = trackGutter;
+            for (int k = start; k < i; k++)
+            {
+                var clip = clips[k];
+                float head = Tx(clip.Start), end = Tx(clip.End);
+                float left = Math.Max(trackGutter, head);
+                float last = Math.Min(timelineW, clip.Length > .001 ? Math.Max(end, head + 9)
+                    : Math.Max(head + 6, Math.Min(cut, head + 78)));
+                if (last <= left + 1) continue;
+                var hit = new ClipHit(clip, left, last, y, clip.Resizable && end <= timelineW + .5f && last - left > 4);
+                designHits.Add(hit);
+                if (front.Clip == null || visibleSelection.Contains(clip.Token.Position))
+                    front = hit;
+                right = Math.Max(right, last);
+            }
+            if (front.Clip == null) continue;
+            int count = designHits.Count - before;
+            float origin = designHits[before].Left;
+            float width = right - origin;
+            string color = EventColour(front.Clip.Token);
+            bool active = visibleSelection.Contains(front.Clip.Token.Position);
+            if (active) designOutlines.Add(front);
+            bool hot = Over(origin, y - 11, width, 22);
+            Box(origin, y - 10, width, 20, color, active ? .55f : hot ? .43f : front.Clip.Length > .001 ? .27f : .17f, 3);
+            if (x >= trackGutter)
+                Box(origin, y - 9, Math.Min(3, width), 18, color, 1, 1);
+
+            float labelSpace = cut - origin - 8;
+            if (labelSpace > 16)
+            {
+                float labelX = origin + 7;
+                if (count > 1)
+                {
+                    string number = "×" + count;
+                    float badge = Math.Min(labelSpace, 10 + 8 * number.Length);
+                    Box(labelX - 2, y - 8, badge, 16, ink, .92f, 4);
+                    Label(number, labelX - 2 + badge / 2, y, 13, color, true, true, badge - 3);
+                    labelX += badge + 2;
+                    labelSpace -= badge + 2;
+                }
+                if (labelSpace > 20)
+                {
+                    string caption = AlphaWorkbench.NameOf(front.Clip.Token.Name);
+                    if (count == 1 && front.Clip.Caption.Length > 0) caption += "  ·  " + front.Clip.Caption;
+                    int max = Math.Max(1, (int)(labelSpace / 13));
+                    if (caption.Length > max) caption = caption[..Math.Max(1, max - 1)] + "…";
+                    Label(caption, labelX, y, 14, bright, true, false, labelSpace);
+                }
+            }
+            if (front.EndsHere)
+                Box(front.Right - 5, y - 7, 3, 14, color, 1, 1);
+        }
+    }
+
+    // 每个像素簇只描一次选区，悬停候选的真实起止最后绘制。
+    void DrawOutline(ClipHit hit, string tint)
+    {
+        float y = hit.Y;
+        Box(hit.Left, y - 10, hit.Right - hit.Left, 2, tint);
+        Box(hit.Left, y + 8, hit.Right - hit.Left, 2, tint);
+        Box(hit.Left, y - 9, 2, 18, tint);
+        Box(hit.Right - 2, y - 9, 2, 18, tint);
+        if (hit.EndsHere) Box(hit.Right - 6, y - 6, 2, 12, tint);
     }
 
     sealed class DesignDrag(AlphaClip clip, bool resize, Vector2 origin, string source, Chart map, Chart grid)
@@ -171,6 +230,7 @@ public partial class Studio
         public readonly Chart Map = map, Grid = grid;
         public double Time = clip.Start, Length = clip.Length;
         public AlphaToken Current = clip.Token;
+        public AlphaToken? ClickTarget;
         public string? Preview;
         public AlphaCoordinate? Coordinate;
         public string? LastPlacement;
@@ -182,9 +242,6 @@ public partial class Studio
 
     DesignDrag? designDrag;
 
-    ClipHit DesignHitAt(Vector2 p) => designHits.LastOrDefault(h => p.X >= h.Left && p.X <= h.Right + 1 &&
-            Math.Abs(p.Y - h.Y) < designHeight / 2f && (alphaDesk == null || alphaDesk.Matches(h.Clip)));
-
     bool StartDesignDrag(Vector2 p)
     {
         if (page != 3 || full || p.Y < NoteTracks.Top || p.Y >= NoteTracks.Bottom) return false;
@@ -193,12 +250,15 @@ public partial class Studio
         if (Playing) Toggle();
         if (ShiftDown)
         {
-            InspectDesign(hit.Clip.Token, true);
+            var next = designPicks.FirstOrDefault(h => !visibleSelection.Contains(h.Clip.Token.Position));
+            InspectDesign((next.Clip ?? hit.Clip).Token, true);
             return true;
         }
         bool resize = hit.EndsHere && p.X >= hit.Right - Math.Min(11, (hit.Right - hit.Left) * .45f);
         designDrag = new(hit.Clip, resize, p, alphaDesk?.PreviewBody ?? body, chart, AlphaEditing.Stream(chart, hit.Clip.Token.Stream));
-        if (!resize && designSelection.Count > 1 && designSelection.Contains(hit.Clip.Token))
+        if (designPicks.Count > 1 && designSelection.Count == 1 && designSelection[0] == hit.Clip.Token)
+            designDrag.ClickTarget = designPicks[(designPicks.IndexOf(hit) + 1) % designPicks.Count].Clip.Token;
+        if (!resize && designSelection.Count > 1 && visibleSelection.Contains(hit.Clip.Token.Position))
         {
             designDrag.Selected = designSelection.ToArray();
             designDrag.Members = WithMediaEnds(designSelection);
@@ -255,6 +315,7 @@ public partial class Studio
                 ?? throw new FormatException("目标位置无法放置事件");
             d.Moved = next.Alpha!.Tokens.Where(t => d.Selected.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
                 Math.Abs(t.Time - e.Time - delta) < .001)).ToHashSet();
+            UpdateDesignHighlight();
             d.Preview = text;
             d.Error = null;
             UseChart(next);
@@ -269,12 +330,13 @@ public partial class Studio
     {
         if (designDrag is not { } d) return;
         designDrag = null;
+        UpdateDesignHighlight();
         if (!ReferenceEquals(d.Map, chart)) UseChart(d.Map);
         if (cancel) return;
         if (d.Error != null) { Msg(d.Error); return; }
         if (!d.Changed)
         {
-            if (alphaDesk == null) InspectDesign(d.Clip.Token);
+            if (alphaDesk == null) InspectDesign(d.ClickTarget ?? d.Clip.Token);
             else if (d.Coordinate == null) Seek(d.Clip.Start);
             return;
         }
