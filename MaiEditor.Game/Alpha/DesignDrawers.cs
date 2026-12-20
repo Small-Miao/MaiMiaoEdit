@@ -69,10 +69,17 @@ public partial class Studio
             {
                 visibleMap = map;
                 firstEvent = -1;
-                effects = map?.Tokens.Where(AlphaClip.IsDesignEvent).OrderBy(t => t.Time).ToArray() ?? [];
+                effects = map?.Markers.SelectMany(set => set).Where(AlphaClip.IsDesignEvent).ToArray() ?? [];
             }
-            int nearby = Array.FindIndex(effects, t => t.Time >= app.Time - .5);
-            int first = Math.Clamp((nearby == -1 ? effects.Length : nearby) - 2, 0, Math.Max(0, effects.Length - 9));
+            double time = app.Time - .5;
+            int nearby = 0, end = effects.Length;
+            while (nearby < end)
+            {
+                int mid = nearby + (end - nearby) / 2;
+                if (effects[mid].Time < time) nearby = mid + 1;
+                else end = mid;
+            }
+            int first = Math.Clamp(nearby - 2, 0, Math.Max(0, effects.Length - 9));
             if (firstEvent == first) return;
             if (firstEvent >= 0)
             {

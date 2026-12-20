@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612201522_design_stream_performance](2026-12/202612201522_design_stream_performance/task.md) · 修复大型叠加流谱面切换 Design 卡死。
+
 - [202612201329_minimoon_standard](2026-12/202612201329_minimoon_standard/task.md) · 0.13.1 标准桌面包随附 Minimoon 字体。
 
 - [202612201318_release_zip](2026-12/202612201318_release_zip/task.md) · 标签构建复用与 GitHub Release 双平台 ZIP。

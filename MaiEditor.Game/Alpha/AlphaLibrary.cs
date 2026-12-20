@@ -133,8 +133,10 @@ public partial class Studio
             bool Match(string text) => search.Length == 0 || text.Contains(search, StringComparison.OrdinalIgnoreCase);
             var list = items.Where(x => search == "" ? x.Group == group :
                 categories.Contains(x.Group) && (Match(x.Name) || Match(x.Label))).ToArray();
-            var eventsHere = original.Alpha?.Tokens.Where(t => Match(t.Name) || Match(t.Raw) || Match(names.GetValueOrDefault(t.Name, "")))
-                .OrderBy(t => t.Time).ToArray() ?? [];
+            var eventsHere = browsing && original.Alpha != null
+                ? original.Alpha.Markers.SelectMany(set => set)
+                    .Where(t => Match(t.Name) || Match(t.Raw) || Match(names.GetValueOrDefault(t.Name, ""))).ToArray()
+                : [];
             int length = browsing ? eventsHere.Length : list.Length;
             offset = Math.Clamp(offset, 0, Math.Max(0, length - count));
             if (length == 0) Text(left, search != "" ? "没有匹配结果" : "当前难度还没有事件", 20, y + 21, 16, muted);

@@ -8,6 +8,11 @@ public partial class Studio
 {
     void AlphaSmoke()
     {
+        if (args.Contains("--design-stress"))
+        {
+            DesignStressSmoke(args.FirstOrDefault(a => a.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)));
+            return;
+        }
         var w = new WindowChecks(this, "alpha");
         const string source = """
             &title=Alpha · Orbit
@@ -374,6 +379,47 @@ public partial class Studio
             w.Do(() => StartDocument(new Document(Document.Demo), null, 1));
             w.Until("换谱释放附加媒体", () => alphaAudio == null && incoming.Path == null && outgoing.Path == null);
         }
+        w.Run();
+    }
+
+    // 默认使用合成谱。传入本地 maidata.txt 时只读文本，不加载旁边的文件、不更新最近项目。
+    void DesignStressSmoke(string? file)
+    {
+        var w = new WindowChecks(this, "design-stress");
+        var timer = new System.Diagnostics.Stopwatch();
+        string source = file != null ? File.ReadAllText(file) :
+            "&title=Design Stress\n&inote_5=(120){4}\n" + string.Concat(Enumerable.Repeat(
+                "@{16}<COLOR*00BBFF><ANGLE*45>,(240)<SIZE*0.8>" + new string(',', 127) + "\n", 6393)) + "E";
+        DesignRow[] rows = [];
+        void ClickTab(float fraction) => w.Click(new(W - 10 - tabs.DrawWidth * fraction, 20));
+        w.Do(() => StartDocument(new Document(source), null, 1));
+        w.Until("多流谱面已在 Compose 就绪", () => page == 1 && composeStream == allStreams && tabs.DrawWidth > 0);
+        w.Do(() =>
+        {
+            designOffset = 0;
+            timer.Restart();
+            ClickTab(.56f);
+        });
+        w.Until("点击 Design 后轨道与两侧抽屉可用", () => page == 3 && designShelf != null &&
+            ReferenceEquals(designMap, chart.Alpha) && designRowsCache.Length > designRows);
+        w.Do(() =>
+        {
+            timer.Stop();
+            rows = designRowsCache;
+            int clips = rows.Sum(r => r.Clips.Length);
+            w.Check(timer.Elapsed.TotalSeconds < 14 && clips == chart.Alpha!.Tokens.Count(AlphaClip.IsDesignEvent),
+                $"首次切页 {timer.ElapsedMilliseconds} ms，{chart.Alpha!.Streams.Length} 条流，已排入 {clips} 个事件");
+            w.Wheel(new(58, NoteTracks.Top + 37), -1);
+        }, 0);
+        w.Until("滚动事件轨道后复用分行结果", () => designOffset == 1 && rows == designRowsCache);
+        w.Do(() => Seek(Duration * .75));
+        w.Shot("design");
+        w.Do(() => ClickTab(.75f));
+        w.Until("可以返回 Compose", () => page == 1 && designShelf == null);
+        w.Do(() => { timer.Restart(); ClickTab(.56f); });
+        w.Until("再次进入 Design", () => page == 3 && designShelf != null);
+        w.Do(() => w.Check(rows == designRowsCache && doc.Text == source,
+            $"再次切页 {timer.ElapsedMilliseconds} ms，缓存复用且原文未变"), 0);
         w.Run();
     }
 

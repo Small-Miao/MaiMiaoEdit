@@ -57,12 +57,10 @@ public sealed class AlphaClip
         if (map.Alpha == null) return [];
         var result = new List<AlphaClip>();
         Dictionary<(string, int), AlphaToken> media = [];
-        Dictionary<int, Chart> streams = new() { [0] = map };
         foreach (var t in map.Alpha.Tokens.Where(IsDesignEvent).OrderBy(t => t.Time).Reverse())
         {
-            if (!streams.TryGetValue(t.Stream, out var stream)) streams[t.Stream] = stream = AlphaEditing.Stream(map, t.Stream);
             var key = (t.Name, t.Stream);
-            result.Add(new(t, stream.At(t.Time).Bpm, media.GetValueOrDefault(key)));
+            result.Add(new(t, AlphaEditing.EventBpm(map, t), media.GetValueOrDefault(key)));
             if (t.Name is "AUDIO" or "PVOVERLAY")
             {
                 if (AlphaArgument.Parse(t.Raw).FirstOrDefault()?.Value.Equals("false", StringComparison.OrdinalIgnoreCase) == true)

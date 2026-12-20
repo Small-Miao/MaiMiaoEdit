@@ -6,6 +6,38 @@ namespace MaiEditor;
 // 对原文作一次局部替换。拖动预览总是从同一份原文重新计算，不累积取整误差。
 public static class AlphaEditing
 {
+    // AlphaReader 按流号顺序写入副流，流内按时间升序。二分定位连续区间，避免每个流都扫描全谱。
+    static int LowerBound<T>(List<T> source, Func<T, bool> before)
+    {
+        int lo = 0, hi = source.Count;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (before(source[mid])) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    static double InheritedBpm(Chart chart, AlphaToken start)
+    {
+        // 主谱可在同一拍的两条叠加流之间改速，按原文位置继承。
+        int i = LowerBound(chart.Tempos, t => t.Position <= start.Position);
+        return i == 0 ? 120 : chart.Tempos[i - 1].Bpm;
+    }
+
+    // Design 只需要生效的 BPM，不为每条流构造编辑网格。与 Chart.At 保持相同的同拍容差。
+    internal static double EventBpm(Chart chart, AlphaToken token)
+    {
+        if (token.Stream == 0) return chart.At(token.Time).Bpm;
+        var alpha = chart.Alpha!;
+        var tempos = alpha.OverlayTempos;
+        int i = LowerBound(tempos, t => t.Stream < token.Stream ||
+            t.Stream == token.Stream && t.Time <= token.Time + .00001);
+        return i > 0 && tempos[i - 1].Stream == token.Stream ? tempos[i - 1].Bpm
+            : InheritedBpm(chart, alpha.Streams[token.Stream - 1]);
+    }
+
     public static Chart Stream(Chart chart, int stream)
     {
         if (stream == 0) return chart;
@@ -13,11 +45,14 @@ public static class AlphaEditing
         if (alpha == null || stream < 1 || stream > alpha.Streams.Length) throw new FormatException("未找到叠加流");
         var start = alpha.Streams[stream - 1];
         var result = new Chart { Alpha = alpha };
-        var inherited = chart.Tempos.LastOrDefault(t => t.Position <= start.Position);
-        result.Tempos.AddRange(alpha.OverlayTempos.Where(t => t.Stream == stream));
+        var tempos = alpha.OverlayTempos;
+        for (int i = LowerBound(tempos, t => t.Stream < stream); i < tempos.Count && tempos[i].Stream == stream; i++)
+            result.Tempos.Add(tempos[i]);
         if (result.Tempos.Count == 0 || result.Tempos[0].Time > start.Time + .00001)
-            result.Tempos.Insert(0, new(start.Time, inherited?.Bpm ?? 120, start.Position, 0) { Stream = stream });
-        result.Cells.AddRange(alpha.OverlayCells.Where(c => c.Stream == stream));
+            result.Tempos.Insert(0, new(start.Time, InheritedBpm(chart, start), start.Position, 0) { Stream = stream });
+        var cells = alpha.OverlayCells;
+        for (int i = LowerBound(cells, c => c.Stream < stream); i < cells.Count && cells[i].Stream == stream; i++)
+            result.Cells.Add(cells[i]);
         result.Errors.AddRange(chart.Errors);
         return result;
     }

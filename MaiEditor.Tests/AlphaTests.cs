@@ -314,6 +314,36 @@ internal static class AlphaTests
         check(seven.Unit(500) == 250 && seven.Numerator == 7 && seven.Origin == 1750, "7/8 节拍器单位及相位");
         check(changedMeter.Notes[7].Time == 1750 && changedMeter.Notes[^1].Time == 3500, "拍号不改变谱面分拍时钟");
 
+        // 同一时刻的主谱变速仅影响后面开始的流。空流与无变速流不能误读相邻流。
+        const string gridSource = """
+            (120){4}
+            @{4}<TEXT*("A",4:1)>,(240)<TEXT*("B",4:1)>,,
+            (150)@{4}<TEXT*("C",4:1)>
+            @{4}
+            @{4}(60)(100)<TEXT*("D",4:1)>,,
+            <TEXT*("主谱",4:1)>,E
+            """;
+        var grids = Read(gridSource, 1234);
+        var spans = AlphaClip.Read(grids);
+        check(spans.Select(c => c.Caption).SequenceEqual(["A", "C", "D", "主谱", "B"]) &&
+            spans.Zip(new double[] { 500, 400, 600, 400, 250 }).All(p => Math.Abs(p.First.Length - p.Second) < .001),
+            "同拍不同流按源位置继承 BPM，局部连写变速以最后一条为准");
+        foreach (var span in spans)
+        {
+            var grid = AlphaEditing.Stream(grids, span.Token.Stream);
+            check(Math.Abs(span.Length - 60000 / grid.At(span.Start).Bpm) < .001, "事件时长与编辑网格一致 " + span.Caption);
+        }
+        check(AlphaEditing.Stream(grids, 3) is { Cells.Count: 0, Tempos: [{ Bpm: 150 }] } &&
+            AlphaEditing.Stream(grids, 4).Cells is [{ Stream: 4 }, { Stream: 4 }], "空流和最后一流的拍格不越界");
+        const int streamCount = 1024;
+        string denseSource = "(120){4}\n" + string.Concat(Enumerable.Repeat(
+            "@{16}<ROTATE*(Instant,30,8:1,True)>" + new string(',', 64) + "\n", streamCount)) + "E";
+        var dense = codec.Parse(denseSource);
+        var denseClips = AlphaClip.Read(dense);
+        check(dense.Errors.Count == 0 && denseClips.Length == streamCount &&
+            denseClips.Select((c, i) => c.Token.Stream == i + 1 && c.Length == 250).All(ok => ok) &&
+            AlphaEditing.Stream(dense, streamCount).Cells.Count == 64, "千流同拍保留每条事件的顺序、时长及末流拍格");
+
         const string streams = """
             (120){4}
             @3/4
