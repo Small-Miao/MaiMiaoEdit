@@ -92,6 +92,7 @@ public partial class Studio
         visibleRings.Clear();
         if (cfg.RhythmLines && session == null)
             DrawBeatRings(VisualTime);
+        if (ui == alphaDisc) warningDepth = .5f - used;
         DrawJudgeLine();
         for (int lane = 1; lane <= 8; lane++)
         {

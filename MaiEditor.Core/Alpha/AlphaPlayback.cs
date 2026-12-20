@@ -17,6 +17,7 @@ public sealed partial class AlphaPlayback
     readonly Dictionary<object, MotionData> motions = new(ReferenceEqualityComparer.Instance);
     readonly float ringSpeed, holdSpeed, touchSpeed;
     public NoiseZoneTimeline Noise { get; } = new();
+    public IReadOnlyList<Note> NoiseNotes { get; } = [];
 
     // 速度调整后创建新的采样器。只有真正使用动画 HS 的物件会构造专属积分曲线。
     public AlphaPlayback(Chart chart, float rate = 7.5f, float touch = 7.5f, float hold = 0)
@@ -35,7 +36,8 @@ public sealed partial class AlphaPlayback
         opacities = new(a.Opacities, x => x.streamIndex, x => x.noteType, x => x.time, x => x.reset, x => x.live);
         angles = new(a.Angles, x => x.streamIndex, x => x.noteType, x => x.time, x => x.reset, x => x.live);
         colors = new(a.Colors, x => x.streamIndex, x => x.noteType, x => x.time, x => x.color == "NULL", x => x.live);
-        Noise.Configure(chart.Notes.Where(n => n.Noise).Select(n => new NoiseZoneEvent(
+        NoiseNotes = chart.Notes.Where(n => n.Noise).ToArray();
+        Noise.Configure(NoiseNotes.Select(n => new NoiseZoneEvent(
             NoiseZoneTimeline.SensorIndex(n.Zone[0], n.Lane), n.Time / 1000, n.Hold / 1000,
             n.Time / 1000 - Motion(n).Birth)));
     }
@@ -84,7 +86,7 @@ public sealed partial class AlphaPlayback
         {
             double distance = slide != null ? lead : pad ? AlphaVisualTiming.GetTouchMotionDuration(unit)
                 : (Math.Abs(to - from) + AlphaVisualTiming.SpawnScaleDistance) / Math.Max(unit, .001f);
-            key = sv.CreateBirthSpeedCurve(key, at, distance, curve, n.End / 1000 + .15, ref appeared, slide != null);
+            key = sv.CreateBirthSpeedCurve(key, at, distance, curve, (n.Noise ? at : n.End / 1000) + .15, ref appeared, slide != null);
             speed = unit;
         }
         double takeoff = bounce > 0 ? sv.GetBounceStartTime(at, bounce, rate, key) : at;

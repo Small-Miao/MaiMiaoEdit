@@ -7,6 +7,10 @@ public partial class Studio
 {
     void RenderAlphaNotes(WindowChecks w)
     {
+        static SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> Shot(string name) =>
+            SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(
+                Path.Combine("MaiEditor.VisualTests", "alpha-render", name + ".png"));
+
         void LoadAt(string notes, double time)
         {
             full = false;
@@ -71,6 +75,67 @@ public partial class Studio
             Sprites("tap").Any(t => t.Scale == new Vector2(1.5f, .75f) && t.Rotation == -45 && Math.Abs(t.Alpha - .5f) < .001f)
             && Sprites("tap_ex").Count() == 1);
         w.Shot("carrier-style");
+        w.Do(() => LoadAt("8,,XC[4:4]/XE1[4:2],XB1[4:1],,,,,,E", 780));
+        w.Until("噪域预警先于遮罩出现", () => noiseFrame.Warnings.Length == 2 && noiseFrame.Active.Length == 0);
+        w.Shot("noise-warning");
+        w.Do(() => Seek(1220));
+        w.Until("中心区、E1 和 B1 分别进入生效或预警", () =>
+            noiseFrame.Active.Length == 2 && noiseFrame.Warnings is [{ Sensor: 8 }]);
+        w.Shot("noise-live");
+        w.Do(() => Seek(1550));
+        w.Until("相邻噪域沿公共边展开", () => noiseFrame.Active.Any(p => p.Sensor == 8) && noiseFrame.Warnings.Length == 0);
+        w.Shot("noise-grow");
+        w.Do(() => Seek(1780));
+        w.Until("三块相邻区域使用同一层遮罩", () => noiseFrame.Active.Length == 3 && noiseFrame.Borders.Length == 0);
+        w.Shot("noise-merged");
+        w.Do(() => Seek(2900));
+        w.Until("末尾只剩收缩的中心区", () => noiseFrame.Active is [{ Sensor: 16 }]);
+        w.Shot("noise-shrink");
+        w.Do(() => Seek(3000));
+        w.Until("结束时清空所有噪域", () => noiseFrame == NoiseFrame.Empty);
+        w.Shot("noise-clear");
+        w.Do(() => Seek(1220));
+        w.Until("暂停回拖恢复噪域", () => noiseFrame.Active.Length == 2 && noiseFrame.Warnings.Length == 1);
+        w.Shot("noise-repeat");
+        w.Do(() => LoadAt("<COLOR*blockarea=0080FF><ALPHA*blockarea=0.7><SIZE*blockarea=(0.9,1.2)>" +
+            "<ROTATE*(Instant,90,4:4,True)><MOVE*(Instant,0.1,0.1,4:4,False)>,,XE1[4:4],,,,,E", 1270));
+        w.Until("染色噪域与旋转后的触区一致", () => noiseFrame.Active is [{ Sensor: 25, Color.Z: 1, Color.W: .7f }]
+            && Math.Abs(alphaDisc.Rotation) > 1);
+        w.Shot("noise-style");
+        w.Do(() =>
+        {
+            // 既检查物件状态也读取最终帧，避免着色器未绑定、遮罩上下翻转或拖动后残影时误报成功。
+            using var warning = Shot("noise-warning");
+            using var active = Shot("noise-live");
+            using var repeated = Shot("noise-repeat");
+            using var clear = Shot("noise-clear");
+            using var styled = Shot("noise-style");
+            int ready = 0, field = 0, border = 0, residue = 0, changed = 0, blue = 0;
+            var e1 = alphaDisc.ToScreenSpace(OnDisc(NoiseField.Centre(25) / NoiseField.Radius));
+            for (int dy = -15; dy <= 15; dy++)
+            for (int dx = -15; dx <= 15; dx++)
+            {
+                int x = active.Width / 2 + dx, y = active.Height / 2 + dy;
+                var red = active[x, y];
+                var warm = warning[x, y];
+                var cool = styled[(int)e1.X + dx, (int)e1.Y + dy];
+                if (warm.R > warm.G && warm.G > 3) ready++;
+                if (red.R > red.G + 15) field++;
+                if (cool.B > cool.R + 12) blue++;
+                if (clear[x, y].R > 0) residue++;
+                if (red != repeated[x, y]) changed++;
+            }
+            for (int y = active.Height / 3; y < active.Height * 2 / 3; y++)
+            for (int x = active.Width / 3; x < active.Width * 2 / 3; x++)
+            {
+                var c = active[x, y];
+                if (c.R > 185 && c.G is > 45 and < 95 && c.B == c.G) border++;
+            }
+            w.Check(ready > 850 && field > 850 && border > 100, "预警、活跃填充与第一圈硬边均已绘入最终帧");
+            w.Check(residue == 0 && changed == 0, "结束无残留，回拖到同一时刻中心像素完全一致");
+            w.Check(blue > 800, "带颜色的生效区与移动旋转后的传感器中心重合");
+        });
+
         if (args.FirstOrDefault(a => a.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)) is { } file)
         {
             double time = double.Parse(args.First(a => a.StartsWith("--at="))[5..], System.Globalization.CultureInfo.InvariantCulture) * 1000;

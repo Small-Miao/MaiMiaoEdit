@@ -14,6 +14,7 @@ internal static class AlphaTests
             return chart;
         }
 
+        NoiseTests.Run(check);
         int examples = 0;
         foreach (var cmd in AlphaCommandGrammar.Commands)
         {

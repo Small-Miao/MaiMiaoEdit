@@ -16,7 +16,11 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
     public DrawColourInfo? FrameBufferDrawColour => null;
     public Vector2 FrameBufferScale => Vector2.One;
     public IShader TextureShader { get; private set; } = null!;
-    IShader copy = null!;
+    IShader copy = null!, noiseShader = null!;
+    NoisePatch[] regions = [];
+    System.Numerics.Matrix3x2 projection;
+    public NoiseWarnings Warnings { get; }
+    public AlphaSurface() => Warnings = new(this, buffers.Noise);
     Parameters parameters;
     bool trail;
     double time;
@@ -27,6 +31,7 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
     {
         copy = shaders.Load(VertexShaderDescriptor.TEXTURE_2, FragmentShaderDescriptor.TEXTURE);
         TextureShader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "AlphaScreen");
+        noiseShader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, "AlphaNoiseComposite");
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -37,8 +42,10 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
 
     public void ResetHistory() => epoch++;
 
-    public void Present(AlphaScreen screen)
+    public void Present(AlphaScreen screen, NoisePatch[] areas, System.Numerics.Matrix3x2 worldToViewport)
     {
+        regions = areas;
+        projection = worldToViewport;
         double delta = screen.Time - time;
         time = screen.Time;
         if (delta < 0 || delta > .15) ResetHistory();
@@ -79,6 +86,8 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
 
     sealed class Shared : BufferedDrawNodeSharedData
     {
+        public readonly NoiseCompositor Noise = new();
+        public IFrameBuffer Scene = null!;
         public readonly IFrameBuffer?[] History = new IFrameBuffer?[3];
         public int Cursor, Count, Epoch;
         public double Last;
@@ -86,7 +95,10 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
         protected override void Dispose(bool isDisposing)
         {
             if (isDisposing)
+            {
+                Noise.Dispose();
                 foreach (var frame in History) frame?.Dispose();
+            }
             base.Dispose(isDisposing);
         }
     }
@@ -102,6 +114,8 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
         public bool AddChildDrawNodes => RequiresRedraw;
         IUniformBuffer<Parameters>? uniforms;
         Parameters snapshot;
+        NoisePatch[] regions = [];
+        System.Numerics.Matrix3x2 projection;
         bool trail;
         double time;
         int epoch;
@@ -110,6 +124,8 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
         {
             base.ApplyState();
             snapshot = owner.parameters;
+            regions = owner.regions;
+            projection = owner.projection;
             trail = owner.trail;
             time = owner.time;
             epoch = owner.epoch;
@@ -117,6 +133,7 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
 
         protected override void PopulateContents(IRenderer renderer)
         {
+            buffers.Scene = buffers.Noise.Composite(renderer, owner.noiseShader, buffers.MainBuffer, regions, projection, time);
             // 历史缓冲在绘制线程独占。只在媒体时间推进时取样，暂停、换谱和回拖不会累积重影。
             if (!trail || buffers.Epoch != epoch || buffers.History[0]?.Size != buffers.MainBuffer.Size)
             {
@@ -133,12 +150,15 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
             using (BindFrameBuffer(destination))
             {
                 owner.copy.Bind();
-                renderer.DrawFrameBuffer(buffers.MainBuffer, new RectangleF(0, 0, destination.Size.X, destination.Size.Y),
+                renderer.DrawFrameBuffer(buffers.Scene, new RectangleF(0, 0, destination.Size.X, destination.Size.Y),
                     ColourInfo.SingleColour(Color4.White));
                 owner.copy.Unbind();
             }
             renderer.PopScissorState();
         }
+
+        protected override void DrawContents(IRenderer renderer) =>
+            renderer.DrawFrameBuffer(buffers.Scene, DrawRectangle, DrawColourInfo.Colour);
 
         protected override void BindUniformResources(IShader shader, IRenderer renderer)
         {
@@ -148,7 +168,7 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
             for (int i = 0; i < buffers.History.Length; i++)
             {
                 int index = (buffers.Cursor + buffers.History.Length - i - 1) % buffers.History.Length;
-                var frame = i < buffers.Count ? buffers.History[index]! : buffers.MainBuffer;
+                var frame = i < buffers.Count ? buffers.History[index]! : buffers.Scene;
                 renderer.BindTexture(frame.Texture, i + 1);
             }
         }

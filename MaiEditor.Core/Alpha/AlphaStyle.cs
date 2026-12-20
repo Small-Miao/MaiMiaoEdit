@@ -128,6 +128,19 @@ public sealed partial class AlphaPlayback
         return new(Vector2.Clamp(scale, new(-64), new(64)), Math.Clamp(opacity, 0, 1), rotation % 360, tint, target.Mine && tint.W == 0);
     }
 
+    // 噪域的无染色基准是红色。从原色开始的过渡只影响生效区，预警沿用默认的暖红色。
+    public (Vector2 Size, Vector4 Color, bool Custom) NoiseStyle(Note note, double ms)
+    {
+        var style = Style(note, ms);
+        var change = colors.At(Target.For(note), ms / 1000, false, true);
+        var red = new Vector4(1, 0, 0, 1);
+        bool custom = !string.IsNullOrEmpty(change?.color) && change?.transition?.fromUntinted != true;
+        var tint = style.Tint;
+        Vector4 color = custom ? tint : Vector4.Lerp(red, new(tint.X, tint.Y, tint.Z, 1), tint.W);
+        color.W *= style.Opacity;
+        return (style.Size, color, custom);
+    }
+
     public float LineOpacity(Note note, double ms)
     {
         double now = ms / 1000;

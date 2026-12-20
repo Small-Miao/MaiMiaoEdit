@@ -24,6 +24,7 @@ public partial class Studio
         alphaWorld.Add(alphaCover);
         alphaWorld.Add(alphaDisc);
         alphaDisc.Add(alphaDisc.Arcs);
+        alphaDisc.Add(alphaSurface.Warnings);
         stage.Add(captionLayer);
     }
 
@@ -82,6 +83,7 @@ public partial class Studio
         }
         var previous = ui;
         ui = alphaDisc;
+        noiseFrame = NoiseFrame.Empty;
         try
         {
             used = 0;
@@ -115,7 +117,21 @@ public partial class Studio
         alphaCover.Position = backgroundArea.Position;
         alphaCover.Size = backgroundArea.Size;
         alphaCover.Cover(display.Inner, display.Outer, R);
-        alphaSurface.Present(screen);
+        var warningLayer = alphaSurface.Warnings;
+        if (noiseFrame.Warnings.Length > 0 && warningLayer.Depth != warningDepth)
+            alphaDisc.ChangeChildDepth(warningLayer, warningDepth);
+        warningLayer.Present(noiseFrame, centre, R, screen.Time);
+        // 预警跟随物件图层。生效区在该图层完成移动、旋转、镜像与缩放后投影到画面。
+        var projection = System.Numerics.Matrix3x2.Identity;
+        if (noiseFrame.Active.Length > 0)
+        {
+            var offset = alphaDisc.Position - backgroundArea.Position;
+            projection = System.Numerics.Matrix3x2.CreateScale(alphaDisc.Scale.X * R / NoiseField.Radius, alphaDisc.Scale.Y * R / NoiseField.Radius)
+                * System.Numerics.Matrix3x2.CreateRotation(float.DegreesToRadians(alphaDisc.Rotation))
+                * System.Numerics.Matrix3x2.CreateTranslation(offset.X, offset.Y)
+                * System.Numerics.Matrix3x2.CreateScale(1 / Math.Max(1, backgroundArea.Width), 1 / Math.Max(1, backgroundArea.Height));
+        }
+        alphaSurface.Present(screen, noiseFrame.Active, projection);
         targets.Clear();
         var (sin, cos) = MathF.SinCos(float.DegreesToRadians(alphaDisc.Rotation));
         foreach (var (position, note) in alphaDisc.Targets)

@@ -9,6 +9,8 @@ public partial class Studio
     {
         public (float Speed, float Touch, float Hold) Rates;
         public AlphaPlayback? Playback;
+        public AlphaPlayback? FieldSource;
+        public NoiseField? Field;
     }
 
     readonly ConditionalWeakTable<Chart, AlphaView> alphaViews = new();
