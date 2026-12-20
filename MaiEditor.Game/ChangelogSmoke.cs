@@ -32,15 +32,15 @@ public partial class Studio
                     double at = view.Listing.Current;
                     if (at <= 100)
                         throw new InvalidOperationException("版本列表未滚动");
-                    view.Select(1);
+                    view.Select(0);
                     Shot("release", () =>
                     {
                         view.Navigate(Key.Left);
-                        if (view.Index != 2)
+                        if (view.Index != 1)
                             throw new InvalidOperationException("上一版本错误");
                         view.Navigate(Key.Right);
-                        if (view.Index != 1)
-                            throw new InvalidOperationException("下一版本错误");
+                        if (view.Index != 0)
+                            throw new InvalidOperationException("未返回当前发布版本");
                         dialogs.Peek().Back!();
                         if (view.Index != -1 || Math.Abs(at - view.Listing.Current) > 3)
                             throw new InvalidOperationException("返回时列表位置变动");
@@ -72,7 +72,7 @@ public partial class Studio
                                     if (modal || welcome != null || page != 1 || !doc.Dirty || doc.Text != source)
                                         throw new InvalidOperationException("未恢复编辑状态");
                                     File.WriteAllText(Path.Combine(root, "result.txt"),
-                                        $"OK versions={ReleaseNotes.All.Value.Count} scroll={at:0} home editor back adjacent dirty");
+                                        $"OK versions={ReleaseNotes.All.Value.Count} scroll={at:0} home editor back adjacent dirty latest={ReleaseNotes.All.Value[0].Version}");
                                     Exit();
                                 });
                             });

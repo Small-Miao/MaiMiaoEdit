@@ -1,6 +1,6 @@
 # MaiEditor
 
-Simai 谱面编辑器，版本 0.12.0。Windows 和 Linux 桌面项目使用 MaiEditor.sln 与 .NET 10 SDK。框架依赖版需要 .NET 和 ASP.NET Core 运行时，Windows 另需桌面运行时。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
+Simai 谱面编辑器，版本 0.13.0。Windows 和 Linux 桌面项目使用 MaiEditor.sln 与 .NET 10 SDK。框架依赖版需要 .NET 和 ASP.NET Core 运行时，Windows 另需桌面运行时。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
 
 ## 源码管理
 
@@ -8,7 +8,7 @@ Simai 谱面编辑器，版本 0.12.0。Windows 和 Linux 桌面项目使用 Mai
 
 ## 使用
 
-- 桌面开发版支持 [Simai Alpha](wiki/Simai-Alpha.md)。Compose 编辑物件，Design 编排字幕、滤镜与显示状态，Timing 管理谱面事件。按 Shift 多选事件，拖动片段或右键操作。拖动提示可在设置中选择拍数或时间码。
+- 桌面版支持 [Simai Alpha](wiki/Simai-Alpha.md)。Compose 编辑物件，Design 编排字幕、滤镜与显示状态，Timing 管理谱面事件。按 Shift 多选事件，拖动片段或右键操作。拖动提示可在设置中选择拍数或时间码。
 - Windows 版可用 Ctrl+Shift+E 导出 .maiz，拖入窗口打开。可携带自选 BGM、背景、PV 与审阅。Review 提供逐项对照、单处还原、侧栏讨论与 .maireview 交接。
 - 从协作面板创建 Windows 局域网房间，起始页可申请加入。F8 展开底部聊天。参见[协作与审阅](wiki/协作与审阅.md)。
 - 全高设置抽屉支持搜索、分类定位、滚动和右侧流速预览。「操作与快捷键」可以调整默认启用的 osu! 光标或切回系统光标。
@@ -47,7 +47,9 @@ Simai 谱面编辑器，版本 0.12.0。Windows 和 Linux 桌面项目使用 Mai
 
 ## 构建与测试
 
-[GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载自动构建)。
+[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0) 提供 Windows ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。公开包加载用户已有的 Minimoon，缺少时使用内置字体。
+
+[GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载桌面版)。
 
 桌面版使用 [MaiEditor.Framework](wiki/arch.md#windows-框架与输入) 中的固定源码。构建不需要额外安装数位板驱动，也不修改本机已安装的设备驱动。
 

@@ -6,7 +6,7 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.12.0](https://img.shields.io/badge/tag-v0.12.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/tree/v0.12.0)
+[![版本 v0.13.0](https://img.shields.io/badge/tag-v0.13.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -14,7 +14,7 @@
 [![Android ARM64 测试版](https://img.shields.io/badge/Android-ARM64%20Beta-23875b?style=flat-square)](helloagents/wiki/Android.md)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-585d70?style=flat-square)](LICENSE)
 
-[下载桌面版](#下载自动构建) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [Simai Alpha](helloagents/wiki/Simai-Alpha.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
+[下载桌面版](#下载桌面版) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [Simai Alpha](helloagents/wiki/Simai-Alpha.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
 
 </div>
 
@@ -22,7 +22,7 @@
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
 
-## 桌面开发版 · Simai Alpha
+## 0.13.0 · Simai Alpha 与叠加流
 
 **按拍编排字幕、镜头和判定显示。** 在 Design 左侧点选事件，拖动上方片段调时间，直接拖画面里的字幕改位置。按住 <kbd>Shift</kbd> 可多选，右键可复制、剪切、粘贴和删除。
 
@@ -35,7 +35,7 @@
 
 [打开操作指南与可粘贴谱例](helloagents/wiki/Simai-Alpha.md) · [查看参考版本](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915)
 
-## Windows 0.12.0 新功能
+## 谱面包、协作与审阅
 
 **用一个文件交谱**　按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> 导出 `.maiz`。按需带上音乐、背景、PV 和审阅记录。对方把文件拖入 MaiEditor 即可导入独立副本，继续编辑同一难度、查看原稿和回复批注。
 
@@ -101,13 +101,21 @@
 
 **重开项目与换轨**　从起始页打开 MP3 时，会优先读取同目录的 `maidata.txt`，也兼容 `majdata.txt`。在上方时间轴按住物件头约 0.3 秒，看到目标轨高亮后上下拖动即可换轨，原拍点不变。详见[功能介绍](helloagents/wiki/MaiEditor-功能介绍.md)。
 
-## 下载自动构建
+## 下载桌面版
 
-登录 GitHub 后，打开 [自动构建记录](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml)，选择 `main` 的最新成功构建，从 **Artifacts** 下载对应架构的自包含版本。原有标签 `v0.12.0` 仅提供 Windows 版。
+[MaiEditor v0.13.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
-- **Windows**　普通 Intel 或 AMD 电脑选择 `MaiEditor-win-x64`，ARM64 电脑选择 `MaiEditor-win-arm64`。保留整个目录，运行 `MaiEditor.exe`。
-- **Linux**　用 `uname -m` 确认架构。x86_64 下载 `MaiEditor-linux-x64`，aarch64 下载 `MaiEditor-linux-arm64`。解开 GitHub 的 ZIP 后，按[下方步骤](#linux)校验并解开 tar.gz，以保留执行权限。
+| 系统 | x64 · Intel / AMD | ARM64 |
+| --- | --- | --- |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Windows-x64-v0.13.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Windows-arm64-v0.13.0.zip) |
+| Linux | [下载 tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-x64-v0.13.0.tar.gz) | [下载 tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-arm64-v0.13.0.tar.gz) |
+
+- **Windows**　完整解压到新目录，双击 `MaiEditor.exe`。免安装包已包含运行时，保留同目录的 `Skin`、`SFX` 和运行库。
+- **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。按[下方步骤](#linux)校验并解包。
+- **字体**　公开包使用内置字体，也支持本地 [Minimoon](https://www.dafont.com/minimoon.font)。个人使用时，可将字体放在程序旁的 `Fonts/Minimoon.ttf`，重新启动即可。
 - **Android**　暂缓本次适配与打包。已有测试版的导入、备份和导出方法见 [Android 说明](helloagents/wiki/Android.md)。
+
+需要体验开发中的功能时，可登录 GitHub，从 [Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 的成功构建中下载 **Artifacts**。Linux 构建的外层 ZIP 包含 tar.gz 和单独的校验文件。
 
 ## 从源码运行
 
@@ -140,13 +148,13 @@ ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-
 
 面向有图形桌面的 glibc 系统，使用 Ubuntu 24.04 构建。运行便携版无需安装 .NET。请保留整个目录，确保系统提供 OpenGL、Fontconfig、字体、X11 或 Wayland，以及可用的音频设备。
 
-在解开 GitHub ZIP 的目录中执行以下命令。ARM64 请将首行改为 `app=MaiEditor-linux-arm64`。
+将发布页的压缩包和 `SHA256SUMS.txt` 下载到同一目录。按架构选择 `x64` 或 `arm64`，核对文件显示 `OK` 后启动。
 
 ```bash
-app=MaiEditor-linux-x64
-sha256sum --check "$app.tar.gz.sha256"
-tar -xzf "$app.tar.gz"
-"./$app/MaiEditor"
+arch=x64
+sha256sum --check --ignore-missing SHA256SUMS.txt
+tar -xzf "MaiEditor-Linux-$arch-v0.13.0.tar.gz"
+"./MaiEditor-linux-$arch/MaiEditor"
 ```
 
 从源码在 Linux 上发布需要 .NET 10 SDK。指定本机对应的 `linux-x64` 或 `linux-arm64`。

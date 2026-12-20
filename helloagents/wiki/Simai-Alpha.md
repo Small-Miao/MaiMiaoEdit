@@ -1,4 +1,4 @@
-# Simai Alpha · 桌面开发版
+# Simai Alpha · 桌面版 0.13.0
 
 在 **Compose** 画物件，在 **Design** 编排画面，在 **Timing** 管理整张谱面的事件。按 `F5` 可在同一播放位置查看全屏演示。
 
@@ -28,7 +28,7 @@
 
 新配置的圆心默认显示 `Combo` 连击，第一颗音符命中前留空。选择 `Score` 或 `DxScore` 查看经典或 DX 分数。`Achievement`、`AccDown`、`DxAcc`、`DxAccDown` 显示两种达成率及其倒扣形式。`CScore`、`CScoreDownDeDeluxe` 显示换算分数和倒扣分数。`None` 关闭，`Default` 恢复本机选项。圆心模式在事件起点切换。
 
-Design 和 F5 的圆心标题与数字使用 [Minimoon](https://www.dafont.com/minimoon.font)（Blazej Gradziel，仅限个人免费使用）。圆心文字使用浅灰描边与深色投影。物件覆盖文字，星星的镂空处仍可看到下层读数。个人便携包中的 `Fonts/Minimoon.ttf` 无需安装。若移除该文件，编辑器会依次查找当前用户的 MaiEditor 字体目录和系统字体，找不到就沿用内置字体。Compose 隐藏判定及圆心读数。
+Design 和 F5 的圆心标题与数字支持 [Minimoon](https://www.dafont.com/minimoon.font)（Blazej Gradziel，仅限个人免费使用）。圆心文字使用浅灰描边与深色投影。物件覆盖文字，星星的镂空处仍可看到下层读数。公开包不附带这份字体。个人使用时将 `Fonts/Minimoon.ttf` 放在程序目录，无需系统安装。缺少该文件时，编辑器会依次查找当前用户的 MaiEditor 字体目录和系统字体，找不到就沿用内置字体。Compose 隐藏判定及圆心读数。
 
 ![Design 的显示轨道、圆心选项与判定预览](images/alpha-indicators.png)
 
