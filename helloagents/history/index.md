@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612201515_alpha_timeline_glyphs](2026-12/202612201515_alpha_timeline_glyphs/task.md) · 12 种扩展物件的八轨与工具栏图标。
+
 - [202612201522_design_stream_performance](2026-12/202612201522_design_stream_performance/task.md) · 修复大型叠加流谱面切换 Design 卡死。
 
 - [202612201329_minimoon_standard](2026-12/202612201329_minimoon_standard/task.md) · 0.13.1 标准桌面包随附 Minimoon 字体。

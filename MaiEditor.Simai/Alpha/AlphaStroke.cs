@@ -30,6 +30,41 @@ public readonly record struct AlphaAnchor(int Lane, int Half, string Sensor, flo
 
 public static class AlphaStroke
 {
+    // 按已经解析的结构选择主图标。普通 Touch 的 D1 和半键 1d 含义不同。
+    public static AlphaTool? ToolFor(Note note)
+    {
+        if (note.Alpha is not { } head) return null;
+        if (note.Noise) return AlphaTool.Noise;
+        if (note.Carrier) return AlphaTool.Borrow;
+
+        bool touch = head.isTouchSlide, half = note.DKey || head.isDZoneEnd;
+        bool skin = !string.IsNullOrEmpty(head.noteSkin), radius = head.touchRadius > 0;
+        foreach (var slide in note.Slides)
+        {
+            foreach (var part in slide.Parts)
+            {
+                switch (part.Shape)
+                {
+                    case "SC": return AlphaTool.Code;
+                    case "P" or "Q": return AlphaTool.Orbit;
+                    case "rp" or "rq": return AlphaTool.Reverse;
+                    case ['>' or '<', _, ..]: return AlphaTool.Loops;
+                }
+                if (part.Alpha is not { } path) continue;
+                touch |= path.start.IsTouch || path.end.IsTouch;
+                half |= path.start.isDZone || path.end.isDZone || path.middle.isDZone;
+                skin |= path.start.HasSkin || path.end.HasSkin;
+                radius |= path.start.HasCustomRadius || path.end.HasCustomRadius;
+            }
+        }
+        if (touch) return AlphaTool.TouchSlide;
+        if (half && note.Slides.Count > 0) return AlphaTool.DSlide;
+        if (note.DKey) return note.IsHold ? AlphaTool.DHold : AlphaTool.DTap;
+        if (radius) return AlphaTool.Radius;
+        if (skin) return AlphaTool.Skin;
+        return null;
+    }
+
     public static bool IsPath(AlphaTool tool) => tool is AlphaTool.DSlide or AlphaTool.TouchSlide or AlphaTool.Code or
         AlphaTool.Orbit or AlphaTool.Reverse or AlphaTool.Loops or AlphaTool.Borrow;
 

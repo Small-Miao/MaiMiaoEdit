@@ -97,7 +97,9 @@ Design 和 F5 的圆心标题与数字支持 [Minimoon](https://www.dafont.com/m
 3. 拖动上方时间轴的启动点或末端，预览等待时间和滑动时长。按 `Backspace` 撤去最后一点，`Esc` 取消草稿，`Enter` 或右键完成。点击下方「完成」也可写入。
 4. 选中已有物件，从属性区重新编辑节点。想精确调整文本时可用 `Ctrl + T`。
 
-![在圆盘上点出 Touch Slide 的起点和终点](images/alpha-points.png)
+八轨和左侧工具使用相同的图标。薄荷色的菱形、分槽菱形和四角星对应 D Tap、D Hold、D Slide。红色波形表示噪域，紫色链环表示轨迹继承。D 区 Touch（如 `D1`）保留花瓣，和半键 `1d` 分开。重叠时悬停可查看名称与原文。
+
+![八轨、扩展工具与重叠分行](images/alpha-timeline-icons.png)
 
 | 类别 | 例子 |
 | --- | --- |

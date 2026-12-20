@@ -67,6 +67,7 @@ internal static class AlphaTests
             check(result == expected, "图形工具自动生成 " + expected + " 实际 " + result);
             var chart = Read("(120){4}" + result + ",E");
             check(chart.Notes.Single().Raw == result, "回读扩展手势 " + result);
+            check(AlphaStroke.ToolFor(chart.Notes.Single()) == tool, "扩展物件时间轴分类 " + result);
         }
         Stroke(AlphaTool.DTap, [a1], "1d");
         Stroke(AlphaTool.DHold, [k7], "7dh[4:1]");
@@ -80,6 +81,11 @@ internal static class AlphaTests
         Stroke(AlphaTool.Borrow, [a1, e5 with { Target = 1 }, k7], "1~[5-7[4:1]]");
         Stroke(AlphaTool.Radius, [e5], "E5~[3.6]");
         Stroke(AlphaTool.Skin, [a1], "1~[skin/head.png]");
+        var glyphs = Read("(120){4}D1,1,1h[4:1],1p5[4:1],1pp5[4:1],1d$,1dQ05d[8:1],4d-E1-B3[8:1],XD1,1~[5-7[8:1]],E");
+        check(glyphs.Notes.Select(AlphaStroke.ToolFor).SequenceEqual(new AlphaTool?[]
+        {
+            null, null, null, null, null, AlphaTool.DTap, AlphaTool.Orbit, AlphaTool.TouchSlide, AlphaTool.Noise, AlphaTool.Borrow
+        }), "普通 D 区、标准滑条、强制星、半键复合路径和无头继承分别识别");
 
         foreach (var name in new[] { "INNERBRIGHTNESS", "OUTERBRIGHTNESS" })
         {

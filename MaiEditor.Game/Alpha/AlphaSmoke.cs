@@ -334,6 +334,7 @@ public partial class Studio
         w.Do(() => w.Press(Key.Z, true));
         w.Do(() => w.Press(Key.Escape));
         w.Until("返回标准物件", () => extensionShelf == null && doc.Text == before);
+        TimelineGlyphSmoke(w);
         StreamSmoke(w, MenuItem);
         StreamScrollSmoke(w);
         StreamMarkerSmoke(w);
@@ -421,6 +422,50 @@ public partial class Studio
         w.Do(() => w.Check(rows == designRowsCache && doc.Text == source,
             $"再次切页 {timer.ElapsedMilliseconds} ms，缓存复用且原文未变"), 0);
         w.Run();
+    }
+
+    void TimelineGlyphSmoke(WindowChecks w)
+    {
+        const string example = """
+            &title=Alpha · Timeline
+            &lv_5=13+
+            &inote_5=
+            (120){8}
+            1d,2dh[4:1],3d-7d[4:1],B4-E8[4:1],
+            5B3A5K1[4:1],6Q32[4:1],7rq3[4:1],A8>>E4[4:1],
+            XD1[4:1],2~[5-7[4:1]],B3~[2.2],4~[tap.png],
+            5,6h[4:1],7-3[4:1],D8,
+            @{8}1d,XB2[8:1],
+            1,2d,3db,4dx,E
+            """;
+        w.Do(() =>
+        {
+            StartDocument(new Document(example, Path.Combine(AssetRoot, "Skin", "timeline-test.txt")), null, 1);
+            w.Check(chart.Errors.Count == 0, "扩展物件图标示例 " + string.Join(" ", chart.Errors.Select(e => e.Message)));
+            Seek(2475);
+            extensionTool = AlphaTool.DTap;
+            OpenExtensions();
+        });
+        w.Until("十二种工具与八轨共用独立图标", () => extensionGlyphs.Count == 12 &&
+            extensionGlyphs.Values.Distinct().Count() == 12 &&
+            timelineHits.Select(h => AlphaStroke.ToolFor(h.Note)).OfType<AlphaTool>().Distinct().Count() == 12);
+        w.Do(() =>
+        {
+            var half = timelineHits.Single(h => h.Note.Stream == 1 && h.Note.DKey);
+            var touch = timelineHits.Single(h => h.Note.Raw == "D8");
+            var noise = timelineHits.Single(h => h.Note.Raw == "XD1[4:1]");
+            var carrier = timelineHits.Single(h => h.Note.Carrier);
+            w.Check(half.Size < 9 && PickTimeline(new(half.X, half.Y)) == half.Note &&
+                new Target(half.Note, "move").Label == "D Tap" && new Target(touch.Note, "move").Label == "Touch",
+                "分行半键独立命中，D 区触摸保留原图标和名称");
+            w.Check(timelineTails.Any(t => t.Note == noise.Note && t.Tint == ExtensionColour(AlphaTool.Noise)) &&
+                new Target(noise.Note, "tail").Label == "噪域 尾点" && new Target(carrier.Note, "move").Label == "轨迹继承",
+                "噪域长条、继承图标和重叠菜单使用扩展语义");
+        });
+        w.Shot("timeline-icons");
+        w.Do(() => { CloseExtensions(); ChooseStream(0); });
+        w.Until("副流图标淡显且不参与主谱命中", () => ShowReferences &&
+            referenceTracks.Any(t => t.Note.Noise) && timelineHits.All(h => h.Note.Stream == 0) && doc.Text == example);
     }
 
     void StreamSmoke(WindowChecks w, Action<string> pick)

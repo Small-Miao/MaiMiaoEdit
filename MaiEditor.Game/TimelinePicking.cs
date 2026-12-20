@@ -7,10 +7,11 @@ public partial class Studio
         public bool Head => Mode == "move";
         public string Label => Mode switch
         {
-            "tail" => Note.Touch ? "Touch Hold 尾点" : "Hold 尾点",
+            "tail" => AlphaStroke.ToolFor(Note) is { } hold ? AlphaWorkbench.ToolName(hold) + " 尾点" :
+                Note.Touch ? "Touch Hold 尾点" : "Hold 尾点",
             "slide-start" => $"Slide {Branch + 1}  起滑",
             "slide-tail" => $"Slide {Branch + 1}  尾点",
-            _ => Note.Kind
+            _ => AlphaStroke.ToolFor(Note) is { } tool ? AlphaWorkbench.ToolName(tool) : Note.Kind
         };
         public string Hint => Note.Raw.Length <= 14 ? Note.Raw : Note.Raw[..13] + "…";
     }

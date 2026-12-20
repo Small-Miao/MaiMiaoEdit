@@ -74,17 +74,9 @@ public partial class Studio
             if (selected.Contains(n) || session?.Current == n)
                 Dot(x, y, size * .61f, cyan, moving ? .35f : 1);
             Dot(x, y, size * .51f, ink);
-            float opacity = moving ? .45f : n.Hidden ? .35f : 1;
-            if (n.Touch)
-            {
-                if (n.Mine || n.Flags.Contains('b'))
-                    Ring(x, y, size * .48f, TrackColour(n), 16, opacity);
-                DrawTouchIcon(n, new(x, y), size, opacity);
-            }
-            else
-                Draw(Glyph(n), x, y, size, size, TrackColour(n), opacity);
-            if (n.DoubleStar)
-                Draw(Glyph(n), x, y, size, size, TrackColour(n), opacity, 36);
+            float opacity = moving ? .45f : n.Hidden && !n.Carrier ? .35f : 1;
+            var tool = AlphaStroke.ToolFor(n);
+            DrawTrackHead(n, tool, x, y, size, TrackColour(n, tool), opacity);
             if (n.Flags.Contains('x'))
                 Dot(x, y, 1.6f, bright);
         }
@@ -204,13 +196,39 @@ public partial class Studio
         }
     }
 
+    void DrawTrackHead(Note note, AlphaTool? tool, float x, float y, float size, string colour, float opacity)
+    {
+        if (tool is { } kind)
+        {
+            var glyph = ExtensionGlyph(kind);
+            Draw(glyph, x, y, size, size, colour, opacity);
+            if (kind == AlphaTool.DSlide && note.DoubleStar)
+                Draw(glyph, x, y, size, size, colour, opacity, 45);
+            if (kind == AlphaTool.DTap && note.Star)
+                Draw(ExtensionGlyph(AlphaTool.DSlide), x, y, size * .52f, size * .52f, colour, opacity);
+        }
+        else if (note.Touch)
+        {
+            if (note.Mine || note.Flags.Contains('b'))
+                Ring(x, y, size * .48f, colour, 16, opacity);
+            DrawTouchIcon(note, new(x, y), size, opacity);
+        }
+        else
+        {
+            Draw(Glyph(note), x, y, size, size, colour, opacity);
+            if (note.DoubleStar)
+                Draw(Glyph(note), x, y, size, size, colour, opacity, 36);
+        }
+    }
+
     void DrawTrackNote(NoteTracks.Entry entry, bool ghost, bool reference = false)
     {
         var (n, endTime, y, row) = entry;
         float x = Tx(n.Time), right = Tx(endTime);
-        float size = Math.Min(n.Star ? 17 : 14, row * .94f);
+        var tool = AlphaStroke.ToolFor(n);
+        float size = Math.Min(tool != null ? 16 : n.Star ? 17 : 14, row * .94f);
         float thickness = Math.Min(4, row * .42f);
-        string color = TrackColour(n);
+        string color = TrackColour(n, tool);
         float opacity = reference ? .18f : ghost ? .7f : HasDragPreview(n) ? .38f : .92f;
         void Span(float start, float end, float centreY, float height, string tint)
         {
@@ -231,7 +249,8 @@ public partial class Studio
         }
         if (n.Hold > 0)
         {
-            if (n.Touch && !ghost)
+            bool rainbow = n.Touch && !n.Noise && !n.Carrier;
+            if (rainbow && !ghost)
             {
                 float step = (right - x) / 4;
                 for (int i = 0; i < 4; i++)
@@ -239,7 +258,7 @@ public partial class Studio
             }
             else
                 Span(x, right, y, thickness, color);
-            Tail(right, y, 3.6f, n.Touch ? touchBar[3] : color, -1);
+            Tail(right, y, 3.6f, rainbow ? touchBar[3] : color, -1);
         }
         for (int b = 0; b < n.Slides.Count; b++)
         {
@@ -250,7 +269,7 @@ public partial class Studio
             float cy = y + (b + .5f) * height - row / 2;
             float start = Tx(n.Time + slide.Delay);
             float end = Tx(n.Time + slide.Delay + slide.Duration);
-            string tint = slide.Mine ? mineTint : slide.Break ? "FF6032" : slide.Each ? gold : "87CEEB";
+            string tint = slide.Mine ? mineTint : slide.Break ? "FF6032" : slide.Each ? gold : n.Carrier ? color : "87CEEB";
             if (ghost || selected.Contains(n) || session?.Current == n)
                 Span(x + size / 2, start, cy, 1, tint);
             Tail(start, cy, Math.Min(6, height * .44f), tint, b, true);
@@ -264,18 +283,19 @@ public partial class Studio
         if (x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2)
             return;
         if (reference)
-        {
-            if (n.Touch) DrawTouchIcon(n, new(x, y), size, opacity);
-            else Draw(Glyph(n), x, y, size, size, color, opacity);
-        }
+            DrawTrackHead(n, tool, x, y, size, color, opacity);
         else if (!ghost)
             timelineHits.Add((n, x, y, size));
         else if (drag is "move" or "lane" or "track" || ReferenceEquals(n, extensionPreview))
         {
             Dot(x, y, size * .68f, cyan, .24f);
-            if (n.Touch) DrawTouchIcon(n, new(x, y), size, .85f);
-            else Draw(Glyph(n), x, y, size, size, cyan, .85f);
+            DrawTrackHead(n, tool, x, y, size, cyan, .85f);
         }
     }
-    static string TrackColour(Note n) => n.Mine ? mineTint : n.Flags.Contains('b') ? "FF6032" : n.Each ? gold : n.Touch || n.Star ? "27C4FF" : "FFADCB";
+
+    static string TrackColour(Note n, AlphaTool? tool) =>
+        n.Mine ? mineTint : n.Flags.Contains('b') ? "FF6032" :
+        tool is AlphaTool.Noise or AlphaTool.Borrow ? ExtensionColour(tool.Value) :
+        n.Each ? gold : tool is { } kind ? ExtensionColour(kind) :
+        n.Touch || n.Star ? "27C4FF" : "FFADCB";
 }

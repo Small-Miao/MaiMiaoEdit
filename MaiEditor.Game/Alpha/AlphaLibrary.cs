@@ -165,16 +165,28 @@ public partial class Studio
                 {
                     var button = ActionButton(left, "", 10, y, 220, 43, () => { }, size: 18, centered: false);
                     var marker = Block(21, y + 14, 5, 15, cyan);
+                    var glyph = new Sprite { Origin = Anchor.Centre, Position = new(31, y + 21.5f) };
                     left.Add(marker);
+                    left.Add(glyph);
                     rows.Add(index =>
                     {
                         var item = list[index];
                         bool active = title == item.Name && (dialog.Docked || token == null);
-                        string label = item.Group == 0 ? index < 7 ? item.Name : item.Label : "    " + item.Label;
-                        string tint = item.Group == 0 ? cyan : EventTint(item.Name);
+                        var tool = item.Group == 0 ? (AlphaTool?)Array.IndexOf(items, item) : null;
+                        string label = tool is { } key ? ToolName(key) : item.Label;
+                        string tint = tool is { } kind ? ExtensionColour(kind) : EventTint(item.Name);
                         button.SetRow(Short(label, 80), active ? tint : bright, active, () => dialog.Run(() => Choose(item)));
+                        button.Title.X = tool != null ? 40 : 26;
+                        button.Title.MaxWidth = 214 - button.Title.X;
                         marker.Colour = Col(tint);
-                        marker.Alpha = item.Group == 0 ? 0 : 1;
+                        marker.Alpha = tool == null ? 1 : 0;
+                        glyph.Alpha = tool != null ? 1 : 0;
+                        if (tool is { } icon)
+                        {
+                            glyph.Texture = app.ExtensionGlyph(icon);
+                            glyph.Size = new(20);
+                            glyph.Colour = Col(tint);
+                        }
                     });
                 }
             }
@@ -197,6 +209,9 @@ public partial class Studio
             ActionButton(left, "‹", 137, 677, 40, 38, () => scrollLibrary(-count), muted, true, 23);
             ActionButton(left, "›", 184, 677, 40, 38, () => scrollLibrary(count), muted, true, 23);
         }
+
+        public static string ToolName(AlphaTool tool) =>
+            tool <= AlphaTool.Reverse ? items[(int)tool].Name : items[(int)tool].Label;
 
         public static string NameOf(string name) => names.GetValueOrDefault(name, name);
         static string StreamName(int id) => id == 0 ? "主谱" : "叠加 " + id;
