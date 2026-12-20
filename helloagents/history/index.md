@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612201951_linux_skin_bundle](2026-12/202612201951_linux_skin_bundle/task.md) · 修复 v0.14.1 的 Linux 双皮肤路径检查，v0.14.2 分开检查包内容与窗口启动。
+
 - [202612201940_sd_dx_textures](2026-12/202612201940_sd_dx_textures/task.md) · v0.14.1 切换两套原始贴图，保留 Alpha 皮肤轮廓。
 
 - [202612201920_overview_ticks](2026-12/202612201920_overview_ticks/task.md) · 全曲进度条分区，事件在上、叠加流起点在下，点击和拖动仅定位。

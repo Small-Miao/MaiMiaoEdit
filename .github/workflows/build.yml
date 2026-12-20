@@ -76,22 +76,33 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 libfontconfig1 fonts-dejavu-core libasound2t64 libpulse0 libxrandr2 libxi6 libxcursor1 libxfixes3 libxinerama1 libxss1
-      - name: 从压缩包启动并检查圆盘交互与 Alpha 预览
-        env:
-          LIBGL_ALWAYS_SOFTWARE: '1'
-          OSU_GRAPHICS_SURFACE: OpenGL
-          OSU_GRAPHICS_RENDERER: gl
-          SDL_VIDEO_DRIVER: x11
+      - name: 校验 Linux 压缩包、运行库和两套皮肤
         shell: bash
         run: |
           sha256sum --check "$PACKAGE.tar.gz.sha256"
           mkdir -p "$RUNNER_TEMP/maieditor"
           tar -C "$RUNNER_TEMP/maieditor" -xzf "$PACKAGE.tar.gz"
-          cd "$RUNNER_TEMP/maieditor/$PACKAGE"
-          test -x ./MaiEditor
-          for asset in libcoreclr.so libSDL3.so libSkiaSharp.so libbass.so libavcodec.so.58 libveldrid-spirv.so osu.Framework.dll SkiaSharp-LICENSE.txt SkiaSharp-NOTICES.txt Skin/tap.png Skin/judge_text_cPerfect.png Skin/MajdataViewX/judge_text_cPerfect_break.png Skin/MajdataViewX/just_str_l.png Skin/MajdataViewX/just_wifi_d_break.png Skin/MajdataViewX/Hex_Perfect.png Skin/MajdataViewX/Star_Perfect.png Skin/MajdataViewX/TouchEffectCircle.png Skin/MajdataViewX/Firework.png THIRD-PARTY-NOTICES.txt Sources/ImportViewXSkin.ps1; do
-            test -s "$asset" || { echo "缺少 $asset"; exit 1; }
+          app="$RUNNER_TEMP/maieditor/$PACKAGE"
+          test -x "$app/MaiEditor"
+          required=(
+            libcoreclr.so libSDL3.so libSkiaSharp.so libbass.so libavcodec.so.58 libveldrid-spirv.so
+            osu.Framework.dll SkiaSharp-LICENSE.txt SkiaSharp-NOTICES.txt
+            Skin/{sd,dx}/{tap,judge_text_cPerfect}.png
+            Skin/MajdataViewX/{judge_text_cPerfect_break,just_str_l,just_wifi_d_break}.png
+            Skin/MajdataViewX/{Hex_Perfect,Star_Perfect,TouchEffectCircle,Firework}.png
+            THIRD-PARTY-NOTICES.txt Sources/ImportViewXSkin.ps1
+          )
+          for asset in "${required[@]}"; do
+            test -s "$app/$asset" || { echo "::error::Linux 包缺少 $asset"; exit 1; }
           done
+          # 从仓库根目录按原始路径比较，覆盖文件名大小写和发布时漏拷贝的图片。
+          for asset in Skin/{sd,dx}/*.png; do
+            if ! cmp -s -- "$asset" "$app/$asset"; then
+              echo "::error file=$asset::Linux 包中的 $asset 缺失或与原图不同"
+              exit 1
+            fi
+          done
+          cd "$app"
           grep -Fq 'https://github.com/re-poem/MajdataViewX' THIRD-PARTY-NOTICES.txt
           grep -Fq 'minepig' THIRD-PARTY-NOTICES.txt
           test -d SFX
@@ -99,6 +110,15 @@ jobs:
             echo 'Linux 发布包含意外的桌面依赖'
             exit 1
           fi
+      - name: 启动 Linux 编辑器并检查圆盘交互与 Alpha 预览
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          OSU_GRAPHICS_SURFACE: OpenGL
+          OSU_GRAPHICS_RENDERER: gl
+          SDL_VIDEO_DRIVER: x11
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/maieditor/$PACKAGE"
           timeout 150s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --zone-audit
           grep -q '^OK 33 zones' MaiEditor.VisualTests/zones/result.txt
           timeout 300s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --alpha-audit

@@ -3,7 +3,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.14.1</Version>
+    <Version>0.14.2</Version>
     <!-- 入口和编辑器使用同一个目标。跨系统发布时可显式指定 DesktopTarget。 -->
     <DesktopTarget Condition="$([MSBuild]::IsOSPlatform('Linux'))">net10.0</DesktopTarget>
     <DesktopTarget Condition="'$(DesktopTarget)' == ''">net10.0-windows</DesktopTarget>

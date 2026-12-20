@@ -36,7 +36,7 @@ MaiEditor.Resources/MaiEditor.png 根据用户提供的猫耳角色设计。浅�
 
 - 桌面入口和编辑器按构建主机选择 DesktopTarget。Linux 使用 net10.0，Windows 使用 net10.0-windows。从 Windows 交叉发布时额外传 `-p:DesktopTarget=net10.0`，并为每个架构指定不同的 `--artifacts-path`。运行时标识选择 linux-x64 或 linux-arm64。
 - LinuxRaster 使用 [SkiaSharp 4.159.0](https://www.nuget.org/packages/SkiaSharp/4.159.0) 和同版本 [Linux 原生库](https://www.nuget.org/packages/SkiaSharp.NativeAssets.Linux/4.159.0) 绘制圆盘遮罩、触摸区与物件图标。上传前转换为未预乘的 RGBA。背景图解码前检查宽高和总像素，最长边缩至 4096 像素以内。协作仍发送相同的 RGBA 格式。
-- GitHub Actions 使用 Ubuntu 24.04 x64、ARM64 原生运行器。对自包含目录打包，校验哈希、执行权限、资源和动态库后，经 Xvfb 和 Mesa 软件渲染执行 `--smoke --window --zone-audit`。验证结果须包含 33 个触摸区的检查成功记录。操作方法见 [Linux 下载与运行](../../README.md#linux)。
+- GitHub Actions 使用 Ubuntu 24.04 x64、ARM64 原生运行器。对自包含目录打包并解压，检查哈希、执行权限、资源和动态库。`Skin/sd` 与 `Skin/dx` 均需包含 `tap.png` 和 `judge_text_cPerfect.png`，两套 PNG 逐张与仓库同名原图比较，区分大小写。独立的启动步骤通过 Xvfb 与 Mesa 软件渲染执行 `--smoke --window --zone-audit` 和 `--smoke --window --alpha-audit`，要求 33 个触摸区和 Alpha 交互检查全部通过。操作方法见 [Linux 下载与运行](../../README.md#linux)。
 
 ## 来源和边界
 
