@@ -72,28 +72,39 @@ public partial class Studio : osu.Framework.Game
         t.SetData(data);
         return t;
     }
-    static string SkinPath(string name)
-    {
-        string file = name + ".png";
-        string viewX = Path.Combine(AssetRoot, "Skin", "MajdataViewX", file);
-        return File.Exists(viewX) ? viewX : Path.Combine(AssetRoot, "Skin", file);
-    }
+    // 同名资源优先使用所选套装。以实际路径缓存，Mine 和 Hit 等共用补图只需上传一次。
+    readonly Dictionary<(string Name, bool Dx), string> skinPaths = [];
 
-    string SkinKey(string name) => cfg.DxSkin && DxNoteSkin.Supports(name) ? "dx:" + name : name;
-
-    SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> SkinImage(string name, bool dx)
+    string SkinPath(string name, bool? dx = null)
     {
-        using var stream = File.OpenRead(SkinPath(name));
-        var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(stream);
-        if (dx) DxNoteSkin.Draw(name, image);
-        return image;
+        bool useDx = dx ?? cfg.DxSkin;
+        var key = (name, useDx);
+        if (skinPaths.TryGetValue(key, out var path)) return path;
+
+        string root = Path.Combine(AssetRoot, "Skin");
+        string file = name switch
+        {
+            "touch_break_point" => "touch_point_break.png",
+            "judge_text_cPerfect_break" => "judge_text_break.png",
+            _ => name + ".png"
+        };
+        if (useDx)
+        {
+            path = Path.Combine(root, "dx", file);
+            if (File.Exists(path)) return skinPaths[key] = path;
+        }
+        path = Path.Combine(root, "sd", file);
+        if (File.Exists(path)) return skinPaths[key] = path;
+        path = Path.Combine(root, "MajdataViewX", name + ".png");
+        return skinPaths[key] = File.Exists(path) ? path : Path.Combine(root, file);
     }
 
     Texture Skin(string name)
     {
-        string key = SkinKey(name);
-        if (cache.TryGetValue(key, out var found)) return found;
-        return cache[key] = UploadSkin(SkinImage(name, key != name));
+        string path = SkinPath(name);
+        if (cache.TryGetValue(path, out var found)) return found;
+        using var stream = File.OpenRead(path);
+        return cache[path] = Load(stream);
     }
 #if WINDOWS
     Texture Paint(string key, int w, int h, Action<D.Graphics> draw)

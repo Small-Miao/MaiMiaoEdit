@@ -12,10 +12,10 @@ public partial class Studio
     // 对皮肤原图的透明通道做一次圆形膨胀。缓存独立的轮廓纹理，保持缩放、旋转和扇形镜像同步。
     Texture ChangeMask(string name)
     {
-        string skin = SkinKey(name);
+        string skin = SkinPath(name);
         string key = "review-edge/" + skin;
         if (cache.TryGetValue(key, out var found)) return found;
-        using var image = SkinImage(name, skin != name);
+        using var image = SixLabors.ImageSharp.Image.Load<Rgba32>(skin);
         int w = image.Width + borderPixels * 2, h = image.Height + borderPixels * 2;
         var pixels = new Rgba32[image.Width * image.Height];
         image.CopyPixelDataTo(pixels);
@@ -67,7 +67,7 @@ public partial class Studio
     {
         var edge = ChangeMask(name);
         const int slice = 58 + borderPixels;
-        string key = SkinKey(name);
+        string key = SkinPath(name);
         if (!outlinedHolds.TryGetValue(key, out var parts))
         {
             Texture Crop(float y, float h) => edge.Crop(new RectangleF(0, y, edge.Width, h), Axes.None);

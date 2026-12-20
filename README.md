@@ -6,7 +6,7 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.14.0](https://img.shields.io/badge/tag-v0.14.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.0)
+[![版本 v0.14.1](https://img.shields.io/badge/tag-v0.14.1-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.1)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -34,7 +34,7 @@
 - **Design**　相同类型的事件共用一条轨道。悬停查看相互覆盖的片段，按住 Shift 多选。
 - **Timing → 谱面事件**　管理变速、物件规则和片段标记。在列表中点选事件即可定位。
 - **下方进度条**　分界线上方显示事件和 BPM 变化，下方显示叠加流起点。点击或拖动只移动播放头。
-- **设置 → 物件与流速 → 物件皮肤**　选择「经典」或「maimai DX」。右侧圆盘即时展示切换结果，选择保存在本机。
+- **设置 → 物件与流速 → 物件皮肤**　选择「经典」或「maimai DX」。桌面版分别使用 [Skin/sd](Skin/sd) 和 [Skin/dx](Skin/dx) 中的原图，右侧圆盘即时预览，选择保存在本机。
 - **Design 和 F5**　预览判定贴图、Hit 特效、连击和达成率。四组显示可通过 Alpha 分别控制，物件编辑区始终隐藏判定。
 
 [打开操作指南与可粘贴谱例](helloagents/wiki/Simai-Alpha.md) · [查看 Alpha 支持范围](helloagents/wiki/Alpha-audit.md) · [查看参考版本](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915)
@@ -109,12 +109,12 @@
 
 > **图片安全提醒**　桌面版沿用 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12)，该版本存在[已知图片解码风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信来源的图片和曲包，导入陌生谱面包时可跳过素材。
 
-[MaiEditor v0.14.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.14.1 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.1) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.1/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.0/MaiEditor-Windows-x64-v0.14.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.0/MaiEditor-Windows-arm64-v0.14.0.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.0/MaiEditor-Linux-x64-v0.14.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.0/MaiEditor-Linux-x64-v0.14.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.0/MaiEditor-Linux-arm64-v0.14.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.0/MaiEditor-Linux-arm64-v0.14.0.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.1/MaiEditor-Windows-x64-v0.14.1.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.1/MaiEditor-Windows-arm64-v0.14.1.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.1/MaiEditor-Linux-x64-v0.14.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.1/MaiEditor-Linux-x64-v0.14.1.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.1/MaiEditor-Linux-arm64-v0.14.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.1/MaiEditor-Linux-arm64-v0.14.1.tar.gz) |
 
 - **Windows**　完整解压到新目录，双击 `MaiEditor.exe`。免安装包已包含运行时，保留同目录的 `Skin`、`SFX` 和运行库。
 - **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。ZIP 解压后进入程序目录运行 `./MaiEditor`，也可按[下方步骤](#linux)使用 tar.gz。
@@ -159,7 +159,7 @@ ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.14.0.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.14.1.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 

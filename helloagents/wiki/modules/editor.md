@@ -180,7 +180,9 @@ Design 从主谱或叠加流的变速记录直接查找事件 BPM。AlphaReader 
 
 `Judgement` 和 `HitAnimation` 按 [re-poem/MajdataViewX 9c7100c](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin) 的关键帧和预制体计算判定锚点、缩放、闪烁与透明度。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花来自青山散人。普通命中用六边形，Break 用星形并按 0.9 倍速播放。Touch 与 Touch Hold 使用触摸光圈，长按粒子每 100 毫秒一轮。Slide 仅在末段按直线、圆弧、扇形及方向显示。每个触区和按键仅保留最近一次命中，分支末端独立。触区位置跟随编辑器几何，以便对齐 Alpha 轨迹与自定义半径。
 
-`tools/ImportViewXSkin.ps1 -Source <本地检出目录> -VerifyOnly` 对比 203 张 Skin 和 8 张 Hit 贴图。同名且内容相同的 79 张沿用原图，其余 132 张位于 Skin/MajdataViewX。Guide_ 前缀用于区分指引线与普通滑轨文件名。上游没有普通 Mine Touch Hold 独立边框，默认复用普通边框。运行 `--smoke --window --alpha-audit` 可检查页面隔离、开关、回拖、判定贴图、特效和变体。
+桌面程序使用 `Skin/sd`（经典）与 `Skin/dx`（maimai DX）两套原图，各 126 张。谱面指定的贴图优先。内置资源由 `SkinPath` 按套装和名称查找，DX 缺图时沿用 sd。两套均缺失的 Mine、引导线和命中特效从 `Skin/MajdataViewX` 补齐，最后兼容旧版平铺目录。Break Touch 中心点与 Break 判定文字分别映射到 `touch_point_break.png` 与 `judge_text_break.png`。原图、Hold 切片与审阅轮廓按实际文件路径缓存，切换不会混用。Alpha 的着色器保留原图轮廓，只按谱面处理物件颜色、灰度和进度等效果。
+
+`tools/ImportViewXSkin.ps1 -Source <本地检出目录> -VerifyOnly` 对比 203 张 Skin 和 8 张 Hit 贴图。同名且内容相同的 79 张沿用 Skin/sd 原图，其余 132 张位于 Skin/MajdataViewX。Guide_ 前缀用于区分指引线与普通滑轨文件名。上游没有普通 Mine Touch Hold 独立边框，默认复用普通边框。运行 `--smoke --window --alpha-audit` 可检查页面隔离、开关、回拖、判定贴图、特效和变体。
 
 ## 底部概览和 F5
 

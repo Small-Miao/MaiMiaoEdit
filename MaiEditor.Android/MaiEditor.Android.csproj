@@ -25,7 +25,7 @@
     <PackageReference Include="ppy.osu.Framework.Android" Version="2026.1117.0" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
     <PackageReference Include="ppy.osu.Game.Resources" Version="2026.1112.1" />
-    <AndroidAsset Include="../Skin/*.png" LogicalName="Skin/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../Skin/sd/*.png" LogicalName="Skin/%(Filename)%(Extension)" />
     <AndroidAsset Include="../SFX/*.wav" LogicalName="SFX/%(Filename)%(Extension)" />
     <AndroidAsset Include="../MaiEditor.Resources/*.txt;../MaiEditor.Resources/MaiEditor.png" LogicalName="%(Filename)%(Extension)" />
     <AndroidResource Include="../MaiEditor.Resources/MaiEditor.png" Link="Resources/drawable-nodpi/maieditor.png" />

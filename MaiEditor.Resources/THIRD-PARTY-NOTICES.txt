@@ -29,7 +29,7 @@ https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2
 minepig  https://github.com/Minepig
 采用上游提交 9c7100c32705f99f05a55cf36e1e036afb2d1844（2026-12-20 移植）。项目代码许可为 GNU GPL v3.0，正文随程序附带。
 上游列出的主要开发者有 bbben、Moying-moe、Lezi、minepig、RE_POEM。Slide 生成与 SlideCode 支持来自 minepig，烟花（Hanabi）特效来自青山散人。
-Skin/MajdataViewX 收录 Assets/StreamingAssets/Skin 的差异贴图和 Assets/Sprites/Effect 的命中特效贴图。同名同内容的贴图沿用原 Skin 文件。导入与校验见 Sources/ImportViewXSkin.ps1。
+Skin/MajdataViewX 收录 Assets/StreamingAssets/Skin 的差异贴图和 Assets/Sprites/Effect 的命中特效贴图。同名同内容的贴图沿用 Skin/sd 文件。导入与校验见 Sources/ImportViewXSkin.ps1。
 判定位置、播放时序、分层和透明度按 EffectManager、SlideTableNeo、SlideUpdateJob、Assets/Animation/Effect、Assets/Animation/Hanabi 及 Assets/Prefab/Effect 适配到谱面时钟。上游资源权利归各自权利人。
 
 MajdataView
@@ -46,4 +46,4 @@ https://www.dafont.com/minimoon.font
 参考文件 https://github.com/re-poem/MajdataViewX/blob/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/Fonts/Minimoon.ttf
 
 运行素材
-除上述 MajdataViewX 文件外，Skin 和 SFX 来自项目提供的运行素材。MaiEditor.png 和 MaiEditor.ico 基于项目提供的角色参考图设计。项目代码的 GPL 声明不覆盖上述素材、第三方字体和品牌。素材原始授权未单独附明，再分发或单独使用时请先确认相关权利。未附带测试谱面、歌曲或封面。
+Skin/sd（经典）、Skin/dx（maimai DX）为项目提供的两套原始 PNG，每套 126 张。SFX 由项目提供。MaiEditor.png 和 MaiEditor.ico 基于项目提供的角色参考图设计。项目代码的 GPL 声明不覆盖上述素材、第三方字体和品牌。素材原始授权未单独附明，再分发或单独使用时请先确认相关权利。未附带测试谱面、歌曲或封面。

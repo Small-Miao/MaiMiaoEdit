@@ -607,7 +607,7 @@ public partial class Studio
             """;
         w.Do(() =>
         {
-            StartDocument(new Document(example, Path.Combine(AssetRoot, "Skin", "timeline-test.txt")), null, 1);
+            StartDocument(new Document(example, Path.Combine(AssetRoot, "Skin", "sd", "timeline-test.txt")), null, 1);
             w.Check(chart.Errors.Count == 0, "扩展物件图标示例 " + string.Join(" ", chart.Errors.Select(e => e.Message)));
             Seek(2475);
             extensionTool = AlphaTool.DTap;
@@ -1167,7 +1167,7 @@ public partial class Studio
         w.Do(() =>
         {
             var layer = onAlphaSurface ? alphaDisc : ui;
-            w.Check(holdSlices.TryGetValue("hold_mine", out var slices) && slices.Length == 3 &&
+            w.Check(holdSlices.TryGetValue(SkinPath("hold_mine"), out var slices) && slices.Length == 3 &&
                 slices.All(t => layer.Sprites.Take(layer.Used).Any(s => s.Texture == t && s.Alpha > 0)), "Mine 长按独立头尾与连接段");
             w.Check(Copies("tap_break_mine") == 1 && Copies("touch_mine") == 4 && Copies("touch_break") == 4 &&
                 Copies("slide_mine") > 0, "Mine 和 Break 独立皮肤、四片触摸及轨道");

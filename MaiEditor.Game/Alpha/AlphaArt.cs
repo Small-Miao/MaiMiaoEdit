@@ -77,11 +77,10 @@ public partial class Studio
 
     // 先按原皮肤的锚点拼好各切片，再绕同一中心应用物件变换，避免花瓣或长条接缝分离。
     void StyleSprites(int begin, Vector2 pivot, AlphaStyle style, bool isBreak = false, bool flat = false,
-        float axis = 0, int roundStar = -1, bool baseArrow = false)
+        float axis = 0, bool baseArrow = false)
     {
-        // DX 的星形和白边已包含在皮肤纹理里，继续保留谱面自己的染色与透明度。
-        if (cfg.DxSkin) roundStar = -1;
-        if (style == AlphaStyle.Normal && roundStar == -1) return;
+        // 原图决定星形和描边，Alpha 只应用谱面中指定的显示效果。
+        if (style == AlphaStyle.Normal) return;
         Vector2 scale = new(style.Size.X, style.Size.Y);
         // Unity 的正角为逆时针，屏幕坐标 Y 向下。Hold 的长轴始终从头部沿局部 Y 伸展。
         var (sin, cos) = MathF.SinCos(-style.Angle * MathF.PI / 180);
@@ -100,14 +99,14 @@ public partial class Studio
             sprite.Rotation -= style.Angle;
             sprite.Scale *= scale;
             sprite.Alpha *= style.Opacity;
-            if (style.Tint.W > 0 || style.Grayscale || i == roundStar)
+            if (style.Tint.W > 0 || style.Grayscale)
             {
                 var c = style.Tint;
                 if (flat) sprite.Colour = new Color4(c.X, c.Y, c.Z, 1);
                 else
                 {
                     sprite.Colour = Color4.White;
-                    ((AlphaSprite)sprite).Tint(c, isBreak, style.Grayscale, i == roundStar, baseArrow);
+                    ((AlphaSprite)sprite).Tint(c, isBreak, style.Grayscale, baseArrow);
                 }
             }
         }
@@ -125,7 +124,7 @@ public partial class Studio
         if (!InPreview(head)) return;
         bool each = n.StreamEach;
         string variant = SkinVariant(source.isBreak, each, false);
-        int begin = used, roundStar = -1;
+        int begin = used;
         float axis = 0;
         if (source.trajectoryCarrierType is SimaiNoteType.Touch or SimaiNoteType.TouchHold && !source.isForceStar)
         {
@@ -159,10 +158,9 @@ public partial class Studio
             if (source.isEx)
                 Pic(type + "_ex", head.X, head.Y, Skin(type + "_ex").Width * R / 480, axis, highlight.Fill);
             var custom = LocalImage(source.noteSkin);
-            if (source.isForceStar && custom == null) roundStar = used;
             Pic(name, head.X, head.Y, width, axis, highlight.Fill, custom: custom);
         }
-        StyleSprites(begin, head, style, source.isBreak && !n.Mine, axis: axis, roundStar: roundStar);
+        StyleSprites(begin, head, style, source.isBreak && !n.Mine, axis: axis);
         targets.Add((head, n));
     }
 }

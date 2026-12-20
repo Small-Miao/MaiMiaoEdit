@@ -229,7 +229,7 @@ public partial class Studio
             Pic(star.Skin, star.Position.X, star.Position.Y, star.Width, star.Angle, star.Opacity * highlight.Fill);
             if (alpha != null)
                 StyleSprites(begin, star.Position, alpha.Style(star.Note, now, star.Slide, true),
-                    star.Slide.Break && !star.Slide.Mine, roundStar: used - 1);
+                    star.Slide.Break && !star.Slide.Mine);
             if (used > begin && pool[used - 1].Alpha > 0) targets.Add((star.Position, star.Note));
         }
         eachLayer.Alpha = arcCount > 0 ? 1 : 0;
@@ -269,7 +269,7 @@ public partial class Studio
             if (PreviewIndicatorsVisible && cfg.Markers && differences == null && n.PlayableHead && n.IsHold &&
                 now >= n.Time && now < n.Time + n.Hold)
                 DrawHoldLight(p, now - n.Time);
-            int begin = used, roundStar = -1;
+            int begin = used;
             float axis = 0;
             if (n.Touch)
             {
@@ -305,13 +305,12 @@ public partial class Studio
                 if (highlight.Edge is { } edge) ChangeEdge(head, p, w, angle, a, false, edge);
                 a *= highlight.Fill;
                 var custom = LocalImage(n.Alpha?.noteSkin);
-                if (n.Star && !n.DoubleStar && custom == null) roundStar = used;
                 Pic(head, p.X, p.Y, w, angle, a, custom: custom);
                 if (n.Flags.Contains('x'))
                     Pic(type + "_ex" + duo, p.X, p.Y, w * Skin(type + "_ex" + duo).Width / Skin(head).Width, angle, a);
             }
             if (alpha != null) StyleSprites(begin, p, style, n.Flags.Contains('b') && !n.Mine,
-                axis: axis, roundStar: roundStar);
+                axis: axis);
         }
 #if !ANDROID
         if (ghosts != null)

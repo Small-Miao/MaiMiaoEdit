@@ -12,6 +12,7 @@ $revision = "9c7100c32705f99f05a55cf36e1e036afb2d1844"
 $Source = (Resolve-Path -LiteralPath "$Source").Path
 $Skin = (Resolve-Path -LiteralPath "$Skin").Path
 $target = Join-Path "$Skin" "MajdataViewX"
+$classic = if (Test-Path -LiteralPath "$Skin/sd" -PathType Container) { Join-Path "$Skin" "sd" } else { $Skin }
 if ((git -C "$Source" rev-parse HEAD) -ne $revision) { throw "请使用 MajdataViewX 提交 $revision" }
 $files = @(git -C "$Source" ls-tree -r --name-only HEAD -- "Assets/StreamingAssets/Skin" | Where-Object { $_.EndsWith(".png") })
 if ($files.Count -ne 203) { throw "上游 Skin 文件清单不完整" }
@@ -30,7 +31,7 @@ foreach ($path in $files) {
     if ($seen.ContainsKey($name)) { throw "重名贴图 $name" }
     $seen[$name] = $true
     $inputPath = Join-Path "$Source" "$path"
-    $basePath = Join-Path "$Skin" "$name"
+    $basePath = Join-Path "$classic" "$name"
     $outputPath = Join-Path "$target" "$name"
     $hash = (Get-FileHash -LiteralPath "$inputPath" -Algorithm SHA256).Hash
     if (!(Test-Path -LiteralPath "$outputPath" -PathType Leaf)) {

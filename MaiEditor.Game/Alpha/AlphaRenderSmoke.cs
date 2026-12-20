@@ -50,19 +50,19 @@ public partial class Studio
         w.Do(() => cfg.DxSkin = true);
         w.Until("DX 切换五种继承物件，Hold 使用独立的三片贴图", () =>
             Sprites("tap").Any() && Sprites("star").Any() && Sprites("touch").Count() == 4 &&
-            holdSlices.TryGetValue("dx:hold", out var dx) && holdSlices.TryGetValue("hold", out var old) &&
+            holdSlices.TryGetValue(SkinPath("hold", true), out var dx) && holdSlices.TryGetValue(SkinPath("hold", false), out var old) &&
             dx[0] != old[0] && alphaDisc.Sprites.Take(alphaDisc.Used).Count(s => dx.Contains(s.Texture)) == 3);
         w.Shot("carrier-dx");
         w.Do(() => cfg.DxSkin = false);
         w.Until("经典贴图和判定位置恢复", () => Sprites("tap").Any() && Sprites("star").Any() &&
-            alphaDisc.Targets.Count(t => t.n.Carrier) == 5 && holdSlices.TryGetValue("hold", out var parts) &&
+            alphaDisc.Targets.Count(t => t.n.Carrier) == 5 && holdSlices.TryGetValue(SkinPath("hold", false), out var parts) &&
             alphaDisc.Sprites.Take(alphaDisc.Used).Count(s => parts.Contains(s.Texture)) == 3);
         w.Do(() =>
         {
             float unit = R / 480;
             bool HasWidth(string name, float pixels, int count = 1) =>
                 Sprites(name).Count(t => Math.Abs(t.Width - unit * pixels) < .01f) == count;
-            w.Check(HasWidth("tap", 122) && HasWidth("star", 126) && holdSlices.TryGetValue("hold", out var slices) &&
+            w.Check(HasWidth("tap", 122) && HasWidth("star", 126) && holdSlices.TryGetValue(SkinPath("hold", false), out var slices) &&
                 alphaDisc.Sprites.Take(alphaDisc.Used).Count(t => slices.Contains(t.Texture) && Math.Abs(t.Width - unit * 122) < .01f) == 3, "Tap、星形与 Hold 各自使用原生宽度");
             w.Check(Sprites("touch").Count() == 4 && Sprites("touch_point").Count() == 2 &&
                 Sprites("touchhold_border").Count() == 1, "Touch 与 Touch Hold 具有独立中心、四瓣和进度圈");
