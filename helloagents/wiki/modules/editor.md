@@ -10,6 +10,12 @@
 
 `AlphaShake` 在标准改进噪声的两个固定切片上预计算梯度，采用 [Ken Perlin 的算法](https://cs.nyu.edu/~perlin/noise/) 和 [Unity 的归一化取值](https://discussions.unity.com/t/mathf-perlinnoise-returns-values-outside-the-0-1-range/1640920)。对齐 `ScreenEffectController` 的采样点、相位与方向，用 1280 × 800 的 MajdataViewAlpha v0.6.2 合成录制实测判定圈中心。默认频率 18、强度 1，从 0.5 秒起按 30 fps 采样 45 帧，平均偏差约 0.19 像素，最大约 0.37 像素。断言保留坐标，不提交视频或曲包。
 
+## 继承轨迹的动画时钟
+
+`AlphaPlayback.AnimationBirth` 按上游 `NoteDrop` 初始速度 7、同流轨道、触摸预警或环形出生距离计算过渡起点。只有动画 HS 使用积分生成的专用曲线。缓存按物件索引，显示和位移仍从原始拍点开始。实时属性以指令时刻计时。独立 `tapline` 解析为空时回退至物件的完整透明度轨。
+
+窗口回归同时验证引导线开关、叠加的专用透明度与恢复，数值测试以参考录制中 74 像素与 54 像素的同一个 Tap 作比例约束。
+
 ## Alpha 噪域
 
 `NoiseField` 按 SampleScene 的 33 个感应器中心构建区域，按流过滤并合并同区连续跨度。预警按 Touch 运动进度取值，样式只读取 `blockarea` 对应轨道。选择优先最近开始的物件，预警阶段优先下一个物件。

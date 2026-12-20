@@ -103,7 +103,7 @@ public sealed partial class AlphaPlayback
         var target = Target.For(note, note.Carrier ? null : slide);
         if (guide && !note.Carrier) target = target with { Type = "slidestar" };
         double now = ms / 1000;
-        double elapsed = now - (note.Carrier ? target.Time : Motion(note, slide).Birth);
+        double elapsed = now - AnimationBirth(note, slide);
         var size = sizes.At(target, now, target.Type is not ("slide" or "blockarea"));
         var alpha = opacities.At(target, now, target.Type != "blockarea");
         var angle = angles.At(target, now, target.Type is not ("slide" or "slidestar" or "blockarea"));
@@ -145,8 +145,8 @@ public sealed partial class AlphaPlayback
     {
         double now = ms / 1000;
         var value = opacities.Find(note.Stream, "tapline", now, true) ??
-            opacities.Find(note.Stream, "tapline", note.Time / 1000);
+            opacities.Find(note.Stream, "tapline", note.Time / 1000) ?? opacities.At(Target.For(note), now);
         if (value == null) return 1;
-        return Math.Clamp(value.transition?.Evaluate(now - (value.live ? value.time : note.Carrier ? note.Time / 1000 : Motion(note).Birth)) ?? value.alpha, 0, 1);
+        return Math.Clamp(value.transition?.Evaluate(now - (value.live ? value.time : AnimationBirth(note))) ?? value.alpha, 0, 1);
     }
 }

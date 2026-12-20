@@ -15,6 +15,7 @@ public sealed partial class AlphaPlayback
 {
     readonly SvController sv = new();
     readonly Dictionary<object, MotionData> motions = new(ReferenceEqualityComparer.Instance);
+    readonly Dictionary<Note, double> carrierBirths = new(ReferenceEqualityComparer.Instance);
     readonly float ringSpeed, holdSpeed, touchSpeed;
     public NoiseZoneTimeline Noise { get; } = new();
     public IReadOnlyList<Note> NoiseNotes { get; } = [];
@@ -103,6 +104,31 @@ public sealed partial class AlphaPlayback
     }
 
     public double Appearance(Note note, Slide? slide = null) => note.Carrier ? note.Time : Motion(note, slide).Birth * 1000;
+
+    // TrajectoryCarrierDrop 在谱面拍点才出现。NotePropertyAnimation 使用的是
+    // NoteDrop 的初始速度和轨道反推的动画起点，不从显示首帧重新计时。
+    double AnimationBirth(Note note, Slide? slide = null)
+    {
+        if (!note.Carrier) return Motion(note, slide).Birth;
+        if (carrierBirths.TryGetValue(note, out double birth)) return birth;
+        var target = Target.For(note);
+        var route = Target.For(note, note.Slides.FirstOrDefault());
+        string key = ScrollKey(route with { Type = "slide" });
+        const float defaultSpeed = 7;
+        const float spawn = AlphaVisualTiming.DefaultSpawnRadius;
+        const float destroy = AlphaVisualTiming.DefaultDestroyRadius;
+        bool touch = target.Type is "touch" or "touchhold";
+        double at = target.Time;
+        birth = touch ? at - sv.GetTouchWarningLead(at, defaultSpeed, key)
+            : sv.GetRingAppearanceTime(at, defaultSpeed, spawn, destroy, key);
+        if (speeds.At(target)?.transition is { } curve)
+        {
+            double distance = touch ? AlphaVisualTiming.GetTouchMotionDuration(touchSpeed)
+                : (AlphaVisualTiming.GetPathLength(spawn, destroy) + AlphaVisualTiming.SpawnScaleDistance) / ringSpeed;
+            sv.CreateBirthSpeedCurve(key, at, distance, curve, at + .15, ref birth);
+        }
+        return carrierBirths[note] = birth;
+    }
 
     public AlphaCarrierFrame? CarrierAt(Note note, Slide slide, double ms)
     {

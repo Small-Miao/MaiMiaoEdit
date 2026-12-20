@@ -75,6 +75,25 @@ public partial class Studio
             Sprites("tap").Any(t => t.Scale == new Vector2(1.5f, .75f) && t.Rotation == -45 && Math.Abs(t.Alpha - .5f) < .001f)
             && Sprites("tap_ex").Count() == 1);
         w.Shot("carrier-style");
+        w.Do(() =>
+        {
+            cfg.NoteGuides = true;
+            LoadAt("<SIZE*tap=(0.2,1.2,2,linear)><ALPHA*tap=0.65>,,1~[2-6[4:4]]," +
+                "<ALPHAV*tapline=0.2>,<ALPHAV*tapline=NULL>,,,E", 1200);
+        });
+        w.Until("借轨动画在显示时已有进度且导引线继承透明度", () =>
+            Sprites("tap").Any(t => Math.Abs(t.Scale.X - .73392857f) < .001f) &&
+            Sprites("Guide_Normal").Count(t => Math.Abs(t.Alpha - .65f) < .001f) == 1);
+        w.Shot("carrier-guide");
+        w.Do(() => Seek(1700));
+        w.Until("独立引导线指令不影响头部", () =>
+            Sprites("tap").Any(t => Math.Abs(t.Alpha - .65f) < .001f) &&
+            Sprites("Guide_Normal").Any(t => Math.Abs(t.Alpha - .2f) < .001f));
+        w.Do(() => Seek(2080));
+        w.Until("清除引导线指令后回到物件透明度", () =>
+            Sprites("Guide_Normal").Any(t => Math.Abs(t.Alpha - .65f) < .001f));
+        w.Do(() => cfg.NoteGuides = false);
+        w.Until("关闭引导线后不再绘制", () => !Sprites("Guide_Normal").Any());
         w.Do(() => LoadAt("8,,XC[4:4]/XE1[4:2],XB1[4:1],,,,,,E", 780));
         w.Until("噪域预警先于遮罩出现", () => noiseFrame.Warnings.Length == 2 && noiseFrame.Active.Length == 0);
         w.Shot("noise-warning");

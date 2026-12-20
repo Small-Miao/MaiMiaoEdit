@@ -270,6 +270,24 @@ internal static class AlphaTests
         var holdFrame = sampler.CarrierAt(borrowedHold, borrowedHold.Slides[0], 1350);
         check(holdFrame.HasValue && Math.Abs(holdFrame.Value.HoldLength - PreviewSpeed.Units(7.5) * .25) < .0001,
             "继承 Hold 的尾长按时值和 HS 计算");
+        var borrowedCurve = Read("(120){4}<SIZE*tap=(0.2,1.2,2,linear)><ALPHA*tap=(0,1,2,linear)>" +
+            ",,1~[2-6[4:4]],<ALPHAV*tap=0.7><ALPHAV*tapline=0.25>,<ALPHAV*tapline=NULL>,,,E");
+        var curvedCarrier = borrowedCurve.Notes.Single();
+        var carrierClock = new AlphaPlayback(borrowedCurve);
+        var atFirst = carrierClock.Style(curvedCarrier, 1200);
+        check(carrierClock.Appearance(curvedCarrier) == 1000 && Math.Abs(74 * atFirst.Size.X - 54) < .5 &&
+            Math.Abs(atFirst.Opacity - .53392857) < .0001, "继承物件的显示起点与外观动画分开，复现原版的 74 → 54 像素");
+        check(carrierClock.LineOpacity(curvedCarrier, 1200) == atFirst.Opacity &&
+            carrierClock.LineOpacity(curvedCarrier, 1740) == .25f && carrierClock.LineOpacity(curvedCarrier, 2040) == .7f &&
+            carrierClock.Style(curvedCarrier, 1200) == atFirst, "引导线独立透明度优先，NULL 恢复物件实时透明度，回拖可逆");
+        var touchCurve = Read("(120){4}<SIZE*touch=(0.2,1.2,2,linear)>,,B4~[2-6[4:4]],,,E");
+        var touchClock = new AlphaPlayback(touchCurve);
+        check(Math.Abs(touchClock.Style(touchCurve.Notes.Single(), 1200).Size.X -
+            (.3 + AlphaVisualTiming.GetTouchMotionDuration(7) * .5)) < .0001, "继承 Touch 使用触摸预警时钟");
+        var fallback = Read("(120){4}<ALPHA*0.25>1,<ALPHA*tapline=0.5>2,<ALPHAV*tap=0.75>3,E");
+        var lineClock = new AlphaPlayback(fallback);
+        check(lineClock.LineOpacity(fallback.Notes[0], -80) == .25f && lineClock.LineOpacity(fallback.Notes[1], 1050) == .5f,
+            "普通引导线遵循全局透明度和独立轨道优先级");
         var media = Read("(120){4}<AUDIO*(True,music/track.ogg)><PVOVERLAY*(True,1.png)>1," +
             "<PVOVERLAY*(True,2.mp4,4:1)>2,<AUDIO*(False)><PVOVERLAY*(False,8:1)>3,E").Alpha!.Clips!;
         var picture = media.Sample(750, 750);
