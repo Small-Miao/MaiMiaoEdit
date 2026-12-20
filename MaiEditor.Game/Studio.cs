@@ -515,7 +515,8 @@ public partial class Studio
         message = s;
         messageUntil = Clock.CurrentTime + 4200;
     }
-    void Reload()
+    void Reload() => ReloadChart(null);
+    void ReloadChart(Chart? parsed)
     {
         designDrag = null;
         if (page != 3) designOffset = 0;
@@ -525,7 +526,7 @@ public partial class Studio
         ResetPicks();
         if (ObjectDrag)
             ClearObjectDrag();
-        var fresh = doc.Read();
+        var fresh = parsed ?? doc.Read();
         if (alphaFolder != SongRoot)
         {
             ClearMedia();

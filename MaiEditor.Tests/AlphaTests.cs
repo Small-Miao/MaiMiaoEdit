@@ -15,6 +15,7 @@ internal static class AlphaTests
         }
 
         NoiseTests.Run(check);
+        SimaiSyntaxTests.Run(check);
         int examples = 0;
         foreach (var cmd in AlphaCommandGrammar.Commands)
         {

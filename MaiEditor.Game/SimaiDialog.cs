@@ -1,4 +1,4 @@
-using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using osu.Framework.Allocation;
 using osu.Framework.Input;
 using osu.Framework.Input.Events;
@@ -25,8 +25,13 @@ public partial class Studio
 #endif
         var d = Popup($"Simai    /    {levels[doc.Level]}    {level}", 1160, 864);
         var newline = doc.Text.Contains("\r\n") ? "\r\n" : "\n";
-        int Offset(int index) => TextBody()[..Math.Clamp(index, 0, TextBody().Length)].Replace("\r", "").Length;
-        var buffer = new SimaiBuffer(body, Offset(position));
+        // 文档的换行符可能是 CRLF，文本控件和语法器统一使用 LF 坐标。
+        static int Offset(string source, int index)
+        {
+            var prefix = source.AsSpan(0, Math.Clamp(index, 0, source.Length));
+            return prefix.Length - prefix.Count('\r');
+        }
+        var buffer = new SimaiBuffer(body, Offset(body, position));
         var view = new CodeView(buffer, d) { Position = new(30, 159) };
         d.Card.Add(view);
         d.InitialFocus = view;
@@ -34,45 +39,134 @@ public partial class Studio
         summary.MaxWidth = 650;
         ((SpriteText)summary).Truncate = true;
         d.Status.Y = 750;
+        d.Status.MaxWidth = 1090;
         d.Status.Colour = Col(gold);
+        int currentError = 0;
+        List<Issue> errors = [];
+        void IndexErrors(string text)
+        {
+            currentError = 0;
+            errors.Clear();
+            int from = 0, removed = 0;
+            foreach (var error in Displayed().Errors.OrderBy(e => e.Position))
+            {
+                int offset = Math.Clamp(error.Position, from, text.Length);
+                removed += text.AsSpan(from, offset - from).Count('\r');
+                errors.Add(new(offset - removed, error.Message));
+                from = offset;
+            }
+        }
+        IndexErrors(body);
+        int revision = 0, checking = 0;
+        bool pendingChanges = false;
+        Task<(string Source, Chart Parsed)>? worker = null;
+        var roomDraft = InRoom;
         void Refresh()
         {
-            var err = Displayed().Errors.FirstOrDefault();
-            summary.Text = $"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      " + (InRoom ? "本地草稿" : doc.Dirty ? "未保存" : "已保存");
-            d.Status.Text = err?.Message ?? "";
-            view.Error = err == null ? -1 : Offset(err.Position);
+            var err = pendingChanges || view.Suggesting || errors.Count == 0 ? null : errors[currentError];
+            string state = pendingChanges ? "正在检查" : roomDraft ? "本地草稿" : doc.Dirty ? "未保存" : "已保存";
+            summary.Text = $"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      {state}";
+            d.Status.Text = err == null ? "" : $"{currentError + 1} / {errors.Count}    {err.Message}";
+            view.Error = err?.Position ?? -1;
+        }
+
+        // 后台只解析不可变的文本快照。窗口线程是唯一能修改文档、撤销栈和当前谱面的地方。
+        Func<(string Source, Chart Parsed)> Snapshot()
+        {
+            string source = editing.Text, key = editing.Key, draft = buffer.Text;
+            int difficulty = editing.Level;
+            return () =>
+            {
+                var value = draft.TrimEnd().ReplaceLineEndings(newline);
+                var next = Document.Set(source, key, value);
+                return (next, new Document(next) { Level = difficulty }.Read());
+            };
+        }
+        void Flush()
+        {
+            if (!pendingChanges) return;
+            var (next, parsed) = checking == revision && worker != null ? worker.GetAwaiter().GetResult() : Snapshot()();
+            worker = null;
+            pendingChanges = false;
+            editing.Change(next);
+            draftChart = parsed;
+            if (!roomDraft)
+            {
+                if (parsed.Errors.Count == 0)
+                    ReloadChart(parsed);
+                else
+                {
+                    // 语法暂时不完整时保留上一个可预览的圆盘，错误和原文照常更新。
+                    body = Body;
+                    chart.Errors.Clear();
+                    chart.Errors.AddRange(parsed.Errors);
+                    saveAt = Clock.CurrentTime + 1000;
+                }
+            }
+            IndexErrors(TextBody());
+            Refresh();
+        }
+
+        void CheckLater(int version)
+        {
+            if (version != revision || !pendingChanges || !d.Current) return;
+            if (worker is { IsCompleted: false })
+            {
+                // 同一对话框至多有一份大谱在解析，合并这段时间内的连续输入。
+                Scheduler.AddDelayed(() => CheckLater(version), 80);
+                return;
+            }
+            checking = version;
+            worker = Task.Run(Snapshot());
+            _ = worker.ContinueWith(done =>
+            {
+                _ = done.Exception;
+                Scheduler.Add(() =>
+                {
+                    if (worker != done || version != revision || !pendingChanges) return;
+                    d.Run(() => { Flush(); view.Redraw(); });
+                });
+            }, TaskScheduler.Default);
         }
         void Changed()
         {
-            // 字段间的换行由文档保留，避免输入时重复追加分隔空白。
-            var value = buffer.Text.TrimEnd().ReplaceLineEndings(newline);
-            editing.Set(editing.Key, value);
-            var parsed = editing.Read();
-            if (InRoom)
-                draftChart = parsed;
-            else if (parsed.Errors.Count == 0)
-                Reload();
-            else
-            {
-                body = Body;
-                chart.Errors.Clear();
-                chart.Errors.AddRange(parsed.Errors);
-                saveAt = Clock.CurrentTime + 1000;
-            }
-            Refresh();
+            pendingChanges = true;
+            int version = ++revision;
+            if (buffer.Text.Length <= 32768) Flush();
+            else Scheduler.AddDelayed(() => CheckLater(version), 180);
         }
         void UndoText(bool redo)
         {
+            Flush();
             editing.Undo(redo);
-            if (InRoom) draftChart = editing.Read();
-            else Reload();
-            buffer.Reset(TextBody(), buffer.Caret);
+            draftChart = editing.Read();
+            if (!roomDraft) ReloadChart(draftChart);
+            string text = TextBody();
+            buffer.Restore(text);
+            IndexErrors(text);
             view.Reveal();
+        }
+        void LocateError(bool previous)
+        {
+            Flush();
+            if (errors.Count == 0) return;
+            if (errors[currentError].Position == buffer.Caret)
+                currentError = (currentError + errors.Count + (previous ? -1 : 1)) % errors.Count;
+            else
+            {
+                currentError = previous ? errors.FindLastIndex(e => e.Position < buffer.Caret) :
+                    errors.FindIndex(e => e.Position > buffer.Caret);
+                if (currentError < 0) currentError = previous ? errors.Count - 1 : 0;
+            }
+            buffer.Move(errors[currentError].Position);
+            view.Reveal();
+            d.Focus(view);
         }
         void SaveText(bool copy)
         {
+            Flush();
 #if !ANDROID
-            if (InRoom)
+            if (roomDraft)
             {
                 if (Displayed().Errors.Count > 0) throw new FormatException("请先修复草稿中的语法错误");
                 if (roomClient?.HasLease(reservation) != true) throw new InvalidOperationException("尚未获得难度独占，请等待或复制草稿");
@@ -95,6 +189,7 @@ public partial class Studio
         view.Status = Refresh;
         view.Locate = () =>
         {
+            Flush();
             if (Displayed().Errors.Count > 0)
                 return;
             int raw = buffer.Caret + (newline.Length - 1) * buffer.Row;
@@ -152,7 +247,7 @@ public partial class Studio
         d.Button("重做", 1028, 93, 102, 44, () => { UndoText(true); d.Focus(view); });
         d.Button(InRoom ? "提交   Ctrl S" : "保存   Ctrl S", 826, 790, 145, 46, () => SaveText(false), InRoom);
         d.Button(InRoom ? "取消" : "完成", 984, 790, 146, 46, d.Close, !InRoom);
-        var caption = d.Caption(InRoom ? "正在申请难度独占" : "实时同步    ·    Esc 返回编辑器", 801, 36, 16);
+        var caption = d.Caption(InRoom ? "正在申请难度独占" : "Alpha 补全    Ctrl + 空格      ·      定位错误    F8", 770, 36, 16);
 #if !ANDROID
         if (InRoom)
         {
@@ -161,13 +256,19 @@ public partial class Studio
                 ? "已独占本难度    ·    提交后同步" : "未取得独占    ·    仅本地草稿";
             d.Closed = () =>
             {
-                if (reservation != default && editing.Dirty) backupDraft = buffer.Text;
+                if (reservation != default && (pendingChanges || editing.Dirty)) backupDraft = buffer.Text;
                 ReleaseReservation();
             };
         }
 #endif
+        if (!roomDraft) d.Closed += Flush;
         d.Shortcut = e =>
         {
+            if (e.Key == Key.F8)
+            {
+                LocateError(e.ShiftPressed);
+                return;
+            }
             if (!e.ControlPressed)
                 return;
             switch (e.Key)
@@ -209,7 +310,6 @@ public partial class Studio
         [Resolved] private Clipboard clipboard { get; set; } = null!;
         readonly Container content = new() { RelativeSizeAxes = Axes.Both };
         readonly Fill caret = new() { Size = new(2, 23), Colour = Col(cyan) };
-        static readonly Regex syntax = new(@"\|\|[^\n]*|\([^)]+\)|\{[^}]+\}|\[[^\]]+\]|[bxm$!?@]+|[A-E]\d?");
         int top, left;
         public int Error = -1;
         public Action Changed = null!, Status = null!, Locate = null!;
@@ -224,7 +324,7 @@ public partial class Studio
             Children = [
                 new Fill{RelativeSizeAxes=Axes.Both,Colour=Col("131A18")},
                 new Fill{RelativeSizeAxes=Axes.Y,Width=58,Colour=Col("19221F")},
-                content,caret
+                content, caret, suggestions
             ];
         }
         protected override void OnFocus(FocusEvent e)
@@ -237,6 +337,7 @@ public partial class Studio
         }
         protected override void OnFocusLost(FocusLostEvent e)
         {
+            HideOptions();
             input.OnTextInput -= Type;
             input.OnImeResult -= Type;
             input.Deactivate();
@@ -247,21 +348,24 @@ public partial class Studio
         {
             if (string.IsNullOrEmpty(value) || value.All(char.IsControl))
                 return;
-            Scheduler.Add(() => { if (HasFocus) dialog.Run(() => Edit(() => buffer.Insert(value))); });
+            Scheduler.Add(() => { if (HasFocus) dialog.Run(() => Edit(() => buffer.Insert(value), true)); });
         }
-        void Edit(Action action)
+        void Edit(Action action, bool offer = false)
         {
             action();
             Changed();
-            Reveal();
+            Reveal(offer);
         }
-        public void Reveal()
+        public void Reveal(bool offer = false)
         {
+            HideOptions();
             top = Math.Clamp(top, Math.Max(0, buffer.Row - rows + 1), buffer.Row);
             left = Math.Clamp(left, Math.Max(0, buffer.Column - columns + 1), buffer.Column);
+            if (offer) Suggest(false);
             Status();
             Render();
         }
+        public void Redraw() => Render();
         void Render()
         {
             content.Clear();
@@ -304,22 +408,14 @@ public partial class Studio
                     if (v > u)
                         TextRun(line[u..v], margin + (u - left) * cell, y, colour);
                 }
-                int cursor = 0;
-                foreach (Match match in syntax.Matches(line))
+                var syntax = buffer.Syntax.Range(start, end);
+                for (int u = 0; u < syntax.Length;)
                 {
-                    if (match.Index >= left + end)
-                        break;
-                    Run(cursor, match.Index, bright);
-                    cursor = match.Index + match.Length;
-                    Run(match.Index, cursor, match.Value[0] switch
-                    {
-                        '|' => muted,
-                        '(' or '{' => "81CEFF",
-                        '[' => cyan,
-                        _ => gold
-                    });
+                    int v = u + 1;
+                    while (v < syntax.Length && syntax[v] == syntax[u]) v++;
+                    Run(left + u, left + v, Ink(syntax[u]));
+                    u = v;
                 }
-                Run(cursor, line.Length, bright);
                 if (Error >= start && Error <= start + end)
                     Rect(margin + (Error - start) * cell, y + height - 3, cell, 2, "FF6888");
             }
@@ -330,6 +426,7 @@ public partial class Studio
                 Rect(1090, 6 + (bar - thumb) * top / (buffer.Lines.Length - rows), 5, thumb, muted, .65f);
             }
             caret.Position = new(margin + (buffer.Column - left) * cell, 8 + (buffer.Row - top) * height);
+            if (Suggesting) DrawOptions();
             caret.Alpha = HasFocus && buffer.Row >= top && buffer.Row < top + rows && buffer.Column >= left && buffer.Column <= left + columns ? 1 : 0;
             if (HasFocus)
                 input.SetImeRectangle(caret.ScreenSpaceDrawQuad.AABBFloat);
@@ -345,6 +442,13 @@ public partial class Studio
         {
             if (e.Button != MouseButton.Left)
                 return true;
+            int index = ChoiceAt(e.ScreenSpaceMousePosition);
+            if (index >= 0)
+            {
+                dialog.Run(() => Accept(index));
+                dialog.Focus(this);
+                return true;
+            }
             GetContainingFocusManager()?.ChangeFocus(this);
             Point(ToLocalSpace(e.ScreenSpaceMousePosition), e.ShiftPressed);
             dialog.Run(Locate);
@@ -354,6 +458,13 @@ public partial class Studio
         protected override void OnDrag(DragEvent e) => Point(ToLocalSpace(e.ScreenSpaceMousePosition), true);
         protected override bool OnScroll(ScrollEvent e)
         {
+            if (options != null && ChoiceAt(e.ScreenSpaceMousePosition) >= 0)
+            {
+                choice = Math.Clamp(choice - Math.Sign(e.ScrollDelta.Y), 0, options.Choices.Length - 1);
+                DrawOptions();
+                return true;
+            }
+            HideOptions();
             int delta = -Math.Sign(e.ScrollDelta.Y) * 3;
             if (e.ShiftPressed)
                 left = Math.Clamp(left + delta, 0, Math.Max(0, buffer.Lines.Max(x => x.Length) - columns));
@@ -368,6 +479,12 @@ public partial class Studio
                 return true;
             dialog.Run(() =>
             {
+                if (SuggestionKey(e)) return;
+                if (e.Key == Key.F8)
+                {
+                    dialog.Shortcut?.Invoke(e);
+                    return;
+                }
                 if (e.Key == Key.Escape)
                 {
                     dialog.Close();
@@ -408,7 +525,7 @@ public partial class Studio
                 {
                     case Key.BackSpace:
                     case Key.Delete:
-                        Edit(() => buffer.Delete(e.Key == Key.BackSpace));
+                        Edit(() => buffer.Delete(e.Key == Key.BackSpace), true);
                         return;
                     case Key.Enter:
                     case Key.KeypadEnter:

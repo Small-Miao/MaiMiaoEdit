@@ -8,6 +8,13 @@ public partial class Studio
 {
     void AlphaSmoke()
     {
+        if (args.Contains("--alpha-text"))
+        {
+            var textChecks = new WindowChecks(this, "alpha-text");
+            SimaiInputSmoke(textChecks);
+            textChecks.Run();
+            return;
+        }
         if (args.Contains("--alpha-render"))
         {
             var renderChecks = new WindowChecks(this, "alpha-render");

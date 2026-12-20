@@ -86,6 +86,8 @@ EACH 连线使用独立的 CircularProgress 控件池，根据起点和终点选
 
 EditorDialog 管理舞台上的模态层。输入、文件、覆盖、放弃修改和退出确认均使用同一套遮罩和操作按钮。文件夹浏览支持切换驱动器、新建目录、完整路径输入、格式过滤和分页。目录加载结果按请求版本更新，防止快速切换后被旧请求覆盖。
 
+SimaiSyntax 按视口范围扫描并复用未修改的前缀，使用 AlphaCommandGrammar、AlphaCommandBoundary 和 EditorDirectiveScanner 区分指令、字幕、注释、流和方向符。SimaiCompletion 的命令模板来自 AlphaCommandExamples。超过 32768 个字符时，空闲 180 毫秒后在后台解析不可变文本，窗口只接收最新修订。撤销、定位、保存和本地关闭前同步未完成的修改。桌面测试可运行 `--smoke --window --alpha-audit --alpha-text`，可另附一份含 Alpha 指令的大谱面路径。
+
 SimaiDialog 可直接编辑当前难度。SimaiBuffer 维护换行、光标、选区、查找和替换。文本点击按字符位置定位物件，输入后同步文档，语法有误时保留上一次可预览的物件并提示错误。保存时检查语法。关闭文本弹窗保留当前修改，撤销通过文档历史完成。
 
 ## 触摸区点选 Slide

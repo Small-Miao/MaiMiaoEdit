@@ -4,6 +4,7 @@ namespace MaiEditor;
 public sealed class SimaiBuffer
 {
     public string Text { get; private set; } = "";
+    public SimaiSyntax Syntax { get; } = new();
     public int Caret
     {
         get; private set;
@@ -20,9 +21,23 @@ public sealed class SimaiBuffer
     public int Row => Array.BinarySearch(Offsets, Caret) is var i && i >= 0 ? i : ~i - 1;
     public int Column => Caret - Offsets[Row];
     public SimaiBuffer(string text, int position = 0) => Reset(text, position);
-    public void Reset(string text, int position)
+    public void Reset(string text, int position) => SetText(text.ReplaceLineEndings("\n"), position, 0);
+
+    // 历史记录保存整份谱面。用共同前后缀把光标放回本次实际编辑的位置。
+    public void Restore(string raw)
     {
-        Text = text.ReplaceLineEndings("\n");
+        string next = raw.ReplaceLineEndings("\n");
+        int first = Text.AsSpan().CommonPrefixLength(next);
+        if (first == Text.Length && first == next.Length) return;
+        int tail = 0;
+        while (Text.Length - tail > first && next.Length - tail > first && Text[^(tail + 1)] == next[^(tail + 1)]) tail++;
+        SetText(next, next.Length - tail, first);
+    }
+
+    void SetText(string text, int position, int changedAt)
+    {
+        Syntax.Reset(text, changedAt);
+        Text = text;
         Lines = Text.Split('\n');
         Offsets = new int[Lines.Length];
         for (int i = 1; i < Lines.Length; i++)
@@ -43,7 +58,8 @@ public sealed class SimaiBuffer
     public void Insert(string value)
     {
         value = value.ReplaceLineEndings("\n");
-        Reset(Text[..Start] + value + Text[End..], Start + value.Length);
+        int start = Start;
+        SetText(string.Concat(Text.AsSpan(0, start), value.AsSpan(), Text.AsSpan(End)), start + value.Length, start);
     }
     public void Delete(bool back)
     {
