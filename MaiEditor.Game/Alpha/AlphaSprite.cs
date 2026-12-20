@@ -36,8 +36,9 @@ internal sealed partial class AlphaSprite : Sprite
         Invalidate(Invalidation.DrawNode);
     }
 
-    public void Tint(System.Numerics.Vector4 colour, bool isBreak) =>
-        Apply(new(colour.X, colour.Y, colour.Z, colour.W), new(isBreak ? 1 : 0, 0, 0, progress));
+    public void Tint(System.Numerics.Vector4 colour, bool isBreak, bool grayscale = false, bool roundStar = false, bool baseArrow = false) =>
+        Apply(new(colour.X, colour.Y, colour.Z, colour.W),
+            new(grayscale ? -2 : isBreak ? 1 : 0, baseArrow ? -1 : 0, roundStar ? -1 : 0, progress));
 
     public void Cover(float inner, float outer, float radius) =>
         Apply(new(inner, outer, Width / Math.Max(1, Height), radius / Math.Max(1, Height)), new(0, 1, 0, 0));

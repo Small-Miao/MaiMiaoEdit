@@ -18,6 +18,7 @@ MajdataViewAlpha
 https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915
 采用 GNU GPL v3.0，许可正文见随附的 LICENSE。2026-12-20 固定版本并移植。
 MaiEditor.Core/Alpha/Upstream 与 MaiEditor.Simai/Alpha/Upstream 保留每个文件的原始路径和提交号。移植自 Assets/MajdataCore、Assets/Scripts 与 MajdataEdit，提取了谱面解析、指令校验、过渡曲线、轨迹和显示数据。移除对 Unity 与 WPF 的依赖，适配 .NET 10、System.Numerics、源位置和编辑器文档模型。
+TouchSlideSensorRoute.cs 移植自 Assets/MajdataCore/TouchSlideSensorRoute.cs。轨迹继承与灰度材质参考 TrajectoryCarrierDrop、JsonDataLoader 与 NoteColorTint.shader。内置圆角星以程序绘制。
 几何、判定时机与显示分组参考对应版本的 TouchSlideDrop、NoteEffectManager、ObjectCounter、DisplayTimelineController 等实现。MaiEditor 在 osu!framework 中以曲谱时钟绘制预览，运行贴图取自项目的 Skin 目录。
 
 MajdataViewX · re-poem/MajdataViewX · minepig

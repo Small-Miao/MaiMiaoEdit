@@ -8,6 +8,9 @@ public readonly record struct AlphaPosition(float Radius, float Tail, float Scal
     public bool Visible => Scale > 0 && float.IsFinite(Radius) && float.IsFinite(Tail);
 }
 
+// 继承轨迹的位移按 Slide 专用 SV 积分。Touch Hold 进度圈仍走实际经过的时长。
+public readonly record struct AlphaCarrierFrame(float Progress, float Elapsed, float HoldLength, bool Backward);
+
 public sealed partial class AlphaPlayback
 {
     readonly SvController sv = new();
@@ -97,7 +100,30 @@ public sealed partial class AlphaPlayback
         };
     }
 
-    public double Appearance(Note note, Slide? slide = null) => Motion(note, slide).Birth * 1000;
+    public double Appearance(Note note, Slide? slide = null) => note.Carrier ? note.Time : Motion(note, slide).Birth * 1000;
+
+    public AlphaCarrierFrame? CarrierAt(Note note, Slide slide, double ms)
+    {
+        if (!note.Carrier) return null;
+        double duration = Math.Max(10, slide.Duration);
+        if (ms < note.Time || ms > note.Time + duration) return null;
+        double now = ms / 1000, at = note.Time / 1000;
+        string key = SvController.MakeCurveKey(note.Stream, "slide");
+        float progress = sv.GetTypedOnlyProgress(at, duration / 1000, now, key);
+        float length = 0;
+        bool backward = false;
+        if (note.Alpha!.trajectoryCarrierType == SimaiNoteType.Hold)
+        {
+            var target = Target.For(note);
+            string scroll = ScrollKey(target);
+            var hs = speeds.At(target);
+            float speed = ringSpeed * (hs?.transition?.from ?? hs?.multiplier ?? 1);
+            length = Math.Abs((float)(sv.GetCumulativeScroll(at + note.Hold / 1000, scroll) -
+                sv.GetCumulativeScroll(at, scroll)) * speed);
+            backward = sv.GetTypedOnlyMultiplier(now, key) < 0;
+        }
+        return new(progress, (float)((ms - note.Time) / duration), length, backward);
+    }
 
     public AlphaPosition Position(Note n, double ms)
     {
@@ -136,6 +162,7 @@ public sealed partial class AlphaPlayback
 
     public float SlideFade(Note note, Slide slide, double ms)
     {
+        if (note.Carrier) return CarrierAt(note, slide, ms).HasValue ? 1 : 0;
         var m = Motion(note, slide);
         double now = ms / 1000, at = note.Time / 1000;
         if (now >= at) return 1;
@@ -147,7 +174,7 @@ public sealed partial class AlphaPlayback
             return Math.Abs(total) < .000001 ? 0 :
                 (float)Math.Clamp((sv.GetCumulativeScroll(now, m.Key) - origin) / total, 0, 1);
         }
-        return (float)Math.Clamp((now - m.Birth) / Math.Max(.000001, at - m.Birth), 0, 1);
+        return (float)Math.Clamp((now - m.Birth) / Math.Clamp(at - m.Birth, .000001, .2), 0, 1);
     }
 
     public SlideFrame SlideAt(Note note, Slide slide, double ms, double trail = 0, double linger = 0)

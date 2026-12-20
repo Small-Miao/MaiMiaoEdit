@@ -8,6 +8,13 @@ public partial class Studio
 {
     void AlphaSmoke()
     {
+        if (args.Contains("--alpha-render"))
+        {
+            var renderChecks = new WindowChecks(this, "alpha-render");
+            RenderAlphaNotes(renderChecks);
+            renderChecks.Run();
+            return;
+        }
         if (args.Contains("--design-stress"))
         {
             DesignStressSmoke(args.FirstOrDefault(a => a.EndsWith(".txt", StringComparison.OrdinalIgnoreCase)));

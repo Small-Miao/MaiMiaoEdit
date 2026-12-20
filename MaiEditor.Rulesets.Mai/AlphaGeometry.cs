@@ -24,6 +24,21 @@ public sealed partial class Geometry
         p.start.HasCustomRadius || p.end.HasCustomRadius || p.middle.isDZone || p.middle.IsTouch ||
         p.shape is "P" or "Q" or "rp" or "rq" or "SC" || p.shape.Length > 1 && p.shape[0] is '<' or '>';
 
+    static readonly (int Sensor, Vector2 Center)[] routeSensors = Sensors()
+        .Select(s => (NoiseZoneTimeline.SensorIndex(s.zone[0], s.lane), Key(s.lane, s.zone) * world))
+        .OrderBy(s => s.Item1).ToArray();
+
+    float[] SensorEntries(Slide slide, float spacing)
+    {
+        static int Sensor(SlidePositionData p) =>
+            NoiseZoneTimeline.SensorIndex(p.IsKey ? p.isDZone ? 'D' : 'A' : p.area, p.position);
+        var route = TouchSlideSensorRoute.Build(pts.Select(p => p * world).ToArray(), routeSensors, spacing);
+        int first = Sensor(slide.Parts[0].Alpha!.start), last = Sensor(slide.Parts[^1].Alpha!.end);
+        if (route.Count == 0 || route[0].Sensor != first) route.Insert(0, new(first, 0));
+        if (route[^1].Sensor != last) route.Add(new(last, 1));
+        return route.Select(zone => zone.Entry).ToArray();
+    }
+
     // 反向回环从终点借用 pp 或 qq 的原始模板，再倒序行进。
     static Vector2[] TemplatePoints(int from, int to, string shape)
     {

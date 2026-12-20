@@ -17,7 +17,7 @@ public partial class Studio
     partial void ChangeEdge(string name, Vector2 position, float width, float angle, float opacity, bool mirror, string colour);
     partial void HoldEdge(string name, Vector2 mid, Vector2 dir, float body, float unit, float angle, float opacity, string colour);
 
-    void HoldBody(string name, Vector2 head, Vector2 tail, float width, float alpha, NoteHighlight highlight = default, string? skin = null)
+    void HoldBody(string name, Vector2 head, Vector2 tail, float width, float alpha, NoteHighlight highlight = default, string? skin = null, Vector2? facing = null)
     {
         var custom = LocalImage(skin);
         var texture = custom ?? Skin(name);
@@ -34,7 +34,7 @@ public partial class Studio
         float body = (head - tail).Length + 24 * unit;
         var mid = (head + tail) / 2;
         var dir = head - tail;
-        if (dir.LengthSquared < .001f) dir = head - centre;
+        if (dir.LengthSquared < .001f) dir = facing ?? head - centre;
         dir = dir.LengthSquared < .001f ? -Vector2.UnitY : dir.Normalized();
         float angle = Angle(dir) + 90;
         if (highlight.Edge is { } edge) HoldEdge(name, mid, dir, body, unit, angle, alpha, edge);
@@ -51,7 +51,16 @@ public partial class Studio
         double phase = progress ?? ((now - n.Time) / wait + 1);
         float opacity = (float)Math.Clamp(phase / .2, 0, 1);
         float gap = (float)(.226 + Math.Clamp(.42 - Math.Exp(4 * (phase - 1) - .85), 0, .4)) * R / 4.8f;
-        bool isBreak = n.Flags.Contains('b');
+        int count = n.IsHold ? 1 : map.Notes.Count(x => x.Zone == n.Zone && x.Lane == n.Lane && x.Time >= n.Time && x.Time - now <= wait);
+        float elapsed = (float)Math.Clamp((now - n.Time) / Math.Max(1, n.Hold), 0, 1);
+        TouchParts(n, point, n.IsHold, n.Each, map.Alpha == null && n.Mine, gap, opacity, highlight, elapsed,
+            count, PreviewIndicatorsVisible && cfg.Markers && !n.IsHold && now - n.Time > -20);
+    }
+
+    void TouchParts(Note n, Vector2 point, bool hold, bool each, bool mineArt, float gap, float opacity,
+        NoteHighlight highlight, float elapsed, int count = 1, bool just = false)
+    {
+        bool isBreak = n.Flags.Contains('b') && (!n.Mine || mineArt);
         float scale = R / 480;
         void DrawPart(string name, Vector2 pos, float angle = 0, bool petal = false)
         {
@@ -60,27 +69,22 @@ public partial class Studio
             Pic(name, pos.X, pos.Y, width, angle, opacity * highlight.Fill,
                 custom: petal ? LocalImage(n.Alpha?.noteSkin) : null);
         }
-        if (n.IsHold && now > n.Time)
+        if (hold && elapsed > 0)
         {
             // ViewX 的普通 Mine 没有独立进度贴图，沿用同形状的边框。
-            string borderName = isBreak ? n.Mine ? "touchhold_break_mine" : "touchhold_break_border" : "touchhold_border";
+            string borderName = isBreak ? mineArt ? "touchhold_break_mine" : "touchhold_break_border" : "touchhold_border";
             var border = Skin(borderName);
             var mask = (AlphaSprite)Draw(border, point.X, point.Y, border.Width * scale, border.Height * scale,
                 bright, opacity * highlight.Fill);
-            mask.TouchProgress((float)Math.Clamp((now - n.Time) / Math.Max(1, n.Hold), 0, 1));
+            mask.TouchProgress(elapsed);
         }
-        if (!n.IsHold)
+        if (!hold && count > 1)
         {
-            int count = map.Notes.Count(x => x.Zone == n.Zone && x.Lane == n.Lane && x.Time >= n.Time && x.Time - now <= wait);
-            if (count > 1)
-            {
-                string name = "touch" + SkinVariant(isBreak, false, n.Mine) + "_border_" + Math.Min(count, 3);
-                DrawPart(n.Each && !n.Mine && !isBreak ? name + "_each" : name, point);
-            }
+            string name = "touch" + SkinVariant(isBreak, false, mineArt) + "_border_" + Math.Min(count, 3);
+            DrawPart(each && !n.Mine && !isBreak ? name + "_each" : name, point);
         }
-        foreach (var piece in TouchPieces(n.IsHold, n.Each, isBreak, n.Mine))
-            DrawPart(piece.Name, point + piece.Direction * gap, piece.Angle, true);
-        if (PreviewIndicatorsVisible && cfg.Markers && !n.IsHold && now - n.Time > -20)
-            DrawPart("touch_just", point);
+        foreach (var piece in TouchPieces(hold, each && !n.Mine, isBreak, mineArt))
+            DrawPart(piece.Name, point + piece.Direction * gap, piece.Angle, piece.Direction != Vector2.Zero);
+        if (just) DrawPart("touch_just", point);
     }
 }

@@ -186,6 +186,43 @@ internal static class AlphaTests
         check(speed.SlideAt(path, path.Slides[0], 1350).Progress == 0 &&
             Math.Abs(speed.SlideAt(path, path.Slides[0], 1750).Progress - .5) < .0001 &&
             speed.Position(animated.Notes[0], 900).Visible, "轨迹独立暂停和变速音符的出生时间");
+        var mineMap = Read("(120){4}2!<B8-B7-7m[0##10],E");
+        var mineNote = mineMap.Notes.Single();
+        var mineSlide = mineNote.Slides.Single();
+        var route = new Geometry(mineSlide);
+        var mineSample = new AlphaPlayback(mineMap);
+        check(route.Bars.Count == 22 && Math.Abs(route.TrailLead - .5 / 23) < .00001 &&
+            route.Bars.Select((bar, i) => Math.Abs(bar.Progress - (i + 1d) / 23) < .00001).All(ok => ok),
+            "混合触区按整条路径等距排布，转折不出现成团的箭头");
+        check(mineSample.Style(mineNote, 533, mineSlide).Grayscale &&
+            mineSample.Style(mineNote, 533, mineSlide, true).Grayscale, "Mine 轨迹与导星都按原色明度渲染");
+        foreach (var (p, count) in new[] { (.0533, 22), (.627, 9), (.873, 2) })
+            check(route.Bars.Count(b => b.Progress > route.ClearedProgress(p) + route.TrailLead) == count,
+                $"按触区清除 Mine 箭头 {p}");
+        var coloured = Read("(120){4}<COLOR*mine=FF3300>2!<B8-B7-7m[0##10],E");
+        var paint = new AlphaPlayback(coloured).Style(coloured.Notes[0], 533, coloured.Notes[0].Slides[0]);
+        check(!paint.Grayscale && paint.Tint.X == 1 && paint.Tint.Z == 0, "指定 Mine 颜色取代灰度");
+
+        var borrow = Read("(120){4},,<SIZE*tap=(2,0.5)><SIZE*star=1.25><HS*hold=2>1~[2-6[4:4]]/" +
+            "2$~[3-7[4:4]]/3h[16:1]~[4-8[4:4]]/B4~[5-1[4:4]]/Ch[4:2]~[6-2[4:4]],<SIZEV*tap=1.5>,,,E");
+        var sampler = new AlphaPlayback(borrow);
+        foreach (var item in borrow.Notes)
+        {
+            var leg = item.Slides.Single();
+            check(sampler.CarrierAt(item, leg, 999) == null && sampler.CarrierAt(item, leg, 3001) == null &&
+                sampler.CarrierAt(item, leg, 2000) is { Progress: .5f, Elapsed: .5f } &&
+                sampler.CarrierAt(item, leg, 1000) is { Progress: 0 } && sampler.CarrierAt(item, leg, 3000) is { Progress: 1 },
+                "继承物件只在借用轨迹的时间范围内显示 " + item.Raw);
+        }
+        var borrowedTap = borrow.Notes[0];
+        var borrowedStar = borrow.Notes[1];
+        var borrowedHold = borrow.Notes[2];
+        check(sampler.Style(borrowedTap, 1350).Size == new System.Numerics.Vector2(2, .5f) &&
+            sampler.Style(borrowedTap, 1550).Size.X == 1.5f && sampler.Style(borrowedStar, 1350).Size.X == 1.25f,
+            "继承轨迹按原始形态解析 SIZE 与 SIZEV");
+        var holdFrame = sampler.CarrierAt(borrowedHold, borrowedHold.Slides[0], 1350);
+        check(holdFrame.HasValue && Math.Abs(holdFrame.Value.HoldLength - PreviewSpeed.Units(7.5) * .25) < .0001,
+            "继承 Hold 的尾长按时值和 HS 计算");
         var media = Read("(120){4}<AUDIO*(True,music/track.ogg)><PVOVERLAY*(True,1.png)>1," +
             "<PVOVERLAY*(True,2.mp4,4:1)>2,<AUDIO*(False)><PVOVERLAY*(False,8:1)>3,E").Alpha!.Clips!;
         var picture = media.Sample(750, 750);

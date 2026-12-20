@@ -50,7 +50,22 @@ public partial class Studio
         for (int i = chart.Notes.Count - 1; i >= 0; i--)
         {
             var n = chart.Notes[i];
-            if (n.Hidden || n.Touch || n.Noise || n.Carrier || n.Time + n.Hold <= now) continue;
+            if (n.Carrier && alpha != null)
+            {
+                if (n.Alpha!.trajectoryCarrierType is MajdataEdit.SimaiNoteType.Touch or MajdataEdit.SimaiNoteType.TouchHold)
+                    continue;
+                foreach (var slide in n.Slides)
+                {
+                    if (alpha.CarrierAt(n, slide, now) is not { } frame) continue;
+                    var point = PathFor(slide, 0).Point(frame.Progress);
+                    if (point.LengthSquared() < .000001f) continue;
+                    string guide = n.Mine ? "Guide_Mine" : n.Alpha.isBreak ? "Guide_Break" : n.StreamEach ? "Guide_Each" :
+                        n.Alpha.isForceStar ? "Guide_Slide" : "Guide_Normal";
+                    HitSprite(guide, centre, point.Length(), alpha.LineOpacity(n, now), Angle(new(point.X, point.Y)) + 90);
+                }
+                continue;
+            }
+            if (n.Hidden || n.Touch || n.Noise || n.Time + n.Hold <= now) continue;
             float scale, radius, opacity = 1;
             if (alpha != null)
             {

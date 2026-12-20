@@ -7,7 +7,7 @@ using MajdataEdit;
 
 namespace MaiEditor;
 
-public readonly record struct AlphaStyle(Vector2 Size, float Opacity, float Angle, Vector4 Tint)
+public readonly record struct AlphaStyle(Vector2 Size, float Opacity, float Angle, Vector4 Tint, bool Grayscale = false)
 {
     public static readonly AlphaStyle Normal = new(Vector2.One, 1, 0, Vector4.Zero);
     public static Vector4 ParseColor(string? value)
@@ -24,10 +24,18 @@ public readonly record struct AlphaStyle(Vector2 Size, float Opacity, float Angl
 
 public sealed partial class AlphaPlayback
 {
+    static string CarrierType(SimaiNote carrier) => carrier.isForceStar ? "star" : carrier.trajectoryCarrierType switch
+    {
+        SimaiNoteType.Hold => "hold",
+        SimaiNoteType.Touch => "touch",
+        SimaiNoteType.TouchHold => "touchhold",
+        _ => "tap"
+    };
+
     readonly record struct Target(int Stream, string Type, double Time, bool Mine, bool Break, bool Each)
     {
         public static Target For(Note n, Slide? slide = null) => new(n.Stream,
-            slide != null ? "slide" : n.Noise ? "blockarea" : n.Touch ? n.IsHold ? "touchhold" : "touch" :
+            slide != null ? "slide" : n.Carrier ? CarrierType(n.Alpha!) : n.Noise ? "blockarea" : n.Touch ? n.IsHold ? "touchhold" : "touch" :
             n.IsHold ? "hold" : n.Star ? "star" : "tap", n.Time / 1000,
             slide?.Mine ?? n.Mine, slide?.Break ?? n.Flags.Contains('b'), n.StreamEach && !n.Noise);
     }
@@ -91,11 +99,11 @@ public sealed partial class AlphaPlayback
 
     public AlphaStyle Style(Note note, double ms, Slide? slide = null, bool guide = false)
     {
-        var target = Target.For(note, slide);
-        if (guide) target = target with { Type = "slidestar" };
-        if (note.Carrier) target = target with { Type = note.Alpha!.trajectoryCarrierType.ToString().ToLowerInvariant() };
+        // 借轨只改变运动，外观按被承载的物件和头部修饰符查找。
+        var target = Target.For(note, note.Carrier ? null : slide);
+        if (guide && !note.Carrier) target = target with { Type = "slidestar" };
         double now = ms / 1000;
-        double elapsed = now - Motion(note, slide).Birth;
+        double elapsed = now - (note.Carrier ? target.Time : Motion(note, slide).Birth);
         var size = sizes.At(target, now, target.Type is not ("slide" or "blockarea"));
         var alpha = opacities.At(target, now, target.Type != "blockarea");
         var angle = angles.At(target, now, target.Type is not ("slide" or "slidestar" or "blockarea"));
@@ -117,7 +125,7 @@ public sealed partial class AlphaPlayback
             var (r, g, b) = fade.EvaluateColor(t);
             tint = Vector4.Clamp(new(r, g, b, fade.fromUntinted ? fade.Progress(t) : 1), Vector4.Zero, Vector4.One);
         }
-        return new(Vector2.Clamp(scale, new(-64), new(64)), Math.Clamp(opacity, 0, 1), rotation % 360, tint);
+        return new(Vector2.Clamp(scale, new(-64), new(64)), Math.Clamp(opacity, 0, 1), rotation % 360, tint, target.Mine && tint.W == 0);
     }
 
     public float LineOpacity(Note note, double ms)
@@ -126,6 +134,6 @@ public sealed partial class AlphaPlayback
         var value = opacities.Find(note.Stream, "tapline", now, true) ??
             opacities.Find(note.Stream, "tapline", note.Time / 1000);
         if (value == null) return 1;
-        return Math.Clamp(value.transition?.Evaluate(now - (value.live ? value.time : Motion(note).Birth)) ?? value.alpha, 0, 1);
+        return Math.Clamp(value.transition?.Evaluate(now - (value.live ? value.time : note.Carrier ? note.Time / 1000 : Motion(note).Birth)) ?? value.alpha, 0, 1);
     }
 }

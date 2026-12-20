@@ -1,5 +1,6 @@
 // 归一化圆盘坐标与按弧长插值的轨迹。
 using System.Numerics;
+using MajdataCore;
 namespace MaiEditor;
 
 public interface ISlidePath
@@ -31,6 +32,29 @@ public sealed partial class Geometry : ISlidePath
     }
     public readonly record struct Bar(Vector2 Position, float Angle, double Progress, int Wifi, int Part = 0);
     public List<Bar> Bars { get; } = [];
+    public float TrailLead { get; }
+    readonly float[] sensorEntries = [];
+
+    // 自动演示的 Mine 不触发判定，也要按原版经过的触摸区清除箭头。
+    public double ClearedProgress(double progress)
+    {
+        if (sensorEntries.Length == 0 || progress < 0) return progress;
+        int i = (int)(progress * sensorEntries.Length);
+        return i >= sensorEntries.Length ? 1 : i == 0 ? 0 : sensorEntries[i];
+    }
+    public float StarRotationOffset { get; } = 90;
+
+    // TouchSlideDrop 复用直线模板前两个箭头的中心距和朝向。模板缺失时才使用上游的兜底间距。
+    static (float spacing, float rotation) TouchTemplate()
+    {
+        if (templates.TryGetValue("line3", out var rows) && rows.Length > 1)
+        {
+            var delta = new Vector2(rows[1][0] - rows[0][0], rows[1][1] - rows[0][1]);
+            if (delta.Length() > .05f)
+                return (delta.Length(), MathF.Atan2(delta.Y, delta.X) * 180 / MathF.PI - rows[0][2]);
+        }
+        return (.35f, -180);
+    }
     static (string key, bool mirror) Template(Segment s)
     {
         int end = (s.To - s.From + 8) % 8 + 1;
@@ -67,7 +91,9 @@ public sealed partial class Geometry : ISlidePath
     public Geometry(Slide slide, int branch = 0)
     {
         var anchors = new List<(int index, float angle, int wifi, int part)>();
-        var sampled = new List<(double start, double end, double length, int part)>();
+        bool touch = slide.Alpha?.isTouchSlide == true || slide.Parts.Any(s => s.Alpha is { } data && Custom(data));
+        bool uniform = touch || slide.Alpha?.isTrajectoryOnly == true;
+        var ends = new List<double>();
         for (int part = 0; part < slide.Parts.Count; part++)
         {
             var s = slide.Parts[part];
@@ -84,8 +110,7 @@ public sealed partial class Geometry : ISlidePath
                 pts.Add(p);
                 weights.Add(Length);
             }
-            bool custom = s.Alpha is { } data && Custom(data);
-            if (custom)
+            if (touch && s.Alpha != null)
             {
                 foreach (Vector2 point in AlphaPath(s.Alpha!, branch))
                     Add(point / world);
@@ -111,16 +136,36 @@ public sealed partial class Geometry : ISlidePath
                     Add(Key(s.Via));
                 Add(b);
             }
-            if (!slide.Shared)
+            if (!slide.Shared && !uniform)
             {
                 double t0 = start == 0 ? 0 : weights[start - 1];
                 for (int i = start; i < weights.Count; i++)
                     weights[i] = t0 + s.Duration * (weights[i] - previous) / Math.Max(.000001, Length - previous);
             }
-            if (custom && start < pts.Count)
-                sampled.Add((start == 0 ? 0 : weights[start - 1], weights[^1], Length - previous, part));
+            ends.Add(Length);
         }
         if (weights.Count == 0 || weights[^1] <= 0) return;
+        if (touch)
+        {
+            // 跨段统一按总弧长布置，拐点不重启间距。保留段号供局部皮肤与编辑选取使用。
+            var (spacing, rotation) = TouchTemplate();
+            StarRotationOffset = rotation - 18;
+            float distance = (float)(Length * 4.8);
+            int count = Math.Clamp((int)MathF.Round(distance / spacing), 2, 65536);
+            TrailLead = AlphaVisualTiming.GetTouchSlideTrailLead(distance, distance / count);
+            if (slide.Mine && slide.Alpha?.isTouchSlide == true && slide.Parts.All(p => p.Shape != "SC"))
+                sensorEntries = SensorEntries(slide, spacing);
+            int part = 0;
+            for (int j = 1; j < count; j++)
+            {
+                double progress = (double)j / count;
+                while (part + 1 < ends.Count && progress * Length > ends[part]) part++;
+                var tangent = Tangent(progress);
+                float angle = MathF.Atan2(tangent.Y, tangent.X) * 180 / MathF.PI + rotation;
+                Bars.Add(new(Point(progress), angle, progress, -1, part));
+            }
+            return;
+        }
         foreach (var (i, raw, wifi, part) in anchors)
         {
             float angle = raw;
@@ -136,21 +181,18 @@ public sealed partial class Geometry : ISlidePath
             }
             Bars.Add(new(pts[i], angle, weights[i] / weights[^1], wifi, part));
         }
-        // 导星按完整折线行走，箭头单独按弧长分布，不会切掉转角。
-        foreach (var span in sampled)
-        {
-            int count = Math.Clamp((int)Math.Round(span.length * 4.8 / .35), 2, 4096);
-            for (int j = 1; j < count; j++)
-            {
-                double progress = (span.start + (span.end - span.start) * j / count) / weights[^1];
-                double delta = .25 * (span.end - span.start) / (weights[^1] * count);
-                var v = Point(progress + delta) - Point(progress - delta);
-                float angle = MathF.Atan2(-v.Y, -v.X) * 180 / MathF.PI;
-                Bars.Add(new(Point(progress), angle, progress, -1, span.part));
-            }
-        }
-        if (sampled.Count > 0) Bars.Sort((a, b) => a.Progress.CompareTo(b.Progress));
     }
+
+    // 折线上精确落在拐点时使用入射方向，避免将两侧方向平均造成星星或 Hold 提前转弯。
+    public Vector2 Tangent(double progress, bool outgoing = false)
+    {
+        if (weights.Count < 2 || !double.IsFinite(progress)) return Vector2.UnitX;
+        int i = weights.BinarySearch(Math.Clamp(progress, 0, 1) * weights[^1]);
+        i = Math.Clamp(i < 0 ? ~i : outgoing ? i + 1 : i, 1, pts.Count - 1);
+        var tangent = pts[i] - pts[i - 1];
+        return tangent.LengthSquared() > 1e-12f ? Vector2.Normalize(tangent) : Vector2.UnitX;
+    }
+
     public Vector2 Point(double progress)
     {
         if (weights.Count == 0) return Vector2.Zero;
