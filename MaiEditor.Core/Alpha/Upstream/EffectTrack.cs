@@ -128,6 +128,20 @@ public sealed partial class AlphaScreen
             y = dominant == null ? 0f : dominant.paramB * amount;
         }
 
+        // 原版 IsUpcoming 的时间窗；编辑器频繁回拖，直接二分到首个未来事件。
+        public bool IsUpcoming(float time, float leadTime)
+        {
+            if (allEvents == null) return false;
+            int lo = 0, hi = allEvents.Count;
+            while (lo < hi)
+            {
+                int mid = (lo + hi) >> 1;
+                if (allEvents[mid].time < time) lo = mid + 1;
+                else hi = mid;
+            }
+            return lo < allEvents.Count && (float)allEvents[lo].time - time <= leadTime;
+        }
+
         private sealed class StateSegment
         {
             private readonly float startValue;

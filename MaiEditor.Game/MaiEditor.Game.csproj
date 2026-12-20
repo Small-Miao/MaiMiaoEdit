@@ -15,6 +15,7 @@
   </ItemGroup>
   <ItemGroup>
     <EmbeddedResource Include="Shaders/*.fs" />
+    <EmbeddedResource Include="Shaders/*.vs" />
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
     <ProjectReference Include="../MaiEditor.Collaboration/MaiEditor.Collaboration.csproj" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />

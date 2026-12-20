@@ -96,23 +96,26 @@ public partial class Studio
         centre = alphaDisc.Centre;
         R = alphaDisc.Radius;
         var flip = screen["Flip"].Event;
+        bool notesOnly = flip?.flipNotesOnly == true;
         float scale = Math.Clamp(1 + screen.Value("Zoom"), .1f, 8);
         void Transform(Container layer, System.Numerics.Vector2 move, float rotation, bool reflected)
         {
             layer.OriginPosition = centre;
-            layer.Position = centre + new Vector2(move.X * backgroundArea.Width, -move.Y * backgroundArea.Height);
+            var offset = new System.Numerics.Vector2(move.X * backgroundArea.Width, -move.Y * backgroundArea.Height);
+            if (reflected) offset = AlphaScreen.MirrorPoint(offset, AlphaScreen.MirrorAxis(flip!.paramA));
+            layer.Position = centre + new Vector2(offset.X, offset.Y);
             layer.Rotation = reflected ? -2 * flip!.paramA + rotation : -rotation;
             layer.Scale = new Vector2(scale, reflected ? -scale : scale);
         }
-        Transform(alphaDisc, screen.Offset, screen.Value("Rotate"), flip != null);
+        Transform(alphaDisc, screen.Offset, screen.Value("Rotate"), notesOnly);
         if (comboLayer.Alpha > 0)
         {
             // 抵消物件层的移动、缩放和反射，保持圆心文字与相机对齐。
             comboLayer.Position = alphaDisc.ToLocalSpace(stage.ToScreenSpace(centre));
-            comboLayer.Rotation = flip == null ? -alphaDisc.Rotation : alphaDisc.Rotation;
+            comboLayer.Rotation = notesOnly ? alphaDisc.Rotation : -alphaDisc.Rotation;
             comboLayer.Scale = new(1 / alphaDisc.Scale.X, 1 / alphaDisc.Scale.Y);
         }
-        Transform(alphaBackground, screen.VideoOffset, screen.Value("RotatePV"), flip?.flipNotesOnly == false);
+        Transform(alphaBackground, screen.VideoOffset, screen.Value("RotatePV"), false);
         alphaCover.Texture = renderer.WhitePixel;
         alphaCover.Position = backgroundArea.Position;
         alphaCover.Size = backgroundArea.Size;
@@ -138,6 +141,12 @@ public partial class Studio
         {
             Vector2 v = (position - centre) * alphaDisc.Scale;
             var at = alphaDisc.Position + new Vector2(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
+            if (screen.ScreenMirrorAxis != default)
+            {
+                var origin = backgroundArea.Position + backgroundArea.Size * .5f;
+                var reflected = AlphaScreen.MirrorPoint(new(at.X - origin.X, at.Y - origin.Y), screen.ScreenMirrorAxis);
+                at = origin + new Vector2(reflected.X, reflected.Y);
+            }
             targets.Add((at, note));
         }
         DrawCaptions(screen);

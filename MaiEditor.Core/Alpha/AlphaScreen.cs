@@ -56,6 +56,8 @@ public sealed partial class AlphaScreen
     public float BackgroundDim { get; set; }
     public DiscDisplay InitialDisplay { get; set; } = DiscDisplay.Normal;
     public DiscDisplay Display { get; private set; } = DiscDisplay.Normal;
+    public bool PrepareTrail => effects.TryGetValue("Trail", out var track) && track.IsUpcoming((float)Time, .5f);
+    public Vector2 ScreenMirrorAxis { get; private set; }
     public bool HasEffects => effects.Count != 0;
     public Vector2 Offset { get; private set; }
     public Vector2 VideoOffset { get; private set; }
@@ -68,6 +70,8 @@ public sealed partial class AlphaScreen
             float amount = track.Evaluate((float)Time, out var source);
             sampled[name] = new(amount, source);
         }
+        var flip = this["Flip"].Event;
+        ScreenMirrorAxis = flip?.flipNotesOnly == false ? MirrorAxis(flip.paramA) : default;
         Offset = Move("Move");
         VideoOffset = Move("MovePV");
         Display = SampleDisplay();
@@ -90,6 +94,20 @@ public sealed partial class AlphaScreen
             }
             if (message.Length > 0) Text.Add(new(caption, message, type ? 1 : progress));
         }
+    }
+
+    // 屏幕滤镜使用左下原点。物件坐标与鼠标位置使用左上原点。
+    public static Vector2 MirrorAxis(float degrees)
+    {
+        var (sin, cos) = MathF.SinCos(float.DegreesToRadians(degrees % 180f));
+        return new(cos, sin);
+    }
+
+    public static Vector2 MirrorPoint(Vector2 offset, Vector2 axis)
+    {
+        if (axis == default) return offset;
+        var yDown = new Vector2(axis.X, -axis.Y);
+        return 2 * Vector2.Dot(offset, yDown) * yDown - offset;
     }
 
     static int Last<T>(IReadOnlyList<T> items, double now, Func<T, double> at)

@@ -15,6 +15,13 @@ public partial class Studio
             textChecks.Run();
             return;
         }
+        if (args.Contains("--alpha-effects"))
+        {
+            var filters = new WindowChecks(this, "alpha-effects");
+            RenderAlphaFilters(filters);
+            filters.Run();
+            return;
+        }
         if (args.Contains("--alpha-render"))
         {
             var renderChecks = new WindowChecks(this, "alpha-render");

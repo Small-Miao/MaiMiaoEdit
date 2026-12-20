@@ -16,6 +16,23 @@ internal static class AlphaTests
 
         NoiseTests.Run(check);
         SimaiSyntaxTests.Run(check);
+        var trailScreen = new AlphaScreen(Read("(120){4},,<TRAIL*(True,1)>,<TRAIL*(False)>,E").Alpha!);
+        foreach (var (t, ready, value) in new[] { (499, false, 0), (500, true, 0), (1050, true, 1),
+            (1560, false, 0), (900, true, 0), (0, false, 0) })
+        {
+            trailScreen.Seek(t);
+            check(trailScreen.PrepareTrail == ready && trailScreen.Value("Trail") == value,
+                "残影半秒预热窗支持跳转和回拖 " + t);
+        }
+        var flipScreen = new AlphaScreen(Read("(120){4}<FLIP*(True,45,False)>,<FLIP*(True,0,True)>,<FLIP*(False)>,E").Alpha!);
+        flipScreen.Seek(0);
+        var reflected = AlphaScreen.MirrorPoint(new(6, 4), flipScreen.ScreenMirrorAxis);
+        check((reflected - new System.Numerics.Vector2(-4, -6)).Length() < .0001,
+            "以屏幕中心为原点按像素反射，Y 轴向下");
+        flipScreen.Seek(503);
+        check(flipScreen.ScreenMirrorAxis == default && flipScreen["Flip"].Event?.flipNotesOnly == true, "仅镜像物件");
+        flipScreen.Seek(1003);
+        check(flipScreen.ScreenMirrorAxis == default && flipScreen["Flip"].Event == null, "解除镜像");
         int examples = 0;
         foreach (var cmd in AlphaCommandGrammar.Commands)
         {
