@@ -104,12 +104,12 @@ public partial class Studio
         if (full)
             return;
         if (session == null)
-            Label(title + (DocumentDirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level, W / 2f, 20, 15, muted, false, true, 421);
+            Label(title + (DocumentDirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level + StreamSuffix, W / 2f, 20, 15, muted, false, true, 421);
         else
         {
             Box(0, 0, W, 40, "30423B");
             Label("MaiEditor    /    Slide", 16, 20, 16, cyan, true);
-            Label(title + "    /    " + levels[doc.Level] + "   " + level, W / 2f, 20, 15, bright, false, true, 440);
+            Label(title + "    /    " + levels[doc.Level] + "   " + level + StreamSuffix, W / 2f, 20, 15, bright, false, true, 440);
             Label(session.Changed ? "●   草稿已修改" : "轨迹编辑模式", W - 154, 20, 15, session.Changed ? gold : muted, true);
         }
         Box(0, 40, timelineW, NoteTracks.Height, panel, .34f);
@@ -153,14 +153,14 @@ public partial class Studio
         Hit(W - 115, 126, 110, 26, CustomSnap);
         clockLabel.Text = Stamp(Time);
         percent.Text = $"{Time / Duration:0.00%}";
-        bpmLabel.Text = $"{chart.At(Time).Bpm:0.##} BPM";
+        bpmLabel.Text = $"{EditMap.At(Time).Bpm:0.##} BPM";
         Box(0, H - 50, 150, 50, panel);
         Box(150, H - 50, summaryW, 50, ink);
         Box(150, H - 26, summaryW, 1, "45534D");
         foreach (double t in timingChanges)
             if (t >= 0 && t <= Duration)
                 Box(150 + (float)(summaryW * t / Duration), H - 44, 2, 38, pink);
-        AlphaSummary();
         Box(150 + (float)(summaryW * Time / Duration), H - 50, 2, 50, bright);
+        AlphaSummary();
     }
 }

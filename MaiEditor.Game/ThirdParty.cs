@@ -22,7 +22,7 @@ public partial class Studio
                 d.Status.Text = "链接已复制";
             });
             d.Card.Add(Block(32, y + 70, 784, 1, muted, .17f));
-            y += 84;
+            y += 74;
         }
         Source("re-poem/MajdataViewX  ·  9c7100c", "判定与命中特效  ·  minepig 和 MajdataViewX 团队  ·  烟花  青山散人",
             "https://github.com/re-poem/MajdataViewX");
@@ -32,6 +32,7 @@ public partial class Studio
         Source("MajdataEdit", "音效事件与播放时序", "https://github.com/LingFeng-bbben/MajdataEdit");
         Source("osu!  ·  ppy Pty Ltd", "编辑器交互、控件、字体与界面资源", "https://github.com/ppy/osu");
         Source("osu!framework  ·  ppy Pty Ltd", "桌面应用框架、图形、输入和音频", "https://github.com/ppy/osu-framework");
+        Source("Minimoon  ·  Blazej Gradziel", "圆心字体  ·  仅限个人免费使用", "https://www.dafont.com/minimoon.font");
         d.Button("完整声明", 512, 617, 148, 46, ShowNotices);
         d.Button("关闭", 672, 617, 144, 46, d.Close, true);
         d.Submit = d.Close;

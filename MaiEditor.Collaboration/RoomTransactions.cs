@@ -71,7 +71,7 @@ public sealed partial class RoomBoard
             {
                 var prior = chart.Notes[index];
                 previous[mutation.Id] = mutation.Version;
-                reverse.Add(new(mutation.Id, version, prior.Raw, prior.Time));
+                reverse.Add(new(mutation.Id, version, prior.Raw, prior.Time, Stream: prior.Stream));
                 if (mutation.Raw.Length == 0) deleted.Add(mutation.Id);
                 changed.Add(index);
                 allocated[i] = mutation.Id;
@@ -82,7 +82,7 @@ public sealed partial class RoomBoard
                 allocated[i] = id;
                 reverse.Add(new(id, version, "", mutation.Time));
             }
-            operations[i] = new(index, mutation.Raw, mutation.Time, mutation.Duplicate);
+            operations[i] = new(index, mutation.Raw, mutation.Time, mutation.Duplicate, mutation.Stream);
         }
         var output = SharedEdits.Apply(doc.Get(doc.Key), chart, (double)doc.FirstMilliseconds(edit.Level), operations);
         Sheet.Verify(output.Chart);

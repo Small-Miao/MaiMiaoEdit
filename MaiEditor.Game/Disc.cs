@@ -34,10 +34,10 @@ public partial class Studio
         beatLayer.Alpha = 1;
         int count = 0;
         var mode = BeatMode;
-        double travel = BeatPreview.Travel(chart.At(now), cfg.Speed, mode);
-        foreach (var beat in BeatPreview.Visible(chart, now, travel, divisor, meter, mode))
+        double travel = BeatPreview.Travel(EditMap.At(now), cfg.Speed, mode);
+        foreach (var beat in BeatPreview.Visible(EditMap, now, travel, divisor, meter, mode))
         {
-            float progress = (float)(1 - BeatPreview.Remaining(chart, now, beat.Time, travel, mode));
+            float progress = (float)(1 - BeatPreview.Remaining(EditMap, now, beat.Time, travel, mode));
             if (progress <= 0 || progress >= 1)
                 continue;
             float fade = Math.Clamp(progress * 4, 0, 1);
@@ -123,7 +123,8 @@ public partial class Studio
             if (cfg.Effects) DrawFirework(now);
             if (cfg.NoteGuides) DrawNoteGuides(now);
         }
-        DrawMapNotes(chart, now, 0, null);
+        DrawStreamReferences(now);
+        DrawMapNotes(EditMap, now, 0, null);
         if (PreviewIndicatorsVisible)
             DrawJudgements(now);
         if (extensionShelf != null)
@@ -163,7 +164,7 @@ public partial class Studio
         List<Note>? ghosts = null)
     {
         var notes = ghosts ?? map.Notes;
-        var alpha = PlaybackFor(map);
+        var alpha = PlaybackFor(map == streamMap ? chart : map);
         if (alpha != null && ghosts == null) DrawNoise(map, alpha, now);
         float arcDepth = .5f - used;
         if (arcCount == 0 && eachLayer.Depth != arcDepth)

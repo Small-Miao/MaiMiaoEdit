@@ -248,7 +248,7 @@ public partial class Studio
             case Cmd.Save: case Cmd.SaveAs: SaveDialog(cmd == Cmd.SaveAs); break;
             case Cmd.Recover: Recover(); break;
             case Cmd.Undo: case Cmd.Redo: case Cmd.RedoAlt: UndoEdit(cmd != Cmd.Undo); break;
-            case Cmd.All: selected.UnionWith(chart.Notes); break;
+            case Cmd.All: selected.UnionWith(EditMap.Notes); break;
             case Cmd.Cut: case Cmd.Copy:
                 if (selected.Count == 0) return;
                 copied = selected.OrderBy(n => n.Position).ToList();

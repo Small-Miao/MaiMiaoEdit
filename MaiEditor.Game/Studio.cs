@@ -169,6 +169,9 @@ public partial class Studio
         stage.Add(panels);
         stage.Add(ui);
         ui.Add(beatLayer);
+        PrepareComboFont();
+        comboLayer.Add(captionEdge);
+        comboLayer.Add(numberEdge);
         comboLayer.Add(comboCaption);
         comboLayer.Add(comboNumber);
         ui.Add(comboLayer);
@@ -543,6 +546,7 @@ public partial class Studio
         activeNode = null;
         route = 0;
 
+        RestoreStream(fresh);
         UseChart(fresh);
         saveAt = Clock.CurrentTime + 1600;
         if (track != null && audioFile == "" && track.IsLoaded && chart.End + 1000 > Duration)
@@ -816,6 +820,7 @@ public partial class Studio
             return;
         }
         LayoutShell();
+        SyncStreamSurface();
 #if !ANDROID
         if (Reviewing)
         {

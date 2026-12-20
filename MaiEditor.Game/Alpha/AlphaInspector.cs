@@ -2,6 +2,7 @@ using System.Globalization;
 using MajdataCore;
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Graphics.Sprites;
+using osuTK.Input;
 
 namespace MaiEditor;
 
@@ -10,6 +11,8 @@ public partial class Studio
     sealed partial class AlphaWorkbench
     {
         const int pageSize = 6;
+        int pageCount;
+        Container fields = null!;
         const string warning = "FF879A";
         readonly List<AlphaNode> nodes = [];
         string? sliderPending;
@@ -33,7 +36,12 @@ public partial class Studio
             ActionButton(right, "‹", 16, 101, 34, 36, () => Move(-1), cyan, true, 21);
             ActionButton(right, "移至当前拍", 53, 101, 124, 36, () => { Move(0); }, bright, true);
             ActionButton(right, "›", 180, 101, 34, 36, () => Move(1), cyan, true, 21);
-            ActionButton(right, StreamName(stream), 227, 101, 116, 36, NextStream, muted, true);
+            if (token is { Name: "叠加流" } marker)
+                Text(right, StreamCaption(marker.Stream), 229, 119, 17, cyan, true, 114);
+            else if (note != null || raw.StartsWith('@') || raw.StartsWith('&') || original.Alpha?.Streams.Length is not > 0)
+                Text(right, StreamName(stream), 229, 119, 17, muted, true, 114);
+            else
+                ActionButton(right, StreamName(stream) + "   ›", 227, 101, 116, 36, SelectStream, cyan, true);
             right.Add(Block(18, 152, 324, 1, line));
             ActionButton(right, "", 16, 165, 328, 42, () => app.Input("编辑 Simai Alpha", raw, v => Change(v.Trim())), cyan, true);
             right.Add(rawLabel = UiText(Short(raw.Length == 0 ? "待删除" : raw, 120), 27, 186, 17, cyan, true, 305));
@@ -49,12 +57,8 @@ public partial class Studio
             else Text(right, isNote ? "物件节点" : "参数", 18, 231, 15, muted, true);
             ActionButton(right, "撤销", 225, 215, 55, 32, () => History(false), dialog.Docked || undo.Count > 0 ? bright : muted, false, 16);
             ActionButton(right, "重做", 287, 215, 55, 32, () => History(true), dialog.Docked || redo.Count > 0 ? bright : muted, false, 16);
-            nodes.Clear();
-            if (raw != "")
-            {
-                if (isNote) NodeFields();
-                else ArgumentFields();
-            }
+            right.Add(fields = new Container { RelativeSizeAxes = Axes.Both });
+            RefreshFields();
             right.Add(Block(18, 576, 324, 1, line));
             ActionButton(right, "定位", 16, 587, 104, 36, () => app.Seek(time), muted, true, 15);
             ActionButton(right, "播放 / 暂停", 127, 587, 110, 36, app.Toggle, cyan, true, 15);
@@ -80,16 +84,32 @@ public partial class Studio
             dialog.Status.Colour = Col(hint == "" ? muted : warning);
         }
 
-        void NextStream()
+        void SelectStream()
         {
-            if (note != null || token?.Name == "叠加流" || raw.StartsWith('@') || raw.StartsWith('&')) return;
-            var streams = original.Alpha?.Tokens.Where(t => t.Name == "叠加流").ToList() ?? [];
-            if (streams.Count == 0) { dialog.Status.Text = "可在「分流标记」中新建叠加流"; return; }
-            Remember();
-            stream = (stream + 1) % (streams.Count + 1);
-            if (stream > 0) time = Math.Max(time, streams[stream - 1].Time);
-            if (title != "") Preview();
-            Properties();
+            if (app.Playing) app.Toggle();
+            var menu = app.Popup(null, 284, 350);
+            menu.Dim.Alpha = .23f;
+            menu.Card.Anchor = menu.Card.Origin = Anchor.TopRight;
+            menu.Card.Position = new(-17, NoteTracks.Bottom + 144);
+            menu.Card.CornerRadius = 10;
+            var browser = new StreamBrowser(app, original, stream, id => menu.Run(() =>
+            {
+                menu.Close();
+                if (!dialog.Current || stream == id) return;
+                Remember();
+                stream = id;
+                if (id > 0) time = Math.Max(time, original.Alpha!.Streams[id - 1].Time);
+                if (title != "") Preview();
+                if (!dialog.Docked || title == "") Properties();
+            }), menu.Close);
+            menu.Card.Add(browser);
+            menu.Scroll = browser.Scroll;
+            menu.Shortcut = e => browser.Navigate(e.Key);
+            menu.Back = () => browser.Navigate(Key.Escape);
+            menu.Point = (button, p) =>
+            {
+                if (button != MouseButton.Left || !browser.Contains(app.stage.ToScreenSpace(p))) menu.Close();
+            };
         }
 
         void Move(int direction)
@@ -113,16 +133,38 @@ public partial class Studio
             Change(examples[variant], 0);
         }
 
+        void RefreshFields()
+        {
+            pageCount = 1;
+            selectedLabel = null;
+            bar = null;
+            fields.Clear();
+            nodes.Clear();
+            if (raw == "") return;
+            if (isNote) NodeFields();
+            else ArgumentFields();
+        }
+
+        void TurnPage(int delta)
+        {
+            if (pageCount <= 1 || bar?.IsDragged == true || changing) return;
+            int next = Math.Clamp(page + delta, 0, pageCount - 1);
+            if (page == next) return;
+            page = next;
+            current = page * pageSize;
+            RefreshFields();
+        }
+
         int Pages(int count)
         {
-            int pages = Math.Max(1, (count + pageSize - 1) / pageSize);
+            int pages = pageCount = Math.Max(1, (count + pageSize - 1) / pageSize);
             page = Math.Clamp(page, 0, pages - 1);
             current = Math.Clamp(current, 0, Math.Max(0, count - 1));
             if (pages > 1)
             {
-                ActionButton(right, "‹", 243, 533, 29, 32, () => { page--; Properties(); }, muted, true, 20);
-                Text(right, $"{page + 1}/{pages}", 280, 549, 14, muted);
-                ActionButton(right, "›", 314, 533, 29, 32, () => { page++; Properties(); }, muted, true, 20);
+                ActionButton(fields, "‹", 243, 533, 29, 32, () => TurnPage(-1), muted, true, 20);
+                Text(fields, $"{page + 1}/{pages}", 280, 549, 14, muted);
+                ActionButton(fields, "›", 314, 533, 29, 32, () => TurnPage(1), muted, true, 20);
             }
             return page * pageSize;
         }
@@ -146,7 +188,14 @@ public partial class Studio
                 if (title == "SectionColor") Palette(270, value => Change("@" + value));
                 if (title == "叠加流")
                 {
-                    Text(right, "分拍", 18, 285, 18, muted);
+                    if (token is { } layer && preview == source)
+                        Solid(fields, "编辑此流    Compose", 18, 374, 324, 42, () =>
+                        {
+                            if (app.Body != source) throw new FormatException("谱面已更新，请重新选择");
+                            dialog.Close();
+                            app.ChooseStream(layer.Stream, true);
+                        }, cyan);
+                    Text(fields, "分拍", 18, 285, 18, muted);
                     int open = raw.IndexOf('{'), close = raw.IndexOf('}');
                     if (open >= 0 && close > open)
                     {
@@ -154,7 +203,7 @@ public partial class Studio
                         for (int i = 0; i < grids.Length; i++)
                         {
                             string value = grids[i].ToString();
-                            ActionButton(right, value, 18 + i * 54, 312, 50, 36,
+                            ActionButton(fields, value, 18 + i * 54, 312, 50, 36,
                                 () => Change(raw[..(open + 1)] + value + raw[close..]),
                                 raw[(open + 1)..close] == value ? cyan : muted, true, 17);
                         }
@@ -162,18 +211,18 @@ public partial class Studio
                 }
                 else if (title == "Meter")
                 {
-                    Text(right, "拍号", 18, 282, 16, muted);
+                    Text(fields, "拍号", 18, 282, 16, muted);
                     string[] signatures = ["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"];
                     for (int i = 0; i < signatures.Length; i++)
                     {
                         string value = signatures[i];
-                        ActionButton(right, value, 18 + i % 4 * 82, 307 + i / 4 * 43, 77, 37,
+                        ActionButton(fields, value, 18 + i % 4 * 82, 307 + i / 4 * 43, 77, 37,
                             () => Change("@" + value), raw == "@" + value ? cyan : muted, true);
                     }
                 }
                 else if (title is "ClipStart" or "ClipEnd")
                 {
-                    ActionButton(right, "试听标记范围", 18, 278, 200, 39, app.PlayAlphaClip, cyan, true);
+                    ActionButton(fields, "试听标记范围", 18, 278, 200, 39, app.PlayAlphaClip, cyan, true);
                 }
                 return;
             }
@@ -183,14 +232,14 @@ public partial class Studio
                 var arg = args[i];
                 int at = i;
                 int y = 255 + (i - start) * 39;
-                ActionButton(right, arg.Label, 13, y, 108, 35, () => { current = at; Properties(); }, at == current ? cyan : muted, at == current, 16, false);
+                ActionButton(fields, arg.Label, 13, y, 108, 35, () => { current = at; Properties(); }, at == current ? cyan : muted, at == current, 16, false);
                 if (arg.Kind == AlphaValueKind.MediaPath || arg.Label == "字体")
                 {
                     var kind = arg.Label == "字体" ? FileModeChoice.AlphaFont :
                         title == "AUDIO" ? FileModeChoice.AlphaAudio : FileModeChoice.AlphaOverlay;
-                    ActionButton(right, arg.Value, 124, y, 175, 35, () =>
+                    ActionButton(fields, arg.Value, 124, y, 175, 35, () =>
                         app.Input(arg.Label, arg.Value, s => Change(arg.Replace(raw, s.Trim()), at)), bright, false, 16);
-                    ActionButton(right, "…", 303, y, 40, 35, () => app.PickLocalAsset(kind, path =>
+                    ActionButton(fields, "…", 303, y, 40, 35, () => app.PickLocalAsset(kind, path =>
                     {
                         if (path.IndexOfAny([',', '(', ')', '<', '>', '"']) >= 0) throw new FormatException("文件名包含指令分隔符");
                         Change(arg.Replace(raw, path), at);
@@ -204,14 +253,14 @@ public partial class Studio
                     {
                         string option = arg.Options[k];
                         bool selected = arg.Value.Equals(option, StringComparison.OrdinalIgnoreCase);
-                        ActionButton(right, option, 124 + k * span, y, span - 4, 35, () => SwitchMode(arg, option),
+                        ActionButton(fields, option, 124 + k * span, y, span - 4, 35, () => SwitchMode(arg, option),
                             selected ? cyan : muted, selected, 15);
                     }
                     continue;
                 }
                 bool switchable = arg.Options.Length > 0 || arg.Kind is AlphaValueKind.Number or AlphaValueKind.Scale or AlphaValueKind.Duration;
-                if (switchable) ActionButton(right, "−", 124, y, 31, 35, () => Change(arg.Replace(raw, arg.StepValue(-1)), at), muted, true, 17);
-                var value = ActionButton(right, arg.Label == "暗度" ? Number(Math.Round(CoverValue(arg), 4)) : arg.Value, switchable ? 159 : 124, y, switchable ? 150 : 218, 35, () =>
+                if (switchable) ActionButton(fields, "−", 124, y, 31, 35, () => Change(arg.Replace(raw, arg.StepValue(-1)), at), muted, true, 17);
+                var value = ActionButton(fields, arg.Label == "暗度" ? Number(Math.Round(CoverValue(arg), 4)) : arg.Value, switchable ? 159 : 124, y, switchable ? 150 : 218, 35, () =>
                 {
                     current = at;
                     if (arg.Label == "暗度")
@@ -228,7 +277,7 @@ public partial class Studio
                     }
                     else app.Input(arg.Label, arg.Value, s => Change(arg.Replace(raw, s.Trim())));
                 }, bright, true, 16);
-                if (switchable) ActionButton(right, "+", 313, y, 31, 35, () => Change(arg.Replace(raw, arg.StepValue(1)), at), muted, true, 17);
+                if (switchable) ActionButton(fields, "+", 313, y, 31, 35, () => Change(arg.Replace(raw, arg.StepValue(1)), at), muted, true, 17);
                 if (at == current) selectedLabel = value.Title;
             }
             var focus = args[current];
@@ -239,7 +288,7 @@ public partial class Studio
                 for (int i = 0; i < fonts.Length; i++)
                 {
                     var font = fonts[i];
-                    ActionButton(right, font, 16 + i * 110, yTool, 106, 36, () => Change(focus.Replace(raw, font)),
+                    ActionButton(fields, font, 16 + i * 110, yTool, 106, 36, () => Change(focus.Replace(raw, font)),
                         focus.Value == font ? cyan : muted, true, 15);
                 }
             }
@@ -251,16 +300,16 @@ public partial class Studio
                 {
                     var choice = AlphaArgument.ComboChoices[i];
                     bool active = !reset && selected == ComboMode(choice.Key);
-                    ActionButton(right, choice.Label, 16 + i % 2 * 166, yTool + i / 2 * 38, 161, 34,
+                    ActionButton(fields, choice.Label, 16 + i % 2 * 166, yTool + i / 2 * 38, 161, 34,
                         () => Change(focus.Replace(raw, choice.Key)), active ? cyan : muted, active, 16);
                 }
-                ActionButton(right, "恢复默认", 16, yTool + 190, 327, 34,
+                ActionButton(fields, "恢复默认", 16, yTool + 190, 327, 34,
                     () => Change(focus.Replace(raw, "Default")), reset ? cyan : muted, reset, 16);
             }
             else if (focus.Label == "暗度")
             {
                 AddSlider(focus, yTool, CoverValue(focus), 0, 1);
-                ActionButton(right, "恢复默认", 16, yTool + 51, 326, 38, () => Change(focus.Replace(raw, "Default")),
+                ActionButton(fields, "恢复默认", 16, yTool + 51, 326, 38, () => Change(focus.Replace(raw, "Default")),
                     focus.Value.Equals("Default", StringComparison.OrdinalIgnoreCase) ? cyan : muted, true, 16);
             }
             else if (focus.Kind == AlphaValueKind.Color) Palette(yTool, v => Change(focus.Replace(raw, v)));
@@ -290,7 +339,7 @@ public partial class Studio
         void AddSlider(AlphaArgument field, int y, float amount, float min, float max)
         {
             string before = raw;
-            right.Add(bar = new SettingBar(min, max, field.Step == 1 ? 1 : .01f, amount, amount, v =>
+            fields.Add(bar = new SettingBar(min, max, field.Step == 1 ? 1 : .01f, amount, amount, v =>
             {
                 string value = Number(Math.Round((double)v, 3));
                 if (selectedLabel != null) selectedLabel.Text = value;
@@ -331,7 +380,7 @@ public partial class Studio
                 string color = values[index];
                 var chip = new StudioButton { Position = new(18 + index * 41, y), Size = new(36, 29),
                     BackgroundColour = Col(color), Action = () => dialog.Run(() => pick(color)) };
-                right.Add(chip);
+                fields.Add(chip);
             }
         }
 
@@ -341,7 +390,7 @@ public partial class Studio
             for (int i = 0; i < spans.Length; i++)
             {
                 string value = spans[i];
-                ActionButton(right, value, 18 + i * 66, y, 61, 30, () => pick(value), cyan, true, 16);
+                ActionButton(fields, value, 18 + i * 66, y, 61, 30, () => pick(value), cyan, true, 16);
             }
         }
     }

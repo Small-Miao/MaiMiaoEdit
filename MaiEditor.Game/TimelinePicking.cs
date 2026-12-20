@@ -126,7 +126,7 @@ public partial class Studio
         Label($"{pickGroup.IndexOf(hit) + 1}/{pickGroup.Count}", x, y, 13, cyan, true, true, 38);
         if (cfg.HoverDelay > 0 && Clock.CurrentTime - hoverStarted >= cfg.HoverDelay)
             ShowPopup($"重叠物件   ·   {pickGroup.Count}", pickGroup.Select(t =>
-                new Option((t == hit ? "●  " : "    ") + t.Label + RoomPickHint(t.Note), () => StartPick(t, menuExtend, true), t.Hint, () => PreviewNote(t.Note))), pickOrigin, true);
+                new Option((t == hit ? "●  " : "    ") + PickLabel(t), () => StartPick(t, menuExtend, true), t.Hint, () => PreviewNote(t.Note))), pickOrigin, true);
     }
 
     void ClearPreview()

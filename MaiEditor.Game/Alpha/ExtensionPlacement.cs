@@ -85,7 +85,7 @@ public partial class Studio
         double when = hold?.Start ?? extensionTime;
         string raw = BuildExtension(hold?.Span ?? (AlphaStroke.IsPath(extensionTool) ? slideLength : length));
         // 放置前先验证整条路径，失败时保留可以撤点的草稿。
-        Codec.ParseNote(raw, 0, when, chart.At(when).Beat);
+        Codec.ParseNote(raw, 0, when, EditMap.At(when).Beat);
         Put(raw, when);
         ClearExtensionStroke();
     }
@@ -106,7 +106,7 @@ public partial class Studio
         {
             if (!AlphaStroke.Complete(extensionTool, extensionPoints.Count)) { extensionPreview = null; return; }
             string raw = BuildExtension(span ?? length);
-            double beat = chart.At(when).Beat;
+            double beat = EditMap.At(when).Beat;
             if (extensionPreview != null && raw == extensionPreview.Raw && Math.Abs(when - extensionPreview.Time) < .001 &&
                 Math.Abs(extensionBeat - beat) < .001) return;
             extensionBeat = beat;
@@ -134,7 +134,7 @@ public partial class Studio
     void ResizeExtension()
     {
         if (extensionHandle is not { } note) return;
-        double beat = chart.At(note.Time).Beat;
+        double beat = EditMap.At(note.Time).Beat;
         double delta = Ms(mouse.X) - Ms(down.X);
         string changed = drag == "alpha-start"
             ? SlideTiming.SetDelay(note, 0, SlideTiming.SnapDelay(note.Slides[0], delta, beat, divisor), beat)
@@ -154,7 +154,7 @@ public partial class Studio
         float x = Math.Clamp(Tx(drag == "alpha-start" ? n.Time + span : n.End), NoteTracks.Gutter + 103, timelineW - 103);
         float y = NoteTracks.Y(n) + (NoteTracks.Y(n) < 115 ? 29 : -29);
         Box(x - 100, y - 14, 200, 28, ink, .96f, 5);
-        Label((drag == "alpha-start" ? "等待    " : "时长    ") + DragDuration(span, chart.At(n.Time).Beat), x, y, 16, cyan, true, true);
+        Label((drag == "alpha-start" ? "等待    " : "时长    ") + DragDuration(span, EditMap.At(n.Time).Beat), x, y, 16, cyan, true, true);
     }
 
     void DrawExtension()

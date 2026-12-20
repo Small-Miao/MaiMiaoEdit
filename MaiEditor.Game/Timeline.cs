@@ -13,10 +13,11 @@ public partial class Studio
     double timelineTime;
     float Tx(double t) => playheadX + (float)((t - timelineTime) / zoom * trackWidth);
     double Ms(float x) => timelineTime + (x - playheadX) * zoom / trackWidth;
-    double Snap(double t) => Math.Clamp(chart.At(t).Snap(t, divisor), 0, Duration);
+    double Snap(double t) => Snap(t, EditMap);
+    double Snap(double t, Chart grid) => Math.Clamp(grid.At(t).Snap(t, divisor), 0, Duration);
     void Step(int dir)
     {
-        var t = chart.At(Time + dir * .01);
+        var t = EditMap.At(Time + dir * .01);
         Seek(t.Snap(Time + dir * t.Beat * .55 / divisor, divisor));
     }
     string T(string cn, string en, string ja) => cfg.Language switch { 1 => en, 2 => ja, _ => cn };
@@ -26,12 +27,14 @@ public partial class Studio
         if (TrackHoldReady)
             Safe(UpdateObjectDrag);
         ShellFrame();
+        rulerMarks.Clear();
+        if (chart.Alpha != null) rulerMarks.AddRange(GroupMarkers(false));
         if (cfg.Ticks)
         {
-            for (int i = 0; i < chart.Tempos.Count; i++)
+            for (int i = 0; i < EditMap.Tempos.Count; i++)
             {
-                var p = chart.Tempos[i];
-                double from = timelineTime - zoom / 2, to = Math.Min(timelineTime + zoom / 2, i + 1 < chart.Tempos.Count ? chart.Tempos[i + 1].Time : double.MaxValue);
+                var p = EditMap.Tempos[i];
+                double from = timelineTime - zoom / 2, to = Math.Min(timelineTime + zoom / 2, i + 1 < EditMap.Tempos.Count ? EditMap.Tempos[i + 1].Time : double.MaxValue);
                 double step = p.Beat / divisor;
                 int stride = Math.Max(1, (int)Math.Ceiling(zoom / 400 / step));
                 for (long j = (long)Math.Max(0, Math.Ceiling((from - p.Time) / step)); p.Time + j * step < to; j += stride)
@@ -39,31 +42,31 @@ public partial class Studio
                     double time = p.Time + j * step;
                     float x = Tx(time);
                     if (x < trackGutter || x > timelineW) continue;
-                    var signature = BeatGrid.MeterAt(chart, p, time, meter);
+                    var signature = BeatGrid.MeterAt(EditMap, p, time, meter);
                     bool downbeat = signature.Downbeat(time, p.Beat);
                     var style = BeatStyle.At(j, divisor, downbeat);
                     float h = (NoteTracks.Height - 4) * style.Height;
                     Box(x, NoteTracks.Bottom - h, 1.35f * style.Width, h, style.Colour, .48f);
                     if (downbeat && x < timelineW - 32 && (j > 0 || !cfg.Timing))
-                        Label((1 + Math.Round((time - signature.Origin) / signature.Unit(p.Beat))).ToString(), x + 4, 49, 12, muted);
+                        Label((1 + Math.Round((time - signature.Origin) / signature.Unit(p.Beat))).ToString(), RulerTextX(x), 49, 12, muted);
                 }
             }
         }
         if (cfg.Timing)
-            foreach (var p in chart.Tempos)
+            foreach (var p in EditMap.Tempos)
             {
                 float x = Tx(p.Time);
                 if (x < trackGutter || x > timelineW)
                     continue;
                 Box(x, 40, 2, NoteTracks.Height, pink);
                 if (x < timelineW - 50)
-                    Label(Number(p.Bpm), x + 5, 48, 12, pink, true);
+                    Label(Number(p.Bpm), RulerTextX(x), 48, 12, pink, true);
             }
         if (cfg.Breaks && page != 3)
-            for (int i = 1; i < chart.Notes.Count; i++)
+            for (int i = 1; i < EditMap.Notes.Count; i++)
             {
-                var prev = chart.Notes[i - 1];
-                var cur = chart.Notes[i];
+                var prev = EditMap.Notes[i - 1];
+                var cur = EditMap.Notes[i];
                 if (cur.Time - prev.End < 2000)
                     continue;
                 var a = Math.Max(NoteTracks.Gutter, Tx(prev.End));
@@ -72,12 +75,20 @@ public partial class Studio
                     Box(a, 40, b - a, NoteTracks.Height, cyan, .07f);
             }
         AlphaSections();
+        if (EditStream > 0)
+        {
+            float edge = Math.Clamp(Tx(EditMap.Tempos[0].Time), trackGutter, timelineW);
+            if (edge > trackGutter)
+                Box(trackGutter, NoteTracks.MenuHeight, edge - trackGutter, NoteTracks.Height, "0D1513", .58f);
+        }
         if (page == 3) DesignTimeline();
         else TimelineNotes();
         Box(playheadX - 1, 40, 2, NoteTracks.Height, cyan);
-        if (page == 3) return;
-        DrawTimelineGhosts();
-        DrawExtensionTimeline();
+        if (page != 3)
+        {
+            DrawTimelineGhosts();
+            DrawExtensionTimeline();
+        }
         AlphaMarks();
     }
 }

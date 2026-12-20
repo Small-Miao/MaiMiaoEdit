@@ -176,7 +176,7 @@ public partial class Studio : IPreviewClock
 #endif
         StopSounds();
         int.TryParse(doc.Get("clock_count"), out int count);
-        events = SoundSchedule.Build(chart, count);
+        events = SoundSchedule.Build(EditMap, count);
         restartAudio = true;
         prevTime = PlaybackTime;
     }

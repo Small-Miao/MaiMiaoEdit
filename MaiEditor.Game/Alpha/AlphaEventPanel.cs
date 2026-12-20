@@ -71,6 +71,8 @@ public partial class Studio
             Btn("定位", 196, 779, 105, () => Seek(chosen.Time), false, 38, cyan, 16);
             Btn("移至当前拍", 312, 779, 154, () => MoveEvent(chosen), false, 38, cyan, 16);
             Btn("删除", 478, 779, 104, () => DeleteEvent(chosen), false, 38, cyan, 16);
+            if (chosen.Stream > 0)
+                Btn("编辑此流", 594, 779, 124, () => ChooseStream(chosen.Stream, true), true, 38, cyan, 16);
         }
         if (chart.Alpha is { ClipStart: not null, ClipEnd: not null })
             Btn("区间试听", width - 163, 779, 145, PlayAlphaClip, false, 38, cyan, 16);

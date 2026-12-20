@@ -256,7 +256,7 @@ public partial class Studio
         w.Until("滑杆写入参数", () => alphaDesk?.Raw != "<SV*2>" && alphaDesk?.CanApply == true);
         w.Do(() => w.Press(Key.Escape));
         w.Until("取消草稿还原", () => alphaDesk == null && doc.Text == before && chart.Alpha!.Scroll.Count == 0);
-        w.Do(() => w.Click(new(Tx(0), NoteTracks.MenuHeight + 8)));
+        w.Do(() => w.Click(new(Tx(0) + 14, NoteTracks.MenuHeight + 8)));
         w.Until("同拍多指令事件列表", () => alphaDesk is { Browsing: true, CanApply: true });
         w.Shot("markers");
         w.Do(() => w.Press(Key.Escape));
@@ -329,7 +329,11 @@ public partial class Studio
         w.Do(() => w.Press(Key.Z, true));
         w.Do(() => w.Press(Key.Escape));
         w.Until("返回标准物件", () => extensionShelf == null && doc.Text == before);
+        StreamSmoke(w, MenuItem);
+        StreamScrollSmoke(w);
+        StreamMarkerSmoke(w);
         PreviewHudSmoke(w);
+        ComboDepthSmoke(w);
         w.Do(() => { StartDocument(new Document(Document.Demo), null, 1); });
         w.Until("切回普通谱面释放变换", () => !onAlphaSurface && alphaSurface.Alpha == 0 && screen == null);
         string mediaRoot = Path.GetFullPath("artifacts/qa-local/TestPV");
@@ -348,6 +352,19 @@ public partial class Studio
             w.Until("视频叠加和图片交叉淡入", () => incoming.Movie is { FrameTime: >= 0 } &&
                 outgoing.Path == "bg.png" && Math.Abs(incoming.Alpha - .5) < .02 && Math.Abs(alphaAudio!.CurrentTime - 750) < 35);
             w.Shot("media");
+            w.Do(() =>
+            {
+                full = true;
+                cfg.Dim = 0;
+                cfg.VideoBackground = true;
+                Seek(1220);
+            });
+            w.Until("明亮 PV 下描边和阴影跟随连击读数", () => incoming.Movie is { FrameTime: >= 0 }
+                && comboLayer.Alpha > 0 && captionEdge.Children.Count == 9 && numberEdge.Children.Count == 9 &&
+                numberEdge.Children.Cast<ComboText>().All(c => c.Text == comboNumber.Text && c.Glyphs == comboNumber.Glyphs) &&
+                captionEdge.Children.Cast<ComboText>().All(c => c.Text == comboCaption.Text && c.Glyphs == comboCaption.Glyphs));
+            w.Shot("combo-video");
+            w.Do(() => { full = false; Seek(750); });
             w.Do(() => { rate.Value = .5; Toggle(); });
             w.Until("变速后双音轨同时播放", () => Playing && alphaAudio?.IsRunning == true && Time > 875 && Math.Abs(alphaAudio.CurrentTime - Time) < 95);
             w.Do(() => { Toggle(); rate.Value = 1; Seek(1670); });
@@ -358,6 +375,374 @@ public partial class Studio
             w.Until("换谱释放附加媒体", () => alphaAudio == null && incoming.Path == null && outgoing.Path == null);
         }
         w.Run();
+    }
+
+    void StreamSmoke(WindowChecks w, Action<string> pick)
+    {
+        const string source = """
+            &title=Alpha · Layers
+            &lv_4=12
+            &inote_4=(150){8}4,3,2,1,E
+            &lv_5=13+
+            &inote_5=
+            (120){4}8,
+            @*{8}(240)1,2h[4:2],4-8[4:1], *@
+            @{8}1,5,6h[4:2],7,
+            1,3b,C,4,5,6,7,8,,E
+            """;
+        void Menu() => w.Click(new(75, 223 + extraY / 2));
+        void StreamTab(int index) => w.Click(popup!.Position + new Vector2(51 + index * 89, 25));
+        Vector2 Head(string raw)
+        {
+            var h = timelineHits.First(t => t.Note.Raw == raw);
+            return new(h.X, h.Y);
+        }
+        bool Untouched() => body.Contains("@{8}1,5,6h[4:2],7,") && body.EndsWith("1,3b,C,4,5,6,7,8,,E");
+        w.Do(() =>
+        {
+            StartDocument(new Document(source), null, 1);
+            cfg.RhythmLines = false;
+            showReferences = true;
+            divisor = 4;
+            length = slideLength = "4:1";
+            Seek(500);
+        });
+        w.Until("打开多流谱面默认全部，三个同拍同轨物件同时显示和试听", () => composeStream == allStreams && EditMap == chart &&
+            timelineHits.Count(t => t.Note.Time == 500) == 3 && targets.Select(t => t.n.Stream).Distinct().Count() == 3 &&
+            !ShowReferences && events.Any(c => c.Name == "break") && events.Any(c => c.Name == "slide"));
+        w.Shot("stream-all");
+        w.Do(() => { w.Press(Key.A, true); w.Press(Key.D, true); });
+        w.Until("全部模式原位复制保留主谱和两条叠加流", () => selected.Count == 16 && chart.Notes.Count == 32 &&
+            chart.Notes.Count(n => n.Stream == 1) == 6 && chart.Notes.Count(n => n.Stream == 2) == 8);
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("全部模式原位复制一次撤销", () => doc.Text == source && timelineHits.Count(t => t.Note.Time == 500) == 3);
+        w.Do(() =>
+        {
+            var t = timelineHits.First(h => h.Note.Stream == 1 && h.Note.IsHold);
+            w.Click(new(t.X, t.Y));
+        });
+        w.Until("全部模式中识别物件所属流和节拍", () => focus is { Stream: 1 } && GridFor(focus).At(625).Beat == 250);
+        w.Do(() => w.Click(new(W - 70, 249 + extraY / 2)));
+        w.Until("物件属性可直达所属流并保留选中", () => composeStream == 1 && focus is { Stream: 1 } &&
+            EditMap.Tempos.Count == 1 && EditMap.Tempos[0].Bpm == 240);
+        w.Do(() => { Seek(500); Menu(); });
+        w.Do(() => StreamTab(0));
+        w.Until("从单流切回全部", () => composeStream == allStreams && selected.Count == 0 && EditMap == chart);
+        w.Do(() => w.Click(Head("2h[4:2]"), MouseButton.Right));
+        w.Until("全部模式右键提示流号", () => menuItems.Any(i => i.Title == "只编辑此流" && i.Hint == "叠加流 1"));
+        w.Do(() => pick("只编辑此流"));
+        w.Until("右键进入所属流保留选中", () => EditStream == 1 && focus is { Stream: 1, IsHold: true });
+        w.Do(() => { Seek(850); Menu(); });
+        w.Until("附近按长按和滑动的持续范围排列", () => popup is StreamBrowser { FirstStream: 1 });
+        w.Do(() => { StreamTab(0); Seek(500); });
+        w.Do(() => { w.Press(Key.Number2); w.Click(KeyAt(1)); });
+        w.Until("全部模式在三颗同轨音符前新增同名物件仍选中新主谱物件", () => focus is { Stream: 0, Time: 500 } &&
+            chart.Notes.Count(n => n.Time == 500) == 4 && ReferenceEquals(focus, chart.Notes.First(n => n.Time == 500 && n.Stream == 0)));
+        w.Do(() => { w.Press(Key.Z, true); w.Press(Key.Number1); });
+        w.Do(Menu);
+        w.Until("全部和主谱固定，下面只列出两条叠加流", () => popup is StreamBrowser { Matches: 2, RowCount: 2 });
+        w.Do(() => { messageUntil = 0; w.Move(new(492, 640)); });
+        w.Shot("stream-menu");
+        w.Do(() => StreamTab(1));
+        w.Until("选定主谱只命中主谱", () => composeStream == 0 && EditMap != chart &&
+            timelineHits.Any(t => t.Note.Time == 500) && timelineHits.All(t => t.Note.Stream == 0) && targets.All(t => t.n.Stream == 0));
+        w.Do(() => { w.Click(Head("1")); w.Press(Key.C, true); });
+        w.Until("主谱复制只取得当前物件", () => focus is { Stream: 0 } && copied is [{ Raw: "1", Stream: 0 }]);
+        w.Do(Menu);
+        w.Until("标准面板可切换到附近的叠加流", () => popup is StreamBrowser { FirstStream: 1 });
+        w.Do(() => w.Click(popup!.Position + new Vector2(61, 105)));
+        w.Until("切换清空选区，叠加流独立吸附和试听", () => popup == null && selected.Count == 0 && EditStream == 1 &&
+            EditMap.Notes.Count == 3 && Snap(566) == 562.5 && !events.Any(c => c.Name == "break") && events.Any(c => c.Name == "slide"));
+        w.Until("圆盘、轨道和拖动手柄都排除参照", () => targets.Any(t => t.n.Stream == 1) && targets.All(t => t.n.Stream == 1) &&
+            timelineHits.Count == 3 && timelineHits.All(t => t.Note.Stream == 1) && timelineTails.Count == 3 && timelineTails.All(t => t.Note.Stream == 1));
+        w.Do(() => w.Click(new(190, 223 + extraY / 2)));
+        w.Until("关闭参照", () => !ShowReferences);
+        w.Shot("stream-solo");
+        w.Do(() => { w.Click(new(190, 223 + extraY / 2)); w.Click(Head("1")); });
+        w.Until("同拍同轨只选本流", () => ShowReferences && focus is { Stream: 1, Raw: "1" });
+        w.Do(() => { messageUntil = 0; w.Move(new(232, 537 + extraY / 2)); });
+        w.Shot("stream-active");
+        w.Do(() => w.Press(Key.B));
+        w.Until("按 B 只改叠加流", () => focus is { Stream: 1, Raw: "1b" } && Untouched());
+        w.Do(() => { w.Press(Key.Z, true); w.Press(Key.V, true); });
+        w.Until("主谱粘贴到叠加流，选中新副本", () => EditMap.Notes.Count == 4 && focus is { Raw: "1", Stream: 1 } &&
+            ReferenceEquals(focus, EditMap.Notes[0]) && Untouched());
+        w.Do(() => { w.Press(Key.Z, true); w.Press(Key.A, true); });
+        w.Until("全选只选当前流", () => selected.Count == 3 && selected.All(n => n.Stream == 1));
+        w.Do(() => w.Press(Key.Delete));
+        w.Until("删除整组选区仍能在空流编辑", () => EditStream == 1 && EditMap.Notes.Count == 0 && chart.Notes.Count > 0 && Untouched());
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("整组删除一次撤销", () => doc.Text == source && EditStream == 1 && timelineHits.Count == 3);
+        w.Do(() => w.Drag(Head("1"), Head("1") + new Vector2(Tx(1000) - Tx(500), 0)));
+        w.Until("上轨拖出叠加流结尾", () => focus is { Time: 1000, Stream: 1, Raw: "1" } && Untouched());
+        w.Do(() => { w.Press(Key.Z, true); Seek(650); });
+        w.Do(() =>
+        {
+            var tail = timelineTails.Single(t => t.Note.IsHold);
+            w.Drag(new(tail.X, tail.Y), new(tail.X + Tx(125) - Tx(0), tail.Y));
+        });
+        w.Until("Hold 拖尾沿用流内 BPM", () => focus is { Stream: 1, Hold: 625 } && Untouched());
+        w.Do(() => w.Press(Key.Z, true));
+        w.Do(() => { w.Click(Head("4-8[4:1]")); w.Press(Key.E, true); });
+        w.Until("标准 Slide 编辑沿用流内节拍", () => session is { Beat: 250, Original.Stream: 1 });
+        w.Do(() => { session!.SetDuration(2); w.Press(Key.Enter); });
+        w.Until("确认 Slide 只改当前流", () => session == null && focus is { Stream: 1, Slides.Count: 1 } &&
+            focus.Slides[0].Duration == 500 && Untouched());
+        w.Do(() => { w.Press(Key.Z, true); Seek(1250); w.Press(Key.Number2); });
+        w.Do(() => w.Click(KeyAt(7)));
+        w.Until("圆盘 Tap 写入指定流", () => focus is { Stream: 1, Raw: "7", Time: 1250 } && Untouched());
+        w.Do(() => { w.Press(Key.Z, true); w.Press(Key.Number3); });
+        w.Do(() => w.Drag(KeyAt(6), KeyAt(6) + new Vector2(Tx(250) - Tx(0), 0)));
+        w.Until("圆盘 Hold 按流内 BPM 定长", () => focus is { Stream: 1, Hold: 250, Lane: 6 } && Untouched());
+        w.Do(() => { w.Press(Key.Z, true); w.Press(Key.Number5); });
+        w.Do(() => w.Click(KeyAt(5, "B")));
+        w.Until("圆盘 Touch 进入当前流", () => focus is { Stream: 1, Zone: "B", Lane: 5 } && Untouched());
+        w.Do(() => { w.Press(Key.Z, true); w.Press(Key.Number6); });
+        w.Do(() => w.Click(centre));
+        w.Until("圆盘 Touch Hold 进入当前流", () => focus is { Stream: 1, Zone: "C", Hold: 250 } && Untouched());
+        w.Do(() => { w.Press(Key.Z, true); OpenExtensions(); });
+        w.Do(() => extensionShelf!.SelectTool(AlphaTool.DTap), 360);
+        w.Do(() => w.Click(OnDisc(Geometry.Axis(3, true))));
+        w.Until("扩展 D Tap 也写入当前流", () => focus is { Stream: 1, Raw: "3d" } && Untouched());
+        w.Do(() => { w.Press(Key.Escape); w.Press(Key.Z, true); Seek(500); w.Press(Key.F5); });
+        w.Until("F5 整谱播放恢复三条流的音效", () => full && Playing && EditMap == chart &&
+            events.Any(c => c.Name == "break") && events.Any(c => c.Name == "slide"));
+        w.Do(() => { if (Playing) Toggle(); w.Press(Key.Escape); });
+        w.Until("退出 F5 仍是原流", () => !full && EditStream == 1 && !events.Any(c => c.Name == "break") && doc.Text == source);
+        w.Do(() => page = 3);
+        w.Until("Design 使用全谱", () => designShelf != null && EditMap == chart && events.Any(c => c.Name == "break"));
+        w.Do(() =>
+        {
+            page = 2;
+            eventsTab = true;
+            eventPosition = chart.Alpha!.Streams[1].Position;
+        });
+        w.Do(() => w.Click(new(635, 796 + extraY / 2)), 350);
+        w.Until("从 Timing 进入第二条流的标准界面", () => page == 1 && !modal && EditStream == 2 &&
+            Math.Abs(Time - 500) < 1 && EditMap.At(500).Bpm == 120 && timelineHits.All(t => t.Note.Stream == 2));
+        w.Do(() => { Seek(2500); Menu(); });
+        w.Do(() => StreamTab(2));
+        w.Until("在当前拍建立空流并进入", () => EditStream == 3 && EditMap.Notes.Count == 0 && chart.Alpha!.Streams[2].Time == 2500);
+        w.Do(() => { w.Press(Key.Number2); w.Click(KeyAt(2)); });
+        w.Until("首音和其余流一起无损回读", () => focus is { Stream: 3, Lane: 2 } && new Document(doc.Text).Read().Notes.Any(n =>
+            n.Stream == 3 && n.Time == 2500 && n.Raw == "2"));
+        w.Do(() => { w.Press(Key.Z, true); w.Press(Key.Z, true); });
+        w.Until("撤销新增流回到主谱", () => EditStream == 0 && doc.Text == source);
+        w.Do(() => { ChooseStream(2); Switch(4); });
+        w.Until("切换难度不会沿用旧流", () => doc.Level == 4 && EditStream == 0 && EditMap == chart && EditMap.Notes.Count == 4);
+    }
+
+    sealed partial class AlphaWorkbench
+    {
+        public int FirstLibraryRow => offset;
+        public object[] Controls(bool library) => (library ? left : right).Children.Cast<object>().ToArray();
+    }
+
+    sealed partial class StreamBrowser
+    {
+        public int FirstStream => results.Count == 0 ? -1 : results[offset].Id;
+        public int Matches => results.Count;
+        public int RowCount => rows.Length;
+        public object FirstButton => rows[0].Button;
+    }
+
+    void StreamScrollSmoke(WindowChecks w)
+    {
+        string groups = string.Concat(Enumerable.Range(1, 32).Select(i =>
+            $"@{{8}}{(i - 1) % 8 + 1},\n<COLOR*{0x349900 + i:X6}>1,\n"));
+        var layers = new Document(Document.Set(Document.Empty, "inote_5", "(120){4}\n" + groups + "E"));
+        string original = layers.Text;
+        object[] rows = [], tools = [];
+        w.Do(() => { StartDocument(layers, null, 1); Seek(0); });
+        w.Until("载入长流列表", () => chart.Alpha?.Streams.Length == 32 && composeStream == allStreams);
+        w.Do(() => w.Click(new(70, 222 + extraY / 2)), 320);
+        void Open() => w.Click(new(70, 222 + extraY / 2));
+        w.Until("32 条流只建立六个可见行", () => popup is StreamBrowser { Alpha: >= .999f, RowCount: 6, Matches: 32 });
+        w.Do(() =>
+        {
+            var menu = (StreamBrowser)popup!;
+            var button = menu.FirstButton;
+            var cursor = menu.Position + new Vector2(61, 105);
+            for (int i = 0; i < 8; i++) w.Wheel(cursor, -1);
+            w.Check(popup == menu && menu.Alpha >= .999f && menu.FirstButton == button && menu.FirstStream == 9,
+                "滚动八行后保留控件及透明度，首行是第九条流");
+            messageUntil = 0;
+            w.Move(new(492, 640));
+        });
+        w.Shot("stream-scroll");
+        w.Do(() => w.Click(popup!.Position + new Vector2(61, 105)));
+        w.Until("滚动后的首行选择正确音符流", () => popup == null && composeStream == 9 && EditMap.Notes is [{ Stream: 9, Lane: 1 }]);
+        w.Do(Open);
+        w.Until("重新打开按播放头附近排序", () => popup is StreamBrowser { FirstStream: 9 });
+        w.Do(() => w.Click(popup!.Position + new Vector2(246, 64)));
+        w.Until("切换按编号排列", () => popup is StreamBrowser { FirstStream: 1 });
+        w.Do(() => w.Press(Key.Number3));
+        w.Until("按前缀筛出 3、30、31、32，精确编号在首行", () => popup is StreamBrowser { FirstStream: 3, Matches: 4 });
+        w.Do(() => { w.Press(Key.Number9); w.Press(Key.Enter); });
+        w.Until("无匹配时回车不改动目标", () => popup is StreamBrowser { Matches: 0 } && composeStream == 9 && doc.Text == original);
+        w.Do(() => { w.Press(Key.BackSpace); w.Press(Key.Keypad1); });
+        w.Until("主键盘和小键盘可组合输入流号，单结果收起空行", () => popup is StreamBrowser { FirstStream: 31, Matches: 1, Height: < 180 });
+        w.Do(() => w.Press(Key.Enter));
+        w.Until("回车直达第 31 条流", () => popup == null && composeStream == 31 && EditMap.Notes is [{ Stream: 31 }]);
+        w.Do(() => { Open(); w.Press(Key.Number2); w.Press(Key.Escape); });
+        w.Until("Esc 先清筛选后恢复附近", () => popup is StreamBrowser { FirstStream: 31, Matches: 32 });
+        w.Do(() => { w.Press(Key.End); w.Click(popup!.Position + new Vector2(51, 25)); });
+        w.Until("滚到底部仍可直接切到全部", () => popup == null && composeStream == allStreams && EditMap == chart && doc.Text == original);
+        w.Do(() => ShowAlpha(chart.Alpha!.Streams[0]));
+        w.Until("叠加流单页属性已打开", () => alphaDesk is { Browsing: true, CanApply: true });
+        w.Do(() =>
+        {
+            var desk = alphaDesk!;
+            rows = desk.Controls(true);
+            tools = desk.Controls(false);
+            for (int i = 0; i < 6; i++) w.Wheel(new(W - 95, NoteTracks.Bottom + 328), i % 2 == 0 ? -1 : 1);
+            w.Check(desk.Controls(false).SequenceEqual(tools), "单页属性滚轮不重建按钮");
+            for (int i = 0; i < 4; i++) w.Wheel(new(120, NoteTracks.Bottom + 192), -1);
+            w.Check(desk.FirstLibraryRow == 12 && desk.Controls(true).SequenceEqual(rows) &&
+                desk.Controls(false).SequenceEqual(tools), "长事件列表连续滚动不重建抽屉");
+        }, 400);
+        w.Shot("stream-settings");
+        w.Do(() => w.Click(new(96, NoteTracks.Bottom + 94)));
+        w.Until("滚动事件列表后可点选正确的流", () => alphaDesk?.At == 3000 && alphaDesk.Raw == "@{8}7,");
+        w.Do(() => w.Click(new(W - 125, NoteTracks.Bottom + 396)));
+        w.Until("从叠加流参数页直达标准编辑区", () => !modal && page == 1 && EditStream == 7 && doc.Text == original);
+        w.Do(OpenExtensions);
+        w.Do(() =>
+        {
+            var drawer = extensionShelf!;
+            var before = drawer.Controls(false);
+            w.Wheel(new(W - 102, NoteTracks.Bottom + 296), -1);
+            w.Check(before.SequenceEqual(drawer.Controls(false)), "滚轮不把扩展工具换成空属性页");
+        }, 390);
+        w.Do(() => { CloseExtensions(); page = 3; Seek(0); });
+        w.Until("整谱显示附近事件", () => designShelf != null && designSelection.Count == 0 && EditMap == chart);
+        w.Do(() => { tools = designShelf!.Controls(false); Seek(7000); }, 380);
+        w.Do(() =>
+        {
+            w.Check(tools.SequenceEqual(designShelf!.Controls(false)) && layers.Text == original, "播放头移动原地刷新附近事件，不闪烁或改谱");
+            w.Click(new(W - 173, NoteTracks.Bottom + 142));
+        });
+        w.Until("附近事件点击指向滚动后的新项目", () => designSelection is [{ Time: 6000 }]);
+        void ChooseTarget() => w.Click(new(W - 75, NoteTracks.Bottom + 120));
+        bool Choosing() => dialogs.TryPeek(out var d) && d.Card.Children.Any(c => c is StreamBrowser);
+        w.Do(ChooseTarget);
+        w.Until("Design 事件按流号选目标", Choosing);
+        w.Do(() => { w.Press(Key.Number3); w.Press(Key.Number1); w.Press(Key.Enter); });
+        w.Until("移动事件到第 31 条流并遵守流起点", () => !modal && designSelection is [{ Time: 15000, Stream: 31 }] &&
+            designShelf?.Stream == 31 && chart.Errors.Count == 0);
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("事件跨流移动一次撤销还原", () => doc.Text == original);
+        w.Do(() => ShowAlpha(chart.Alpha!.Tokens.First(t => t.Name == "COLOR")));
+        w.Until("Timing 中打开主谱事件", () => alphaDesk is { Stream: 0, CanApply: true } && dialogs.Count == 1);
+        w.Do(ChooseTarget, 370);
+        w.Until("Timing 复用流选择器", Choosing);
+        w.Do(() => { w.Press(Key.Number2); w.Press(Key.Enter); });
+        w.Until("选择第 2 条只改草稿", () => dialogs.Count == 1 && alphaDesk is { Stream: 2, CanApply: true } && doc.Text == original);
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("取消后保留原事件归属", () => !modal && doc.Text == original && chart.Alpha!.Tokens.First(t => t.Name == "COLOR").Stream == 0);
+    }
+
+    void StreamMarkerSmoke(WindowChecks w)
+    {
+        const string source = """
+            &title=Alpha · Stream markers
+            &inote_5=(120){4}1,,,,
+            <COLOR*0088CC>
+            @{4}3,
+            2,,,,
+            @{4}4,
+            @{4}5,
+            3,,,,
+            @{4}6,
+            4,E
+            """;
+        float At(double time) => 150 + (float)(summaryW * time / Duration);
+        void Click(double time) => w.Click(new(Tx(time), NoteTracks.MenuHeight + 8));
+        bool On(int id, double at) => page == 1 && composeStream == id && Math.Abs(Time - at) < 1 &&
+            popup == null && !modal && alphaDesk == null && doc.Text == source && EditMap.Notes.All(n => n.Stream == id);
+        w.Do(() => { StartDocument(new Document(source), null, 1); Seek(1800); });
+        w.Until("节点测试谱包含普通事件和四条流", () => chart.Alpha?.Streams.Length == 4 && chart.Errors.Count == 0);
+        w.Do(() => Click(2000));
+        w.Until("顶栏叠加流菱形单击切换并定位，同拍普通事件不拦截", () => On(1, 2000));
+        w.Until("标尺 BPM 为同拍流与事件让位", () => RulerTextX(Tx(2000)) >= Tx(2000) + 22);
+        w.Do(() => w.Click(new(At(6000), H - 42)));
+        w.Until("底部独立节点也可直达叠加流", () => On(4, 6000));
+        w.Do(() => w.Click(new(At(2000), H - 32)));
+        w.Until("底部混合标记的菱形直达目标", () => On(1, 2000));
+        w.Do(() => w.Click(new(At(2000), H - 42)));
+        w.Until("混合标记的圆点保留普通事件访问", () => page == 2 && eventsTab && eventPosition ==
+            chart.Alpha!.Tokens.Single(t => t.Name == "COLOR").Position);
+        w.Do(() => Seek(4000));
+        w.Do(() => Click(4000));
+        w.Until("同拍节点仅列出该拍两条流，Timing 中可选", () => popup is StreamBrowser { Matches: 2, FirstStream: 2 });
+        w.Do(() => { w.Press(Key.Number3); w.Press(Key.Enter); });
+        w.Until("同拍节点按原流号切换", () => On(3, 4000));
+        w.Do(() => { page = 3; Seek(6000); });
+        w.Until("进入 Design 后保留流节点", () => designShelf != null && EditMap == chart);
+        w.Do(() => Click(6000));
+        w.Until("Design 顶栏节点返回目标流编辑", () => On(4, 6000));
+        w.Do(() => Seek(4000));
+        w.Do(() => w.Move(new(Tx(4000), NoteTracks.MenuHeight + 8)));
+        w.Shot("stream-markers");
+    }
+
+    // 对实际经过圆心的精灵验证层级，防止只检查池中最后一个无关特效而漏掉轨迹与头部。
+    void ComboDepthSmoke(WindowChecks w)
+    {
+        bool Covers(string skin, int count = 1)
+        {
+            var layer = onAlphaSurface ? alphaDisc : ui;
+            if (comboLayer.Alpha == 0 || !layer.Children.Contains(comboLayer)) return false;
+            var objects = layer.Sprites.Take(layer.Used).Where(s =>
+                s.Texture == Skin(skin) && s.Alpha > .01f && (s.Position - centre).Length < R * .22f).ToArray();
+            return objects.Length >= count && objects.All(s => s.Depth < comboLayer.Depth);
+        }
+        const string chartText = "1-5[4:2],,,,Ch[4:2],,,,C,,E";
+        w.Do(() =>
+        {
+            cfg.ComboDisplay = EditorComboIndicator.Combo;
+            cfg.Sensors = false;
+            cfg.Paths = true;
+            StartDocument(new Document("&title=Layers\n&inote_5=(120){4}" + chartText), null, 3);
+            Seek(500);
+        });
+        w.Until("Design 滑轨穿过圆心并盖在连击字形上", () => !onAlphaSurface && Covers("slide"));
+        w.Shot("depth-slide");
+        w.Do(() => Seek(1000));
+        w.Until("Design 正中星星在读数上方", () => Covers("star"));
+        w.Shot("depth-star");
+        w.Do(() => Seek(2220));
+        w.Until("Design 中心 Touch Hold 及进度边框均在数字前", () =>
+            Covers("touchhold_border") && Enumerable.Range(0, 4).All(i => Covers("touchhold_" + i)));
+        w.Shot("depth-hold");
+        w.Do(() => { full = true; Seek(3920); });
+        w.Until("F5 的四瓣 Touch 与中心点盖住文字", () => Covers("touch", 4) && Covers("touch_point"));
+        w.Shot("depth-touch");
+        w.Do(() =>
+        {
+            full = false;
+            StartDocument(new Document("&title=Alpha · Layers\n&inote_5=(120){4}<ROTATE*(True,90)>" + chartText), null, 3);
+            full = true;
+            Seek(1000);
+        });
+        w.Until("Alpha 旋转后的 F5 星星与轨迹都在圆心文字前方", () =>
+            onAlphaSurface && alphaDisc.Rotation == -90 && Covers("star") && Covers("slide"));
+        w.Shot("depth-alpha");
+        w.Do(() => cfg.ComboDisplay = EditorComboIndicator.None);
+        w.Until("对照帧仅隐藏圆心文字", () => comboLayer.Alpha == 0 && Math.Abs(VisualTime - 1000) < 1);
+        w.Shot("depth-alpha-hidden");
+        w.Do(() =>
+        {
+            full = false;
+            cfg.ComboDisplay = EditorComboIndicator.Combo;
+            StartDocument(new Document("&title=Alpha · Text\n&inote_5=(120){4}<ROTATE*(True,90)>1,,,,,,E"), null, 3);
+            full = true;
+            Seek(1000);
+        });
+        w.Until("空白对照帧只显示同一个连击数字", () => comboLayer.Alpha > 0 && comboNumber.Text.ToString() == "1" &&
+            Math.Abs(VisualTime - 1000) < 1);
+        w.Shot("depth-alpha-text");
+        w.Do(() => { full = false; cfg.ComboDisplay = EditorComboIndicator.Combo; cfg.Sensors = true; });
     }
 
     void PreviewHudSmoke(WindowChecks w)
@@ -408,6 +793,17 @@ public partial class Studio
         w.Until("ViewX 普通、D 键和 Break 命中各有五片，Touch 使用三组星星和光圈", () =>
             Copies("Hex_Perfect") == 10 && Copies("Star_Perfect") == 5 && Copies("TouchEffectCircle") == 1 &&
             Copies("TouchEffectStar_1") == 4 && Copies("TouchEffectStar_2") == 8 && Copies("ColorBall") == 2);
+        w.Do(() =>
+        {
+            bool packaged = File.Exists(Path.Combine(AssetRoot, "Fonts", "Minimoon.ttf"));
+            var glyphs = comboNumber.Glyphs;
+            w.Check((!packaged || glyphs != null) && glyphs == comboCaption.Glyphs &&
+                (glyphs == null ? comboNumber.Font.Family != comboFamily :
+                    comboCaption.Font.Family == comboFamily && comboNumber.Font.Family == comboFamily &&
+                    "COMBO DX SCORE ACHIEVEMENT 0123456789.,%-".All(c => glyphs.Get(comboFamily, c) != null) &&
+                    glyphs.Get(comboFamily, '1')!.XAdvance == glyphs.Get(comboFamily, '8')!.XAdvance),
+                glyphs == null ? "未安装 Minimoon 时使用默认字库" : "Minimoon 圆心字形齐全，数字等宽，标题和数值共用图集");
+        });
         w.Shot("judgement");
         w.Do(() => Seek(230));
         w.Until("烟花与触摸特效独立于判定文字的淡出", () => Picture("Firework") > 0 &&
@@ -451,6 +847,10 @@ public partial class Studio
         w.Until("隐藏判定信息保留左下角时间", () => !Text("Critical Perfect") && Text("MaiEditor   ·   AUTO") && Text("DX SCORE"));
         w.Do(() => Seek(3100));
         w.Until("直线末段和 DX 达成率", () => Picture("just_str_l") == 1 && Text("ACHIEVEMENT") && Text("FiNALE Rate"));
+        w.Until("预览达成率的百分号和小数点沿用圆心字库并限制宽度", () =>
+            comboNumber.Text.ToString().EndsWith('%') && comboNumber.Text.ToString().Contains('.') &&
+            (comboCaption.Glyphs == null || comboNumber.Font.Family == comboFamily) &&
+            comboNumber.Width * comboNumber.Scale.X <= R * .811f);
         w.Shot("f5-straight");
         w.Do(() => Seek(4600));
         w.Until("弧线末段", () => Picture("just_curv_r") == 1 && Picture("just_str_l") == 0);

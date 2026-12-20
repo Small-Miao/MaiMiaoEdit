@@ -45,6 +45,27 @@ internal static class RoomTests
             check(false, name);
         }
         RoomEdit Undo(bool redo = false) => new(Guid.NewGuid(), 5, 0, board.Current.Revision, 0, redo ? EditKind.Redo : EditKind.Undo);
+        var layered = new RoomBoard(Document.Set(Document.Empty, "inote_5", "(120){4}\n@{8}1,\n1,2,E"), clock);
+        void LayerEdit(RoomEdit edit, bool accepted = true)
+        {
+            var outcome = layered.Submit(a, RoomRole.Editor, edit);
+            check(outcome.Result.Ok == accepted, $"叠加流事务 {edit.Kind} {outcome.Result.Error}");
+        }
+        void LayerUndo(bool redo = false) => LayerEdit(new(Guid.NewGuid(), 5, 0, layered.Current.Revision, 0, redo ? EditKind.Redo : EditKind.Undo));
+        var identities = layered.Current.Map(5).Keys;
+        LayerEdit(Make(layered.Current, -1, "1") with { Changes = [new(0, 0, "1", 0, Stream: 2)] }, false);
+        LayerEdit(Make(layered.Current, -1, "1") with { Changes = [new(0, 0, "1", 0, Stream: 1)] });
+        var written = layered.Current.Map(5).Keys[0];
+        check(layered.Current.Map(5).Keys.Skip(1).SequenceEqual(identities), "协作叠加流添加不抢用同拍同轨主谱编号");
+        LayerEdit(Make(layered.Current, 0, "1", 375));
+        check(new Document(layered.Current.Source).Read().Notes.Any(n => n.Time == 375 && n.Stream == 1) &&
+            layered.Current.Map(5).Keys[2].Id == written.Id, "协作拖出原流末尾保留所属流和编号");
+        LayerEdit(Make(layered.Current, 2, ""));
+        LayerUndo();
+        check(new Document(layered.Current.Source).Read().Notes.Any(n => n.Time == 375 && n.Stream == 1) &&
+            layered.Current.Map(5).Keys[2].Id == written.Id, "撤销删除回到原叠加流");
+        LayerUndo(true);
+        check(layered.Current.Map(5).Keys.Select(k => k.Id).SequenceEqual(identities.Select(k => k.Id)), "个人重做沿用原流身份");
         var indexed = new Document("&first=0.2\n&INOTE_5=(120){4}1,E   \r\n&inote_5=(120){4}2,E\n&empty=  \n");
         var copy = new Document(indexed.Text);
         check(indexed.Get("empty", "缺失") == "" && indexed.Get("inote_5") == "(120){4}1,E", "字段索引保留空值和首个同名字段");

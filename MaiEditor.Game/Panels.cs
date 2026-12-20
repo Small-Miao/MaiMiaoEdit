@@ -38,7 +38,7 @@ public partial class Studio
         Panel(0, 240, T("物件工具", "Objects", "オブジェクト"));
         Btn("扩展物件", 116, 127, 108, OpenExtensions, false, 36, cyan, 16);
         Label(title, 16, 195, 22, bright, true, false, 208);
-        Label(AudioCaption == "" ? "未载入音轨" : AudioCaption, 16, 222, 14, muted, false, false, 208);
+        StreamControls();
         Box(16, 247, 208, 1, line);
         string[] tools = [T("选择", "Select", "選択"), "Tap", "Hold", "Slide", "Touch", "Touch Hold"];
         for (int i = 0; i < tools.Length; i++)
@@ -68,7 +68,11 @@ public partial class Studio
         Btn(levels[doc.Level] + "   " + level, 18, 180, 324, NextLevel, true, 38, colours[doc.Level]);
         var n = focus;
         if (n != null)
-            Label(n.Kind + "   × " + selected.Count, 18, 251, 20, cyan, true, false, 324);
+        {
+            Label(n.Kind + "   × " + selected.Count, 18, 251, 20, cyan, true, false, 212);
+            if (composeStream == allStreams && selected.Count == 1)
+                Btn(StreamCaption(n.Stream), 236, 235, 106, () => Isolate(n), false, 31, cyan, 15);
+        }
         else if (tool == 3)
             Label("Slide", 18, 251, 20, cyan, true);
         if (n != null)
@@ -124,7 +128,8 @@ public partial class Studio
         Box(18, 509, 324, 1, line);
         Label("Simai", 18, 544, 18, bright, true);
         Btn(Caption(T("编辑", "Edit", "編集"), Cmd.Text), 210, 527, 132, ShowEditor, false, 32, cyan, 14);
-        int pos = focus?.Position ?? chart.Cells.LastOrDefault(c => c.Time <= Time)?.Position ?? 0;
+        int pos = focus?.Position ?? EditMap.Cells.LastOrDefault(c => c.Time <= Time)?.Position ??
+            (EditStream > 0 ? chart.Alpha!.Streams[EditStream - 1].Position : 0);
         int row = Math.Max(0, Array.FindLastIndex(offsets, k => k <= pos));
         int start = Math.Max(0, row - 2);
         for (int i = start; i < Math.Min(lines.Length, start + 6); i++)
@@ -138,10 +143,10 @@ public partial class Studio
             if (text.Length > 33)
                 text = text[..32] + "…";
             Label(text, 57, y, 14, k == row ? cyan : bright, false, false, 282);
-            Hit(14, y - 14, 332, 28, () => { var hit = chart.Notes.FirstOrDefault(x => x.Position >= offsets[k]); if (hit != null) Select(hit); });
+            Hit(14, y - 14, 332, 28, () => { var hit = EditMap.Notes.Where(x => x.Position >= offsets[k] && (k + 1 == offsets.Length || x.Position < offsets[k + 1])).MinBy(x => x.Position); if (hit != null) Select(hit); });
         }
         Box(18, 776, 324, 1, line);
-        Label(chart.Notes.Count + "  NOTES", 18, 804, 14, muted, true);
+        Label(EditMap.Notes.Count + "  NOTES", 18, 804, 14, muted, true);
         Label(chart.Errors.Count == 0 ? "●  OK" : "●  " + chart.Errors.Count + " ERRORS", 236, 804, 14, chart.Errors.Count == 0 ? cyan : "FF847F", true);
     }
     void SlideProperties(Note note)

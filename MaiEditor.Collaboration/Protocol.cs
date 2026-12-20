@@ -10,7 +10,8 @@ public enum EditKind { Notes, Level, Project, Undo, Redo }
 public enum CursorSurface { Hidden, Disc, Timeline }
 public readonly record struct NoteKey(long Id, long Version);
 public record LevelMap(long Epoch, long LastEdit, NoteKey[] Keys);
-public record Mutation(long Id, long Version, string Raw, double Time, bool Duplicate = false);
+public record Mutation(long Id, long Version, string Raw, double Time, bool Duplicate = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Stream = 0);
 public record RoomEdit(Guid Id, int Level, long Epoch, long Basis, long Music, EditKind Kind,
     Mutation[]? Changes = null, string? Text = null, Guid Lease = default);
 public record Reservation(Guid Id, int Level, long Epoch, long Basis, NoteKey[] Targets);

@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612201150_compose_streams](2026-12/202612201150_compose_streams/task.md) · 叠加流独立编辑、全部预览、紧凑选择器、时间轴节点跳转与 Minimoon 圆心读数。
+
 - [202612200329_simai_alpha](2026-12/202612200329_simai_alpha/task.md) · Simai Alpha 可视化编辑、Design 事件轨、ViewX 预览判定与第三方致谢。
 
 - [202612200201_linux_actions](2026-12/202612200201_linux_actions/task.md) · Linux x64、ARM64 桌面构建、打包及启动检查。

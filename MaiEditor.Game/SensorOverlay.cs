@@ -105,7 +105,7 @@ public partial class Studio
             if (page == 1 && selected.Any(n => n.Zone == cell.Zone && n.Lane == cell.Lane))
                 HighlightSensor(cell, gold, .98f);
         }
-        foreach (var note in chart.Notes)
+        foreach (var note in EditMap.Notes)
         {
             if (note.VisualOnly || note.Mine || !note.Touch || note.Time > VisualTime || note.End < VisualTime - 135)
                 continue;

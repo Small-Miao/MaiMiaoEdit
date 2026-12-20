@@ -16,6 +16,9 @@ public sealed partial class AlphaTimeline
     public AlphaToken[][] Markers { get; private set; } = [];
     public AlphaToken[] Sections { get; private set; } = [];
     public AlphaToken[] Meters { get; private set; } = [];
+    public AlphaToken[] Streams { get; private set; } = [];
+    // 各流最后一格之后的插入点，位于行尾注释和结束标记之前。空流也有自己的写入边界。
+    public Dictionary<int, Cell> Continuations { get; } = [];
     public List<Cell> OverlayCells { get; } = [];
     public List<Tempo> OverlayTempos { get; } = [];
     public double? ClipStart { get; set; }
@@ -45,6 +48,7 @@ public sealed partial class AlphaTimeline
     public void Finish(double first)
     {
         Markers = Tokens.GroupBy(t => t.Time).OrderBy(g => g.Key).Select(g => g.ToArray()).ToArray();
+        Streams = Tokens.Where(t => t.Name == "叠加流").ToArray();
         Sections = Tokens.Where(t => t.Stream == 0 && t.Directive.kind is EditorDirectiveKind.SectionColor or EditorDirectiveKind.SectionReset).ToArray();
         Meters = Tokens.Where(t => t.Stream == 0 && t.Directive.kind == EditorDirectiveKind.Meter).ToArray();
         SortByTime(Scroll, x => x.time);

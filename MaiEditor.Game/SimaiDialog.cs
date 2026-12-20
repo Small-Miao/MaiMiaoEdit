@@ -12,7 +12,8 @@ namespace MaiEditor;
 public partial class Studio
 {
     void ShowEditor() => ShowEditorAt((page == 3 ? designSelection.FirstOrDefault()?.Position : focus?.Position)
-        ?? chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0);
+        ?? EditMap.Notes.LastOrDefault(n => n.Time <= Time)?.Position
+        ?? (EditStream > 0 ? chart.Alpha!.Streams[EditStream - 1].Position : 0));
     void ShowEditorAt(int position)
     {
         var editing = InRoom ? new Document(doc.Text) { Level = doc.Level } : doc;
@@ -103,13 +104,18 @@ public partial class Studio
             var token = map.Alpha?.Tokens.Where(t => t.Position <= raw).MaxBy(t => t.Position);
             if (token != null && (note == null || note.Position < token.Position))
             {
-                if (!InRoom) selected.Clear();
+                if (!InRoom)
+                {
+                    if (page == 1 && !IncludesStream(token.Stream)) ChooseStream(token.Stream);
+                    selected.Clear();
+                }
                 Seek(token.Time);
                 return;
             }
             if (note == null) return;
             if (!InRoom)
             {
+                if (page == 1 && !IncludesStream(note.Stream)) ChooseStream(note.Stream);
                 selected.Clear();
                 selected.Add(note);
             }

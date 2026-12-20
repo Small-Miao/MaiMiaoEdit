@@ -50,12 +50,13 @@ public static class Edits
 
     static string Gap(double ms) => "{#" + Number(ms / 1000) + "}";
     // 同一批粘贴先一次写入已有拍格，再拆分剩下的非拍格位置，避免逐个复制整张谱面。
-    public static string InsertGroup(string src, Chart chart, double when, IReadOnlyList<Note> group)
+    public static string InsertGroup(string src, Chart chart, double when, IReadOnlyList<Note> group, int stream = 0)
     {
         if (group.Count == 0)
             return src;
         if (chart.Errors.Count != 0)
             throw new FormatException("请先修复当前谱面");
+        var grid = AlphaEditing.Stream(chart, stream);
         double offset = when - group.Min(n => n.Time);
         var pending = new List<(double Time, string Raw)>();
         var output = new StringBuilder(src.Length);
@@ -64,14 +65,14 @@ public static class Edits
         {
             double time = set.Key + offset;
             string raw = string.Join("/", set.Select(n => n.Raw));
-            while (index < chart.Cells.Count && chart.Cells[index].Time < time - .00001)
+            while (index < grid.Cells.Count && grid.Cells[index].Time < time - .00001)
                 index++;
-            if (index == chart.Cells.Count || Math.Abs(chart.Cells[index].Time - time) >= .00001)
+            if (index == grid.Cells.Count || Math.Abs(grid.Cells[index].Time - time) >= .00001)
             {
                 pending.Add((time, raw));
                 continue;
             }
-            var cell = chart.Cells[index++];
+            var cell = grid.Cells[index++];
             output.Append(src, cursor, cell.Position - cursor).Append(raw);
             if (cell.Length > 0)
                 output.Append('/');
@@ -81,13 +82,16 @@ public static class Edits
         var codec = new Codec();
         double start = chart.Cells.FirstOrDefault()?.Time ?? chart.Tempos.FirstOrDefault()?.Time ?? 0;
         foreach (var (time, raw) in pending)
-            result = InsertCore(result, codec.Parse(result, start), time, raw, false);
-        return Codec.StandardizeGaps(result);
+            result = AlphaEditing.Insert(result, codec.Parse(result, start), time, stream, raw);
+        return chart.Alpha?.Streams.Length > 0 ? result : Codec.StandardizeGaps(result);
     }
     static Codec.BeatGrid GapOnBeat(double ms, double bpm) => Codec.BeatGap(ms, bpm, "#" + Number(ms / 1000));
 
-    public static string Insert(string src, Chart chart, double time, string raw, bool directive = false)
-        => Codec.StandardizeGaps(InsertCore(src, chart, time, raw, directive));
+    public static string Insert(string src, Chart chart, double time, string raw, bool directive = false, int stream = 0)
+    {
+        var result = AlphaEditing.Insert(src, chart, time, stream, raw, directive);
+        return chart.Alpha?.Streams.Length > 0 ? result : Codec.StandardizeGaps(result);
+    }
 
     internal static string InsertCore(string src, Chart chart, double time, string raw, bool directive, bool prefixOnly = false)
     {

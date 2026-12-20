@@ -42,7 +42,7 @@ public partial class Studio
             if (raw.Length == 0)
                 preserve = false;
             else
-                Codec.ParseNote(raw, n.Position, n.Time, chart.At(n.Time).Beat);
+                Codec.ParseNote(raw, n.Position, n.Time, GridFor(n).At(n.Time).Beat);
             src = Edits.Replace(src, n, raw);
         }
         if (src == body)
@@ -57,16 +57,16 @@ public partial class Studio
 #if !ANDROID
         if (InRoom)
         {
-            RoomNotes(MajdataCore.NoteSlotParser.SplitTopLevel(raw).Select(s => new NoteEdit(-1, s, when)), cfg.AutoSeek ? when : null, true);
+            RoomNotes(MajdataCore.NoteSlotParser.SplitTopLevel(raw).Select(s => new NoteEdit(-1, s, when, Stream: EditStream)), cfg.AutoSeek ? when : null, true);
             return;
         }
 #endif
-        Commit(Edits.Insert(body, chart, when, raw));
+        Commit(Edits.Insert(body, chart, when, raw, stream: EditStream));
         if (cfg.AutoSeek)
             Seek(when);
         // 同拍插入写在原有物件前方，选中新写入的词元。
-        var n = chart.Notes.FirstOrDefault(n => Math.Abs(n.Time - when) < .001 && n.Raw == raw)
-              ?? chart.Notes.FirstOrDefault(n => Math.Abs(n.Time - when) < .001);
+        var n = EditMap.Notes.FirstOrDefault(n => n.Stream == EditStream && Math.Abs(n.Time - when) < .001 && n.Raw == raw)
+              ?? EditMap.Notes.FirstOrDefault(n => n.Stream == EditStream && Math.Abs(n.Time - when) < .001);
         if (n != null)
         {
             selected.Add(n);
@@ -83,33 +83,31 @@ public partial class Studio
 #if !ANDROID
         if (InRoom)
         {
-            RoomNotes(group.Select(n => new NoteEdit(move ? NoteIndex(n) : -1, n.Raw, when + n.Time - group[0].Time)), when);
+            RoomNotes(group.Select(n => new NoteEdit(move ? NoteIndex(n) : -1, n.Raw, when + n.Time - group[0].Time, Stream: EditStream)), when);
             return;
         }
 #endif
         string src = body;
-        double start = chart.Cells.FirstOrDefault()?.Time ?? 0;
-        if (move && group.Any(n => n.Stream != 0))
+        double start = (double)doc.FirstMilliseconds(doc.Level);
+        if (move && group.Any(n => n.Stream != EditStream))
             src = AlphaEditing.MoveGroup(src, chart, start, when, group);
         else
         {
             if (move)
                 foreach (var n in group.OrderByDescending(n => n.Position))
                     src = Edits.Replace(src, n, "");
-            src = Edits.InsertGroup(src, move ? new Codec().Parse(src, start) : chart, when, group);
+            src = Edits.InsertGroup(src, move ? new Codec().Parse(src, start) : chart, when, group, EditStream);
         }
         Commit(src);
         // 插入的词元在该时间格原有内容之前。即使与原件完全重叠，也始终选中新粘贴的副本。
-        int index = 0;
-        foreach (var placed in chart.Notes)
+        var pendingByStream = group.GroupBy(n => move ? n.Stream : EditStream)
+            .ToDictionary(g => g.Key, g => new Queue<Note>(g));
+        foreach (var placed in EditMap.Notes)
         {
-            if (index >= group.Count)
-                break;
-            var source = group[index];
-            if (Math.Abs(placed.Time - (when + source.Time - group[0].Time)) > .001 || placed.Raw != source.Raw)
-                continue;
+            if (!pendingByStream.TryGetValue(placed.Stream, out var queue) || !queue.TryPeek(out var source)) continue;
+            if (Math.Abs(placed.Time - (when + source.Time - group[0].Time)) > .001 || placed.Raw != source.Raw) continue;
             selected.Add(placed);
-            index++;
+            queue.Dequeue();
         }
         Seek(when);
     }
@@ -127,7 +125,7 @@ public partial class Studio
         }
 #endif
         string src = body;
-        foreach (var (note, _) in indices.AsEnumerable().Reverse())
+        foreach (var (note, _) in indices.OrderByDescending(x => x.note.Position))
             src = Edits.Replace(src, note, note.Raw + "/" + note.Raw);
         Commit(src);
         for (int i = 0; i < indices.Count; i++)
@@ -500,7 +498,7 @@ public partial class Studio
                     break;
                 case "range":
                     selected.Clear();
-                    foreach (var n in chart.Notes.Where(n => Tx(n.Time) >= Math.Min(down.X, mouse.X) && Tx(n.Time) <= Math.Max(down.X, mouse.X)))
+                    foreach (var n in EditMap.Notes.Where(n => Tx(n.Time) >= Math.Min(down.X, mouse.X) && Tx(n.Time) <= Math.Max(down.X, mouse.X)))
                         selected.Add(n);
                     break;
                 case "box":

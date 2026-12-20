@@ -70,7 +70,19 @@ public partial class Studio
             if (centred) Title.Origin = Anchor.Centre;
         }
 
-        void Emphasise(bool over) => highlight.FadeTo(active ? over ? .21f : .14f : over ? .1f : 0, over ? 70 : 240, Easing.OutQuint);
+        // 滚动列表复用同一行。内容改变无需重新播放鼠标移入和激活动画。
+        public void SetRow(string label, string colour, bool selected, Action action)
+        {
+            Action = action;
+            Title.Text = label;
+            Title.Colour = highlight.Colour = Col(colour);
+            active = selected;
+            highlight.ClearTransforms();
+            highlight.Alpha = Emphasis(IsHovered);
+        }
+
+        float Emphasis(bool over) => active ? over ? .21f : .14f : over ? .1f : 0;
+        void Emphasise(bool over) => highlight.FadeTo(Emphasis(over), over ? 70 : 240, Easing.OutQuint);
         protected override bool OnHover(HoverEvent e) { Emphasise(true); return base.OnHover(e); }
         protected override void OnHoverLost(HoverLostEvent e) { Emphasise(false); base.OnHoverLost(e); }
     }

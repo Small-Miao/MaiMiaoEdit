@@ -45,7 +45,7 @@ public partial class Studio
         page = 1;
         activeNode = null;
         drag = "";
-        session = new SlideEditor(note, chart.At(note.Time).Beat, divisor, s => DraftPath(s).Length);
+        session = new SlideEditor(note, GridFor(note).At(note.Time).Beat, divisor, s => DraftPath(s).Length);
         SelectPart(branch, part);
         Seek(note.Time);
     }

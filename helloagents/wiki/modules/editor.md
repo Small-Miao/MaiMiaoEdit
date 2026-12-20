@@ -118,13 +118,19 @@ ChartVideo 使用 osu!framework 的 VideoDecoder 解码画面，沿用 Video 着
 
 `PreviewIndicatorsVisible` 仅对 Design 和 F5 启用，审阅双盘和 Compose 隐藏判定与命中动画。按设置创建默认显示状态，再按谱面覆盖判定面板、进度面板、判定文字和圆心读数。选择 Default 恢复本机设置。关闭文字不影响 Hit、烟花、物件引导线的独立开关。
 
+`ComposeStreams` 在多流谱面默认使用「全部」。`chart` 始终持有整份解析结果，`EditMap` 在单流模式复用对应物件及源位置，`GridFor` 让全部模式下的拖动和时长操作使用原流 BPM。主谱或叠加流单独试听时，参照先绘制，不占用命中、轨道行高或音效。Design、审阅和 F5 使用整谱。解析器记录每个流的续写位置，避免空流、尾注或省略末尾逗号时写出边界。协作按流校验回读后的物件编号。
+
+`StreamBrowser` 打开时按音符起止区间到播放头的距离排序，同距按流编号，空流使用流起点。列表最多复用六行，数字筛选优先完全匹配，其次前缀匹配。滚动、查找和排序只改变列表，显式选择后才进入目标流。事件属性也使用这套列表，写入目标仅允许主谱或一条具体流。普通弹出菜单只在首次打开时淡入。长列表滚动时重新绑定可见行，属性面板只在页码实际变化时替换字段区，Design 的附近事件随播放头更新文字与动作。
+
+`ComboFont` 通过框架的 `ITexturedGlyphLookupStore` 和 `TextBuilder` 为两行读数复用单张图集。数字等宽，标题和标点保留自然间距。透明边距防止缩小时采样相邻字形。圆心标题与数值的浅灰描边和黑色投影共用字形，整体位于物件、滑轨和命中特效下方。Windows 使用 GDI+，Linux 使用 SkiaSharp。按程序目录、用户数据目录的 `Fonts/Minimoon.ttf` 和系统同名字体顺序加载。找不到时保持 osu! 内置字库。桌面构建和发布复制项目根目录下的本地字体或 `MinimoonFile` 指定的文件，字体不写入曲包或公共 Git 历史。
+
 `Judgement` 和 `HitAnimation` 按 [re-poem/MajdataViewX 9c7100c](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin) 的关键帧和预制体计算判定锚点、缩放、闪烁与透明度。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花来自青山散人。普通命中用六边形，Break 用星形并按 0.9 倍速播放。Touch 与 Touch Hold 使用触摸光圈，长按粒子每 100 毫秒一轮。Slide 仅在末段按直线、圆弧、扇形及方向显示。每个触区和按键仅保留最近一次命中，分支末端独立。触区位置跟随编辑器几何，以便对齐 Alpha 轨迹与自定义半径。
 
 `tools/ImportViewXSkin.ps1 -Source <本地检出目录> -VerifyOnly` 对比 203 张 Skin 和 8 张 Hit 贴图。同名且内容相同的 79 张沿用原图，其余 132 张位于 Skin/MajdataViewX。Guide_ 前缀用于区分指引线与普通滑轨文件名。上游没有普通 Mine Touch Hold 独立边框，默认复用普通边框。运行 `--smoke --window --alpha-audit` 可检查页面隔离、开关、回拖、判定贴图、特效和变体。
 
 ## 底部概览和 F5
 
-NoteTracks.TimingChanges 合并相同时刻的 BPM 声明，取最后一项，只在与上一时刻不同的位置绘制青线。首个基准、重复 BPM、普通物件及循环区间均不画标记。Alpha 事件在独立的色点层显示，点击可在同一时刻的事件间轮换。白色指针和定位、A/B 循环保持可用。
+NoteTracks.TimingChanges 合并相同时刻的 BPM 声明，取最后一项，只在与上一时刻不同的位置绘制青线。首个基准、重复 BPM、普通物件及循环区间均不画标记。`GroupMarkers` 根据缩放合并屏幕上过近的节点，菱形与普通事件圆点分别保留命中区域。菱形按流编号调用 `ChooseStream` 并定位，合并节点仅显示该组候选流。同一时刻的普通事件可点击圆点轮换。白色指针和定位、A/B 循环保持可用。
 
 AutoPreview 按谱面建立累计判定表，按当前时间二分查询。Hold 和 Touch Hold 在结束时计数，Slide 星头计一次，隐藏头跳过，每条分支独立在终点结算。Break 单独统计，假物件、噪域、地雷和纯展示轨迹不计入。F5 左下显示自动 Critical Perfect、其余判定与 Fast/Late、播放时间。右下显示物件进度和 AUTO 模式。FiNALE 和 DELUXE 参照 MajdataView 的 ObjectCounter.cs，基本权重依次为 Tap 1、Hold 2、Slide 3、Touch 1、Break 5，FiNALE 的 Break 额外加 100 分，DELUXE 的 Break 全部完成额外加 1 个百分点。此处为自动演示的累计数据，不记录玩家成绩。
 

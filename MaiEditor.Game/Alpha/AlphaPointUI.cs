@@ -25,15 +25,15 @@ public partial class Studio
                     AlphaPart.Orbit => "绕圆 " + ++number, AlphaPart.CodePoint => "控制点 " + ++number,
                     AlphaPart.Duration => "时长", _ => ++number == 1 ? "起点" : "节点 " + number
                 };
-                ActionButton(right, name, 13, y, 108, 35, () => { current = index; Properties(); },
+                ActionButton(fields, name, 13, y, 108, 35, () => { current = index; Properties(); },
                     current == i ? cyan : muted, current == i, 15, false);
-                ActionButton(right, node.Value, 125, y, 218, 35, () =>
+                ActionButton(fields, node.Value, 125, y, 218, 35, () =>
                 {
                     current = index;
                     Properties();
                     if (node.Kind == AlphaPart.Duration)
                     {
-                        var subject = Codec.ParseNote(raw, 0, time, app.chart.At(time).Beat);
+                        var subject = Codec.ParseNote(raw, 0, time, app.GridFor(note).At(time).Beat) with { Stream = stream };
                         int span = nodes.Take(index).Count(n => n.Kind == AlphaPart.Duration);
                         app.DurationDialog(subject, subject.Slides.Count > 0, value => Change(value, index), span);
                     }
@@ -67,7 +67,7 @@ public partial class Studio
                     for (int i = 0; i < choices.Length; i++)
                     {
                         string item = choices[i];
-                        ActionButton(right, item, 16 + i % 8 * 41, yTool + i / 8 * 36, 37, 31,
+                        ActionButton(fields, item, 16 + i % 8 * 41, yTool + i / 8 * 36, 37, 31,
                             () => Change(nodeHere.Replace(raw, item)), item == nodeHere.Value ? cyan : muted, true, 15);
                     }
                     return;
@@ -77,14 +77,14 @@ public partial class Studio
                     for (int i = 0; i < modes.Length; i++)
                     {
                         int mode = i;
-                        ActionButton(right, modes[i], 18 + i * 62, yTool, 58, 34, () => { pointMode = mode; Properties(); },
+                        ActionButton(fields, modes[i], 18 + i * 62, yTool, 58, 34, () => { pointMode = mode; Properties(); },
                             pointMode == i ? cyan : muted, pointMode == i, 16);
                     }
                     if (nodes.Any(n => n.Kind is AlphaPart.Shape or AlphaPart.CodeShape))
                     {
-                        ActionButton(right, "+", 267, yTool, 36, 34, AppendPoint, gold, true, 21);
+                        ActionButton(fields, "+", 267, yTool, 36, 34, AppendPoint, gold, true, 21);
                         if (AlphaNodes.WithoutPoint(raw, nodeHere) is { } removed)
-                            ActionButton(right, "−", 307, yTool, 36, 34, () => Change(removed, 0), warning, true, 21);
+                            ActionButton(fields, "−", 307, yTool, 36, 34, () => Change(removed, 0), warning, true, 21);
                     }
                     break;
             }

@@ -31,9 +31,9 @@ public partial class Studio
         if (tool == 2 && Vector2.Distance(mouse, down) > 5 && PlacementSnap(point) is { } end && Math.Abs(time - end.Time) > .001)
         {
             double from = Math.Min(time, end.Time);
-            return (from, SlideTiming.Span(Math.Abs(time - end.Time), chart.At(from).Beat, divisor));
+            return (from, SlideTiming.Span(Math.Abs(time - end.Time), EditMap.At(from).Beat, divisor));
         }
-        int count = Math.Max(1, (int)Math.Round(dx * zoom / trackWidth / chart.At(time).Beat * divisor));
+        int count = Math.Max(1, (int)Math.Round(dx * zoom / trackWidth / EditMap.At(time).Beat * divisor));
         return (time, dx > 5 ? $"{4 * divisor}:{count}" : null);
     }
     void DrawPlacementSnap()

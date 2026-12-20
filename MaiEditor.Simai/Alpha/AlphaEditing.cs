@@ -10,15 +10,32 @@ public static class AlphaEditing
     {
         if (stream == 0) return chart;
         var alpha = chart.Alpha;
-        var start = alpha?.Tokens.FirstOrDefault(t => t.Stream == stream && t.Name == "叠加流")
-            ?? throw new FormatException("未找到叠加流");
-        var result = new Chart();
+        if (alpha == null || stream < 1 || stream > alpha.Streams.Length) throw new FormatException("未找到叠加流");
+        var start = alpha.Streams[stream - 1];
+        var result = new Chart { Alpha = alpha };
         var inherited = chart.Tempos.LastOrDefault(t => t.Position <= start.Position);
-        result.Tempos.Add(new(start.Time, inherited?.Bpm ?? 120, start.Position, 0) { Stream = stream });
-        result.Tempos.AddRange(alpha!.OverlayTempos.Where(t => t.Stream == stream));
+        result.Tempos.AddRange(alpha.OverlayTempos.Where(t => t.Stream == stream));
+        if (result.Tempos.Count == 0 || result.Tempos[0].Time > start.Time + .00001)
+            result.Tempos.Insert(0, new(start.Time, inherited?.Bpm ?? 120, start.Position, 0) { Stream = stream });
         result.Cells.AddRange(alpha.OverlayCells.Where(c => c.Stream == stream));
         result.Errors.AddRange(chart.Errors);
         return result;
+    }
+
+    // 复用原始物件实例和绝对位置，房间编号、选中状态和文本替换都仍指向完整谱面。
+    public static Chart ForNotes(Chart chart, int stream)
+    {
+        if (stream == 0 && chart.Alpha?.Streams.Length is not > 0) return chart;
+        var map = Stream(chart, stream);
+        if (ReferenceEquals(map, chart))
+        {
+            map = new Chart { Alpha = chart.Alpha };
+            map.Cells.AddRange(chart.Cells);
+            map.Tempos.AddRange(chart.Tempos);
+            map.Errors.AddRange(chart.Errors);
+        }
+        map.Notes.AddRange(chart.Notes.Where(n => n.Stream == stream));
+        return map;
     }
 
     public static string Write(string source, Chart chart, double when, int stream, string raw,
@@ -44,12 +61,50 @@ public static class AlphaEditing
             isNote = true;
         }
         if (raw.Length == 0) return source;
-        var map = Stream(chart, stream);
-        if (stream != 0 && (map.Cells.Count == 0 || when < map.Cells[0].Time - .00001))
-            throw new FormatException("请选择叠加流起点之后的拍格");
         // 拍号、色段与导出范围必须单独占行；指令在本拍物件前插入，不会覆盖 BPM。
-        if (!isNote && raw[0] is '@' or '&') raw = "\n" + raw + "\n";
-        return Edits.InsertCore(source, map, when, raw, false, !isNote);
+        if (!isNote && raw[0] is '@' or '&')
+        {
+            if (stream > 0 && raw.StartsWith('@') && raw.Length > 1 && raw[1] is '*' or '{')
+                throw new FormatException("叠加流不能嵌套");
+            raw = "\n" + raw + "\n";
+        }
+        return Insert(source, chart, when, stream, raw, prefixOnly: !isNote);
+    }
+
+    internal static string Insert(string source, Chart chart, double when, int stream, string raw,
+        bool directive = false, bool prefixOnly = false)
+    {
+        var map = Stream(chart, stream);
+        if (map.Errors.Count != 0 || !double.IsFinite(when)) throw new FormatException("请检查谱面和放置时间");
+        if (stream != 0 && when < map.Tempos[0].Time - .00001)
+            throw new FormatException("物件不能早于叠加流起点");
+        if (map.Alpha?.Continuations.TryGetValue(stream, out var tail) == true)
+        {
+            var last = map.Cells.LastOrDefault();
+            bool missingComma = last != null && (last.Comma >= source.Length || source[last.Comma] != ',');
+            if (when >= tail.Time - .00001)
+            {
+                // 绕过原文结尾的 *@、E 或行注释；不要把另一个流的第一个音符当成本流的下一格。
+                var prefix = missingComma ? "," : "";
+                var delay = when - tail.Time;
+                if (delay > .00001)
+                {
+                    var gap = Codec.BeatGap(delay, map.At(tail.Time).Bpm, "#" + Chart.Number(delay / 1000));
+                    prefix += (gap.Division == tail.Division ? "" : gap.Grid) + gap.Commas;
+                    if (gap.EndDivision != tail.Division) prefix += "{" + tail.Division + "}";
+                }
+                return source.Insert(tail.Position, prefix + raw + ",");
+            }
+            if (missingComma && when > last!.Time + .00001)
+            {
+                // 合法的单行流可以省略末尾逗号。拆分最后一格时在音符后就地补齐。
+                int comma = last.Position + last.Length;
+                source = source.Insert(comma, ",");
+                map.Cells[^1] = last with { Comma = comma };
+            }
+            if (map.Cells.Count == 0) throw new FormatException("请先向前调整起始偏移");
+        }
+        return Edits.InsertCore(source, map, when, raw, directive, prefixOnly);
     }
 
     // 先从后向前移除，再按独立流和节拍合并插入，避免同拍命令顺序反转。
@@ -129,11 +184,10 @@ public static class AlphaEditing
         foreach (var n in group.OrderByDescending(x => x.Position))
             source = Edits.Replace(source, n, "");
         double delta = when - group.Min(n => n.Time);
-        foreach (var same in group.GroupBy(n => (n.Stream, n.Time)).OrderBy(x => x.Key.Time))
+        foreach (var batch in group.GroupBy(n => n.Stream))
         {
             chart = new Codec().Parse(source, first);
-            source = Write(source, chart, same.Key.Time + delta, same.Key.Stream,
-                string.Join("/", same.Select(n => n.Raw)), isNote: true);
+            source = Edits.InsertGroup(source, chart, batch.Min(n => n.Time) + delta, batch.ToArray(), batch.Key);
         }
         return source;
     }

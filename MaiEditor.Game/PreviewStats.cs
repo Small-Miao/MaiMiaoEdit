@@ -2,7 +2,6 @@ using System.Globalization;
 using MajdataCore;
 using MajdataEdit;
 using osu.Game.Graphics;
-using osu.Game.Graphics.Sprites;
 
 namespace MaiEditor;
 
@@ -15,8 +14,9 @@ public partial class Studio
 #endif
         (full || page == 3);
     readonly Container comboLayer = new() { Alpha = 0, Size = Vector2.One };
-    readonly OsuSpriteText comboCaption = new() { Origin = Anchor.Centre };
-    readonly OsuSpriteText comboNumber = new() { Origin = Anchor.Centre };
+    readonly ComboOutline captionEdge = new(), numberEdge = new();
+    readonly ComboText comboCaption = new() { Origin = Anchor.Centre };
+    readonly ComboText comboNumber = new() { Origin = Anchor.Centre };
 
     static EditorComboIndicator ComboMode(string key) => AlphaCommandGrammar.TryParseComboMode(key, out int mode)
         ? (EditorComboIndicator)mode : EditorComboIndicator.None;
@@ -31,9 +31,11 @@ public partial class Studio
             return;
         }
         // 参考 CanvasCombo 所在的背景层。读数压在按键、轨迹与 Touch 下方，保持屏幕正向。
+        // 框架从大到小绘制。上一个背景精灵的深度是 1 - used，节拍线是 .5 - used，
+        // 后面所有物件从 -used 开始。普通盘和 Alpha 盘都按各自的精灵池确定间隙。
         float depth = .75f - used;
         if (comboLayer.Depth != depth) ui.ChangeChildDepth(comboLayer, depth);
-        comboLayer.Alpha = .86f;
+        comboLayer.Alpha = 1;
         if (!onAlphaSurface)
         {
             comboLayer.Position = centre;
@@ -55,16 +57,19 @@ public partial class Studio
         };
         string text = value.ToString(format, CultureInfo.InvariantCulture);
         float size = Math.Min(R * .15f, R * 1.32f / text.Length);
-        void Part(OsuSpriteText part, string content, float y, float height)
+        void Part(ComboText part, string content, float y, float height)
         {
             part.Text = content;
-            part.Font = OsuFont.GetFont(size: height + 2, weight: FontWeight.Bold);
+            part.Font = part.Glyphs == null ? OsuFont.GetFont(size: height + 2, weight: FontWeight.Bold)
+                : new FontUsage(comboFamily, height);
             part.Colour = Col(tint);
             part.Y = y;
             part.Scale = new Vector2(Math.Min(1, R * .81f / Math.Max(1, part.Width)), 1);
         }
         Part(comboCaption, title, -size * .65f, R * .052f);
         Part(comboNumber, text, size * .14f, size);
+        captionEdge.Match(comboCaption, true);
+        numberEdge.Match(comboNumber, false);
     }
 
     void DrawPreviewStats()

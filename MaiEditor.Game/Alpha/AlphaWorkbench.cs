@@ -43,10 +43,8 @@ public partial class Studio
     {
         shapes.Clear();
         chart = view;
-        timingChanges = NoteTracks.TimingChanges(view);
         previewStats = new AutoPreview(view.Notes);
-        trackLayout = NoteTracks.Layout(view.Notes);
-        BuildSounds();
+        PrepareStream();
     }
 
     // 双侧工具只维护预览草稿。点击应用时才写入 Document 和撤销栈。
@@ -190,8 +188,8 @@ public partial class Studio
             }
             else
             {
-                stream = 0;
                 group = category >= 0 ? category : app.page switch { 1 => 0, 2 => 6, _ => 1 };
+                stream = group == 0 ? app.EditStream : 0;
                 var item = items.First(x => x.Group == group && (effect == null || x.Name == effect));
                 Set(item.Name, item.Variants, group == 0);
             }
@@ -268,7 +266,7 @@ public partial class Studio
                 string body = AlphaEditing.Write(source, original, time, stream, raw, token, note, isNote);
                 if (raw.Length == 0 && token == null && note == null)
                     throw new FormatException("请先选择一个指令或物件");
-                Chart trial = new Codec().Parse(body, first);
+                Chart trial = body == source ? original : new Codec().Parse(body, first);
                 if (trial.Errors.Count != 0) throw new FormatException(trial.Errors[0].Message);
                 if (isNote && raw.Length != 0 && !trial.Notes.Any(n => n.Stream == stream && n.Raw == raw && Math.Abs(n.Time - time) < .01))
                     throw new FormatException("请检查物件语法和所在拍格");
@@ -276,7 +274,7 @@ public partial class Studio
                         t.Raw == raw && Math.Abs(t.Time - time) < .01 && (t.Stream == stream || t.Name == "叠加流")) != true)
                     throw new FormatException("未能识别该指令，请检查语法");
                 preview = body;
-                app.UseChart(trial);
+                if (!ReferenceEquals(trial, app.chart)) app.UseChart(trial);
                 hint = "";
             }
             catch (FormatException ex)
@@ -294,19 +292,18 @@ public partial class Studio
             string body = preview;
 #if !ANDROID
             if (app.InRoom && !isNote && app.roomHost == null) throw new InvalidOperationException("仅房主可编辑全谱事件");
-            if (app.InRoom && isNote && stream != 0 && (note == null || Math.Abs(time - note.Time) > .00001))
-                throw new InvalidOperationException("叠加流新增或移动请由房主在 Simai 中提交");
 #endif
             dialog.Close();
             if (body == source) return;
 #if !ANDROID
             if (app.InRoom && isNote)
             {
-                app.RoomNotes([new NoteEdit(note == null ? -1 : app.NoteIndex(note), raw, time)], time);
+                app.RoomNotes([new NoteEdit(note == null ? -1 : app.NoteIndex(note), raw, time, Stream: stream)], time);
                 return;
             }
 #endif
             app.Commit(body);
+            if (isNote && !app.IncludesStream(stream)) app.ChooseStream(stream);
             if (isNote && raw.Length > 0 && app.chart.Notes.FirstOrDefault(n =>
                 n.Stream == stream && n.Raw == raw && Math.Abs(n.Time - time) < .01) is { } added) app.Select(added);
             app.Msg(raw.Length == 0 ? "已删除" : "已应用");
@@ -349,15 +346,9 @@ public partial class Studio
                 return;
             }
             if (app.mouse.X < 240)
-            {
-                offset = Math.Max(0, offset + direction * 3);
-                Library();
-            }
-            else
-            {
-                page = Math.Max(0, page + direction);
-                Properties();
-            }
+                scrollLibrary?.Invoke(direction * 3);
+            else if (!dialog.Docked || app.designSelection.Count == 1 && app.designShelf == this)
+                TurnPage(direction);
         }
 
         void Click(MouseButton button, Vector2 p)

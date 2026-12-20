@@ -128,14 +128,15 @@ public partial class Studio
 #endif
         crossedThreshold |= active;
         double delta = dx * dragScale;
-        double beat = chart.At(n.Time).Beat;
+        var grid = GridFor(n);
+        double beat = grid.At(n.Time).Beat;
         double target = !active ? double.NaN : drag switch
         {
-            "move" => Snap(moveStart + delta),
+            "move" => Snap(moveStart + delta, grid),
             "track" => dropLane,
             "lane" when n.Touch => TouchDragTarget(),
             "lane" => n.DKey ? HalfLane(AlphaLocal(mouse)) : Lane(AlphaLocal(mouse)),
-            "tail" => Snap(n.End + delta),
+            "tail" => Snap(n.End + delta, grid),
             "slide-start" => SlideTiming.SnapDelay(n.Slides[dragBranch], delta, beat, divisor),
             _ => SlideTiming.SnapTail(n.Slides[dragBranch], delta, beat, divisor)
         };
@@ -161,7 +162,7 @@ public partial class Studio
             foreach (var source in selected)
             {
                 double time = moveTarget + source.Time - moveStart;
-                var preview = Codec.ParseNote(source.Raw, source.Position, time, chart.At(time).Beat);
+                var preview = Codec.ParseNote(source.Raw, source.Position, time, GridFor(source).At(time).Beat);
                 preview.Speed = source.Speed;
                 dragGhosts.Add(preview with { Stream = source.Stream, StreamEach = source.StreamEach });
             }
@@ -175,7 +176,7 @@ public partial class Studio
             {
                 if (drag == "track" && source.Zone == "C")
                     continue;
-                var preview = Codec.ParseNote(LaneRaw(source), source.Position, source.Time, chart.At(source.Time).Beat);
+                var preview = Codec.ParseNote(LaneRaw(source), source.Position, source.Time, GridFor(source).At(source.Time).Beat);
                 preview.Speed = source.Speed;
                 dragGhosts.Add(preview with { Stream = source.Stream, StreamEach = source.StreamEach });
             }
@@ -197,7 +198,7 @@ public partial class Studio
             return;
         var resized = Codec.ParseNote(raw, n.Position, n.Time, beat);
         resized.Speed = n.Speed;
-        dragGhosts.Add(resized);
+        dragGhosts.Add(resized with { Stream = n.Stream, StreamEach = n.StreamEach });
     }
 
     void FinishObjectDrag()

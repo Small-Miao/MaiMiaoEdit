@@ -53,6 +53,12 @@ public partial class Studio
     {
         timelineHits.Clear();
         timelineTails.Clear();
+        if (ShowReferences)
+            foreach (var item in referenceTracks)
+            {
+                if (Tx(item.Note.Time) > timelineW) break;
+                if (Tx(item.End) >= NoteTracks.Gutter) DrawTrackNote(item, false, true);
+            }
         foreach (var entry in trackLayout)
         {
             if (Tx(entry.Note.Time) > timelineW)
@@ -104,7 +110,7 @@ public partial class Studio
     string DragAt(double time, Chart? map = null)
     {
         if (cfg.DragTimecode) return Stamp(time);
-        var timing = (map ?? chart).At(time);
+        var timing = (map ?? EditMap).At(time);
         return $"第 {1 + (time - timing.Time) / timing.Beat:0.###} 拍";
     }
 
@@ -136,7 +142,7 @@ public partial class Studio
             string title = slide == null ? "Hold" : note.Slides.Count > 1 ? $"分支 {dragBranch + 1}" : "Slide";
             if (drag == "slide-start")
                 title += " 等待";
-            info = $"{title}   {DragDuration(duration, chart.At(note.Time).Beat)}";
+            info = $"{title}   {DragDuration(duration, GridFor(note).At(note.Time).Beat)}";
         }
         else
             info = drag == "move" ? $"{dragGhosts.Count} 个物件    →    {DragAt(moveTarget)}" : $"{note.Kind}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
@@ -198,14 +204,14 @@ public partial class Studio
         }
     }
 
-    void DrawTrackNote(NoteTracks.Entry entry, bool ghost)
+    void DrawTrackNote(NoteTracks.Entry entry, bool ghost, bool reference = false)
     {
         var (n, endTime, y, row) = entry;
         float x = Tx(n.Time), right = Tx(endTime);
         float size = Math.Min(n.Star ? 17 : 14, row * .94f);
         float thickness = Math.Min(4, row * .42f);
         string color = TrackColour(n);
-        float opacity = ghost ? .7f : HasDragPreview(n) ? .38f : .92f;
+        float opacity = reference ? .18f : ghost ? .7f : HasDragPreview(n) ? .38f : .92f;
         void Span(float start, float end, float centreY, float height, string tint)
         {
             float left = Math.Max(NoteTracks.Gutter, start);
@@ -215,7 +221,7 @@ public partial class Studio
         }
         void Tail(float end, float centreY, float radius, string tint, int branch, bool startGrip = false)
         {
-            if (end < NoteTracks.Gutter + radius || end >= timelineW - radius)
+            if (reference || end < NoteTracks.Gutter + radius || end >= timelineW - radius)
                 return;
             var tail = new TailHit(n, branch, end, centreY, radius, tint, startGrip);
             if (ghost)
@@ -257,7 +263,12 @@ public partial class Studio
         }
         if (x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2)
             return;
-        if (!ghost)
+        if (reference)
+        {
+            if (n.Touch) DrawTouchIcon(n, new(x, y), size, opacity);
+            else Draw(Glyph(n), x, y, size, size, color, opacity);
+        }
+        else if (!ghost)
             timelineHits.Add((n, x, y, size));
         else if (drag is "move" or "lane" or "track" || ReferenceEquals(n, extensionPreview))
         {

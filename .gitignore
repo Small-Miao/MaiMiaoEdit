@@ -43,6 +43,7 @@ NuGet.Config
 
 # 本地上游检出、曲包与预览素材
 /reference/
+/Fonts/Minimoon.ttf
 /[0-9]*/
 /charts/
 /songs/

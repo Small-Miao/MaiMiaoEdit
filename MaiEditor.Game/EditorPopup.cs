@@ -35,7 +35,8 @@ public partial class Studio
     const float popupWidth = 270, menuRow = 32, menuTop = 38;
     PopupInput popupLayer = null!;
     Container? popup;
-    readonly List<Box> rowBackgrounds = [];
+    readonly List<(Box Background, OsuSpriteText Title, OsuSpriteText Hint)> popupRows = [];
+    OsuSpriteText? popupRange;
     readonly List<Option> menuItems = [];
     int popupPage, menuOffset, menuIndex = -1;
     bool chooser;
@@ -53,6 +54,8 @@ public partial class Studio
         hoverStarted = Clock.CurrentTime;
         chooser = false;
         menuItems.Clear();
+        popupRows.Clear();
+        popupRange = null;
         menuIndex = -1;
         ClearPreview();
     }
@@ -81,7 +84,6 @@ public partial class Studio
         if (x + popupWidth + 6 > W)
             x = popupAnchor.X - popupWidth - (chooser ? 12 : 2);
         float y = Math.Clamp(popupAnchor.Y - (chooser ? 16 : 0), 6, H - h - 6);
-        popup?.Expire();
         popup = new Container
         {
             Size = new(popupWidth, h), Position = new(Math.Max(6, x), y),
@@ -89,7 +91,7 @@ public partial class Studio
         };
         popupLayer.Add(popup);
         popup.Add(new Box { RelativeSizeAxes = Axes.Both, Colour = Col("1B2522") });
-        void Text(string text, float x, float cy, string color, float size, bool right = false, bool bold = false, float max = popupWidth - 28)
+        OsuSpriteText Text(string text, float x, float cy, string color, float size, bool right = false, bool bold = false, float max = popupWidth - 28)
         {
             var label = new OsuSpriteText
             {
@@ -98,25 +100,39 @@ public partial class Studio
             };
             ((SpriteText)label).Truncate = true;
             popup.Add(label);
+            return label;
         }
         Text(menuTitle, 14, 19, cyan, 17, bold: true, max: menuItems.Count > count ? 158 : popupWidth - 28);
         if (menuItems.Count > count)
-            Text($"{menuOffset + 1}–{menuOffset + count} / {menuItems.Count}", popupWidth - 14, 19, muted, 14, true);
-        rowBackgrounds.Clear();
+            popupRange = Text("", popupWidth - 14, 19, muted, 14, true);
         for (int i = 0; i < count; i++)
         {
-            var item = menuItems[menuOffset + i];
             float topY = menuTop + menuRow * i;
             var bg = new Box { Y = topY, Width = popupWidth, Height = menuRow, Colour = Col("466458"), Alpha = 0 };
             popup.Add(bg);
-            rowBackgrounds.Add(bg);
-            string tint = item.Run == null ? "72847E" : item.Danger ? "FF949E" : bright;
-            float hintWidth = item.Hint.Length == 0 ? 0 : Math.Clamp(item.Hint.Sum(c => c > 127 ? 14 : 9), 26, 132);
-            Text(item.Title, 15, topY + menuRow / 2, tint, 16, max: popupWidth - 38 - hintWidth);
-            if (hintWidth > 0)
-                Text(item.Hint, popupWidth - 14, topY + menuRow / 2, muted, 14, true, max: hintWidth);
+            popupRows.Add((bg, Text("", 15, topY + menuRow / 2, bright, 16),
+                Text("", popupWidth - 14, topY + menuRow / 2, muted, 14, true)));
         }
+        RefreshPopupRows();
         popup.FadeInFromZero(95, Easing.OutQuint);
+    }
+
+    // 菜单只在打开时淡入。滚轮和键盘翻页原地换行，不重建容器、遮罩或悬停层。
+    void RefreshPopupRows()
+    {
+        if (popupRange != null)
+            popupRange.Text = $"{menuOffset + 1}–{menuOffset + popupRows.Count} / {menuItems.Count}";
+        for (int i = 0; i < popupRows.Count; i++)
+        {
+            var item = menuItems[menuOffset + i];
+            var (_, title, hint) = popupRows[i];
+            float hintWidth = item.Hint.Length == 0 ? 0 : Math.Clamp(item.Hint.Sum(c => c > 127 ? 14 : 9), 26, 132);
+            title.Text = item.Title;
+            title.Colour = Col(item.Run == null ? "72847E" : item.Danger ? "FF949E" : bright);
+            title.MaxWidth = popupWidth - 38 - hintWidth;
+            hint.Text = item.Hint;
+            hint.MaxWidth = Math.Max(1, hintWidth);
+        }
     }
 
     int PopupRow(Vector2 p)
@@ -124,28 +140,34 @@ public partial class Studio
         if (popup == null || !InPopup(p))
             return -1;
         int i = (int)Math.Floor((p.Y - popup.Y - menuTop) / menuRow);
-        return i < 0 || i >= rowBackgrounds.Count ? -1 : i + menuOffset;
+        return i < 0 || i >= popupRows.Count ? -1 : i + menuOffset;
     }
-    void SetMenuRow(int i)
+    void SetMenuRow(int i, bool refresh = false)
     {
-        if (i == menuIndex)
+        if (!refresh && i == menuIndex)
             return;
         menuIndex = i;
-        for (int j = 0; j < rowBackgrounds.Count; j++)
-            rowBackgrounds[j].FadeTo(menuOffset + j == i ? .9f : 0, 70);
+        for (int j = 0; j < popupRows.Count; j++)
+            popupRows[j].Background.FadeTo(menuOffset + j == i ? .9f : 0, 70);
         ClearPreview();
         if (i >= 0 && menuItems[i].Preview is { } preview)
             Safe(preview);
     }
     void ScrollPopup(int delta)
     {
+        if (popup is StreamBrowser browser)
+        {
+            browser.Scroll(delta);
+            return;
+        }
         int next = Math.Clamp(menuOffset + delta, 0, Math.Max(0, menuItems.Count - PageRows));
         if (next == menuOffset)
             return;
-        SetMenuRow(-1);
         menuOffset = next;
-        RenderPopup();
-        SetMenuRow(PopupRow(mouse));
+        RefreshPopupRows();
+        // 鼠标没有离开当前行时保留高亮，但预览和点击需要换成滚动后的物件。
+        int index = PopupRow(mouse);
+        SetMenuRow(index, true);
     }
     void RunMenuRow(int i)
     {
@@ -157,6 +179,7 @@ public partial class Studio
     bool menuExtend;
     void PopupDown(MouseButton button, bool extend)
     {
+        if (popup is StreamBrowser && InPopup(mouse) && button == MouseButton.Left) return;
         menuExtend = extend;
         int i = PopupRow(mouse);
         if (button == MouseButton.Left && i >= 0)
@@ -170,6 +193,11 @@ public partial class Studio
             return false;
         if (key is Key.ControlLeft or Key.ControlRight or Key.AltLeft or Key.AltRight or Key.ShiftLeft or Key.ShiftRight)
             return true;
+        if (popup is StreamBrowser browser)
+        {
+            browser.Navigate(key);
+            return true;
+        }
         if (key == Key.Escape || key == Key.Left && !chooser)
         {
             ClosePopup();
@@ -195,7 +223,7 @@ public partial class Studio
             int i = menuIndex < 0 ? (key == Key.Down ? 0 : menuItems.Count - 1) :
                 (menuIndex + (key == Key.Down ? 1 : -1) + menuItems.Count) % menuItems.Count;
             if (i < menuOffset || i >= menuOffset + PageRows)
-                ScrollPopup(i - menuOffset);
+                ScrollPopup(i < menuOffset ? i - menuOffset : i - menuOffset - PageRows + 1);
             SetMenuRow(i);
             return true;
         }
@@ -206,7 +234,7 @@ public partial class Studio
     }
     void UpdatePopup()
     {
-        if (modal || full || settings != null || popup != null && popupPage != page || (page is not (1 or 3)
+        if (modal || full || settings != null || popup != null && popupPage != page || (page is not (1 or 3) && !(page == 2 && popup is StreamBrowser)
 #if !ANDROID
             && !Reviewing
 #endif
@@ -216,7 +244,7 @@ public partial class Studio
             ResetPicks();
             return;
         }
-        if (popup != null && mouse != menuMouse)
+        if (popup != null && popup is not StreamBrowser && mouse != menuMouse)
         {
             menuMouse = mouse;
             SetMenuRow(PopupRow(mouse));

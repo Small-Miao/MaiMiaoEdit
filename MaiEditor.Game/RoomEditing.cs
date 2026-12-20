@@ -143,7 +143,7 @@ public partial class Studio
         var changes = edits.Select(e =>
         {
             var k = e.Index < 0 ? default : KeyAtIndex(e.Index);
-            return new Mutation(k.Id, k.Version, e.Raw, e.Time, e.Duplicate);
+            return new Mutation(k.Id, k.Version, e.Raw, e.Time, e.Duplicate, e.Stream);
         }).ToArray();
         if (changes.Length == 0) return;
         SendRoom(EditKind.Notes, changes, draft: string.Join("/", changes.Where(c => c.Raw.Length > 0).Select(c => c.Raw)));
@@ -166,6 +166,7 @@ public partial class Studio
                 {
                     if (!string.IsNullOrEmpty(submittedDraft)) backupDraft = submittedDraft;
                     switchAfterCommit = 0;
+                    newStreamAt = null;
                     afterSelection = null;
                     seekAfterCommit = null;
                     playOnCommit = false;
@@ -207,11 +208,12 @@ public partial class Studio
         if (redraw)
         {
             timingIndex = -1;
+            if (prior == null) streamDifficulty = 0;
             Reload();
             var keys = next.Map(doc.Level).Keys;
             if (keep.Count > 0)
                 for (int i = 0; i < keys.Length; i++)
-                    if (keep.Contains(keys[i].Id)) selected.Add(chart.Notes[i]);
+                    if (keep.Contains(keys[i].Id) && IncludesStream(chart.Notes[i].Stream)) selected.Add(chart.Notes[i]);
         }
         if (seekAfterCommit.HasValue) Seek(seekAfterCommit.Value);
         if (playOnCommit && focus is { } note)

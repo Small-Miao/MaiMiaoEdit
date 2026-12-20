@@ -37,6 +37,7 @@ public partial class Studio
     {
         AlphaTimeline? visibleMap;
         int firstEvent = -1;
+        readonly List<Action<int>> nearbyRows = [];
 
         public void OpenShelf()
         {
@@ -73,7 +74,14 @@ public partial class Studio
             int nearby = Array.FindIndex(effects, t => t.Time >= app.Time - .5);
             int first = Math.Clamp((nearby == -1 ? effects.Length : nearby) - 2, 0, Math.Max(0, effects.Length - 9));
             if (firstEvent == first) return;
+            if (firstEvent >= 0)
+            {
+                firstEvent = first;
+                for (int i = 0; i < nearbyRows.Count; i++) nearbyRows[i](first + i);
+                return;
+            }
             firstEvent = first;
+            nearbyRows.Clear();
             right.Clear();
             right.Add(Block(0, 0, 360, app.workHeight, panel));
             right.Add(Block(0, 0, 360, 61, "2C3935"));
@@ -90,16 +98,30 @@ public partial class Studio
                 }
                 return;
             }
-            for (int i = first; i < Math.Min(first + 9, effects.Length); i++)
+            for (int row = 0; row < Math.Min(9, effects.Length); row++)
             {
-                AlphaToken item = effects[i];
-                int y = 116 + (i - first) * 59;
-                var colour = EventColour(item);
-                ActionButton(right, "", 14, y, 332, 54, () => app.InspectDesign(item, app.ShiftDown), colour, true);
-                right.Add(Block(15, y + 8, 3, 38, colour));
-                Text(right, NameOf(item.Name), 29, y + 17, 17, colour, true, 173);
-                Text(right, Stamp(item.Time), 225, y + 17, 15, muted, true, 112);
-                Text(right, Short(item.Raw[(item.Raw.IndexOf('*') + 1)..^1]), 29, y + 38, 15, bright, false, 299);
+                int y = 116 + row * 59;
+                var action = ActionButton(right, "", 14, y, 332, 54, () => { });
+                var tint = Block(15, y + 8, 3, 38, cyan);
+                var heading = UiText("", 29, y + 17, 17, cyan, true, 173);
+                var at = UiText("", 225, y + 17, 15, muted, true, 112);
+                var description = UiText("", 29, y + 38, 15, bright, false, 299);
+                right.Add(tint);
+                right.Add(heading);
+                right.Add(at);
+                right.Add(description);
+                void Bind(int index)
+                {
+                    var item = effects[index];
+                    var colour = EventColour(item);
+                    action.SetRow("", colour, true, () => dialog.Run(() => app.InspectDesign(item, app.ShiftDown)));
+                    heading.Colour = tint.Colour = Col(colour);
+                    heading.Text = NameOf(item.Name);
+                    at.Text = Stamp(item.Time);
+                    description.Text = Short(item.Raw[(item.Raw.IndexOf('*') + 1)..^1]);
+                }
+                nearbyRows.Add(Bind);
+                Bind(first + row);
             }
             right.Add(Block(16, 657, 328, 1, line));
             ActionButton(right, "谱面事件", 16, 670, 328, 41, () =>

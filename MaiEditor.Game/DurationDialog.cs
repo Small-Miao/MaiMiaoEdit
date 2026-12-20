@@ -35,7 +35,7 @@ public partial class Studio
     void DurationDialog(Note? target, bool slide, Action<string>? update = null, int spanIndex = 0)
     {
         double time = target?.Time ?? (DrawingExtension ? extensionTime : pending.Active ? pending.Time : Snap(Time));
-        double beat = chart.At(time).Beat;
+        double beat = GridFor(target).At(time).Beat;
         double step = beat / divisor;
         string raw = target?.Raw ?? (slide ? $"1-5[{slideLength}]" : $"1h[{length}]");
         var note = Codec.ParseNote(raw, 0, time, beat);

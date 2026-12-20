@@ -94,6 +94,8 @@ public partial class Studio
             parent.Add(item);
         }
 
+        Action<int>? scrollLibrary;
+
         void Library()
         {
             left.Clear();
@@ -136,32 +138,62 @@ public partial class Studio
             int length = browsing ? eventsHere.Length : list.Length;
             offset = Math.Clamp(offset, 0, Math.Max(0, length - count));
             if (length == 0) Text(left, search != "" ? "没有匹配结果" : "当前难度还没有事件", 20, y + 21, 16, muted);
-            for (int row = offset; row < Math.Min(length, offset + count); row++, y += step)
+            // 保留搜索、分类和页脚。滚轮只改可见行的文字与动作。
+            var rows = new List<Action<int>>();
+            for (int row = 0; row < Math.Min(count, length); row++, y += step)
             {
-                int index = row;
                 if (browsing)
                 {
-                    var t = eventsHere[row];
-                    bool active = t == token;
-                    ActionButton(left, "", 10, y, 220, 53, () => { indexOfToken = index; LoadToken(t); }, cyan, active);
-                    Text(left, NameOf(t.Name), 20, y + 16, 18, active ? cyan : bright, true, 196);
-                    Text(left, Stamp(t.Time) + (t.Stream == 0 ? "" : "    " + StreamName(t.Stream)), 20, y + 38, 16, muted);
+                    var button = ActionButton(left, "", 10, y, 220, 53, () => { });
+                    var name = UiText("", 20, y + 16, 18, bright, true, 196);
+                    var location = UiText("", 20, y + 38, 16, muted);
+                    left.Add(name);
+                    left.Add(location);
+                    rows.Add(index =>
+                    {
+                        var t = eventsHere[index];
+                        bool active = t == token;
+                        button.SetRow("", cyan, active, () => dialog.Run(() => { indexOfToken = index; LoadToken(t); }));
+                        name.Text = NameOf(t.Name);
+                        name.Colour = Col(active ? cyan : bright);
+                        location.Text = Stamp(t.Time) + (t.Stream == 0 ? "" : "    " + StreamName(t.Stream));
+                    });
                 }
                 else
                 {
-                    var item = list[row];
-                    bool active = title == item.Name && (dialog.Docked || token == null);
-                    string label = item.Group == 0 && row < 7 ? item.Name : item.Label;
-                    string tint = item.Group == 0 ? cyan : EventTint(item.Name);
-                    ActionButton(left, item.Group == 0 ? label : "    " + label, 10, y, 220, 43, () => Choose(item),
-                        active ? tint : bright, active, 18, false);
-                    if (item.Group != 0) left.Add(Block(21, y + 14, 5, 15, tint));
+                    var button = ActionButton(left, "", 10, y, 220, 43, () => { }, size: 18, centered: false);
+                    var marker = Block(21, y + 14, 5, 15, cyan);
+                    left.Add(marker);
+                    rows.Add(index =>
+                    {
+                        var item = list[index];
+                        bool active = title == item.Name && (dialog.Docked || token == null);
+                        string label = item.Group == 0 ? index < 7 ? item.Name : item.Label : "    " + item.Label;
+                        string tint = item.Group == 0 ? cyan : EventTint(item.Name);
+                        button.SetRow(Short(label, 80), active ? tint : bright, active, () => dialog.Run(() => Choose(item)));
+                        marker.Colour = Col(tint);
+                        marker.Alpha = item.Group == 0 ? 0 : 1;
+                    });
                 }
             }
             left.Add(Block(16, 668, 208, 1, line));
-            Text(left, length == 0 ? "0" : $"{offset + 1} – {Math.Min(offset + count, length)}   /   {length}", 18, 697, 15, muted);
-            ActionButton(left, "‹", 137, 677, 40, 38, () => { offset = Math.Max(0, offset - count); Library(); }, muted, true, 23);
-            ActionButton(left, "›", 184, 677, 40, 38, () => { offset += count; Library(); }, muted, true, 23);
+            var range = UiText("", 18, 697, 15, muted);
+            left.Add(range);
+            void BindRows()
+            {
+                range.Text = length == 0 ? "0" : $"{offset + 1} – {offset + rows.Count}   /   {length}";
+                for (int i = 0; i < rows.Count; i++) rows[i](offset + i);
+            }
+            scrollLibrary = delta =>
+            {
+                int next = Math.Clamp(offset + delta, 0, Math.Max(0, length - count));
+                if (next == offset) return;
+                offset = next;
+                BindRows();
+            };
+            BindRows();
+            ActionButton(left, "‹", 137, 677, 40, 38, () => scrollLibrary(-count), muted, true, 23);
+            ActionButton(left, "›", 184, 677, 40, 38, () => scrollLibrary(count), muted, true, 23);
         }
 
         public static string NameOf(string name) => names.GetValueOrDefault(name, name);

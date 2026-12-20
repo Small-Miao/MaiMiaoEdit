@@ -348,6 +348,66 @@ internal static class AlphaTests
             t.Directive.numerator == 3 && t.Directive.denominator == 8 && t.Time == 1375), "格内拆拍新增拍号");
         var moved = Read(AlphaEditing.MoveGroup(streams, map, 1250, 1500, [map.Notes.Single(n => n.Lane == 5)]), 1250);
         check(moved.Notes.Count == 9 && moved.Notes.Single(n => n.Lane == 5) is { Time: 1500, Stream: 2 }, "仅移动叠加流目标物件");
+        check(ReferenceEquals(AlphaEditing.ForNotes(map, 2).Notes[0], map.Notes.Single(n => n.Lane == 5)) &&
+            AlphaEditing.ForNotes(map, 0).Notes.All(n => n.Stream == 0) && AlphaEditing.ForNotes(map, 1).At(1800).Bpm == 240,
+            "标准编辑视图保留物件身份，独立节拍和选区");
+        foreach (var sample in new[] { "@{8}", "@{8}1", "@{8}1 || 注释,1", "@* {8}1 *@", "@*{8}1, (240){16}<HS*2> *@", "@*{8}1,E *@" })
+        {
+            var original = "(120){4}4,\n" + sample + "\n@{4}1,1,\n1,2,E";
+            var sheet = Read(original, 250);
+            var prior = sheet.Notes.Where(n => n.Stream != 1).Select(n => (n.Raw, n.Time, n.Stream)).ToArray();
+            foreach (var when in new[] { 750, 875, 1000, 1375, 3875 })
+            {
+                string changed = Edits.Insert(original, sheet, when, "B2", stream: 1);
+                Chart restored = Read(changed, 250);
+                check(restored.Notes.Count == sheet.Notes.Count + 1 &&
+                    restored.Notes.Any(n => n.Stream == 1 && n.Raw == "B2" && n.Time == when) &&
+                    restored.Notes.Where(n => n.Stream != 1).Select(n => (n.Raw, n.Time, n.Stream)).SequenceEqual(prior) &&
+                    changed.EndsWith("\n@{4}1,1,\n1,2,E") && changed.StartsWith("(120){4}4,\n") &&
+                    !changed.Contains("{#") && (!sample.Contains("||") || changed.Contains("|| 注释,1")), "空流、拆格、延长与尾注 " + sample);
+            }
+            try { Edits.Insert(original, sheet, 625, "1", stream: 1); check(false, "不可越过锚点"); }
+            catch (FormatException) { check(true, "早于叠加流起点拒绝写入"); }
+            var pasted = Read(Edits.InsertGroup(original, sheet, 875, prior.Take(3)
+                .Select((p, i) => Codec.ParseNote(p.Raw, 0, 500 * i, 500)).ToArray(), 1), 250);
+            check(pasted.Notes.Count == sheet.Notes.Count + 3 &&
+                  pasted.Notes.Where(n => n.Stream == 1 && n.Time > 750).Select(n => n.Time).SequenceEqual([875d, 1375d, 1875d]),
+                "跨流粘贴保持相对节奏");
+        }
+        const string emptyMain = "(150){4}\n@*{8}1,2,*@\nE";
+        string filled = Edits.Insert(emptyMain, Read(emptyMain), 400, "5");
+        check(filled.Contains("@*{8}1,2,*@") && Read(filled).Notes.Single(n => n.Stream == 0) is { Raw: "5", Time: 400 },
+            "只有叠加流时向空主谱写入不丢失流");
+        const string sameLane = "(120){4}@*{4}1,*@\n@{8}1,\n1,2,E";
+        var mix = Read(sameLane);
+        var batch = SharedEdits.Apply(sameLane, mix, 0, [new(-1, "1", 0), new(-1, "1", 0, Stream: 2)]);
+        check(batch.Origins.SequenceEqual([0, ~1, 1, ~0, 2, 3]) && batch.Chart.Notes.Select(n => n.Stream).SequenceEqual([1,2,2,0,0,0]),
+            "同拍同轨同内容的主谱与叠加流保留独立物件编号");
+        var together = Read(AlphaEditing.MoveGroup(sameLane, mix, 0, 125, mix.Notes.Where(n => n.Time == 0).ToArray()));
+        check(together.Notes.Count(n => n.Time == 125) == 3 &&
+            together.Notes.Where(n => n.Time == 125).Select(n => n.Stream).Order().SequenceEqual([0, 1, 2]) &&
+            together.Notes.Any(n => n.Stream == 0 && n.Raw == "2" && n.Time == 500),
+            "全部模式混合选择后移动保留同轨物件各自所属流和其他主谱位置");
+        string newLayer = AlphaEditing.Write("(150){4}1,2,E", Read("(150){4}1,2,E"), 200, 0, "@*{8},*@");
+        var addedStream = Read(newLayer);
+        check(addedStream.Alpha!.Streams is [{ Time: 200 }] && addedStream.Notes is [{ Time: 0 }, { Time: 400 }],
+            "普通谱面在细分拍新建叠加流保持原有节奏");
+        string timedLayer = Edits.Insert(newLayer, addedStream, 200, "(240)", true, 1);
+        var faster = Read(timedLayer);
+        check(AlphaEditing.Stream(faster, 1).Tempos is [{ Bpm: 240 }] && faster.At(200).Bpm == 150, "流起点只保留生效的一条 BPM 标签");
+        var extended = Edits.Insert(timedLayer, faster, 700, "B2-B6[4:1]", stream: 1);
+        var project = new Document("&title=流测试\r\n&first=0.875\r\n&inote_4=(104){8}1,2,E\r\n&inote_5=\r\n" +
+            extended.ReplaceLineEndings("\r\n") + "\r\n&custom=保留\r\n");
+        string file = Path.Combine(Path.GetTempPath(), "maieditor-stream-" + Guid.NewGuid().ToString("N") + ".txt");
+        try
+        {
+            project.Save(file);
+            var saved = Document.Open(file);
+            check(saved.Text == project.Text && saved.Get("inote_4") == "(104){8}1,2,E" && saved.Get("custom") == "保留" &&
+                saved.Read().Notes.Single(n => n.Stream == 1) is { Time: 1575, Slides: [{ Duration: 250 }] },
+                "多难度和 Offset 叠加流写盘重开保留局部 BPM、扩展物件与未知字段");
+        }
+        finally { if (File.Exists(file)) File.Delete(file); }
         var textField = AlphaArgument.Parse(a.Tokens.Single(t => t.Name == "TEXT").Raw);
         check(textField[0].Value.Contains("字幕, / > ||") && textField[2].Label == "原点", "命名参数、带引号的逗号");
         foreach (string bad in new[] { "<SV*nan>1,E", "<INVALID*1>1,E", "<COLOR*ZZ>1,E", "<TEXT*(\"不完整", "@*{4}1,E",

@@ -197,6 +197,8 @@ public partial class Studio
         w.Until("起始页可查看 ViewX 来源和作者署名", () => dialogs.TryPeek(out var credits) &&
             credits.Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Any(s => s.Text.ToString().Contains("minepig")) &&
             credits.Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Any(s => s.Text.ToString().Contains("re-poem/MajdataViewX")));
+        w.Until("致谢包含 Minimoon 与字体作者", () => dialogs.Peek().Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>()
+            .Any(s => s.Text.ToString().Contains("Minimoon  ·  Blazej Gradziel")));
         w.Shot("credits");
         w.Do(() => w.InDialog(566, 640));
         w.Until("完整声明来自随包文件", () => dialogs.Count == 2 && dialogs.Peek().Card.Children

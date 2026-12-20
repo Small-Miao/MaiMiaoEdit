@@ -129,8 +129,10 @@ public sealed partial class Codec
             decimal clock = (decimal)start;
             var cells = stream == 0 ? chart.Cells : timeline.OverlayCells;
             var tempos = stream == 0 ? chart.Tempos : timeline.OverlayTempos;
-            while (i < end)
+            int append;
+            while (true)
             {
+                append = i;
                 SkipTrivia(ref i, end);
                 if (i >= end) break;
                 int position = i;
@@ -201,7 +203,7 @@ public sealed partial class Codec
                     if (after == end || text[after] == ',')
                     {
                         if (stream == 0) ended = true;
-                        return;
+                        break;
                     }
                 }
 
@@ -210,8 +212,14 @@ public sealed partial class Codec
                 cells.Add(new(ms, step, division, position, last - position, text[position..last])
                     { Comma = i, Stream = stream });
                 clock += (decimal)step;
+                if (i >= end)
+                {
+                    append = last;
+                    break;
+                }
                 i++;
             }
+            timeline.Continuations[stream] = new((double)clock, 0, division, append, 0, "") { Stream = stream };
         }
 
         int ReadSlot(ref int i, int end, double ms, double bpm, int stream)

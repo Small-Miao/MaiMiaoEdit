@@ -28,6 +28,7 @@
 
 ![Design 的独立事件轨与右键菜单](helloagents/wiki/images/alpha-timeline.png)
 
+- **Compose → 全部**　整谱显示、单流编辑。单击时间轴菱形跳到流起点，按播放头附近的物件或流号查找，右键物件可选「只编辑此流」。
 - **Compose → 扩展物件**　在圆盘点出 D 键、Touch Slide、SlideCode 和绕圆轨迹，拖动手柄改时长。
 - **Timing → 谱面事件**　管理变速、物件规则和片段标记。点击下方进度条的色点可跳到对应事件。
 - **Design 和 F5**　预览判定贴图、Hit 特效、连击和达成率。四组显示可通过 Alpha 分别控制，物件编辑区始终隐藏判定。
@@ -129,6 +130,8 @@ dotnet publish "MaiEditor.Desktop" -c Release -r win-x64 --self-contained true -
 dotnet run --project "MaiEditor.Tests" -c Release
 ```
 
+桌面版在构建和发布时自动附带本地 `Fonts/Minimoon.ttf`。也可用 `-p:MinimoonFile="字体文件路径"` 指定字体。缺少该文件时可使用系统安装的 Minimoon 或内置字体。个人版保留 `Fonts` 目录即可免安装使用。
+
 ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-arm64`。分发时保留输出目录的所有文件。测试程序也接受一个或多个本地谱面目录作为参数，曲包不随仓库分发。
 
 </details>
@@ -187,6 +190,7 @@ MaiEditor 的原创代码采用 [GNU GPL v3.0 only](LICENSE)。仓库保留各�
 - [osu!](https://github.com/ppy/osu) 和 [osu!framework](https://github.com/ppy/osu-framework) 提供界面、交互和框架基础。移植的 osu! 编辑器代码保留 [MIT 声明](MaiEditor.Resources/OSU-LICENCE.txt)。
 - [MajdataView](https://github.com/LingFeng-bbben/MajdataView) 提供滑轨几何数据的来源。仓库保留了[提取脚本](tools/ReadSlideGeometry.ps1)与[原始许可](MaiEditor.Resources/MajdataView-LICENSE.txt)。音效时序参考 [MajdataEdit](https://github.com/LingFeng-bbben/MajdataEdit)。
 - [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供 Simai Alpha 的语法、时间曲线与路径计算代码。移植说明见[第三方来源](MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
+- 圆心读数使用 Blazej Gradziel 设计的 [Minimoon](https://www.dafont.com/minimoon.font)。作者标注仅限个人免费使用。项目公开源码不附带 TTF，分发前请核实授权。
 - 判定贴图、Hit 动画和烟花移植自 [re-poem/MajdataViewX](https://github.com/re-poem/MajdataViewX) 的[固定版本 Skin](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin)与特效实现。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花特效原作者为青山散人。
 - 贴图、音效、角色图标、字体和第三方资源的权利归各自权利人。代码许可不另行授予这些素材的使用权，详见[第三方说明](MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
 

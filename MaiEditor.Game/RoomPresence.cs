@@ -134,7 +134,11 @@ public partial class Studio
         Seek(p.Playback);
         MapRoomNotes();
         selected.Clear();
-        if (notesById.TryGetValue(p.Selected, out var n)) selected.Add(n);
+        if (notesById.TryGetValue(p.Selected, out var n))
+        {
+            if (!IncludesStream(n.Stream)) ChooseStream(n.Stream);
+            selected.Add(n);
+        }
         following = follow ? id : default;
         nextFollow = Clock.CurrentTime + 250;
     }

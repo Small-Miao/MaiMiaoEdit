@@ -71,11 +71,11 @@ public partial class Studio
             new("粘贴到此时间", copied.Count > 0 ? () => Paste(time, copied) : null, Shortcut(Cmd.Paste)),
             new("粘贴到此轨道", copied.Count > 0 ? () => PasteAtLane(time, lane) : null),
             new("在此处放置", PlaceMenu, "›"),
-            new("添加 BPM 控制点", () => NumberDialog("BPM", chart.At(time).Bpm, v =>
+            new("添加 BPM 控制点", () => NumberDialog("BPM", EditMap.At(time).Bpm, v =>
             {
                 if (v is < 1 or > 10000 || !double.IsFinite(v))
                     throw new FormatException("BPM 范围 1 至 10000");
-                Commit(Edits.Insert(body, chart, time, "(" + Number(v) + ")", true));
+                Commit(Edits.Insert(body, chart, time, "(" + Number(v) + ")", true, EditStream));
             })),
             new("设置循环起点", () => loopA = time),
             new("设置循环终点", () => loopB = time),
@@ -111,7 +111,7 @@ public partial class Studio
             {
                 if (selected.Count > 12 && (n.End + 320 < Time || n.Time > Time + Lead(n, cfg)))
                     continue;
-                var preview = Codec.ParseNote(Change(n), n.Position, n.Time, chart.At(n.Time).Beat);
+                var preview = Codec.ParseNote(Change(n), n.Position, n.Time, GridFor(n).At(n.Time).Beat);
                 preview.Speed = n.Speed;
                 dragGhosts.Add(preview);
             }
@@ -176,13 +176,15 @@ public partial class Studio
             new(note.Hidden ? "显示星头" : "隐藏星头", () => Transform(n => Codec.SetFlag(n, n.Flags.Contains('?') ? '?' : '!', !n.Hidden)))
         ]);
         List<Option> rows = [];
+        if (page == 1 && composeStream == allStreams && single && chart.Alpha?.Streams.Length > 0)
+            rows.Add(new("只编辑此流", () => Isolate(note), StreamCaption(note.Stream)));
 #if !ANDROID
         if (InRoom) rows.Add(new("分享至聊天", () => ShareNote(note), "Note"));
         rows.Add(new("写批注", () => MarkNote(note), Shortcut(Cmd.Annotate)));
 #endif
         if (choices.Length > 1)
             rows.Add(new("切换重叠物件", () => Sub("选择物件或控制点", choices.Select(t =>
-                new Option((t == target ? "●  " : "") + t.Label + RoomPickHint(t.Note), () => { Choose(t); ObjectMenu(at, t, choices); }, t.Hint, () => PreviewNote(t.Note)))),
+                new Option((t == target ? "●  " : "") + PickLabel(t), () => { Choose(t); ObjectMenu(at, t, choices); }, t.Hint, () => PreviewNote(t.Note)))),
                 choices.Length + "  ›"));
         if (slide)
         {
