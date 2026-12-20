@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612202000_readme_credits](2026-12/202612202000_readme_credits/task.md) · README 增加交流反馈群，Simai Alpha 标注语法作者 Jian04。
+
 - [202612201951_linux_skin_bundle](2026-12/202612201951_linux_skin_bundle/task.md) · 修复 v0.14.1 的 Linux 双皮肤路径检查，v0.14.2 分开检查包内容与窗口启动。
 
 - [202612201940_sd_dx_textures](2026-12/202612201940_sd_dx_textures/task.md) · v0.14.1 切换两套原始贴图，保留 Alpha 皮肤轮廓。

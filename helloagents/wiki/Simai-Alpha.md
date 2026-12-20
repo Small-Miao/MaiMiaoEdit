@@ -1,4 +1,6 @@
-# Simai Alpha · 桌面版 0.14.0
+# Simai Alpha · 桌面版使用指南
+
+**Simai Alpha 语法作者**　[Jian04](https://github.com/Jian04)
 
 在 **Compose** 画物件，在 **Design** 编排画面，在 **Timing** 管理整张谱面的事件。按 `F5` 可在同一播放位置查看全屏演示。
 
