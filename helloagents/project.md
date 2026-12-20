@@ -47,9 +47,11 @@ Simai 谱面编辑器，版本 0.13.0。Windows 和 Linux 桌面项目使用 Mai
 
 ## 构建与测试
 
-[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0) 提供 Windows ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。公开包加载用户已有的 Minimoon，缺少时使用内置字体。
+[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。公开包加载用户已有的 Minimoon，缺少时使用内置字体。
 
 [GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载桌面版)。
+
+向 origin 推送 `v主版本.次版本.修订号` 附注标签后，桌面构建完成会调用[发布工作流](../.github/workflows/release.yml)。同一次构建产出 Windows 和 Linux 的四份 ZIP、两份 Linux tar.gz 与一份校验文件。需要补发时，在 Actions 选择 Publish desktop release，填写标签构建网址中 `runs/` 后的编号。工作流只向草稿写入，保留现有说明，遇到同名不同内容的附件会停止。
 
 桌面版使用 [MaiEditor.Framework](wiki/arch.md#windows-框架与输入) 中的固定源码。构建不需要额外安装数位板驱动，也不修改本机已安装的设备驱动。
 

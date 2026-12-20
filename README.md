@@ -108,10 +108,10 @@
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
 | Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Windows-x64-v0.13.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Windows-arm64-v0.13.0.zip) |
-| Linux | [下载 tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-x64-v0.13.0.tar.gz) | [下载 tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-arm64-v0.13.0.tar.gz) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-x64-v0.13.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-x64-v0.13.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-arm64-v0.13.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-arm64-v0.13.0.tar.gz) |
 
 - **Windows**　完整解压到新目录，双击 `MaiEditor.exe`。免安装包已包含运行时，保留同目录的 `Skin`、`SFX` 和运行库。
-- **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。按[下方步骤](#linux)校验并解包。
+- **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。ZIP 解压后进入程序目录运行 `./MaiEditor`，也可按[下方步骤](#linux)使用 tar.gz。
 - **字体**　公开包使用内置字体，也支持本地 [Minimoon](https://www.dafont.com/minimoon.font)。个人使用时，可将字体放在程序旁的 `Fonts/Minimoon.ttf`，重新启动即可。
 - **Android**　暂缓本次适配与打包。已有测试版的导入、备份和导出方法见 [Android 说明](helloagents/wiki/Android.md)。
 

@@ -1,0 +1,104 @@
+name: Publish desktop release
+
+on:
+  workflow_call:
+    inputs:
+      run_id:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 已成功的版本标签构建编号（Actions 网址中 runs 后的数字）
+        required: true
+        type: string
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: publish-desktop-${{ inputs.run_id }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: ${{ inputs.run_id }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: 确认仓库、构建和附注标签
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$REPO/actions/runs/$SOURCE_RUN" > run.json
+          jq -e --arg repo "$REPO" '.event == "push" and .head_repository.full_name == $repo and .path == ".github/workflows/build.yml"' run.json
+          if [[ "$SOURCE_RUN" != "$GITHUB_RUN_ID" ]]; then
+            jq -e '.conclusion == "success"' run.json
+          fi
+          tag=$(jq -r .head_branch run.json)
+          sha=$(jq -r .head_sha run.json)
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          object=$(gh api "repos/$REPO/git/ref/tags/$tag" --jq '.object | select(.type == "tag") | .sha')
+          [[ -n "$object" && "$(gh api "repos/$REPO/git/tags/$object" --jq .object.sha)" == "$sha" ]]
+          echo "TAG=$tag" >> "$GITHUB_ENV"
+          echo "SOURCE_SHA=$sha" >> "$GITHUB_ENV"
+
+      - name: 获取同一次构建的桌面包并生成 Linux ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/$SOURCE_RUN/artifacts?per_page=100" > artifacts.json
+          mkdir dist
+          for arch in x64 arm64; do
+            for os in win linux; do
+              name="MaiEditor-$os-$arch"
+              asset=$(jq -ec --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false)] | select(length == 1) | .[0]' artifacts.json)
+              id=$(jq -r '.id' <<< "$asset")
+              digest=$(jq -r '.digest | sub("^sha256:"; "")' <<< "$asset")
+              gh api "repos/$REPO/actions/artifacts/$id/zip" > "$name.zip"
+              echo "$digest  $name.zip" | sha256sum -c -
+              if [[ "$os" == win ]]; then
+                mv "$name.zip" "dist/MaiEditor-Windows-$arch-$TAG.zip"
+              else
+                base="MaiEditor-Linux-$arch-$TAG"
+                unzip -p "$name.zip" "$name.tar.gz" > "dist/$base.tar.gz"
+                tar -xzf "dist/$base.tar.gz" --no-same-owner
+                zip -qrXy "dist/$base.zip" "$name"
+              fi
+            done
+          done
+          cd dist
+          sha256sum *.zip *.tar.gz > SHA256SUMS.txt
+
+      - name: 上传到草稿，齐备后公开
+        shell: bash
+        run: |
+          set -euo pipefail
+          api="repos/$REPO/releases"
+          gh api --paginate "$api?per_page=100" --jq ".[] | select(.tag_name == \"$TAG\") | .id" > existing.txt
+          id=$(head -n 1 existing.txt)
+          if [[ -z "$id" ]]; then
+            id=$(gh api -X POST "$api" -f tag_name="$TAG" -f target_commitish="$SOURCE_SHA" \
+              -f name="MaiEditor $TAG" -F draft=true \
+              -f body="[更新日志](https://github.com/$REPO/blob/$TAG/helloagents/CHANGELOG.md) · [使用指南](https://github.com/$REPO/tree/$TAG/helloagents/wiki)" --jq .id)
+          fi
+          gh api "$api/$id" > draft.json
+          jq -e --arg tag "$TAG" '.draft == true and .tag_name == $tag' draft.json
+          for file in dist/*; do
+            name=$(basename "$file")
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            if jq -e --arg name "$name" '.assets[] | select(.name == $name)' draft.json >/dev/null; then
+              jq -e --arg name "$name" --arg digest "$digest" '.assets[] | select(.name == $name) | .digest == $digest' draft.json
+              continue
+            fi
+            curl --fail-with-body --silent --show-error --output uploaded.json \
+              -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+              --data-binary "@$file" "https://uploads.github.com/$api/$id/assets?name=$name"
+            jq -e --arg digest "$digest" '.state == "uploaded" and .digest == $digest' uploaded.json
+          done
+          gh api -X PATCH "$api/$id" -F draft=false -F prerelease=false -f make_latest=true --jq .html_url

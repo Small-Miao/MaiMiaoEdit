@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612201318_release_zip](2026-12/202612201318_release_zip/task.md) · 标签构建复用与 GitHub Release 双平台 ZIP。
+
 - [202612201305_release_0130](2026-12/202612201305_release_0130/task.md) · 0.13.0 正式版，Windows 与 Linux 双架构便携包、Simai Alpha 和叠加流。
 
 - [202612201150_compose_streams](2026-12/202612201150_compose_streams/task.md) · 叠加流独立编辑、全部预览、紧凑选择器、时间轴节点跳转与 Minimoon 圆心读数。
