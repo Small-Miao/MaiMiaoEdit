@@ -36,12 +36,16 @@ public partial class Studio
                 int stride = Math.Max(1, (int)Math.Ceiling(zoom / 400 / step));
                 for (long j = (long)Math.Max(0, Math.Ceiling((from - p.Time) / step)); p.Time + j * step < to; j += stride)
                 {
-                    float x = Tx(p.Time + j * step);
-                    var style = BeatStyle.At(j, divisor, meter);
+                    double time = p.Time + j * step;
+                    float x = Tx(time);
+                    if (x < trackGutter || x > timelineW) continue;
+                    var signature = BeatGrid.MeterAt(chart, p, time, meter);
+                    bool downbeat = signature.Downbeat(time, p.Beat);
+                    var style = BeatStyle.At(j, divisor, downbeat);
                     float h = (NoteTracks.Height - 4) * style.Height;
                     Box(x, NoteTracks.Bottom - h, 1.35f * style.Width, h, style.Colour, .48f);
-                    if (j % (divisor * meter) == 0 && x < timelineW - 32 && (j > 0 || !cfg.Timing))
-                        Label((j / divisor + 1).ToString(), x + 4, 49, 12, muted);
+                    if (downbeat && x < timelineW - 32 && (j > 0 || !cfg.Timing))
+                        Label((1 + Math.Round((time - signature.Origin) / signature.Unit(p.Beat))).ToString(), x + 4, 49, 12, muted);
                 }
             }
         }
@@ -49,13 +53,13 @@ public partial class Studio
             foreach (var p in chart.Tempos)
             {
                 float x = Tx(p.Time);
-                if (x < NoteTracks.Gutter || x > timelineW)
+                if (x < trackGutter || x > timelineW)
                     continue;
                 Box(x, 40, 2, NoteTracks.Height, pink);
                 if (x < timelineW - 50)
                     Label(Number(p.Bpm), x + 5, 48, 12, pink, true);
             }
-        if (cfg.Breaks)
+        if (cfg.Breaks && page != 3)
             for (int i = 1; i < chart.Notes.Count; i++)
             {
                 var prev = chart.Notes[i - 1];
@@ -67,8 +71,13 @@ public partial class Studio
                 if (b > a)
                     Box(a, 40, b - a, NoteTracks.Height, cyan, .07f);
             }
-        TimelineNotes();
+        AlphaSections();
+        if (page == 3) DesignTimeline();
+        else TimelineNotes();
         Box(playheadX - 1, 40, 2, NoteTracks.Height, cyan);
+        if (page == 3) return;
         DrawTimelineGhosts();
+        DrawExtensionTimeline();
+        AlphaMarks();
     }
 }

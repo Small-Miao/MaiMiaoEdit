@@ -13,8 +13,8 @@ namespace MaiEditor;
 public partial class Studio
 {
     int timelineW => W - 155;
-    int trackWidth => timelineW - NoteTracks.Gutter;
-    float playheadX => NoteTracks.Gutter + trackWidth / 2f;
+    int trackWidth => timelineW - trackGutter;
+    float playheadX => trackGutter + trackWidth / 2f;
     int summaryW => W - 490
 #if !ANDROID
         - (InRoom ? chatWidth : 0)
@@ -94,6 +94,7 @@ public partial class Studio
         chrome[3].Position = new(W - 120, H - 50);
         clockLabel.Y = H - 46;
         percent.Y = bpmLabel.Y = H - 21;
+        waveClip.X = trackGutter;
         waveClip.Width = trackWidth;
     }
     void CustomSnap() => NumberDialog("吸附", divisor, v => divisor = Math.Clamp((int)v, 1, 192));
@@ -113,8 +114,9 @@ public partial class Studio
         }
         Box(0, 40, timelineW, NoteTracks.Height, panel, .34f);
         Box(0, 40, timelineW, NoteTracks.RulerHeight, panel);
-        Box(0, 40, NoteTracks.Gutter, NoteTracks.Height, "28352F");
-        for (int lane = 1; lane <= NoteTracks.Count; lane++)
+        Box(0, 40, trackGutter, NoteTracks.Height, "28352F");
+        if (page == 3) DesignGrid();
+        else for (int lane = 1; lane <= NoteTracks.Count; lane++)
         {
             float y = NoteTracks.Centre(lane);
             bool destination = drag == "track" && dropLane == lane && grabbed?.Zone != "C";
@@ -122,14 +124,14 @@ public partial class Studio
             if (destination)
             {
                 Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, cyan, .18f);
-                Box(0, y - NoteTracks.LaneHeight / 2, NoteTracks.Gutter, NoteTracks.LaneHeight, cyan);
+                Box(0, y - NoteTracks.LaneHeight / 2, trackGutter, NoteTracks.LaneHeight, cyan);
             }
             else if (hover || lane % 2 == 0)
                 Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, hover ? cyan : bright, hover ? .087f : .025f);
             Box(0, y - NoteTracks.LaneHeight / 2, timelineW, 1, muted, lane == 5 ? .36f : .14f);
             Label(lane.ToString(), 14, y, 12, destination ? ink : hover ? cyan : muted, true, true);
         }
-        Box(NoteTracks.Gutter - 1, 40, 1, NoteTracks.Height, muted, .26f);
+        Box(trackGutter - 1, 40, 1, NoteTracks.Height, muted, .26f);
         Box(timelineW, 40, 25, NoteTracks.Height, "444F4B");
         Box(timelineW + 25, 40, 130, NoteTracks.Height, "2E3834");
         if (session == null)
@@ -158,6 +160,7 @@ public partial class Studio
         foreach (double t in timingChanges)
             if (t >= 0 && t <= Duration)
                 Box(150 + (float)(summaryW * t / Duration), H - 44, 2, 38, pink);
+        AlphaSummary();
         Box(150 + (float)(summaryW * Time / Duration), H - 50, 2, 50, bright);
     }
 }

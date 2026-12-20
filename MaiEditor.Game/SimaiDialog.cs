@@ -11,7 +11,8 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    void ShowEditor() => ShowEditorAt(focus?.Position ?? chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0);
+    void ShowEditor() => ShowEditorAt((page == 3 ? designSelection.FirstOrDefault()?.Position : focus?.Position)
+        ?? chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0);
     void ShowEditorAt(int position)
     {
         var editing = InRoom ? new Document(doc.Text) { Level = doc.Level } : doc;
@@ -96,9 +97,17 @@ public partial class Studio
             if (Displayed().Errors.Count > 0)
                 return;
             int raw = buffer.Caret + (newline.Length - 1) * buffer.Row;
-            var note = Displayed().Notes.LastOrDefault(n => n.Position <= raw);
-            if (note == null)
+            var map = Displayed();
+            // 叠加流可以比后面的正文更晚播放。按原文偏移定位，不能用播放顺序找最近的物件。
+            var note = map.Notes.Where(n => n.Position <= raw).MaxBy(n => n.Position);
+            var token = map.Alpha?.Tokens.Where(t => t.Position <= raw).MaxBy(t => t.Position);
+            if (token != null && (note == null || note.Position < token.Position))
+            {
+                if (!InRoom) selected.Clear();
+                Seek(token.Time);
                 return;
+            }
+            if (note == null) return;
             if (!InRoom)
             {
                 selected.Clear();

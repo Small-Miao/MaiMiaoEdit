@@ -4,26 +4,32 @@ public partial class Studio
 {
     // 圆盘、两个工具栏、八轨时间轴和拖动虚影共用方向与配色。静态图标保留一点间隙，便于辨认中心点。
     readonly record struct TouchPiece(string Name, Vector2 Direction, float Angle);
-    static readonly TouchPiece[] normalTouch = BuildTouch(false, false);
-    static readonly TouchPiece[] eachTouch = BuildTouch(false, true);
-    static readonly TouchPiece[] holdTouch = BuildTouch(true, false);
     const float touchIconWidth = 152, touchIconGap = 32;
 
-    static TouchPiece[] BuildTouch(bool hold, bool each)
+    // SkinManager 的扇片、中心点和边框独立选择。所有组合只初始化一次，拖动预览共用同一套切片。
+    static readonly TouchPiece[][] touchArtwork = Enumerable.Range(0, 16).Select(flags =>
+        BuildTouch((flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0, (flags & 8) != 0)).ToArray();
+
+    static TouchPiece[] BuildTouch(bool hold, bool each, bool isBreak, bool mine)
     {
+        string petal = hold
+            ? mine ? "touchhold_mine_" : isBreak ? "touchhold_break_" : "touchhold_"
+            : "touch" + SkinVariant(isBreak, each, mine);
+        string centre = mine ? isBreak && !hold ? "touch_break_point_mine" : "touch_point_mine"
+            : isBreak ? "touch_break_point" : each ? "touch_point_each" : "touch_point";
         var pieces = new TouchPiece[5];
         for (int i = 0; i < 4; i++)
         {
             int degrees = i * 90 + (hold ? 45 : 0);
             var offset = Geometry.Polar(degrees * Math.PI / 180);
-            string sprite = hold ? "touchhold_" + i : each ? "touch_each" : "touch";
-            pieces[i] = new(sprite, new(offset.X, offset.Y), 180 + degrees);
+            pieces[i] = new(hold ? petal + i : petal, new(offset.X, offset.Y), 180 + degrees);
         }
-        pieces[4] = new(each ? "touch_point_each" : "touch_point", Vector2.Zero, 0);
+        pieces[4] = new(centre, Vector2.Zero, 0);
         return pieces;
     }
 
-    static TouchPiece[] TouchPieces(bool hold, bool each) => hold ? holdTouch : each ? eachTouch : normalTouch;
+    static TouchPiece[] TouchPieces(bool hold, bool each, bool isBreak = false, bool mine = false) =>
+        touchArtwork[(hold ? 1 : 0) | (each ? 2 : 0) | (isBreak ? 4 : 0) | (mine ? 8 : 0)];
 
     Drawable NoteToolIcon(int index)
     {
@@ -56,7 +62,7 @@ public partial class Studio
     void DrawTouchIcon(Note n, Vector2 centre, float size, float opacity)
     {
         float unit = size / touchIconWidth;
-        foreach (var piece in TouchPieces(n.IsHold, n.Each))
+        foreach (var piece in TouchPieces(n.IsHold, n.Each, n.Flags.Contains('b'), n.Mine))
         {
             var p = centre + piece.Direction * (touchIconGap * unit);
             var texture = Skin(piece.Name);

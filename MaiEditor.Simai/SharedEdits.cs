@@ -1,4 +1,5 @@
 // 以原始物件序号构造事务，在重新解析后验证每个物件的身份与时间。
+using MajdataCore;
 namespace MaiEditor;
 
 public readonly record struct NoteEdit(int Index, string Raw, double Time, bool Duplicate = false);
@@ -6,6 +7,19 @@ public sealed record EditedChart(string Body, Chart Chart, int[] Origins);
 
 public static class SharedEdits
 {
+    // 只允许贴图属性内的空格和目录分隔符，不能通过一次修改注入第二个音符。
+    static bool SingleNote(string raw)
+    {
+        if (raw.Any(c => char.IsControl(c) || c is ',' or '\u0060' or '&' or '|' or '{' or '}')) return false;
+        if (!raw.Any(c => c == '/' || char.IsWhiteSpace(c))) return true;
+        if (NoteSlotParser.SplitTopLevel(raw).Count != 1) return false;
+        var skins = AlphaNodes.Read(raw).Where(p => p.Kind == AlphaPart.Skin &&
+            SlidePathParser.IsSkinPathUsable(p.Value, out _)).ToArray();
+        for (int i = 0; i < raw.Length; i++)
+            if ((raw[i] == '/' || char.IsWhiteSpace(raw[i])) && !skins.Any(p => i >= p.Start && i < p.End)) return false;
+        return true;
+    }
+
     // Origins 非负值指向原物件，负值用按位取反的操作序号指向新增或移动的物件。
     public static EditedChart Apply(string body, Chart chart, double first, IReadOnlyList<NoteEdit> edits)
     {
@@ -19,7 +33,7 @@ public static class SharedEdits
             if (e.Index < -1 || e.Index >= chart.Notes.Count || (e.Index >= 0 && !changes.TryAdd(e.Index, i)))
                 throw new FormatException("物件编号重复或无效");
             if (e.Raw == null || e.Raw.Length > 2048 || !double.IsFinite(e.Time) || Math.Abs(e.Time) > 86400000 ||
-                e.Raw.Any(c => char.IsWhiteSpace(c) || c is ',' or '/' or '\u0060' or '&' or '|' or '{' or '}'))
+                !SingleNote(e.Raw))
                 throw new FormatException("无效的物件内容或时间");
             if (e.Raw.Length == 0)
             {
@@ -50,7 +64,7 @@ public static class SharedEdits
         }
 
         string next = body;
-        foreach (var (index, edit) in changes.OrderByDescending(p => p.Key))
+        foreach (var (index, edit) in changes.OrderByDescending(p => chart.Notes[p.Key].Position))
         {
             var note = chart.Notes[index];
             string raw = remove.Contains(edit) ? "" : edits[edit].Raw;

@@ -17,8 +17,10 @@ public sealed partial class Codec
         };
     }
 
+    public static bool Extended(string raw) => extension.IsMatch(raw);
     internal static string MapNote(string raw, int rotate, bool mirror)
     {
+        if (Extended(raw)) return AlphaNodes.Transform(raw, rotate, mirror);
         var match = note.Match(raw);
         string zone = match.Groups["zone"].Value;
         if (zone == "C")
@@ -44,7 +46,9 @@ public sealed partial class Codec
         return prefix + string.Join("*", tail.Split('*').Select(Path));
     }
 
-    public static bool SupportsFlag(Note n, char flag) => SupportsFlag(n.Touch, n.IsHold, n.Slides.Count > 0, flag);
+    public static bool SupportsFlag(Note n, char flag) => !n.Noise &&
+        !(Extended(n.Raw) && (flag == '@' || flag == '$' && n.Slides.Count > 0)) &&
+        SupportsFlag(n.Touch, n.IsHold, n.Slides.Count > 0, flag);
     public static bool SupportsFlag(bool touch, bool hold, bool slide, char flag) => flag switch
     {
         'f' => touch,
@@ -68,6 +72,7 @@ public sealed partial class Codec
                 value = value.Replace("$", "").Replace("@", "");
             value += flag;
         }
+        if (Extended(n.Raw)) return AlphaNodes.HeadFlags(n.Raw, value);
         return n.Raw.Remove(group.Index, group.Length).Insert(group.Index, value);
     }
 
@@ -85,6 +90,7 @@ public sealed partial class Codec
     {
         if (flag is not ('b' or 'm') || (uint)branch >= n.Slides.Count)
             throw new FormatException("无效轨迹修饰符");
+        if (Extended(n.Raw)) return AlphaNodes.PathFlag(n.Raw, branch, flag, enabled);
         var split = note.Match(n.Raw).Groups["tail"];
         var paths = split.Value.Split('*');
         var path = paths[branch];

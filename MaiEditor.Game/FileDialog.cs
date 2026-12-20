@@ -10,7 +10,7 @@ public partial class Studio
 {
     enum FileModeChoice
     {
-        Chart, Audio, Background, Save, Baseline, Review, ExportReview, ExportPackage
+        Chart, Audio, Background, Save, Baseline, Review, ExportReview, ExportPackage, NoteSkin, AlphaAudio, AlphaOverlay, AlphaFont
     }
     string? recentFolder;
     void OpenDialog(int kind = 0)
@@ -38,6 +38,10 @@ public partial class Studio
         bool save = mode is FileModeChoice.Save or FileModeChoice.ExportReview or FileModeChoice.ExportPackage;
         string[] extensions = mode switch
         {
+            FileModeChoice.AlphaFont => [".ttf", ".otf", ".ttc"],
+            FileModeChoice.AlphaAudio => [".ogg", ".mp3", ".wav"],
+            FileModeChoice.AlphaOverlay => [".mp4", ".png", ".jpg", ".jpeg"],
+            FileModeChoice.NoteSkin => [".png", ".jpg", ".jpeg"],
             FileModeChoice.Background => [".png", ".jpg", ".jpeg", .. videoTypes],
             FileModeChoice.Audio => [.. ProjectSource.AudioExtensions],
             FileModeChoice.Save or FileModeChoice.Baseline => [".txt"],
@@ -47,6 +51,10 @@ public partial class Studio
         };
         string heading = mode switch
         {
+            FileModeChoice.AlphaFont => "选择字幕字体",
+            FileModeChoice.AlphaAudio => "选择附加音轨",
+            FileModeChoice.AlphaOverlay => "选择叠加图片或视频",
+            FileModeChoice.NoteSkin => "选择单物件贴图",
             FileModeChoice.Background => "选择背景图片或视频",
             FileModeChoice.Audio => "载入音乐",
             FileModeChoice.Save => "另存为",

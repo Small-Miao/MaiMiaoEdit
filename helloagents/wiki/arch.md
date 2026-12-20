@@ -4,6 +4,13 @@ Windows 和 Linux 由 MaiEditor.Desktop 启动 osu!framework。Android 由 MaiEd
 
 MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度计算。MaiEditor.Simai 负责文档、时值和局部编辑。MaiEditor.Rulesets.Mai 提供分区与轨迹几何。轨迹数据在构建时嵌入程序集。
 
+## 桌面谱面预览
+
+- [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供解析、轨迹、速度和过渡曲线代码。Core 与 Simai 的 `Alpha/Upstream` 文件保留来源与移植说明。扩展指令与音符流关联，按原始位置局部回写。
+- Design 与 F5 共用谱面时钟。物件几何交给 Rulesets，滤镜、字幕、音视频和判定交给 Game。特效以固定时间窗口回查并按位置合并，暂停、跳转或改变播放速度时与音符同步。
+- 判定、命中动画与纹理来自 [re-poem/MajdataViewX](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin)。感谢 [minepig](https://github.com/Minepig)、MajdataViewX 团队与烟花作者青山散人。版本、许可与来源见[第三方说明](../../MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
+- Alpha 附加资源限定在谱面目录。房间和谱面包目前只收集主音乐、主背景和 PV。详见 [Simai Alpha](Simai-Alpha.md)。
+
 ## Windows 协作与交接
 
 - `MaiEditor.Simai` 在本机提供局部文本替换、难度间隔离及两版物件匹配。`MaiEditor.Collaboration` 维护房间权威版本、占用、恢复日志、素材和两种文件格式。`MaiEditor.Game` 负责输入、绘制、编辑手势及权限提示。单机项目无需监听端口。
@@ -39,4 +46,4 @@ MaiEditor.Resources/MaiEditor.png 根据用户提供的猫耳角色设计。浅�
 
 ## 兼容范围
 
-当前覆盖标准多难度、BPM、时间格、秒数与等待、常用修饰符、HS、分支及连段。文本模型保留未改动的字段。不保证所有第三方扩展、音画延迟、动画和 osu! 编辑设置完全一致。拍号作为编辑器内的拍线与重拍提示，未写入 Simai。视频背景未验证逐帧同步。
+当前覆盖标准多难度、BPM、时间格、秒数与等待、常用修饰符、HS、分支及连段。文本模型保留未改动的字段。不保证所有第三方扩展、音画延迟、动画和 osu! 编辑设置完全一致。Timing 的本机拍号只影响编辑器，Alpha 谱面事件可写入并读取 `@3/4` 等拍号。视频背景未验证逐帧同步。

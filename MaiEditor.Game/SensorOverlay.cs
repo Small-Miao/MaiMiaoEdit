@@ -94,20 +94,20 @@ public partial class Studio
     void DrawSensors()
     {
         float size = 2 * R * sensorExtent / sensorRadius;
-        Draw(SensorPlate(cfg.Numbers, video != null && BackgroundEnabled), centre.X, centre.Y, size, size, bright, 1);
+        Draw(SensorPlate(cfg.Numbers, (video != null || onAlphaSurface) && BackgroundEnabled), centre.X, centre.Y, size, size, bright, 1);
         if (session != null)
             return;
-        var hover = (mouse - centre).Length <= R && !pending.Active && activeNode == null && !modal ? SensorAt(mouse) : null;
+        var hover = page == 1 && (mouse - centre).Length <= R && !pending.Active && activeNode == null && !modal ? SensorAt(mouse) : null;
         foreach (var cell in Sensor.All)
         {
             if (cell == hover)
                 HighlightSensor(cell, cyan, .92f);
-            if (selected.Any(n => n.Zone == cell.Zone && n.Lane == cell.Lane))
+            if (page == 1 && selected.Any(n => n.Zone == cell.Zone && n.Lane == cell.Lane))
                 HighlightSensor(cell, gold, .98f);
         }
         foreach (var note in chart.Notes)
         {
-            if (note.Mine || !note.Touch || note.Time > VisualTime || note.End < VisualTime - 135)
+            if (note.VisualOnly || note.Mine || !note.Touch || note.Time > VisualTime || note.End < VisualTime - 135)
                 continue;
             HighlightSensor(SensorAt(KeyAt(note.Lane, note.Zone)), bright, (float)Math.Clamp((note.End + 135 - VisualTime) / 135, 0, 1));
         }

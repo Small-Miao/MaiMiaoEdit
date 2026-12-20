@@ -178,7 +178,7 @@ public partial class Studio
         else if (selected.Count > 0)
         {
             bool enable = selected.Any(n => Codec.SupportsFlag(n, '$') && !n.Flags.Contains("$$"));
-            Transform(n => Codec.SupportsFlag(n, '$') ? n.Lane + Switch(n.Flags, enable) + n.Raw[(1 + n.Flags.Length)..] : n.Raw);
+            Transform(n => Codec.SupportsFlag(n, '$') ? AlphaNodes.HeadFlags(n.Raw, Switch(n.Flags, enable)) : n.Raw);
         }
         else if (ToolSupports(tool, '$'))
         {
@@ -218,6 +218,7 @@ public partial class Studio
             }
         }
 #endif
+        if (DesignCommand(cmd)) return;
         if (cmd is Cmd.PathBreak or Cmd.PathMine or Cmd.SpinStar)
         {
             if (!full && ComposeSurface)
@@ -293,10 +294,11 @@ public partial class Studio
                 if (focus is { Slides.Count: > 0 } slide && selected.Count == 1 && ComposeSurface)
                 {
                     StartSlideEdit(slide, picked is { Branch: >= 0 } p && p.Note == slide ? p.Branch : 0);
-                    if (cmd != Cmd.EditSlide) RunSlideCommand(cmd);
+                    if (cmd != Cmd.EditSlide && session != null) RunSlideCommand(cmd);
                 }
                 break;
             case >= Cmd.Select and <= Cmd.TouchHold:
+                CloseExtensions();
                 tool = (int)cmd - (int)Cmd.Select;
                 selected.Clear();
                 pending.Clear();

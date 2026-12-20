@@ -14,6 +14,7 @@
     <Content Include="$(PkgSkiaSharp_NativeAssets_Linux)/THIRD-PARTY-NOTICES.txt" Link="SkiaSharp-NOTICES.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Shaders/*.fs" />
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
     <ProjectReference Include="../MaiEditor.Collaboration/MaiEditor.Collaboration.csproj" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />

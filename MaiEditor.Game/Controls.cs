@@ -34,7 +34,7 @@ public partial class Studio
 #endif
         bool preserve = true;
         var src = body;
-        foreach (var (n, _) in indices.Reverse())
+        foreach (var (n, _) in indices.OrderByDescending(p => p.n.Position))
         {
             string raw = edit(n);
             if (raw == n.Raw)
@@ -57,7 +57,7 @@ public partial class Studio
 #if !ANDROID
         if (InRoom)
         {
-            RoomNotes(raw.Split('/').Select(s => new NoteEdit(-1, s, when)), cfg.AutoSeek ? when : null, true);
+            RoomNotes(MajdataCore.NoteSlotParser.SplitTopLevel(raw).Select(s => new NoteEdit(-1, s, when)), cfg.AutoSeek ? when : null, true);
             return;
         }
 #endif
@@ -88,11 +88,16 @@ public partial class Studio
         }
 #endif
         string src = body;
-        if (move)
-            foreach (var n in group.OrderByDescending(n => n.Position))
-                src = Edits.Replace(src, n, "");
         double start = chart.Cells.FirstOrDefault()?.Time ?? 0;
-        src = Edits.InsertGroup(src, move ? new Codec().Parse(src, start) : chart, when, group);
+        if (move && group.Any(n => n.Stream != 0))
+            src = AlphaEditing.MoveGroup(src, chart, start, when, group);
+        else
+        {
+            if (move)
+                foreach (var n in group.OrderByDescending(n => n.Position))
+                    src = Edits.Replace(src, n, "");
+            src = Edits.InsertGroup(src, move ? new Codec().Parse(src, start) : chart, when, group);
+        }
         Commit(src);
         // 插入的词元在该时间格原有内容之前。即使与原件完全重叠，也始终选中新粘贴的副本。
         int index = 0;
@@ -214,6 +219,12 @@ public partial class Studio
         if (modal || welcome != null)
             return true;
         UpdateMouse(e);
+        if (designDrag != null) { Safe(() => MoveDesign(mouse)); return true; }
+        if (ExtensionDrag)
+        {
+            if (extensionHandle != null) Safe(ResizeExtension);
+            return true;
+        }
         if (drag == "brush")
         {
             SampleStroke();
@@ -239,6 +250,11 @@ public partial class Studio
         if (InRoom && mouse.Y >= H - 50 && mouse.X >= W - 340 - chatWidth && mouse.X < W - 340) return false;
         if (following != default && mouse.Y >= 40) following = default;
 #endif
+        if (designDrag != null)
+        {
+            if (e.Button == MouseButton.Right) EndDesignDrag(true);
+            return true;
+        }
         if (popup != null)
         {
             if (InPopup(mouse) || !chooser)
@@ -273,6 +289,12 @@ public partial class Studio
                 drag = "";
                 return true;
             }
+            if (DrawingExtension)
+            {
+                if (drag == "alpha-hold") ClearExtensionStroke();
+                else Safe(() => FinishExtension());
+                return true;
+            }
             if (pending.Active)
             {
                 Safe(FinishSlide);
@@ -285,6 +307,11 @@ public partial class Studio
                 return true;
             }
 #endif
+            if (page == 3 && mouse.Y >= NoteTracks.Top && mouse.Y < NoteTracks.Bottom)
+            {
+                Safe(DesignMenu);
+                return true;
+            }
             Safe(ContextMenuAtMouse);
             return true;
         }
@@ -319,7 +346,7 @@ public partial class Studio
             Seek((down.X - 150) * Duration / summaryW);
             return true;
         }
-        if (Over(NoteTracks.Gutter, 40, trackWidth, NoteTracks.Height))
+        if (Over(trackGutter, 40, trackWidth, NoteTracks.Height))
         {
             if (track.IsRunning)
                 Toggle();
@@ -330,6 +357,20 @@ public partial class Studio
                 return true;
             }
 #endif
+            if (page == 3)
+            {
+                if (!StartDesignDrag(mouse))
+                {
+                    if (!e.ShiftPressed) ClearEffects();
+                    drag = e.ShiftPressed ? "event-range" : "seek";
+                }
+                return true;
+            }
+            if (DrawingExtension)
+            {
+                BeginExtensionTrack();
+                return true;
+            }
             if (!BeginTimelineDrag(e.ControlPressed, e.AltPressed))
                 drag = e.ShiftPressed ? "range" : "seek";
             return true;
@@ -347,6 +388,13 @@ public partial class Studio
             if (ReviewEditing) review!.Old = false;
         }
 #endif
+        if (page == 3 && StartCoordinateDrag(mouse)) return true;
+        if (extensionShelf != null)
+        {
+            if (mouse.X >= 240 && mouse.X < W - 360 && mouse.Y >= NoteTracks.Bottom && mouse.Y < H - 50)
+                Safe(BeginExtension);
+            return true;
+        }
         if (!ComposeSurface || Vector2.Distance(centre, mouse) > R * 1.18f)
             return true;
 #if !ANDROID
@@ -400,6 +448,11 @@ public partial class Studio
         if (modal || welcome != null)
             return;
         UpdateMouse(e);
+        if (designDrag != null)
+        {
+            if (e.Button == MouseButton.Left) Safe(() => { MoveDesign(mouse); EndDesignDrag(); });
+            return;
+        }
         if (ObjectDrag)
         {
             if (e.Button == MouseButton.Left)
@@ -410,6 +463,11 @@ public partial class Studio
         {
             if (e.Button == MouseButton.Left)
                 Safe(EndStroke);
+            return;
+        }
+        if (ExtensionDrag)
+        {
+            if (e.Button == MouseButton.Left) Safe(EndExtension);
             return;
         }
         string op = drag;
@@ -436,6 +494,10 @@ public partial class Studio
             }
             switch (op)
             {
+                case "event-range":
+                    SetDesignSelection(designSelection.Concat(designHits.Where(h => h.Left <= Math.Max(down.X, mouse.X) && h.Right >= Math.Min(down.X, mouse.X) &&
+                        h.Y >= Math.Min(down.Y, mouse.Y) - 11 && h.Y <= Math.Max(down.Y, mouse.Y) + 11).Select(h => h.Clip.Token)));
+                    break;
                 case "range":
                     selected.Clear();
                     foreach (var n in chart.Notes.Where(n => Tx(n.Time) >= Math.Min(down.X, mouse.X) && Tx(n.Time) <= Math.Max(down.X, mouse.X)))
@@ -465,8 +527,13 @@ public partial class Studio
         }
         if (drag == "brush")
             return true;
-        if (modal || welcome != null || ObjectDrag)
+        if (modal || welcome != null || ObjectDrag || designDrag != null)
             return true;
+        if (page == 3 && mouse.Y < NoteTracks.Bottom && (mouse.X < trackGutter || e.ShiftPressed))
+        {
+            ScrollDesign(-Math.Sign(e.ScrollDelta.Y));
+            return true;
+        }
         if (session != null && !pending.Active)
         {
             if (mouse.X > W - 360)
@@ -478,7 +545,10 @@ public partial class Studio
         else if (brushMode && tool == 3 && ComposeSurface && pending.Complete && choices.Length > 1 && (mouse - centre).Length < R * 1.18f)
             CycleStroke(e.ScrollDelta.Y > 0 ? -1 : 1);
         else if (page == 2 && Over(16, 200 + extraY / 2, W - 528, 540))
-            pointScroll = Math.Clamp(pointScroll - Math.Sign(e.ScrollDelta.Y), 0, Math.Max(0, chart.Tempos.Count - 12));
+        {
+            if (eventsTab) eventScroll = Math.Clamp(eventScroll - Math.Sign(e.ScrollDelta.Y), 0, Math.Max(0, filteredEvents.Length - 12));
+            else pointScroll = Math.Clamp(pointScroll - Math.Sign(e.ScrollDelta.Y), 0, Math.Max(0, chart.Tempos.Count - 12));
+        }
         else
             Step(e.ScrollDelta.Y > 0 ^ cfg.InvertWheel ? -1 : 1);
         return true;
@@ -515,6 +585,11 @@ public partial class Studio
         if (welcome != null)
             return true;
         if (settings != null && !modal) return true;
+        if (designDrag != null)
+        {
+            if (e.Key == Key.Escape) EndDesignDrag(true);
+            return true;
+        }
         if (ObjectDrag)
         {
             if (e.Key == Key.Escape)
@@ -553,6 +628,16 @@ public partial class Studio
                 drag = "";
                 return;
             }
+            if (DrawingExtension)
+            {
+                if (e.Key is Key.Enter or Key.KeypadEnter) FinishExtension();
+                else if (e.Key == Key.BackSpace || cmd == Cmd.Undo) UndoExtensionPoint();
+                else if (e.Key == Key.Escape) ClearExtensionStroke();
+                else if (cmd is { } change && (change is Cmd.Mute or Cmd.PathBreak or Cmd.PathMine || flagCommands.ContainsKey(change)))
+                    RunCommand(change, e);
+                return;
+            }
+            if (extensionShelf != null && e.Key == Key.Escape) { CloseExtensions(); return; }
             if (pending.Active)
             {
                 if (e.Key is Key.Enter or Key.KeypadEnter)
@@ -575,6 +660,7 @@ public partial class Studio
             }
             if (e.Key == Key.Escape)
             {
+                if (page == 3 && designSelection.Count != 0 && !full) { ClearEffects(); return; }
 #if !ANDROID
                 if (!full && Reviewing && review!.Conversation != null) { FinishDiscussion(); return; }
 #endif

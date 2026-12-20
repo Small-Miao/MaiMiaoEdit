@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612200329_simai_alpha](2026-12/202612200329_simai_alpha/task.md) · Simai Alpha 可视化编辑、Design 事件轨、ViewX 预览判定与第三方致谢。
+
 - [202612200201_linux_actions](2026-12/202612200201_linux_actions/task.md) · Linux x64、ARM64 桌面构建、打包及启动检查。
 
 - [202612200112_framework_input](2026-12/202612200112_framework_input/task.md) · Windows 框架移除 OpenTabletDriver，保留系统输入与原版资源。

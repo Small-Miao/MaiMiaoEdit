@@ -68,11 +68,18 @@ public partial class Studio : osu.Framework.Game
         t.SetData(data);
         return t;
     }
+    static string SkinPath(string name)
+    {
+        string file = name + ".png";
+        string viewX = Path.Combine(AssetRoot, "Skin", "MajdataViewX", file);
+        return File.Exists(viewX) ? viewX : Path.Combine(AssetRoot, "Skin", file);
+    }
+
     Texture Skin(string name)
     {
         if (cache.TryGetValue(name, out var found))
             return found;
-        using var stream = File.OpenRead(Path.Combine(AssetRoot, "Skin", name + ".png"));
+        using var stream = File.OpenRead(SkinPath(name));
         return cache[name] = Load(stream);
     }
 #if WINDOWS
@@ -97,11 +104,12 @@ public partial class Studio : osu.Framework.Game
     {
         if (used == pool.Count)
         {
-            var s = new Sprite { Origin = Anchor.Centre, Depth = -used };
+            var s = new AlphaSprite { Origin = Anchor.Centre, Depth = -used };
             pool.Add(s);
             ui.Add(s);
         }
         var p = pool[used++];
+        ((AlphaSprite)p).ResetStyle();
         p.Scale = Vector2.One;
         p.Texture = tex;
         p.Size = new(Math.Max(.01f, w), Math.Max(.01f, h));
@@ -111,9 +119,9 @@ public partial class Studio : osu.Framework.Game
         p.Rotation = angle;
         return p;
     }
-    void Pic(string name, float x, float y, float w, float angle = 0, float opacity = 1, float height = 0, string tint = "FFFFFF")
+    void Pic(string name, float x, float y, float w, float angle = 0, float opacity = 1, float height = 0, string tint = "FFFFFF", Texture? custom = null)
     {
-        var t = Skin(name);
+        var t = custom ?? Skin(name);
         Draw(t, x, y, w, height == 0 ? w * t.Height / t.Width : height, tint, opacity, angle);
     }
     void Box(float x, float y, float w, float h, string color, float opacity = 1, float r = 0)

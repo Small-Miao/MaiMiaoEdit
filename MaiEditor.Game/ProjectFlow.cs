@@ -88,6 +88,7 @@ public partial class Studio
     {
         RequireOffline();
         ClearReview();
+        CloseExtensions();
         doc = next;
         chart = new();
         timingIndex = -1;

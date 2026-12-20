@@ -32,9 +32,9 @@ public partial class Studio
             d.Close();
         }
     }
-    void DurationDialog(Note? target, bool slide)
+    void DurationDialog(Note? target, bool slide, Action<string>? update = null, int spanIndex = 0)
     {
-        double time = target?.Time ?? (pending.Active ? pending.Time : Snap(Time));
+        double time = target?.Time ?? (DrawingExtension ? extensionTime : pending.Active ? pending.Time : Snap(Time));
         double beat = chart.At(time).Beat;
         double step = beat / divisor;
         string raw = target?.Raw ?? (slide ? $"1-5[{slideLength}]" : $"1h[{length}]");
@@ -47,7 +47,7 @@ public partial class Studio
             rows.Add((0, 0));
         var d = Popup(slide ? "Slide   /   时长属性" : "Hold   /   时长属性", 740, 512);
         var caption = d.Caption("", 30, 110, 19, bright, true);
-        int index = 0;
+        int index = Math.Clamp(spanIndex, 0, rows.Count - 1);
         bool grid = true, br = false;
         DialogField wait = null!, duration = null!;
         var hint = d.Caption("", 320, 377, 16, muted);
@@ -161,7 +161,7 @@ public partial class Studio
                 raw = SlideTiming.Change(note, branch, section, w, t, beat, divisor, grid, br);
             }
             else
-                raw = note.Raw.Split('[')[0] + "[" + (grid ? SlideTiming.Span(t, beat, divisor) : "#" + Number(t / 1000)) + "]";
+                raw = AlphaNodes.HoldSpan(note.Raw, grid ? SlideTiming.Span(t, beat, divisor) : "#" + Number(t / 1000));
             note = Codec.ParseNote(raw, 0, time, beat);
         }
         void Navigate(int delta)
@@ -173,7 +173,9 @@ public partial class Studio
         void Apply()
         {
             UpdateRow();
-            if (target != null)
+            if (update != null)
+                update(raw);
+            else if (target != null)
             {
                 if (target.Raw != raw)
                     ReplaceOne(target, raw);

@@ -1,6 +1,7 @@
 # 编辑器概览
 
 - [项目和操作](../project.md)
+- [Simai Alpha 编辑、预览与判定示例](Simai-Alpha.md)
 - [模块说明](modules/editor.md)
 - [架构和来源](arch.md)
 - [变更记录](../CHANGELOG.md)

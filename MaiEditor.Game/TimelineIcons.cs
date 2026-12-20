@@ -100,6 +100,14 @@ public partial class Studio
         }
     }
 
+    string DragDuration(double ms, double beat) => cfg.DragTimecode ? Stamp(ms) : $"{ms / beat:0.###} 拍";
+    string DragAt(double time, Chart? map = null)
+    {
+        if (cfg.DragTimecode) return Stamp(time);
+        var timing = (map ?? chart).At(time);
+        return $"第 {1 + (time - timing.Time) / timing.Beat:0.###} 拍";
+    }
+
     void DrawTimelineGhosts()
     {
         if (CanHoldTrack && grabbed is { } pressed && Clock.CurrentTime - pressedAt > 90)
@@ -128,10 +136,10 @@ public partial class Studio
             string title = slide == null ? "Hold" : note.Slides.Count > 1 ? $"分支 {dragBranch + 1}" : "Slide";
             if (drag == "slide-start")
                 title += " 等待";
-            info = $"{title}   {duration / chart.At(note.Time).Beat:0.###} 拍   ·   {duration:0.##} ms";
+            info = $"{title}   {DragDuration(duration, chart.At(note.Time).Beat)}";
         }
         else
-            info = drag == "move" ? $"{dragGhosts.Count} 个物件    →    {Stamp(moveTarget)}" : $"{note.Kind}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
+            info = drag == "move" ? $"{dragGhosts.Count} 个物件    →    {DragAt(moveTarget)}" : $"{note.Kind}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
         float left = Math.Clamp(mouse.X, NoteTracks.Gutter + 118, timelineW - 118);
         float top = mouse.Y < 108 ? mouse.Y + 35 : mouse.Y - 35;
         top = Math.Clamp(top, 58, NoteTracks.Bottom - 16);
@@ -153,7 +161,7 @@ public partial class Studio
             : !valid ? T("移回时间轴继续，松开取消", "Release outside to cancel", "範囲外で離すとキャンセル")
             : from == dropLane ? T("已锁定时间，上下拖动换轨", "Drag vertically to change lane", "上下にドラッグしてレーン移動")
             : T($"{from} 轨  →  {dropLane} 轨", $"Lane {from}  →  {dropLane}", $"レーン {from}  →  {dropLane}") + "    ·    " +
-                (dragGhosts.Count > 1 ? T($"{dragGhosts.Count} 个物件", $"{dragGhosts.Count} notes", $"{dragGhosts.Count} 個") : Stamp(source.Time));
+                (dragGhosts.Count > 1 ? T($"{dragGhosts.Count} 个物件", $"{dragGhosts.Count} notes", $"{dragGhosts.Count} 個") : DragAt(source.Time));
         float left = x + 248 < timelineW ? x + 20 : x - 248;
         float top = Math.Clamp(y - 14, NoteTracks.Top, NoteTracks.Bottom - 28);
         Box(left, top, 228, 28, ink, .97f, 6);
@@ -251,7 +259,7 @@ public partial class Studio
             return;
         if (!ghost)
             timelineHits.Add((n, x, y, size));
-        else if (drag is "move" or "lane" or "track")
+        else if (drag is "move" or "lane" or "track" || ReferenceEquals(n, extensionPreview))
         {
             Dot(x, y, size * .68f, cyan, .24f);
             if (n.Touch) DrawTouchIcon(n, new(x, y), size, .85f);

@@ -20,6 +20,12 @@ if (args.FirstOrDefault() == "--room-load")
     await RoomLoad.Run(args.Length > 1 ? int.Parse(args[1]) : 1800);
     return;
 }
+AlphaTests.Run(Check);
+if (args.Contains("--alpha"))
+{
+    Console.WriteLine($"Alpha 测试通过 {passed} 项断言");
+    return;
+}
 PackageTests.Run(Check);
 if (args.Contains("--package"))
 {

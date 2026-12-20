@@ -99,7 +99,7 @@ public partial class Studio
     }
     void UpdatePicks()
     {
-        if (drag != "" || Playing || pending.Active || session != null)
+        if (drag != "" || Playing || DrawingExtension || pending.Active || session != null)
         {
             if (!ObjectDrag)
                 ResetPicks();

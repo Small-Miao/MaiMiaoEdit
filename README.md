@@ -14,13 +14,25 @@
 [![Android ARM64 测试版](https://img.shields.io/badge/Android-ARM64%20Beta-23875b?style=flat-square)](helloagents/wiki/Android.md)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-585d70?style=flat-square)](LICENSE)
 
-[下载桌面版](#下载自动构建) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
+[下载桌面版](#下载自动构建) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [Simai Alpha](helloagents/wiki/Simai-Alpha.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
 
 </div>
 
 ![在 Compose 中依次点选 A1、B2、C，预览通往 A5 的 Z 形 Slide](helloagents/wiki/images/slide-preview.png)
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
+
+## 桌面开发版 · Simai Alpha
+
+**按拍编排字幕、镜头和判定显示。** 在 Design 左侧点选事件，拖动上方片段调时间，直接拖画面里的字幕改位置。按住 <kbd>Shift</kbd> 可多选，右键可复制、剪切、粘贴和删除。
+
+![Design 的独立事件轨与右键菜单](helloagents/wiki/images/alpha-timeline.png)
+
+- **Compose → 扩展物件**　在圆盘点出 D 键、Touch Slide、SlideCode 和绕圆轨迹，拖动手柄改时长。
+- **Timing → 谱面事件**　管理变速、物件规则和片段标记。点击下方进度条的色点可跳到对应事件。
+- **Design 和 F5**　预览判定贴图、Hit 特效、连击和达成率。四组显示可通过 Alpha 分别控制，物件编辑区始终隐藏判定。
+
+[打开操作指南与可粘贴谱例](helloagents/wiki/Simai-Alpha.md) · [查看参考版本](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915)
 
 ## Windows 0.12.0 新功能
 
@@ -170,10 +182,12 @@ dotnet publish "MaiEditor.Android/MaiEditor.Android.csproj" -c Release -o "publi
 
 ## 许可与致谢
 
-MaiEditor 的原创代码采用 [GNU GPL v3.0 only](LICENSE)。仓库保留各上游项目的版权与许可声明。
+MaiEditor 的原创代码采用 [GNU GPL v3.0 only](LICENSE)。仓库保留各上游项目的版权与许可声明。桌面版可在 **起始页 → 第三方致谢** 查看来源、复制仓库链接与阅读完整声明。
 
 - [osu!](https://github.com/ppy/osu) 和 [osu!framework](https://github.com/ppy/osu-framework) 提供界面、交互和框架基础。移植的 osu! 编辑器代码保留 [MIT 声明](MaiEditor.Resources/OSU-LICENCE.txt)。
 - [MajdataView](https://github.com/LingFeng-bbben/MajdataView) 提供滑轨几何数据的来源。仓库保留了[提取脚本](tools/ReadSlideGeometry.ps1)与[原始许可](MaiEditor.Resources/MajdataView-LICENSE.txt)。音效时序参考 [MajdataEdit](https://github.com/LingFeng-bbben/MajdataEdit)。
+- [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供 Simai Alpha 的语法、时间曲线与路径计算代码。移植说明见[第三方来源](MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
+- 判定贴图、Hit 动画和烟花移植自 [re-poem/MajdataViewX](https://github.com/re-poem/MajdataViewX) 的[固定版本 Skin](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin)与特效实现。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花特效原作者为青山散人。
 - 贴图、音效、角色图标、字体和第三方资源的权利归各自权利人。代码许可不另行授予这些素材的使用权，详见[第三方说明](MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
 
 本项目为独立的社区谱面编辑工具，与 SEGA 无隶属关系。

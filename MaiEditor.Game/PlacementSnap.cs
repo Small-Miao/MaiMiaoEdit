@@ -22,14 +22,19 @@ public partial class Studio
         var start = holdStart;
         holdStart = null;
         double time = start?.Time ?? Snap(Time);
-        if (tool == 2 && Vector2.Distance(mouse, down) > 5 && PlacementSnap(mouse) is { } end && Math.Abs(time - end.Time) > .001)
+        var (from, duration) = HoldSpanAt(time, mouse, dx);
+        Place(down, duration, from);
+    }
+
+    (double Start, string? Span) HoldSpanAt(double time, Vector2 point, float dx)
+    {
+        if (tool == 2 && Vector2.Distance(mouse, down) > 5 && PlacementSnap(point) is { } end && Math.Abs(time - end.Time) > .001)
         {
             double from = Math.Min(time, end.Time);
-            Place(down, SlideTiming.Span(Math.Abs(time - end.Time), chart.At(from).Beat, divisor), from);
-            return;
+            return (from, SlideTiming.Span(Math.Abs(time - end.Time), chart.At(from).Beat, divisor));
         }
         int count = Math.Max(1, (int)Math.Round(dx * zoom / trackWidth / chart.At(time).Beat * divisor));
-        Place(down, dx > 5 ? $"{4 * divisor}:{count}" : null, time);
+        return (time, dx > 5 ? $"{4 * divisor}:{count}" : null);
     }
     void DrawPlacementSnap()
     {
@@ -49,6 +54,6 @@ public partial class Studio
         else
             Pic("tap", point.X, point.Y, R * .21f, 0, .72f);
         Box(centre.X - 117, NoteTracks.Bottom + 10, 234, 33, ink, .94f, 7);
-        Label($"吸附   {lane}     {Stamp(hit.Time)}", centre.X, NoteTracks.Bottom + 26, 16, cyan, true, true);
+        Label($"吸附   {lane}     {DragAt(hit.Time)}", centre.X, NoteTracks.Bottom + 26, 16, cyan, true, true);
     }
 }

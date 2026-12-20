@@ -37,7 +37,7 @@ public partial class Studio
     Container? popup;
     readonly List<Box> rowBackgrounds = [];
     readonly List<Option> menuItems = [];
-    int menuOffset, menuIndex = -1;
+    int popupPage, menuOffset, menuIndex = -1;
     bool chooser;
     Vector2 popupAnchor, menuMouse;
     string menuTitle = "";
@@ -64,6 +64,7 @@ public partial class Studio
             Toggle();
         chooser = hover;
         menuExtend = false;
+        popupPage = page;
         popupAnchor = p;
         menuMouse = mouse;
         menuTitle = titleText;
@@ -205,7 +206,7 @@ public partial class Studio
     }
     void UpdatePopup()
     {
-        if (modal || full || settings != null || (page != 1
+        if (modal || full || settings != null || popup != null && popupPage != page || (page is not (1 or 3)
 #if !ANDROID
             && !Reviewing
 #endif

@@ -1,0 +1,276 @@
+using osuTK.Input;
+
+namespace MaiEditor;
+
+public partial class Studio
+{
+    readonly List<AlphaToken> designSelection = [];
+    AlphaToken[] copiedEffects = [];
+    bool ShiftDown => GetContainingInputManager()?.CurrentState.Keyboard is { } kb &&
+        (kb.Keys.IsPressed(Key.ShiftLeft) || kb.Keys.IsPressed(Key.ShiftRight));
+
+    void SetDesignSelection(IEnumerable<AlphaToken> selectedEvents, bool reveal = false)
+    {
+        var next = selectedEvents.DistinctBy(t => t.Position).OrderBy(t => t.Time).ThenBy(t => t.Position).ToArray();
+        designSelection.Clear();
+        designSelection.AddRange(next);
+        designShelf?.SelectEffect(reveal);
+    }
+
+    void InspectDesign(AlphaToken token, bool extend = false)
+    {
+        if (page != 3 || modal) return;
+        if (Playing) Toggle();
+        if (!extend) SetDesignSelection([token], true);
+        else SetDesignSelection(designSelection.Contains(token) ? designSelection.Where(e => e != token) : [.. designSelection, token]);
+    }
+
+    void AddEffect(string name, string initial, double? at = null)
+    {
+        if (chart.Errors.Count > 0) { ShowEditorAt(chart.Errors[0].Position); return; }
+        if (Playing) Toggle();
+        double time = at ?? Snap(Time);
+        if (name == "TEXT" && chart.Alpha != null)
+        {
+            var occupied = chart.Alpha.Captions.Where(c => c.time * 1000 <= time &&
+                (c.duration < 0 || (c.time + c.duration) * 1000 > time) && c.text.Length > 0).Select(c => c.index).ToHashSet();
+            int free = 0;
+            while (occupied.Contains(free)) free++;
+            var field = AlphaArgument.Parse(initial).FirstOrDefault(a => a.Label == "图层");
+            if (field != null) initial = field.Replace(initial, free.ToString());
+        }
+        string text = AlphaEditing.Write(body, chart, time, 0, initial);
+        CommitDesign(text, [(initial, time, 0)]);
+    }
+
+    void CommitDesign(string text, IEnumerable<(string Raw, double Time, int Stream)> wanted)
+    {
+        var remember = wanted.ToArray();
+        var map = new Codec().Parse(text, (double)doc.FirstMilliseconds(doc.Level));
+        if (map.Errors.Count != 0) throw new FormatException(map.Errors[0].Message);
+        var candidates = map.Alpha?.Tokens.Where(AlphaClip.IsDesignEvent).ToList() ?? [];
+        var keep = new List<AlphaToken>();
+        foreach (var (raw, time, stream) in remember.Reverse())
+        {
+            int i = candidates.FindLastIndex(t => t.Raw == raw && t.Stream == stream && Math.Abs(t.Time - time) < .01);
+            if (i < 0) throw new FormatException("在目标拍格找不到事件");
+            keep.Add(candidates[i]);
+            candidates.RemoveAt(i);
+        }
+        if (text != body) Commit(text);
+        if (text == body) SetDesignSelection(keep, true);
+    }
+
+    void ClearEffects() => SetDesignSelection([]);
+
+    // 媒体的起止必须一起平移或删除。若结束点本身也被选中，只处理一次。
+    AlphaToken[] WithMediaEnds(IEnumerable<AlphaToken> selection)
+    {
+        var active = selection.ToHashSet();
+        foreach (var clip in designRowsCache.SelectMany(r => r.Clips))
+            if (clip.Stop != null && active.Contains(clip.Token)) active.Add(clip.Stop);
+        return active.OrderBy(t => t.Position).ToArray();
+    }
+
+    void DeleteEffects()
+    {
+        if (designSelection.Count == 0) return;
+        var events = WithMediaEnds(designSelection);
+        string text = AlphaEditing.EditEvents(body, chart, (double)doc.FirstMilliseconds(doc.Level), events, remove: true);
+        CommitDesign(text, []);
+    }
+
+    void CopyDesignTo(AlphaToken[] items, double start)
+    {
+        if (items.Length == 0) return;
+        double delta = start - items.Min(t => t.Time);
+        double first = (double)doc.FirstMilliseconds(doc.Level);
+        var updated = AlphaEditing.PasteEvents(body, chart, first, items, delta);
+        CommitDesign(updated, items.Select(t => (t.Raw, t.Time + delta, t.Stream)));
+    }
+
+    void DesignMenu()
+    {
+        if (full || modal || designShelf == null || mouse.X >= timelineW || designDrag != null) return;
+        if (Playing) Toggle();
+        var hit = DesignHitAt(mouse);
+        double at = mouse.X < trackGutter ? Snap(Time) : Snap(Ms(mouse.X));
+        Option paste = new("粘贴到此拍", copiedEffects.Length > 0 ? () => CopyDesignTo(copiedEffects, at) : null, Shortcut(Cmd.Paste));
+        if (hit.Clip != null)
+        {
+            var t = hit.Clip.Token;
+            if (!designSelection.Contains(t)) InspectDesign(t, ShiftDown);
+            string title = designSelection.Count == 1 ? AlphaWorkbench.NameOf(t.Name) : $"已选 {designSelection.Count} 个事件";
+            ShowPopup(title, [
+                CommandOption(Cmd.Cut, "剪切"),
+                CommandOption(Cmd.Copy, "复制"),
+                paste,
+                CommandOption(Cmd.Duplicate, "复制一份"),
+                new("定位到开头", () => Seek(t.Time)),
+                CommandOption(Cmd.Delete, "删除", danger: true)
+            ], mouse);
+            return;
+        }
+
+        int i = designOffset + (int)(mouse.Y - NoteTracks.Top) / designHeight;
+        var row = designRowsCache.ElementAtOrDefault(i);
+        var options = new List<Option> { paste };
+        if (row != null)
+            options.Add(new("添加" + AlphaWorkbench.NameOf(row.Type),
+                () => ShowAlpha(at: at, category: AlphaWorkbench.GroupOf(row.Type), effect: row.Type)));
+        options.Add(new("定位到此拍", () => Seek(at)));
+        if (row?.Clips.Length > 0)
+            options.Add(new("选择此轨事件", () => SetDesignSelection(row.Clips.Select(c => c.Token))));
+        options.Add(CommandOption(Cmd.All, "全选事件", designRowsCache.Any(r => r.Clips.Length > 0)));
+        if (designSelection.Count > 0) options.Add(new("取消选择", ClearEffects));
+        ShowPopup(row?.Name ?? "事件", options, mouse);
+    }
+
+    bool DesignCommand(Cmd cmd)
+    {
+        if (page != 3 || full || modal) return false;
+        switch (cmd)
+        {
+            case Cmd.All:
+                SetDesignSelection(chart.Alpha?.Tokens.Where(AlphaClip.IsDesignEvent) ?? []);
+                return true;
+            case Cmd.Delete: DeleteEffects(); return true;
+            case Cmd.Cut:
+            case Cmd.Copy:
+                if (designSelection.Count == 0) return true;
+                copiedEffects = WithMediaEnds(designSelection);
+                if (cmd == Cmd.Cut) DeleteEffects();
+                return true;
+            case Cmd.Paste: CopyDesignTo(copiedEffects, Snap(Time)); return true;
+            case Cmd.Duplicate:
+                if (designSelection.Count > 0)
+                {
+                    var selectedEvents = WithMediaEnds(designSelection);
+                    // 紧接已选片段的末尾，避免长字幕的副本遮掉原字幕。瞬时事件至少间隔一格。
+                    var selectedSet = selectedEvents.ToHashSet();
+                    double last = selectedEvents.Max(t => t.Time);
+                    double end = designRowsCache.SelectMany(r => r.Clips).Where(c => selectedSet.Contains(c.Token))
+                        .Select(c => c.End).DefaultIfEmpty(last).Max();
+                    var tempo = chart.At(end);
+                    double step = tempo.Beat / divisor;
+                    double next = tempo.Time + Math.Ceiling((end - tempo.Time) / step - .00001) * step;
+                    if (next <= last + .00001) next += step;
+                    CopyDesignTo(selectedEvents, next);
+                }
+                return true;
+            case Cmd.MoveHere:
+                if (designSelection.Count > 0)
+                {
+                    double delta = Snap(Time) - designSelection.Min(t => t.Time);
+                    var text = AlphaEditing.EditEvents(body, chart, (double)doc.FirstMilliseconds(doc.Level),
+                        WithMediaEnds(designSelection), delta);
+                    CommitDesign(text, designSelection.Select(t => (t.Raw, t.Time + delta, t.Stream)));
+                }
+                return true;
+            case Cmd.Mirror or Cmd.Flip or Cmd.Left45 or Cmd.Right45 or Cmd.EditSlide or Cmd.Append or Cmd.Split or Cmd.NewBranch:
+                return true;
+            default: return false;
+        }
+    }
+
+    sealed partial class AlphaWorkbench
+    {
+        public void AddEffect(int category, string? name, double? at = null)
+        {
+            var item = items.First(e => e.Group == category && (name == null || name == e.Name));
+            app.AddEffect(item.Name, item.Variants[0], at);
+        }
+
+        public void SelectEffect(bool reveal)
+        {
+            if (token != app.designSelection.FirstOrDefault() && !changingMode) modeValues.Clear();
+            original = app.chart;
+            source = app.body;
+            first = (double)app.doc.FirstMilliseconds(app.doc.Level);
+            firstEvent = -1;
+            token = app.designSelection.Count == 1 ? app.designSelection[0] : null;
+            // 已提交的操作沿用编辑器撤销栈，右侧只显示当前所选的实际原文。
+            hint = "";
+            changing = false;
+            bar = null;
+            sliderPending = null;
+            dialog.Status.Text = "";
+            preview = null;
+            if (token == null)
+            {
+                title = raw = "";
+                Library();
+                if (app.designSelection.Count > 1) MultipleEffects();
+                else RefreshShelf();
+                return;
+            }
+            if (reveal && group != GroupOf(token.Name))
+            {
+                group = app.designGroup = GroupOf(token.Name);
+                offset = 0;
+                search = "";
+            }
+            if (reveal)
+            {
+                int at = Array.FindIndex(items.Where(e => e.Group == group).ToArray(), e => e.Name == token.Name);
+                if (at >= 0 && (at < offset || at >= offset + 11)) offset = Math.Max(0, at - 5);
+            }
+            time = token.Time;
+            stream = token.Stream;
+            if (title != token.Name || examples.Length == 0)
+            {
+                page = current = 0;
+                examples = Templates(token.Command!);
+            }
+            title = token.Name;
+            raw = token.Raw;
+            if (examples.Length == 0) examples = [raw];
+            variant = Math.Max(0, Array.IndexOf(examples, raw));
+            preview = source;
+            isNote = false;
+            Library();
+            Properties();
+        }
+
+        void MultipleEffects()
+        {
+            right.Clear();
+            right.Add(Block(0, 0, 360, app.workHeight, panel));
+            right.Add(Block(0, 0, 360, 61, "2C3935"));
+            var selectedEvents = app.designSelection;
+            Text(right, "已选事件    " + selectedEvents.Count, 18, 30, 22, cyan, true);
+            ActionButton(right, "取消选择", 237, 12, 108, 38, app.ClearEffects, muted);
+            Text(right, Stamp(selectedEvents[0].Time) + "   –   " + Stamp(selectedEvents[^1].Time), 18, 92, 18, muted, true);
+            int row = 0;
+            foreach (var e in selectedEvents.Take(9))
+            {
+                string color = EventColour(e);
+                int y = 127 + row++ * 47;
+                ActionButton(right, "", 16, y, 326, 41, () => app.InspectDesign(e, app.ShiftDown), color, true);
+                Text(right, NameOf(e.Name), 30, y + 20, 17, color, true, 174);
+                Text(right, Stamp(e.Time), 226, y + 20, 16, bright);
+            }
+            if (selectedEvents.Count > row) Text(right, "+ " + (selectedEvents.Count - row), 18, 565, 16, muted);
+            ActionButton(right, "复制", 16, 593, 105, 40, () => app.DesignCommand(Cmd.Copy), cyan, true);
+            ActionButton(right, "移至当前拍", 128, 593, 111, 40, () => app.DesignCommand(Cmd.MoveHere), cyan, true);
+            ActionButton(right, "删除", 246, 593, 96, 40, app.DeleteEffects, warning, true);
+            Solid(right, "取消选择   Esc", 16, 667, 326, 43, app.ClearEffects);
+        }
+
+        void CommitFieldEdit()
+        {
+            if (token == null || app.body != source) throw new FormatException("事件已更新，请重新选择");
+            if (raw == "") { app.DeleteEffects(); return; }
+            try
+            {
+                string updated = AlphaEditing.Write(source, original, time, stream, raw, token);
+                app.CommitDesign(updated, [(raw, time, stream)]);
+            }
+            catch
+            {
+                SelectEffect(false);
+                throw;
+            }
+        }
+    }
+}

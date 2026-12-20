@@ -97,6 +97,12 @@ public partial class Studio
                 footer.Add(Text("Android  ·  横屏", 590, 37, 17, muted));
             else
                 Tip("切换全屏", Cmd.Window, 590, 240);
+#if !ANDROID
+            footer.Add(new QuietAction("第三方致谢", 846, 15, 162, 44, () =>
+            {
+                if (app.welcome == this && opening == null) app.Safe(app.ShowCredits);
+            }, FontAwesome.Solid.Heart, muted, 17));
+#endif
             RefreshKeys();
             if (!studio.smoke && File.Exists(recovery))
                 footer.Add(new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(230, 44), Child = ActionButton("恢复上次编辑", 0, 0, 192, 44, studio.Recover) });

@@ -45,7 +45,9 @@ public static class SlideTiming
             return note.Raw;
         var paths = note.Raw.Split('*');
         var path = paths[branch];
-        int start = path.IndexOf('[') + 1, end = path.IndexOf(']', start);
+        var timing = AlphaNodes.Read(path).FirstOrDefault(p => p.Kind == AlphaPart.Duration);
+        if (timing.Value == null) throw new FormatException("未找到轨迹时长");
+        int start = timing.Start, end = timing.End;
         var duration = path[start..end].Split("##")[^1].TrimStart('#');
         string prefix = Number(delay / 1000) + "##";
         if (Math.Abs(delay - beat) < .00001 && !duration.Contains('#'))
@@ -64,7 +66,7 @@ public static class SlideTiming
             section = 0;
         int index = 0;
         // 第一组时值负责整条分支的等待。更改后续段时保留其他段的原始写法。
-        var path = Regex.Replace(paths[branch], @"\[([^\]]+)\]", m =>
+        var path = Regex.Replace(paths[branch], @"(?<!~)\[([^\]]+)\]", m =>
         {
             int i = index++;
             bool adjustDelay = i == 0 && Math.Abs(delay - slide.Delay) > .00001;
@@ -86,10 +88,11 @@ public static class SlideTiming
                 value = Number(delay / 1000) + "##" + value.TrimStart('#');
             return "[" + value + "]";
         });
-        if (br != slide.Break)
+        if (br != slide.Break && !Codec.Extended(note.Raw))
             path = br ? path + "b" : Regex.Replace(path, @"(?<=[1-8\]m])b+(?=m*(?:\[|$))", "");
         paths[branch] = path;
         var result = string.Join("*", paths);
+        if (br != slide.Break && Codec.Extended(note.Raw)) result = AlphaNodes.PathFlag(result, branch, 'b', br);
         Codec.ParseNote(result, 0, note.Time, beat);
         return result;
     }

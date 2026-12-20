@@ -43,6 +43,9 @@ public partial class Studio
             return dependencies;
         }
         public readonly Container Card;
+        public readonly Fill Dim;
+        public Action<MouseButton, Vector2>? Point;
+        public Action<Vector2>? Motion, Release;
         public readonly OsuSpriteText Status;
         Drawable? pendingFocus;
         public Drawable? InitialFocus
@@ -67,10 +70,15 @@ public partial class Studio
         public Action? Closed;
         public Action? RefreshPanel;
         public bool LiveRoom;
-        public bool Current => owner.dialogs.TryPeek(out var top) && top == this;
-        protected override bool BlockPositionalInput => true;
-        protected override bool BlockNonPositionalInput => true;
-        protected override bool BlockScrollInput => true;
+        public bool Docked;
+        public Action<bool>? Drawers;
+        public bool Current => Docked ? !owner.modal && State.Value == Visibility.Visible :
+            owner.dialogs.TryPeek(out var top) && top == this;
+        protected override bool BlockPositionalInput => !Docked;
+        protected override bool BlockNonPositionalInput => !Docked;
+        protected override bool BlockScrollInput => !Docked;
+        bool InDrawer => owner.mouse.Y >= NoteTracks.Bottom && owner.mouse.Y < owner.H - 50 &&
+                         (owner.mouse.X < 240 || owner.mouse.X >= owner.W - 360);
 
         public EditorDialog(Studio studio, string? heading, int width, int height, IconUsage? symbol = null)
         {
@@ -82,7 +90,7 @@ public partial class Studio
             Depth = -100 - studio.dialogs.Count;
             Card = new Container { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new(width, height), Masking = true, CornerRadius = 18 };
             Children = [
-                new Fill { RelativeSizeAxes = Axes.Both, Colour = Color4.Black, Alpha = .62f },
+                Dim = new Fill { RelativeSizeAxes = Axes.Both, Colour = Color4.Black, Alpha = .62f },
                 Card
             ];
             if (heading != null)
@@ -166,7 +174,7 @@ public partial class Studio
             if (!Current)
                 return;
             GetContainingFocusManager()?.ChangeFocus(null);
-            owner.dialogs.Pop();
+            if (!Docked) owner.dialogs.Pop();
             Hide();
             Expire();
             Closed?.Invoke();
@@ -175,18 +183,47 @@ public partial class Studio
         }
         protected override void PopIn()
         {
+            if (Drawers != null) { Drawers(true); return; }
             this.FadeInFromZero(150, Easing.OutQuint);
             Card.ScaleTo(.94f).ScaleTo(1, 340, Easing.OutElasticHalf);
         }
-        protected override void PopOut() => this.FadeOut(90, Easing.OutQuint);
+        protected override void PopOut()
+        {
+            if (Drawers != null) Drawers(false);
+            else this.FadeOut(90, Easing.OutQuint);
+        }
+        protected override bool OnMouseDown(MouseDownEvent e)
+        {
+            if (Docked) { owner.UpdateMouse(e); return InDrawer; }
+            if (Point == null) return base.OnMouseDown(e);
+            owner.UpdateMouse(e);
+            Run(() => Point(e.Button, owner.mouse));
+            return true;
+        }
+        protected override bool OnMouseMove(MouseMoveEvent e)
+        {
+            if (Motion == null) return base.OnMouseMove(e);
+            owner.UpdateMouse(e);
+            Run(() => Motion(owner.mouse));
+            return false;
+        }
+        protected override void OnMouseUp(MouseUpEvent e)
+        {
+            if (Release == null || e.Button != MouseButton.Left) return;
+            owner.UpdateMouse(e);
+            Run(() => Release(owner.mouse));
+        }
         protected override bool OnScroll(ScrollEvent e)
         {
+            owner.UpdateMouse(e);
+            if (Docked && !InDrawer) return false;
             if (Scroll != null)
                 Run(() => Scroll(-Math.Sign(e.ScrollDelta.Y)));
             return true;
         }
         protected override bool OnKeyDown(KeyDownEvent e)
         {
+            if (Docked) return false;
             if (!e.Repeat && e.Key == Key.Escape)
                 Run(Back ?? Close);
             else if (!e.Repeat && e.Key is Key.Enter or Key.KeypadEnter && Submit != null)
@@ -318,7 +355,7 @@ public partial class Studio
             return true;
         }
 #endif
-        bool drafting = session?.Changed == true || pending.Complete;
+        bool drafting = DrawingExtension || session?.Changed == true || pending.Complete || alphaDesk?.CanApply == true;
 #if !ANDROID
         if (ReviewDirty && !smoke && !exitConfirmed)
         {

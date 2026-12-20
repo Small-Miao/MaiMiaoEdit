@@ -79,7 +79,7 @@ public partial class Studio
 
     int TouchDragTarget()
     {
-        var sensor = SensorAt(mouse);
+        var sensor = SensorAt(AlphaLocal(mouse));
         return sensor.Zone[0] * 10 + sensor.Lane;
     }
 
@@ -88,9 +88,9 @@ public partial class Studio
         if (drag == "track")
             return Edits.Transform(n.Raw, dropLane - NoteTracks.Lane(grabbed!), false);
         if (!grabbed!.Touch)
-            return Edits.Transform(n.Raw, Lane(mouse) - grabbed.Lane, false);
-        var z = SensorAt(mouse);
-        return n.Touch ? Regex.Replace(n.Raw, @"^[ABCDE]\d?", z.Zone + (z.Lane == 0 ? "" : z.Lane)) : n.Raw;
+            return Edits.Transform(n.Raw, (grabbed.DKey ? HalfLane(AlphaLocal(mouse)) : Lane(AlphaLocal(mouse))) - grabbed.Lane, false);
+        var z = SensorAt(AlphaLocal(mouse));
+        return n.Touch ? Regex.Replace(n.Raw, @"^(?<noise>[Xx]?)[ABCDE]\d?", m => m.Groups["noise"].Value + z.Zone + (z.Lane == 0 ? "" : z.Lane)) : n.Raw;
     }
 
     // 预览和提交共用同一份吸附结果，仅松手时改动文档。
@@ -134,7 +134,7 @@ public partial class Studio
             "move" => Snap(moveStart + delta),
             "track" => dropLane,
             "lane" when n.Touch => TouchDragTarget(),
-            "lane" => Lane(mouse),
+            "lane" => n.DKey ? HalfLane(AlphaLocal(mouse)) : Lane(AlphaLocal(mouse)),
             "tail" => Snap(n.End + delta),
             "slide-start" => SlideTiming.SnapDelay(n.Slides[dragBranch], delta, beat, divisor),
             _ => SlideTiming.SnapTail(n.Slides[dragBranch], delta, beat, divisor)
@@ -163,7 +163,7 @@ public partial class Studio
                 double time = moveTarget + source.Time - moveStart;
                 var preview = Codec.ParseNote(source.Raw, source.Position, time, chart.At(time).Beat);
                 preview.Speed = source.Speed;
-                dragGhosts.Add(preview);
+                dragGhosts.Add(preview with { Stream = source.Stream, StreamEach = source.StreamEach });
             }
             return;
         }
@@ -177,7 +177,7 @@ public partial class Studio
                     continue;
                 var preview = Codec.ParseNote(LaneRaw(source), source.Position, source.Time, chart.At(source.Time).Beat);
                 preview.Speed = source.Speed;
-                dragGhosts.Add(preview);
+                dragGhosts.Add(preview with { Stream = source.Stream, StreamEach = source.StreamEach });
             }
             return;
         }
@@ -191,7 +191,7 @@ public partial class Studio
             double length = target - n.Time;
             if (length <= 0 || Math.Abs(length - n.Hold) < .00001)
                 return;
-            raw = n.Raw.Split('[')[0] + "[" + SlideTiming.Span(length, beat, divisor) + "]";
+            raw = AlphaNodes.HoldSpan(n.Raw, SlideTiming.Span(length, beat, divisor));
         }
         if (raw == n.Raw)
             return;
@@ -254,7 +254,7 @@ public partial class Studio
             bool anchor = drag == "track" && n.Position == grabbed?.Position;
             if (popup == null && drag != "lane" && !anchor && (now > n.End + 320 || n.Time - now > Lead(n, cfg)))
                 continue;
-            Vector2 At(double t) => KeyAt(n.Lane, n.Zone, n.Touch ? 1 : (float)Math.Clamp(1 + (now - t) * Speed(n, cfg) / 4800, 1.225 / 4.8, 1));
+            Vector2 At(double t) => AlphaPoint(n, n.Touch ? n.Alpha?.touchRadius ?? 0 : (float)Math.Clamp(4.8 + (now - t) * Speed(n, cfg) / 1000, 1.225, 4.8));
             var head = At(n.Time);
             if (n.IsHold && !n.Touch)
                 HoldBody("hold", head, At(n.End), R * .23f, .55f);

@@ -14,7 +14,7 @@ public partial class Studio
     {
         string key = "review-edge/" + name;
         if (cache.TryGetValue(key, out var found)) return found;
-        using var image = SixLabors.ImageSharp.Image.Load<Rgba32>(Path.Combine(AssetRoot, "Skin", name + ".png"));
+        using var image = SixLabors.ImageSharp.Image.Load<Rgba32>(SkinPath(name));
         int w = image.Width + borderPixels * 2, h = image.Height + borderPixels * 2;
         var pixels = new Rgba32[image.Width * image.Height];
         image.CopyPixelDataTo(pixels);

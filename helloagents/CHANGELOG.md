@@ -2,6 +2,16 @@
 
 ## 尚未发布
 
+### 桌面版 · Simai Alpha
+
+- 新增 [Simai Alpha 编辑与预览](wiki/Simai-Alpha.md)，按 MajdataViewAlpha 82573f7 接入 56 类指令、主副音符流、扩展物件、变速曲线及演出媒体。
+- Compose 提供 12 种扩展工具。点选、拖动、逐点撤回与拍格吸附生成物件参数，可重新编辑已有节点。属性栏收起多余提示，文本编辑保留 Ctrl + T。
+- Design 改为双侧事件工具和独立时间轴。点击即添加，可拖动时长、字幕和位移，支持 Shift 多选、批量移动、右键复制、剪切、粘贴和删除。状态开关可直接切换，内外侧暗度使用数值。
+- Timing 增加谱面事件表和片段试听，下方进度条增加事件色点。背景文件移到 Setup，播放外观和拖动提示单位由设置管理。
+- 按 [re-poem/MajdataViewX 9c7100c](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin) 移植命中、Break 闪层、长按、触摸、烟花和 Slide 末端判定。感谢 [minepig](https://github.com/Minepig)、MajdataViewX 团队及烟花作者青山散人。
+- 起始页新增「第三方致谢」，可以复制上游仓库链接、阅读和复制随程序分发的完整声明。
+- 新增预览判定设置。Design 与 F5 独立显示判定统计、进度、命中贴图及圆心读数。Compose 播放时保持隐藏。支持 Alpha 覆盖、渐变和恢复默认设置。
+
 ### Linux 桌面版
 
 - GitHub Actions 新增 Linux x64 和 ARM64 自包含构建，提供保留执行权限的 tar.gz 和 SHA-256 校验文件。两种架构均从解压后的应用执行圆盘交互测试。

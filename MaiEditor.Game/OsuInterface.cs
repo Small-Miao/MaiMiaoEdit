@@ -44,6 +44,7 @@ public partial class Studio
     private void LoadSkin()
     {
         Resources.AddStore(new DllResourceStore(OsuResources.ResourceAssembly));
+        Resources.AddStore(new DllResourceStore(typeof(Studio).Assembly));
         foreach (string family in new[] { "Torus", "Torus-Alternate", "Inter" })
             foreach (string weight in new[] { "Regular", "Light", "SemiBold", "Bold" })
                 AddFont(Resources, $"Fonts/{family}/{family}-{weight}");
@@ -182,7 +183,7 @@ public partial class Studio
         for (int i = 0; i < toolsUI.Count; i++)
         {
             toolsUI[i].Y = 263 + i * 48 + extraY / 2;
-            toolsUI[i].Alpha = page == 1 && session == null && !compact && !full ? 1 : 0;
+            toolsUI[i].Alpha = page == 1 && session == null && alphaDesk == null && extensionShelf == null && !compact && !full ? 1 : 0;
         }
     }
     void EndControls()

@@ -1,0 +1,97 @@
+#if !ANDROID
+using osu.Game.Graphics;
+using osu.Game.Graphics.Containers;
+using osuTK.Input;
+
+namespace MaiEditor;
+
+public partial class Studio
+{
+    void ShowCredits()
+    {
+        if (welcome == null || modal) return;
+        var d = Popup("第三方致谢", 846, 692);
+        int y = 87;
+        void Source(string name, string contribution, string url)
+        {
+            d.Caption(name, 32, y + 20, 21, bright, true);
+            d.Caption(contribution, 32, y + 49, 17);
+            d.Button("复制链接", 692, y + 13, 124, 42, () =>
+            {
+                roomClipboard.SetText(url);
+                d.Status.Text = "链接已复制";
+            });
+            d.Card.Add(Block(32, y + 70, 784, 1, muted, .17f));
+            y += 84;
+        }
+        Source("re-poem/MajdataViewX  ·  9c7100c", "判定与命中特效  ·  minepig 和 MajdataViewX 团队  ·  烟花  青山散人",
+            "https://github.com/re-poem/MajdataViewX");
+        Source("Jian04/MajdataViewAlpha  ·  82573f7", "Simai Alpha 语法、轨迹与演出时间轴",
+            "https://github.com/Jian04/MajdataViewAlpha");
+        Source("MajdataView", "滑轨几何、物件运动和背景视频布局", "https://github.com/LingFeng-bbben/MajdataView");
+        Source("MajdataEdit", "音效事件与播放时序", "https://github.com/LingFeng-bbben/MajdataEdit");
+        Source("osu!  ·  ppy Pty Ltd", "编辑器交互、控件、字体与界面资源", "https://github.com/ppy/osu");
+        Source("osu!framework  ·  ppy Pty Ltd", "桌面应用框架、图形、输入和音频", "https://github.com/ppy/osu-framework");
+        d.Button("完整声明", 512, 617, 148, 46, ShowNotices);
+        d.Button("关闭", 672, 617, 144, 46, d.Close, true);
+        d.Submit = d.Close;
+    }
+
+    void ShowNotices()
+    {
+        // 展示发布目录里的原文，避免另行维护一份许可文字。
+        string file = Path.Combine(AssetRoot, "THIRD-PARTY-NOTICES.txt");
+        var lines = File.ReadAllLines(file);
+        var d = Popup("第三方来源与授权范围", 946, 738);
+        var scroll = new OsuScrollContainer { Position = new(26, 83), Size = new(898, 566) };
+        var content = new FillFlowContainer
+        {
+            RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y, Direction = FillDirection.Vertical,
+            Padding = new MarginPadding { Left = 6, Top = 12, Right = 28, Bottom = 28 }, Spacing = new(0, 7)
+        };
+        bool heading = true;
+        foreach (var line in lines.Skip(1))
+        {
+            if (string.IsNullOrWhiteSpace(line))
+            {
+                heading = true;
+                continue;
+            }
+            bool title = heading && line.Length < 70;
+            bool link = line.StartsWith("https://", StringComparison.Ordinal);
+            var paragraph = new TextFlowContainer
+            {
+                RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y,
+                Padding = new MarginPadding { Top = heading ? 7 : 0 }
+            };
+            // 链接在目录边界处换行，复制时仍取原文。
+            paragraph.AddText(link ? line.Replace("/", "/\u200b") : line, s =>
+            {
+                s.Font = OsuFont.GetFont(size: title ? 22 : 19, weight: title ? FontWeight.Bold : FontWeight.Medium);
+                s.Colour = Col(title ? cyan : link ? muted : bright);
+            });
+            content.Add(paragraph);
+            heading = false;
+        }
+        scroll.Add(content);
+        d.Card.Add(scroll);
+        d.Shortcut = e =>
+        {
+            switch (e.Key)
+            {
+                case Key.Home: scroll.ScrollToStart(); break;
+                case Key.End: scroll.ScrollToEnd(); break;
+                case Key.PageDown: scroll.ScrollBy(506); break;
+                case Key.PageUp: scroll.ScrollBy(-506); break;
+            }
+        };
+        d.Button("复制全文", 612, 669, 148, 46, () =>
+        {
+            roomClipboard.SetText(string.Join(Environment.NewLine, lines));
+            d.Status.Text = "声明已复制";
+        });
+        d.Button("返回", 772, 669, 144, 46, d.Close, true);
+        d.Submit = d.Close;
+    }
+}
+#endif

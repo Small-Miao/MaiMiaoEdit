@@ -1,0 +1,186 @@
+using MajdataCore;
+using osu.Framework.Graphics.Sprites;
+using osu.Game.Graphics.Sprites;
+
+namespace MaiEditor;
+
+public partial class Studio
+{
+    sealed partial class AlphaWorkbench
+    {
+        sealed record Entry(string Name, string Label, int Group, string[] Variants);
+
+        static readonly Dictionary<string, string> names = new()
+        {
+            ["SV"] = "轨道变速", ["HS"] = "物件流速", ["SPAWN"] = "出生位置", ["DESTROY"] = "终点位置",
+            ["SPAWNMODE"] = "出生模式", ["FAKE"] = "假物件", ["BOUNCE"] = "往返",
+            ["COLOR"] = "颜色", ["COLORV"] = "实时颜色", ["SIZE"] = "缩放", ["SIZEV"] = "实时缩放",
+            ["ALPHA"] = "透明度", ["ALPHAV"] = "实时透明度", ["ANGLE"] = "角度", ["ANGLEV"] = "实时角度",
+            ["JLINE"] = "判定线颜色", ["JUDGELINE"] = "判定线样式", ["JUDGELINEEXPAND"] = "判定线展开",
+            ["COMBODISPLAY"] = "圆心显示", ["SHOWJUDGEINFO"] = "判定信息", ["SHOWCOMBOINFO"] = "连击信息",
+            ["SHOWJUDGETEXT"] = "判定文字", ["INNERBRIGHTNESS"] = "内侧暗度", ["OUTERBRIGHTNESS"] = "外侧暗度",
+            ["GAUSSIAN"] = "模糊", ["NEON"] = "霓虹", ["TRAIL"] = "拖影", ["FLASH"] = "闪白", ["FADE"] = "压暗",
+            ["BRIGHTNESS"] = "亮度", ["SATURATION"] = "饱和度", ["CONTRAST"] = "对比度", ["RAINBOW"] = "彩虹",
+            ["VIGNETTE"] = "暗角", ["GLITCH"] = "故障", ["TVNOISE"] = "电视噪点", ["ZOOM"] = "镜头缩放",
+            ["HUE"] = "色相", ["ROTATE"] = "旋转", ["FLIP"] = "翻转", ["MOVE"] = "位移", ["TINT"] = "染色",
+            ["SHAKE"] = "抖动", ["SHATTER"] = "碎裂", ["RADIALBLUR"] = "径向模糊", ["RIPPLE"] = "波纹",
+            ["PIXELATE"] = "像素化", ["LENSDISTORT"] = "镜头畸变", ["SPLIT"] = "分屏", ["KALEIDOSCOPE"] = "万花筒",
+            ["BLOOM"] = "泛光", ["INVERT"] = "反色", ["POSTERIZE"] = "色阶",
+            ["TEXT"] = "字幕", ["AUDIO"] = "附加音轨", ["PVOVERLAY"] = "视频叠加",
+            ["Meter"] = "拍号", ["ClipStart"] = "片段起点", ["ClipEnd"] = "片段终点",
+            ["SectionColor"] = "区段颜色", ["SectionReset"] = "取消着色"
+        };
+        static readonly string[] groups = ["物件", "外观", "显示", "滤镜", "媒体", "标记", "变速"];
+        static string[] Templates(AlphaCommandDescriptor item) =>
+            AlphaCommandExamples.Examples(item.name).Split(" / ", StringSplitOptions.RemoveEmptyEntries);
+
+        static readonly Entry[] items =
+        [
+            new("D Tap", "D 键", 0, ["1d", "1db", "1dx", "1d$"]),
+            new("D Hold", "D 键长按", 0, ["1dh[4:1]", "1dbh[4:1]"]),
+            new("D Slide", "D 键滑条", 0, ["1d-5d[4:1]", "1d-5[4:1]*-7[8:1]"]),
+            new("Touch Slide", "触摸轨迹", 0, ["A1-E5[4:1]", "B2qqE7[4:1]", "A1pB4[4:1]", "4d-E1-B3[8:1]"]),
+            new("SlideCode", "自由路径", 0, ["1A3B5K7[4:1]", "B1CKE5[4:1]", "5Q9A1P98CQ49K5[4:1]"]),
+            new("P / Q", "绕圆", 0, ["1P85[4:1]", "1Q85[4:1]", "1dQ05d[8:1]", "A1P9A5[4:1]"]),
+            new("rp / rq", "反向环", 0, ["1rp5[4:1]", "3rq7[4:1]"]),
+            new(">> / <<", "多圈弧线", 0, ["A1>>B4[4:1]", "A1<<A5[2:1]"]),
+            new("Noise Zone", "噪域", 0, ["XD1[4:1]", "XC", "XA1[4:1]"]),
+            new("Trajectory", "轨迹继承", 0, ["1~[5-7[8:1]]"]),
+            new("Radius", "触摸半径", 0, ["A1~[2.8]"]),
+            new("Skin", "单物件贴图", 0, ["1~[head.png]", "A1~[touch.png]", "1~[head.png]-5~[rail.png][4:1]"]),
+            ..AlphaCommandGrammar.Commands.Select(c => new Entry(c.name, names.GetValueOrDefault(c.name, c.Canonical),
+                c.name switch
+                {
+                    "JLINE" => 2, "TEXT" => 4,
+                    "SV" or "HS" or "SPAWN" or "SPAWNMODE" or "BOUNCE" or "DESTROY" or "FAKE" => 6,
+                    _ => c.category switch
+                    {
+                        AlphaCommandCategory.Note => 1, AlphaCommandCategory.Display => 2,
+                        AlphaCommandCategory.Filter => 3, _ => 4
+                    }
+                }, Templates(c))),
+            new("叠加流", "独立时间轴", 5, ["@{8},,,,", "@*{8},,,, *@", "@{8}1,2,3,4,"]),
+            new("Meter", "拍号", 5, ["@3/4", "@4/4", "@6/8", "@7/8"]),
+            new("SectionColor", "区段颜色", 5, ["@66FFCC", "@FFA8C9", "@8CB7FF", "@FFD966"]),
+            new("SectionReset", "取消着色", 5, ["@NULL"]),
+            new("ClipStart", "片段起点", 5, ["@start"]),
+            new("ClipEnd", "片段终点", 5, ["@end"])
+        ];
+
+        int indexOfToken;
+        static string Short(string text, int length = 40)
+        {
+            var plain = text.Replace('\r', ' ').Replace('\n', ' ');
+            return plain.Length > length ? plain[..(length - 1)] + "…" : plain;
+        }
+
+        void Text(Container parent, string value, float x, float y, int size = 16, string colour = bright, bool bold = false, int width = 500) =>
+            parent.Add(UiText(Short(value, 100), x, y, size, colour, bold, width));
+
+        QuietAction ActionButton(Container parent, string label, float x, float y, float width, float height, Action click,
+            string color = bright, bool active = false, int size = 16, bool centered = true, IconUsage? icon = null)
+        {
+            var item = new QuietAction(Short(label, 80), x, y, width, height, () => dialog.Run(click), icon, color, size, centered)
+            { Active = active };
+            parent.Add(item);
+            return item;
+        }
+
+        void Solid(Container parent, string label, float x, float y, int w, int h, Action click, string? accent = null)
+        {
+            var item = new StudioButton { Position = new(x, y), Size = new(w, h),
+                BackgroundColour = Col(accent ?? "394942"), Action = () => dialog.Run(click) };
+            item.Set(label, 16, w, accent != null);
+            parent.Add(item);
+        }
+
+        void Library()
+        {
+            left.Clear();
+            left.Add(Block(0, 0, 240, app.workHeight, panel));
+            left.Add(Block(0, 0, 240, 61, "2C3935"));
+            string heading = app.page switch { 1 => "扩展物件", 2 => browsing ? "谱面事件" : "新增事件", _ => "设计事件" };
+            Text(left, heading, 18, 30, 22, cyan, true);
+            ActionButton(left, "", 185, 11, 42, 38, () => app.Input("搜索", search,
+                s => { search = s.Trim(); offset = 0; Library(); }), muted, false, icon: FontAwesome.Solid.Search);
+            int y = 72;
+            int[] categories = app.page switch { 1 => [0], 2 => [6, 5], _ => [1, 2, 3, 4] };
+            if (search != "")
+            {
+                ActionButton(left, search + "   ×", 12, y, 216, 38, () => { search = ""; offset = 0; Library(); }, gold, true);
+                y += 49;
+            }
+            else if (!browsing && categories.Length > 1)
+            {
+                int width = 216 / categories.Length;
+                for (int i = 0; i < categories.Length; i++)
+                {
+                    int k = categories[i];
+                    ActionButton(left, groups[k], 12 + i * width, y, width - 3, 39, () =>
+                    {
+                        group = k;
+                        if (app.page == 3) app.designGroup = k;
+                        offset = 0;
+                        Library();
+                    }, group == k ? cyan : muted, group == k, 16);
+                }
+                y += 50;
+            }
+            int step = browsing ? 57 : 48;
+            int count = (663 - y) / step;
+            bool Match(string text) => search.Length == 0 || text.Contains(search, StringComparison.OrdinalIgnoreCase);
+            var list = items.Where(x => search == "" ? x.Group == group :
+                categories.Contains(x.Group) && (Match(x.Name) || Match(x.Label))).ToArray();
+            var eventsHere = original.Alpha?.Tokens.Where(t => Match(t.Name) || Match(t.Raw) || Match(names.GetValueOrDefault(t.Name, "")))
+                .OrderBy(t => t.Time).ToArray() ?? [];
+            int length = browsing ? eventsHere.Length : list.Length;
+            offset = Math.Clamp(offset, 0, Math.Max(0, length - count));
+            if (length == 0) Text(left, search != "" ? "没有匹配结果" : "当前难度还没有事件", 20, y + 21, 16, muted);
+            for (int row = offset; row < Math.Min(length, offset + count); row++, y += step)
+            {
+                int index = row;
+                if (browsing)
+                {
+                    var t = eventsHere[row];
+                    bool active = t == token;
+                    ActionButton(left, "", 10, y, 220, 53, () => { indexOfToken = index; LoadToken(t); }, cyan, active);
+                    Text(left, NameOf(t.Name), 20, y + 16, 18, active ? cyan : bright, true, 196);
+                    Text(left, Stamp(t.Time) + (t.Stream == 0 ? "" : "    " + StreamName(t.Stream)), 20, y + 38, 16, muted);
+                }
+                else
+                {
+                    var item = list[row];
+                    bool active = title == item.Name && (dialog.Docked || token == null);
+                    string label = item.Group == 0 && row < 7 ? item.Name : item.Label;
+                    string tint = item.Group == 0 ? cyan : EventTint(item.Name);
+                    ActionButton(left, item.Group == 0 ? label : "    " + label, 10, y, 220, 43, () => Choose(item),
+                        active ? tint : bright, active, 18, false);
+                    if (item.Group != 0) left.Add(Block(21, y + 14, 5, 15, tint));
+                }
+            }
+            left.Add(Block(16, 668, 208, 1, line));
+            Text(left, length == 0 ? "0" : $"{offset + 1} – {Math.Min(offset + count, length)}   /   {length}", 18, 697, 15, muted);
+            ActionButton(left, "‹", 137, 677, 40, 38, () => { offset = Math.Max(0, offset - count); Library(); }, muted, true, 23);
+            ActionButton(left, "›", 184, 677, 40, 38, () => { offset += count; Library(); }, muted, true, 23);
+        }
+
+        public static string NameOf(string name) => names.GetValueOrDefault(name, name);
+        static string StreamName(int id) => id == 0 ? "主谱" : "叠加 " + id;
+
+        void Choose(Entry item)
+        {
+            if (app.page == 3) app.designGroup = item.Group;
+            if (dialog.Docked)
+            {
+                if (item.Group == 0) SetTool(item);
+                else app.AddEffect(item.Name, item.Variants[0]);
+                return;
+            }
+            token = null;
+            note = null;
+            if (item.Group == 5) stream = 0;
+            time = app.Snap(app.Time);
+            Set(item.Name, item.Variants, item.Group == 0);
+        }
+    }
+}

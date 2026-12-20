@@ -54,7 +54,7 @@ ProjectHistory.Resolve 在确认替换之前解析一次 ProjectSource。选择�
 
 ## 圆盘
 
-`TouchArtwork` 按 MajdataView 的方向布置四片与中心点。Touch 从正上方开始每 90° 放一片，同押使用黄色贴图。Touch Hold 从右上角开始按橙、黄、绿、蓝顺时针排列。两个工具栏与时间轴用静态间距，圆盘用原有的收拢动画和进度贴图，拖动虚影复用完整图形。
+`TouchArtwork` 按 MajdataView 的方向布置四片与中心点。Touch 从正上方开始每 90° 放一片，同押使用黄色贴图。Touch Hold 从右上角开始按橙、黄、绿、蓝顺时针排列。两个工具栏与时间轴用静态间距，圆盘按命中时间收拢，Touch Hold 的进度贴图由着色器从十二点方向顺时针填充，拖动虚影复用完整图形。
 
 判定半径统一归一化为 1。A、B、D、E 各 8 区和中心 C 共 33 区。参考图的扇形、折线与菱形边界由 Sensor 生成，同一多边形用于命中和绘制，间隙取最近区域。黑色底图无渐变，悬停为薄荷绿，选中为金色，触发时闪白。
 
@@ -102,17 +102,31 @@ Setup 和 Timing 页面均有「谱面整体 Offset」。平移量默认按毫�
 
 ## 背景视频
 
-谱面目录优先查找 pv.mp4、mv.mp4 和 bg.mp4。文件选择器还接受 m4v、webm、mkv、mov、avi，实际播放取决于内置解码器。视频和图片分别保留显示开关，视频默认启用。Design 可切换同目录封面、视频和铺满模式。不复制媒体，不在 maidata.txt 中嵌入外部路径。
+谱面目录优先查找 pv.mp4、mv.mp4 和 bg.mp4。文件选择器还接受 m4v、webm、mkv、mov、avi，实际播放取决于内置解码器。视频和图片分别保留显示开关，视频默认启用。Setup 可切换同目录封面与视频，铺满模式、背景开关和暗度位于设置。不复制媒体，不在 maidata.txt 中嵌入外部路径。
 
 ChartVideo 使用 osu!framework 的 VideoDecoder 解码画面，沿用 Video 着色器并传入视频色彩转换矩阵。以音轨时钟取帧，暂停时保持画面，反向微调或跨区定位时清空待显示帧并从目标前少量时间取帧。解码失败时尝试背景图片。触摸区在视频上用半透明黑底。
 
 参考本地 MajdataView 的 Assets/Scripts/UI/BGManager.cs 和 Assets/Scenes/SampleScene.unity。背景精灵宽度为 10.8，横向缩放 1.1626，判定半径 4.8。默认 PV 宽度为判定圈直径的 1.307925 倍，高度按源宽高比计算。保留文件本身的黑边。可用 --smoke --video-audit --window 加谱面路径验证同步，另加 --pv-frame 会在 21.6992 秒抓取等比例画面和无界面的原尺寸画面。
 
+## 第三方致谢
+
+桌面起始页底部可打开「第三方致谢」。复制链接只向本机剪贴板写入选中的项目地址。完整声明读取程序目录中的 `THIRD-PARTY-NOTICES.txt`，按 Esc 先返回来源列表，再回到起始页。窗口用例验证显示、滚动与返回。
+
+## Simai Alpha 与预览判定
+
+[操作指南](../Simai-Alpha.md)包含可直接粘贴的谱例。普通谱面使用原来的 Simai 读写路径。AlphaReader 记录流、原始命令区间、物件和指令。Compose 的扩展工具由点选和拖动生成文本，Design 时间轴只排列演出片段。Timing 管理物件规则、变速、拍号与区段。对话、拖动和多选操作使用编辑器的撤销栈。
+
+`PreviewIndicatorsVisible` 仅对 Design 和 F5 启用，审阅双盘和 Compose 隐藏判定与命中动画。按设置创建默认显示状态，再按谱面覆盖判定面板、进度面板、判定文字和圆心读数。选择 Default 恢复本机设置。关闭文字不影响 Hit、烟花、物件引导线的独立开关。
+
+`Judgement` 和 `HitAnimation` 按 [re-poem/MajdataViewX 9c7100c](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin) 的关键帧和预制体计算判定锚点、缩放、闪烁与透明度。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花来自青山散人。普通命中用六边形，Break 用星形并按 0.9 倍速播放。Touch 与 Touch Hold 使用触摸光圈，长按粒子每 100 毫秒一轮。Slide 仅在末段按直线、圆弧、扇形及方向显示。每个触区和按键仅保留最近一次命中，分支末端独立。触区位置跟随编辑器几何，以便对齐 Alpha 轨迹与自定义半径。
+
+`tools/ImportViewXSkin.ps1 -Source <本地检出目录> -VerifyOnly` 对比 203 张 Skin 和 8 张 Hit 贴图。同名且内容相同的 79 张沿用原图，其余 132 张位于 Skin/MajdataViewX。Guide_ 前缀用于区分指引线与普通滑轨文件名。上游没有普通 Mine Touch Hold 独立边框，默认复用普通边框。运行 `--smoke --window --alpha-audit` 可检查页面隔离、开关、回拖、判定贴图、特效和变体。
+
 ## 底部概览和 F5
 
-NoteTracks.TimingChanges 合并相同时刻的 BPM 声明，取最后一项，只在与上一时刻不同的位置绘制青线。首个基准、重复 BPM、物件及循环区间均不画标记。白色指针和定位、A/B 循环保持可用。
+NoteTracks.TimingChanges 合并相同时刻的 BPM 声明，取最后一项，只在与上一时刻不同的位置绘制青线。首个基准、重复 BPM、普通物件及循环区间均不画标记。Alpha 事件在独立的色点层显示，点击可在同一时刻的事件间轮换。白色指针和定位、A/B 循环保持可用。
 
-AutoPreview 按谱面建立累计判定表，按当前时间二分查询。Hold 和 Touch Hold 在结束时计数，Slide 星头计一次，隐藏头跳过，每条分支独立在终点结算。Break 单独统计。F5 左下显示自动 Critical Perfect、其余判定与 Fast/Late、播放时间。右下显示物件进度和 AUTO 模式。FiNALE 和 DELUXE 参照 MajdataView 的 ObjectCounter.cs，基本权重依次为 Tap 1、Hold 2、Slide 3、Touch 1、Break 5，FiNALE 的 Break 额外加 100 分，DELUXE 的 Break 全部完成额外加 1 个百分点。此处为自动演示的累计数据，不记录玩家成绩。
+AutoPreview 按谱面建立累计判定表，按当前时间二分查询。Hold 和 Touch Hold 在结束时计数，Slide 星头计一次，隐藏头跳过，每条分支独立在终点结算。Break 单独统计，假物件、噪域、地雷和纯展示轨迹不计入。F5 左下显示自动 Critical Perfect、其余判定与 Fast/Late、播放时间。右下显示物件进度和 AUTO 模式。FiNALE 和 DELUXE 参照 MajdataView 的 ObjectCounter.cs，基本权重依次为 Tap 1、Hold 2、Slide 3、Touch 1、Break 5，FiNALE 的 Break 额外加 100 分，DELUXE 的 Break 全部完成额外加 1 个百分点。此处为自动演示的累计数据，不记录玩家成绩。
 
 ## 拖动预览与星星两端
 

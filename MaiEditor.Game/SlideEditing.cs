@@ -18,6 +18,11 @@ public partial class Studio
     {
         if (session != null || pending.Active || !chart.Notes.Contains(note) || note.Slides.Count == 0)
             return;
+        if (Codec.Extended(note.Raw) && page == 1)
+        {
+            ShowAlpha(note: note);
+            return;
+        }
         if (Playing)
             Toggle();
         if (ObjectDrag)

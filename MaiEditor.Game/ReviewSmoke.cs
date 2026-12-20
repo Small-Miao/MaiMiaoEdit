@@ -237,7 +237,8 @@ public partial class Studio
             w.Check(pool.Take(used).Count(s => s.Texture == Skin("touch_each") && s.Alpha is >= .28f and <= .31f) == 4 &&
                 Drawn(Skin("touch_point_each"), .28f, .31f), "删除同押 Touch 的四片和中心点一起变淡");
             w.Check(Enumerable.Range(0, 4).All(i => Drawn(Skin("touchhold_" + i), .28f, .31f)) &&
-                Drawn(Skin("touch_point"), .28f, .31f), "删除 Touch Hold 的四色扇片和中心点一起变淡");
+                pool.Take(used).Count(s => s.Texture == Skin("touch_point_each") && s.Alpha is >= .28f and <= .31f) == 2,
+                "删除同押 Touch Hold 的四色扇片和两个同押中心点一起变淡");
             // 滑轨出场有独立淡入，红边保留当帧亮度，箭头只取其三成。
             float arrow = pool.Take(used).Where(s => s.Texture == Skin("slide")).Select(s => s.Alpha).DefaultIfEmpty().Max();
             float edge = pool.Take(used).Where(s => s.Texture == ChangeMask("slide")).Select(s => s.Alpha).DefaultIfEmpty().Max();

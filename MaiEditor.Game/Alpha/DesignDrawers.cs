@@ -1,0 +1,116 @@
+using osu.Framework.Graphics.Sprites;
+using osu.Game.Graphics.Sprites;
+
+namespace MaiEditor;
+
+public partial class Studio
+{
+    AlphaWorkbench? designShelf;
+    int designGroup = 1;
+    bool skipDesignEntry;
+
+    void SyncDesign()
+    {
+        if (page != 3 || full || alphaDesk != null)
+        {
+            CloseDesign();
+            skipDesignEntry = false;
+            return;
+        }
+        if (designShelf == null && !modal)
+        {
+            designShelf = new AlphaWorkbench(this, true, skipDesignEntry);
+            designShelf.OpenShelf();
+            skipDesignEntry = false;
+        }
+        designShelf?.RefreshShelf();
+    }
+
+    void CloseDesign(bool swap = false)
+    {
+        designShelf?.CloseShelf(swap);
+        designShelf = null;
+        designSelection.Clear();
+    }
+
+    sealed partial class AlphaWorkbench
+    {
+        AlphaTimeline? visibleMap;
+        int firstEvent = -1;
+
+        public void OpenShelf()
+        {
+            group = app.designGroup;
+            Library();
+        }
+
+        public void CloseShelf(bool swap)
+        {
+            swapDrawers = swap;
+            dialog.Hide();
+            dialog.Expire();
+        }
+
+        public void RefreshShelf()
+        {
+            Layout();
+            if (app.designDrag != null || changing) return;
+            if (app.designSelection.Count > 0)
+            {
+                if (ReferenceEquals(original, app.chart)) return;
+                // 撤销或外部刷新后按源位置重新绑定，避免把修改写入其他事件。
+                app.SetDesignSelection(app.designSelection.Select(old => app.chart.Alpha?.Tokens.FirstOrDefault(e =>
+                    e.Name == old.Name && e.Position == old.Position && e.Stream == old.Stream)).OfType<AlphaToken>());
+                return;
+            }
+            var map = app.chart.Alpha;
+            if (!ReferenceEquals(visibleMap, map))
+            {
+                visibleMap = map;
+                firstEvent = -1;
+                effects = map?.Tokens.Where(AlphaClip.IsDesignEvent).OrderBy(t => t.Time).ToArray() ?? [];
+            }
+            int nearby = Array.FindIndex(effects, t => t.Time >= app.Time - .5);
+            int first = Math.Clamp((nearby == -1 ? effects.Length : nearby) - 2, 0, Math.Max(0, effects.Length - 9));
+            if (firstEvent == first) return;
+            firstEvent = first;
+            right.Clear();
+            right.Add(Block(0, 0, 360, app.workHeight, panel));
+            right.Add(Block(0, 0, 360, 61, "2C3935"));
+            Text(right, "事件轨道", 18, 30, 22, bright, true);
+            Text(right, effects.Length == 0 ? "新建效果" : "附近事件", 18, 91, 17, muted, true);
+            if (effects.Length == 0)
+            {
+                string[] quick = ["TEXT", "COLOR", "JUDGELINE", "NEON", "PVOVERLAY", "AUDIO"];
+                for (int i = 0; i < quick.Length; i++)
+                {
+                    var item = items.First(e => e.Name == quick[i]);
+                    ActionButton(right, "+   " + item.Label, 17 + i % 2 * 166, 120 + i / 2 * 56, 158, 48,
+                        () => Choose(item), i == 0 ? cyan : bright, true, 17);
+                }
+                return;
+            }
+            for (int i = first; i < Math.Min(first + 9, effects.Length); i++)
+            {
+                AlphaToken item = effects[i];
+                int y = 116 + (i - first) * 59;
+                var colour = EventColour(item);
+                ActionButton(right, "", 14, y, 332, 54, () => app.InspectDesign(item, app.ShiftDown), colour, true);
+                right.Add(Block(15, y + 8, 3, 38, colour));
+                Text(right, NameOf(item.Name), 29, y + 17, 17, colour, true, 173);
+                Text(right, Stamp(item.Time), 225, y + 17, 15, muted, true, 112);
+                Text(right, Short(item.Raw[(item.Raw.IndexOf('*') + 1)..^1]), 29, y + 38, 15, bright, false, 299);
+            }
+            right.Add(Block(16, 657, 328, 1, line));
+            ActionButton(right, "谱面事件", 16, 670, 328, 41, () =>
+            {
+                app.page = 2;
+                app.eventsTab = true;
+                app.eventGroup = 0;
+                app.eventQuery = "";
+                app.FilterEvents();
+            }, muted, true, 17, icon: FontAwesome.Solid.List);
+        }
+        AlphaToken[] effects = [];
+    }
+}

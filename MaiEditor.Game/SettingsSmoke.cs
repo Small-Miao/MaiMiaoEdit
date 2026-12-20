@@ -87,9 +87,14 @@ public partial class Studio
         w.Do(() => w.Click(new(560, 160)));
         w.Until("重新启用 osu! 光标", () => menuPointer!.Alpha == 1 && hidSystemCursor && Absolute() && TipAligned());
         w.Do(() => w.Click(new(65, 152)));
-        w.Until("圆盘与背景定位", () => settingsDrawer!.CurrentSection == 1 && settingsDrawer.Scroll.Current < 460);
+        w.Until("圆盘与背景定位", () => settingsDrawer!.CurrentSection == 1 &&
+            Math.Abs(settingsDrawer.Scroll.Current - settingsDrawer.SectionOffset(1)) < 1);
         w.Do(() => w.Click(new(70, 101)));
         w.Until("再次返回顶部", () => settingsDrawer!.Scroll.Current < 1);
+        w.Do(() => w.Click(new(283, settingsDrawer!.SectionOffset(1) + 72 - 15 - 43 - 21)));
+        w.Until("拖动提示切换为时间码", () => cfg.DragTimecode && DragDuration(750, 500) == "00:00.750");
+        w.Do(() => w.Click(new(283, settingsDrawer!.SectionOffset(1) + 72 - 15 - 43 - 21)));
+        w.Until("拖动提示切回拍数", () => !cfg.DragTimecode && DragDuration(750, 500) == "1.5 拍");
         w.Do(() => w.Click(new(566, 161)));
         w.Do(() =>
         {
@@ -132,6 +137,21 @@ public partial class Studio
         w.Do(() => w.Click(new(94, 255)), 260);
         w.Until("分类导航滚动到音频", () => settingsDrawer!.CurrentSection == 3 && settingsDrawer.Search.Text == "");
         w.Shot("sound");
+        w.Do(() => w.Click(new(81, 409)));
+        w.Until("预览判定定位", () => settingsDrawer!.CurrentSection == 6 &&
+            Math.Abs(settingsDrawer.Scroll.Current - settingsDrawer.SectionOffset(6)) < 1);
+        w.Do(() => { w.Click(new(260, 161)); w.Click(new(260, 200)); w.Click(new(260, 239)); });
+        w.Until("独立开关判定信息、连击信息和文字", () => !cfg.ShowJudgeInfo && !cfg.ShowComboInfo && !cfg.ShowJudgeText);
+        w.Do(() => { w.Click(new(260, 161)); w.Click(new(260, 200)); w.Click(new(260, 239)); w.Click(new(460, 320)); });
+        w.Until("选择预览圆心连击", () => cfg.ShowJudgeInfo && cfg.ShowComboInfo && cfg.ShowJudgeText &&
+            cfg.ComboDisplay == MajdataEdit.EditorComboIndicator.Combo);
+        w.Shot("judgements");
+        w.Do(() => { w.Click(new(256, 524)); w.Click(new(256, 565)); w.Click(new(256, 603)); });
+        w.Until("独立关闭引导线、Hit 与烟花", () => !cfg.NoteGuides && !cfg.Markers && !cfg.Effects && cfg.ShowJudgeText);
+        w.Do(() => { w.Click(new(256, 524)); w.Click(new(256, 565)); w.Click(new(256, 603)); });
+        w.Until("恢复引导线、Hit 与烟花", () => cfg.NoteGuides && cfg.Markers && cfg.Effects);
+        w.Do(() => w.Click(new(255, 320)));
+        w.Until("关闭预览圆心读数", () => cfg.ComboDisplay == MajdataEdit.EditorComboIndicator.None);
         w.Do(() => w.Press(Key.Escape));
         w.Until("退出回到原编辑页", () => page == 1 && settingsDrawer == null);
         w.Do(() => { page = 3; OpenSettings(); });
@@ -140,9 +160,8 @@ public partial class Studio
         w.Shot("design");
         w.Do(() =>
         {
-            bool start = cfg.Sensors;
-            w.Click(new(W - 212, 491 + extraY / 2));
-            w.Check(cfg.Sensors != start, "预览面板使用同一个开关");
+            w.Check(designShelf != null && !modal && panelSliders.Values.All(b => b.Alpha == 0) &&
+                panelSwitches.All(b => b.Alpha == 0), "Design 只显示事件工具，预览开关统一留在设置");
             page = 2;
         });
         w.Shot("timing");
@@ -173,6 +192,24 @@ public partial class Studio
             dialogs.Peek().Close();
             w.Check(!doc.Dirty, "设置与取消弹窗不写入谱面");
         });
+        w.Do(() => ShowHome(false, true));
+        w.Do(() => w.Click(new(918, H - 37)), 550);
+        w.Until("起始页可查看 ViewX 来源和作者署名", () => dialogs.TryPeek(out var credits) &&
+            credits.Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Any(s => s.Text.ToString().Contains("minepig")) &&
+            credits.Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Any(s => s.Text.ToString().Contains("re-poem/MajdataViewX")));
+        w.Shot("credits");
+        w.Do(() => w.InDialog(566, 640));
+        w.Until("完整声明来自随包文件", () => dialogs.Count == 2 && dialogs.Peek().Card.Children
+            .OfType<osu.Game.Graphics.Containers.OsuScrollContainer>().Any(s => s.IsLoaded));
+        w.Shot("notices-top");
+        w.Do(() => w.Press(Key.End));
+        w.Until("声明滚动至末尾", () => dialogs.Peek().Card.Children
+            .OfType<osu.Game.Graphics.Containers.OsuScrollContainer>().Single().Current > 500);
+        w.Shot("notices");
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("从完整声明返回致谢", () => dialogs.Count == 1);
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("关闭致谢保留起始页", () => !modal && welcome != null);
         w.Run();
     }
 }

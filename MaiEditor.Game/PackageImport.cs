@@ -20,6 +20,11 @@ public partial class Studio
             dropWindow.DragDrop -= QueueFileDrop;
             dropWindow = null;
         }
+        if (isDisposing)
+        {
+            ReleaseAlphaAudio();
+            ClearAlphaImages();
+        }
         base.Dispose(isDisposing);
     }
 

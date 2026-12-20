@@ -64,7 +64,7 @@ public partial class Studio
     }
     Container<osu.Framework.Graphics.UserInterface.CircularProgress> eachLayer => ui.Arcs;
     // 圆弧从正上方顺时针绘制，反向短弧通过交换起点实现。
-    void EachArc(int index, float angle, double sweep, float radius)
+    void EachArc(int index, float angle, double sweep, float radius, float opacity = 1)
     {
         if (index == eachLayer.Count)
             eachLayer.Add(new osu.Framework.Graphics.UserInterface.CircularProgress { Origin = Anchor.Centre, Colour = Col(gold) });
@@ -75,30 +75,31 @@ public partial class Studio
         arc.InnerRadius = Math.Min(1, 2 / outer);
         arc.Rotation = angle;
         arc.Progress = sweep;
-        arc.Alpha = .58f;
+        arc.Alpha = .58f * opacity;
     }
     void Disc()
     {
         centre = new(W / 2f - (full || compact && page == 1 ? 0 : 60), H / 2f + (full ? 0 : (NoteTracks.Bottom - 50) / 2f));
         R = (full ? Math.Min(W, H) * .404f : Math.Min(workHeight * .385f, (W - (compact && page == 1 ? 0 : 600)) * .40f)) * cfg.Scale;
         video?.Layout(R, backgroundArea.Size, cfg.FillVideo);
-        if (cfg.Sensors && !full && !PickingZones)
+        if ((cfg.Sensors || extensionShelf != null || alphaDesk?.Picking == true) && !full && !PickingZones)
             DrawSensors();
-        else if (BackgroundEnabled)
+        else if (BackgroundEnabled && !onAlphaSurface)
             Dot(centre.X, centre.Y, R * 1.14f, "000000", .55f);
         if (PickingZones && !pending.Active)
             DrawZoneGuide();
+        if (PreviewIndicatorsVisible) DrawCombo();
         visibleRings.Clear();
         if (cfg.RhythmLines && session == null)
             DrawBeatRings(VisualTime);
-        Pic("outline", centre.X, centre.Y, R * 2.04f, 0, .8f);
+        DrawJudgeLine();
         for (int lane = 1; lane <= 8; lane++)
         {
             var p = KeyAt(lane);
             var label = KeyAt(lane, "", 1.09f);
             if (cfg.Numbers && !full && !cfg.Sensors && !PickingZones)
                 Label(lane.ToString(), label.X, label.Y, 18, bright, true, true);
-            if (Over(p.X - 26, p.Y - 26, 52, 52) && !full && !PickingZones && tool < 4)
+            if (Over(p.X - 26, p.Y - 26, 52, 52) && page == 1 && !full && !PickingZones && tool < 4)
                 Ring(p.X, p.Y, 28, pink, 20);
         }
         double now = VisualTime;
@@ -117,7 +118,26 @@ public partial class Studio
             DrawDiscGhosts(now);
             return;
         }
+        if (PreviewIndicatorsVisible)
+        {
+            if (cfg.Effects) DrawFirework(now);
+            if (cfg.NoteGuides) DrawNoteGuides(now);
+        }
         DrawMapNotes(chart, now, 0, null);
+        if (PreviewIndicatorsVisible)
+            DrawJudgements(now);
+        if (extensionShelf != null)
+        {
+            if (DrawingExtension && !Playing) Dot(centre.X, centre.Y, R * 1.13f, "000000", .57f);
+            DrawExtension();
+            DrawDiscGhosts(now);
+            return;
+        }
+        if (alphaDesk != null)
+        {
+            alphaDesk.Guides();
+            return;
+        }
         if (!full && (pending.Active || drag == "brush" || activeNode != null))
             Dot(centre.X, centre.Y, R * 1.13f, "000000", .66f);
         DrawPlacementSnap();
@@ -143,6 +163,8 @@ public partial class Studio
         List<Note>? ghosts = null)
     {
         var notes = ghosts ?? map.Notes;
+        var alpha = PlaybackFor(map);
+        if (alpha != null && ghosts == null) DrawNoise(map, alpha, now);
         float arcDepth = .5f - used;
         if (arcCount == 0 && eachLayer.Depth != arcDepth)
             ui.ChangeChildDepth(eachLayer, arcDepth);
@@ -153,32 +175,54 @@ public partial class Studio
             if (n.End < now - afterSlide)
                 continue;
             var wait = Lead(n, cfg);
-            if (n.Time - now > wait)
+            if (alpha == null && n.Time - now > wait)
                 continue;
             if (ghosts == null && n.Each && cfg.Each && !n.Touch && !n.Hidden && n.Time >= now)
             {
-                if (previous != null && previous.Time == n.Time)
+                if (previous != null && Math.Abs(previous.Time - n.Time) < .0001)
                 {
                     float f = (float)Math.Clamp(1 + (now - n.Time) * Speed(n, cfg) / 4800, 1.225 / 4.8, 1);
                     var (angle, sweep) = Geometry.EachArc(previous.Lane, n.Lane);
-                    if (sweep > 0)
-                        EachArc(arcCount++, angle, sweep, R * f);
+                    float opacity = 1;
+                    if (alpha != null)
+                    {
+                        var position = alpha.Position(n, now);
+                        f = Math.Abs(position.Radius) / 4.8f;
+                        float a = (previous.Lane - (previous.DKey ? 1 : .5f)) * 45;
+                        float b = (n.Lane - (n.DKey ? 1 : .5f)) * 45;
+                        float delta = (b - a + 540) % 360 - 180;
+                        angle = a + Math.Min(delta, 0) + (position.Radius < 0 ? 180 : 0);
+                        sweep = Math.Abs(delta) / 360;
+                        opacity = position.Scale * alpha.LineOpacity(n, now);
+                    }
+                    if (sweep > 0 && opacity > 0 && f is > .001f and < 8)
+                    {
+                        if (PreviewIndicatorsVisible && Math.Abs(sweep * 8 - Math.Round(sweep * 8)) < .001)
+                            Pic("Guide_EachLine" + (int)Math.Round(sweep * 8), centre.X, centre.Y, R * f * (980f / 480), angle - 22.5f, opacity);
+                        else
+                            EachArc(arcCount++, angle, sweep, R * f, opacity);
+                    }
                 }
                 previous = n;
             }
             foreach (var s in n.Slides)
-                Trace(n, s, now, differences?.GetValueOrDefault(n) ?? default);
+                Trace(n, s, now, differences?.GetValueOrDefault(n) ?? default, alpha);
         }
 #if !ANDROID
         int headStart = targets.Count;
 #endif
         foreach (var star in guideStars)
         {
+            int begin = used;
             var highlight = differences?.GetValueOrDefault(star.Note) ?? default;
             if (highlight.Edge is { } colour)
                 ChangeEdge(star.Skin, star.Position, star.Width, star.Angle, star.Opacity, false, colour);
-            Pic(star.Skin, star.Position.X, star.Position.Y, star.Width, star.Angle, star.Opacity * highlight.Fill, tint: star.Slide.Mine ? mineTint : bright);
-            targets.Add((star.Position, star.Note));
+            if (star.Note.Carrier)
+                Carrier(star.Note, star.Position, star.Width, star.Angle, star.Opacity * highlight.Fill);
+            else
+                Pic(star.Skin, star.Position.X, star.Position.Y, star.Width, star.Angle, star.Opacity * highlight.Fill);
+            if (alpha != null) StyleSprites(begin, star.Position, alpha.Style(star.Note, now, star.Slide, true), star.Slide.Break);
+            if (used > begin && pool[used - 1].Alpha > 0) targets.Add((star.Position, star.Note));
         }
         eachLayer.Alpha = arcCount > 0 ? 1 : 0;
         for (int i = arcCount; i < eachLayer.Count; i++)
@@ -189,46 +233,45 @@ public partial class Studio
             if (n.End < now - 320)
                 continue;
             var wait = Lead(n, cfg);
-            if (n.Time - now > wait || n.Hidden)
+            if (n.Hidden || n.Noise || alpha == null && n.Time - now > wait)
                 continue;
+            var position = alpha?.Position(n, now);
+            if (position is { Visible: false }) continue;
             double dist = 4.8 + (now - n.Time) * Speed(n, cfg) / 1000;
             float f = (float)Math.Clamp(dist / 4.8, 1.225 / 4.8, 1);
             float a = track.IsRunning || full ? 1 : .96f;
             var highlight = differences?.GetValueOrDefault(n) ?? default;
-            double past = now - n.Time - n.Hold;
-            if (past > 0)
-            {
-                var q = KeyAt(n.Lane, n.Zone);
-                if (n.Mine || highlight.Removed)
-                    continue;
-                if (cfg.Markers && past < 180)
-                    Ring(q.X, q.Y, (float)(25 + past / 6), n.Flags.Contains('b') ? gold : cyan, 32, 1 - (float)(past / 180));
-                if (cfg.Effects && n.Flags.Contains('f'))
-                    for (int j = 0; j < 18; j++)
-                    {
-                        var v = Geometry.Polar(j * Math.PI / 9, (float)(past * .28));
-                        Dot(q.X + v.X, q.Y + v.Y, 5, j % 2 == 0 ? pink : gold, 1 - (float)(past / 320));
-                    }
-                continue;
-            }
-            var p = KeyAt(n.Lane, n.Zone, n.Touch ? 1 : f);
+            if (now > n.Time + n.Hold) continue;
+            var p = position is { } frame ? AlphaPoint(n, frame.Radius) : KeyAt(n.Lane, n.Zone, n.Touch ? 1 : f);
+            if ((p - centre).LengthSquared > R * R * 64) continue;
+            var style = alpha?.Style(n, now) ?? AlphaStyle.Normal;
+            if (style.Opacity <= 0 && !selected.Contains(n)) continue;
             targets.Add((p, n));
-            var variant = n.Flags.Contains('b') ? "_break" : n.Each ? "_each" : "";
-            float w = R * (1.22f / 4.8f) * (float)Math.Clamp(dist * .4 + .51, .001, 1);
+            var variant = SkinVariant(n.Flags.Contains('b'), n.Each, n.Mine);
+            float w = R * (1.22f / 4.8f) * (position?.Scale ?? (float)Math.Clamp(dist * .4 + .51, .001, 1));
             if (differences == null && selected.Contains(n))
                 Ring(p.X, p.Y, w * .8f, bright, 16);
-            if (n.Mine)
-                Ring(p.X, p.Y, w * .6f, mineTint, 32, highlight.Fill);
+            if (PreviewIndicatorsVisible && cfg.Markers && differences == null && n.PlayableHead && n.IsHold &&
+                now >= n.Time && now < n.Time + n.Hold)
+                DrawHoldLight(p, now - n.Time);
+            int begin = used;
             if (n.Touch)
             {
-                DrawTouch(map, n, p, now, wait, highlight);
+                DrawTouch(map, n, p, now, wait, highlight, position?.TouchProgress);
             }
             else if (n.IsHold)
             {
-                var tail = KeyAt(n.Lane, "", Math.Clamp((float)(1 + (now - n.Time - n.Hold) * Speed(n, cfg) / 4800), 1.225f / 4.8f, 1));
-                HoldBody("hold" + variant + (now >= n.Time ? "_on" : ""), p, tail, w, a, highlight);
+                var tail = position is { } hold ? AlphaPoint(n, hold.Tail) : KeyAt(n.Lane, "", Math.Clamp((float)(1 + (now - n.Time - n.Hold) * Speed(n, cfg) / 4800), 1.225f / 4.8f, 1));
+                HoldBody("hold" + variant + (now >= n.Time + 10 && !n.Mine ? "_on" : ""), p, tail, w, a, highlight, n.Alpha?.noteSkin);
                 if (n.Flags.Contains('x'))
                     HoldBody("hold_ex", p, tail, w, a * highlight.Fill);
+                if (PreviewIndicatorsVisible && cfg.NoteGuides && n.Hold > 0 &&
+                    (position is { } tailFrame ? Math.Abs(tailFrame.Tail) > 1.225f : dist - n.Hold * Speed(n, cfg) / 1000 >= 1.225))
+                {
+                    string cap = n.Mine ? "Hold_Mine_End" : n.Flags.Contains('b') ? "Hold_Break_End" :
+                        n.Each ? "Hold_Each_End" : "Hold_End";
+                    Pic("Guide_" + cap, tail.X, tail.Y, R * 64 / 480, Angle(p - centre) + 90, a);
+                }
             }
             else
             {
@@ -240,12 +283,15 @@ public partial class Studio
                     if (cfg.Spin)
                         angle = StarAngle(n, now);
                 }
-                if (highlight.Edge is { } edge) ChangeEdge(type + variant + duo, p, w, angle, a, false, edge);
+                string head = n.Mine && n.DoubleStar ? n.Flags.Contains('b') ? "star_break_double_mine" : "star_double_mine"
+                    : type + variant + duo;
+                if (highlight.Edge is { } edge) ChangeEdge(head, p, w, angle, a, false, edge);
                 a *= highlight.Fill;
-                Pic(type + variant + duo, p.X, p.Y, w, angle, a, tint: n.Mine ? mineTint : bright);
+                Pic(head, p.X, p.Y, w, angle, a, custom: LocalImage(n.Alpha?.noteSkin));
                 if (n.Flags.Contains('x'))
-                    Pic(type + "_ex" + duo, p.X, p.Y, w * Skin(type + "_ex" + duo).Width / Skin(type + variant + duo).Width, angle, a);
+                    Pic(type + "_ex" + duo, p.X, p.Y, w * Skin(type + "_ex" + duo).Width / Skin(head).Width, angle, a);
             }
+            if (alpha != null) StyleSprites(begin, p, style, n.Flags.Contains('b'));
         }
 #if !ANDROID
         if (ghosts != null)
@@ -288,24 +334,25 @@ public partial class Studio
         }
         return (float)((now - n.Time) * .18 * rate);
     }
-    void Trace(Note n, Slide s, double now, NoteHighlight highlight)
+    void Trace(Note n, Slide s, double now, NoteHighlight highlight, AlphaPlayback? alpha)
     {
-        var frame = new SlideFrame(now - n.Time - s.Delay, s.Duration, cfg.StarTrail, cfg.StarLinger);
+        var frame = alpha?.SlideAt(n, s, now, cfg.StarTrail, cfg.StarLinger) ?? new SlideFrame(now - n.Time - s.Delay, s.Duration, cfg.StarTrail, cfg.StarLinger);
         if (frame.Finished)
             return;
         double progress = frame.Progress;
         double lead = 3926.913 / Speed(n, cfg);
-        float appear = (float)Math.Clamp((now - n.Time + lead) / Math.Min(lead, 200), 0, 1);
+        float appear = alpha?.SlideFade(n, s, now) ?? (float)Math.Clamp((now - n.Time + lead) / Math.Min(lead, 200), 0, 1);
         if (appear == 0)
             return;
-        var variant = s.Break ? "_break" : s.Each ? "_each" : "";
+        var variant = SkinVariant(s.Break, s.Each, s.Mine);
         bool fan = s.Parts.Count == 1 && s.Parts[0].Shape == "w";
         int width = fan ? 1 : 0;
         for (int branch = -width; branch <= width; branch++)
         {
             var g = PathFor(s, branch);
-            if (cfg.Paths && branch == 0)
+            if (cfg.Paths && branch == 0 && !n.Carrier)
             {
+                var style = alpha?.Style(n, now, s) ?? AlphaStyle.Normal;
                 foreach (var bar in g.Bars)
                 {
                     float opacity = frame.BarOpacity(bar.Progress);
@@ -313,13 +360,16 @@ public partial class Studio
                         continue;
                     var p = OnDisc(bar.Position);
                     bool wifi = bar.Wifi >= 0;
-                    var name = wifi ? "wifi" + variant + "_" + bar.Wifi : "slide" + variant;
-                    var texture = Skin(name);
-                    if (highlight.Edge is { } edge) ChangeEdge(name, p, texture.Width * R / 480, bar.Angle, appear * opacity, wifi, edge);
-                    var sprite = Draw(texture, p.X, p.Y, texture.Width * R / 480, texture.Height * R / 480, s.Mine ? mineTint : bright, appear * opacity * highlight.Fill, bar.Angle);
+                    var name = wifi ? "wifi" + (s.Mine ? "_mine" : variant) + "_" + bar.Wifi : "slide" + variant;
+                    int begin = used;
+                    var original = Skin(name);
+                    var texture = LocalImage(s.Parts[bar.Part].Alpha?.end.skin) ?? original;
+                    if (highlight.Edge is { } edge) ChangeEdge(name, p, original.Width * R / 480, bar.Angle, appear * opacity, wifi, edge);
+                    var sprite = Draw(texture, p.X, p.Y, original.Width * R / 480, original.Height * R / 480, bright, appear * opacity * highlight.Fill, bar.Angle);
                     if (wifi)
                         sprite.Scale = new(-1, 1);
-                    targets.Add((p, n));
+                    if (alpha != null) StyleSprites(begin, p, style, s.Break);
+                    if (style.Opacity > 0) targets.Add((p, n));
                 }
             }
             if (frame.StarOpacity > 0 && (progress >= 0 || now > n.Time && !n.Flags.Contains('!') || n.Flags.Contains('?')))

@@ -26,13 +26,22 @@ public static class Edits
         }
         return new Patch(a, b - a, raw).Apply(src);
     }
-    static int NoteEnd(string src, Note n)
+    internal static int NoteEnd(string src, Note n)
     {
         int b = n.Position;
+        if (src.AsSpan(b).StartsWith(n.Raw, StringComparison.Ordinal)) return b + n.Raw.Length;
         foreach (char ch in n.Raw)
         {
-            while (b < src.Length && char.IsWhiteSpace(src[b]))
-                b++;
+            while (b < src.Length && src[b] != ch)
+            {
+                if (char.IsWhiteSpace(src[b])) { b++; continue; }
+                if (src.AsSpan(b).StartsWith("|*") && src.IndexOf("*|", b + 2, StringComparison.Ordinal) is int end && end >= 0)
+                {
+                    b = end + 2;
+                    continue;
+                }
+                break;
+            }
             if (b >= src.Length || src[b++] != ch)
                 throw new FormatException("物件已改变，请重新选择");
         }
@@ -80,7 +89,7 @@ public static class Edits
     public static string Insert(string src, Chart chart, double time, string raw, bool directive = false)
         => Codec.StandardizeGaps(InsertCore(src, chart, time, raw, directive));
 
-    static string InsertCore(string src, Chart chart, double time, string raw, bool directive)
+    internal static string InsertCore(string src, Chart chart, double time, string raw, bool directive, bool prefixOnly = false)
     {
         if (chart.Errors.Count > 0)
             throw new FormatException("请先修复当前谱面");
@@ -102,7 +111,7 @@ public static class Edits
             var existing = chart.Tempos.Find(t => t.Length > 0 && Math.Abs(t.Time - time) < .00001);
             if (directive && existing != null)
                 return new Patch(existing.Position, existing.Length, raw).Apply(src);
-            return src.Insert(c.Position, raw + (directive || c.Length == 0 ? "" : "/"));
+            return src.Insert(c.Position, raw + (prefixOnly || directive || c.Length == 0 ? "" : "/"));
         }
         if (c.Comma >= src.Length || src[c.Comma] != ',')
             throw new FormatException("缺少结束逗号");
@@ -175,7 +184,7 @@ public static class Edits
             edits.Add(new(next.Position, 0, "{" + affected[^1].Division + "}"));
         if (!adjust)
         {
-            foreach (var n in chart.Notes.Where(n => n.Time >= target.Time && (next == null || n.Time < next.Time)))
+            foreach (var n in chart.Notes.Where(n => n.Stream == 0 && n.Time >= target.Time && (next == null || n.Time < next.Time)))
             {
                 var raw = Regex.Replace(n.Raw, @"\[(\d+:\d+)\]", "[" + Number(target.Bpm) + "#$1]");
                 if (raw != n.Raw)

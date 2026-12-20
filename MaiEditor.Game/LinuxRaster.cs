@@ -76,22 +76,6 @@ internal static class LinuxRaster
             canvas.DrawPath(path, brush.Paint);
         }
 
-        public void Progress(string file, int frame)
-        {
-            using var border = SKBitmap.Decode(file) ?? throw new IOException("无法载入触摸进度贴图");
-            if (frame < 96)
-            {
-                float x = border.Width / 2f, y = border.Height / 2f;
-                using var sector = new SKPathBuilder();
-                sector.MoveTo(x, y);
-                sector.ArcTo(new SKRect(-x, -y, x * 3, y * 3), -90, 360f * frame / 96, false);
-                sector.Close();
-                using var path = sector.Detach();
-                canvas.ClipPath(path, SKClipOperation.Intersect, true);
-            }
-            canvas.DrawBitmap(border, 0, 0, SKSamplingOptions.Default);
-        }
-
         public void Glyph(string kind)
         {
             if (kind == "tap")

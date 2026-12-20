@@ -14,11 +14,28 @@ SkiaSharp 4.159.0 及 SkiaSharp.NativeAssets.Linux 4.159.0
 https://github.com/mono/SkiaSharp
 仅 Linux 桌面目标使用。发布目录附带来自 NuGet 包的 SkiaSharp-LICENSE.txt 和 SkiaSharp-NOTICES.txt，包含 MIT 许可与原生组件声明。
 
+MajdataViewAlpha
+https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915
+采用 GNU GPL v3.0，许可正文见随附的 LICENSE。2026-12-20 固定版本并移植。
+MaiEditor.Core/Alpha/Upstream 与 MaiEditor.Simai/Alpha/Upstream 保留每个文件的原始路径和提交号。移植自 Assets/MajdataCore、Assets/Scripts 与 MajdataEdit，提取了谱面解析、指令校验、过渡曲线、轨迹和显示数据。移除对 Unity 与 WPF 的依赖，适配 .NET 10、System.Numerics、源位置和编辑器文档模型。
+几何、判定时机与显示分组参考对应版本的 TouchSlideDrop、NoteEffectManager、ObjectCounter、DisplayTimelineController 等实现。MaiEditor 在 osu!framework 中以曲谱时钟绘制预览，运行贴图取自项目的 Skin 目录。
+
+MajdataViewX · re-poem/MajdataViewX · minepig
+https://github.com/re-poem/MajdataViewX
+https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin
+minepig  https://github.com/Minepig
+采用上游提交 9c7100c32705f99f05a55cf36e1e036afb2d1844（2026-12-20 移植）。项目代码许可为 GNU GPL v3.0，正文随程序附带。
+上游列出的主要开发者有 bbben、Moying-moe、Lezi、minepig、RE_POEM。Slide 生成与 SlideCode 支持来自 minepig，烟花（Hanabi）特效来自青山散人。
+Skin/MajdataViewX 收录 Assets/StreamingAssets/Skin 的差异贴图和 Assets/Sprites/Effect 的命中特效贴图。同名同内容的贴图沿用原 Skin 文件。导入与校验见 Sources/ImportViewXSkin.ps1。
+判定位置、播放时序、分层和透明度按 EffectManager、SlideTableNeo、SlideUpdateJob、Assets/Animation/Effect、Assets/Animation/Hanabi 及 Assets/Prefab/Effect 适配到谱面时钟。上游资源权利归各自权利人。
+
 MajdataView
 https://github.com/LingFeng-bbben/MajdataView/tree/5786452b45647eb15229ad601dab959288c0d88a
 MaiEditor.Rulesets.Mai/SlideGeometry.json 由 tools/ReadSlideGeometry.ps1 读取该版本 Assets/SlidePrefab 中的变换生成，保留采样位置、朝向及翻转信息。渲染时转换为屏幕坐标。随附 MajdataView-LICENSE.txt 和提取脚本。流速、星星与触摸效果参考同版本的脚本。
+
 MajdataEdit
 https://github.com/LingFeng-bbben/MajdataEdit/blob/963812b6ec3e023360993f50fbbd7f51e9de9180/SoundEffect.cs
 音轨事件根据上述编辑器的行为独立实现。
 
-Skin 和 SFX 来自项目提供的运行素材。MaiEditor.png 和 MaiEditor.ico 基于项目提供的角色参考图设计。项目代码的 GPL 声明不覆盖上述素材、第三方字体和品牌。素材原始授权未单独附明，再分发或单独使用时请先确认相关权利。未附带测试谱面、歌曲或封面。
+运行素材
+除上述 MajdataViewX 文件外，Skin 和 SFX 来自项目提供的运行素材。MaiEditor.png 和 MaiEditor.ico 基于项目提供的角色参考图设计。项目代码的 GPL 声明不覆盖上述素材、第三方字体和品牌。素材原始授权未单独附明，再分发或单独使用时请先确认相关权利。未附带测试谱面、歌曲或封面。

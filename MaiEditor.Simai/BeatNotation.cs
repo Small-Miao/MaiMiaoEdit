@@ -52,6 +52,8 @@ public sealed partial class Codec
         if (!source.Contains("{#", StringComparison.Ordinal)) return source;
         var chart = new Codec().Parse(source);
         if (chart.Errors.Count != 0) return source;
+        // 各流拥有独立分拍。跳过嵌入的完整命令、标记和独立流，避免重排它们内部的逗号。
+        if (chart.Alpha != null && chart.Cells.Any(c => c.Comma >= source.Length)) return source;
         string masked = comment.Replace(source, m => new string(' ', m.Length));
         var output = new StringBuilder(source.Length);
         int cursor = 0, tempo = 0;
@@ -111,6 +113,10 @@ public sealed partial class Codec
         var after = new Codec().Parse(result);
         static bool Same(double a, double b) => Math.Abs(a - b) < .0001;
         static double End(Chart c) => c.Cells.LastOrDefault() is { } last ? last.Time + last.Step : 0;
+        if (chart.Alpha != null && (after.Alpha == null ||
+            chart.Alpha.Tokens.Count != after.Alpha.Tokens.Count ||
+            chart.Alpha.Tokens.Zip(after.Alpha.Tokens).Any(p => p.First.Raw != p.Second.Raw ||
+                p.First.Stream != p.Second.Stream || !Same(p.First.Time, p.Second.Time)))) return source;
         if (after.Errors.Count != 0 || !Same(End(chart), End(after)) ||
             chart.Notes.Count != after.Notes.Count || chart.Tempos.Count != after.Tempos.Count ||
             chart.Tempos.Zip(after.Tempos).Any(p => p.First.Bpm != p.Second.Bpm || !Same(p.First.Time, p.Second.Time)) ||

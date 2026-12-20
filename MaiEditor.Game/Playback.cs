@@ -59,6 +59,7 @@ public partial class Studio : IPreviewClock
     double? deferredSeek;
     public void Seek(double t)
     {
+        alphaStopAt = -1;
 #if !ANDROID
         snippetEnd = -1;
 #endif
@@ -166,7 +167,7 @@ public partial class Studio : IPreviewClock
         comparison.Position = new(W - 367, 188 + extraY / 2);
         metronome.Position = new(W - 477, 208 + extraY / 2);
         tapButton.Position = new(W - 320, 466 + extraY / 2);
-        metronome.Alpha = comparison.Alpha = tapButton.Alpha = page == 2 && !full ? 1 : 0;
+        metronome.Alpha = comparison.Alpha = tapButton.Alpha = page == 2 && alphaDesk == null && !full ? 1 : 0;
     }
     void BuildSounds()
     {
@@ -219,7 +220,17 @@ public partial class Studio : IPreviewClock
                 c.Channel.Volume.Value = Gain(c.Name);
         }
         if (!Playing)
+        {
+            alphaStopAt = -1;
             return;
+        }
+        if (alphaStopAt > 0 && Time >= alphaStopAt)
+        {
+            double stop = alphaStopAt;
+            Toggle();
+            Seek(stop);
+            return;
+        }
         if (restartAudio)
         {
             prevTime -= .01;
@@ -228,7 +239,7 @@ public partial class Studio : IPreviewClock
                 if (e.Name == SoundSchedule.Riser && e.Time <= prevTime && e.Until > now)
                     Sound(e.Name, e.Until);
         }
-        bool loop = loopA >= 0 && loopB > loopA && Time >= loopB;
+        bool loop = alphaStopAt < 0 && loopA >= 0 && loopB > loopA && Time >= loopB;
 #if !ANDROID
         if (snippetEnd >= 0) loop = false;
 #endif
@@ -254,13 +265,14 @@ public partial class Studio : IPreviewClock
                 clock |= e.Name == "clock";
             }
             var p = chart.At(limit);
-            double beat = p.Beat / MetroDivisor;
-            int index = (int)Math.Floor((limit - p.Time) / beat);
-            if (MetronomeEnabled && !clock && index != Math.Floor((prevTime - p.Time) / beat))
+            var signature = BeatGrid.MeterAt(chart, p, limit, meter);
+            double beat = signature.Unit(p.Beat) / MetroDivisor;
+            double index = Math.Floor((limit - signature.Origin) / beat);
+            if (MetronomeEnabled && !clock && beat >= 10 && index != Math.Floor((prevTime - signature.Origin) / beat))
             {
                 metronomeTicks++;
                 if (metronome.HasSamples)
-                    metronome.Tick(index % (meter * MetroDivisor) == 0, beat, ClockVolume);
+                    metronome.Tick(index % ((long)signature.Numerator * MetroDivisor) == 0, beat, ClockVolume);
                 else
                     Sound("clock");
             }

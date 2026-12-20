@@ -12,11 +12,15 @@
     <ProjectReference Include="../MaiEditor.Game/MaiEditor.Game.csproj" />
     <Content Include="../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/MaiEditor-功能介绍.md" Link="MaiEditor-功能介绍.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../helloagents/wiki/Simai-Alpha.md" Link="Simai-Alpha.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../helloagents/wiki/images/alpha-*.png" Link="images/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/协作与审阅.md" Link="协作与审阅.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/CHANGELOG.md" Link="CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Skin/*.png;../SFX/*.wav;../MaiEditor.Resources/*" Link="%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../tools/ReadSlideGeometry.ps1" Link="Sources/ReadSlideGeometry.ps1" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../MaiEditor.Rulesets.Mai/SlideGeometry.json" Link="Sources/SlideGeometry.json" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../Skin/MajdataViewX/*.png" Link="Skin/MajdataViewX/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../tools/ImportViewXSkin.ps1" Link="Sources/ImportViewXSkin.ps1" CopyToOutputDirectory="PreserveNewest" />
     <Content Update="../Skin/*.png" Link="Skin/%(Filename)%(Extension)" />
     <Content Update="../SFX/*.wav" Link="SFX/%(Filename)%(Extension)" />
   </ItemGroup>

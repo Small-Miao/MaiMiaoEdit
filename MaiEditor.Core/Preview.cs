@@ -30,6 +30,12 @@ public static class SoundSchedule
                 if (note.Touch)
                 {
                     cues.Add(new(head, "touch"));
+                    if (special)
+                    {
+                        cues.Add(new(head, "break"));
+                        cues.Add(new(head, "judge_break"));
+                    }
+                    if (ex) cues.Add(new(head, "judge_ex"));
                     if (note.Hold > 0)
                         cues.Add(new(head, Riser, tail));
                     if (note.Flags.Contains('f'))
@@ -56,7 +62,7 @@ public static class SoundSchedule
             }
             foreach (var slide in note.Slides)
             {
-                if (slide.Mine)
+                if (slide.Mine || slide.VisualOnly)
                     continue;
                 double start = head + slide.Delay, end = start + slide.Duration;
                 cues.Add(new(start, slide.Break ? "break_slide_start" : "slide"));

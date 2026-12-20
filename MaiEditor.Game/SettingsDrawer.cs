@@ -326,6 +326,8 @@ public partial class Studio
             Check("调整 BPM 时移动已有物件", () => c.Adjust, () => c.Adjust = !c.Adjust);
             Adjust("波形透明度", () => c.Wave * 100, v => c.Wave = v / 100, initial: 25);
             Command("全局播放 Offset", FontAwesome.Solid.Clock, () => app.OffsetDialog(true), () => $"{c.GlobalOffset:+0;-0;0} ms");
+            Command("拖动提示", FontAwesome.Solid.Clock, () => c.DragTimecode = !c.DragTimecode,
+                () => c.DragTimecode ? "时间码" : "拍数");
             Command("语言", FontAwesome.Solid.Globe, () => c.Language = (c.Language + 1) % 3,
                 () => app.T("简体中文", "English", "日本語"));
 
@@ -351,8 +353,6 @@ public partial class Studio
             Check("星星旋转", () => c.Spin, () => c.Spin = !c.Spin);
             Check("Slide 轨迹", () => c.Paths, () => c.Paths = !c.Paths);
             Check("EACH 连线", () => c.Each, () => c.Each = !c.Each);
-            Check("烟花", () => c.Effects, () => c.Effects = !c.Effects);
-            Check("打击标记", () => c.Markers, () => c.Markers = !c.Markers);
             Command("恢复默认流速", FontAwesome.Solid.Undo, () => { c.Speed = c.TouchSpeed = 7.5f; c.HoldSpeed = 0; });
 
             SectionHeader(app.T("音频", "Audio", "オーディオ"), FontAwesome.Solid.VolumeUp);
@@ -375,6 +375,30 @@ public partial class Studio
             Check("滚轮反向移轴", () => c.InvertWheel, () => c.InvertWheel = !c.InvertWheel);
             Adjust("重叠物件悬停延迟", () => c.HoverDelay, v => c.HoverDelay = (int)v, 0, 2000, 10, 300, " ms");
             Command("编辑快捷键", FontAwesome.Solid.Keyboard, app.ShortcutDialog, () => app.Shortcut(Cmd.Keys));
+
+            SectionHeader("预览判定", FontAwesome.Solid.Play);
+            Check("判定信息", () => c.ShowJudgeInfo, () => c.ShowJudgeInfo = !c.ShowJudgeInfo);
+            Check("连击信息", () => c.ShowComboInfo, () => c.ShowComboInfo = !c.ShowComboInfo);
+            Check("判定文字", () => c.ShowJudgeText, () => c.ShowJudgeText = !c.ShowJudgeText);
+            var modes = new Container { Width = inner, Height = 246 };
+            modes.Add(UiText("圆心显示", 0, 21, 17, secondary, true));
+            for (int i = 0; i < AlphaArgument.ComboChoices.Count; i++)
+            {
+                var choice = AlphaArgument.ComboChoices[i];
+                var mode = ComboMode(choice.Key);
+                var button = new QuietAction(choice.Label, i % 2 * (inner / 2), 43 + i / 2 * 40, inner / 2 - 4, 37,
+                    () => Apply(() => c.ComboDisplay = mode), colour: secondary, centred: true);
+                modes.Add(button);
+                updates.Add(() =>
+                {
+                    button.Active = c.ComboDisplay == mode;
+                    button.Title.Colour = button.Active ? preferencesPalette.Highlight1 : preferencesPalette.Light1;
+                });
+            }
+            Entry("圆心显示 连击 分数 经典 DX 达成率 倒扣", modes);
+            Check("物件引导线", () => c.NoteGuides, () => c.NoteGuides = !c.NoteGuides);
+            Check("Hit 打击特效", () => c.Markers, () => c.Markers = !c.Markers);
+            Check("烟花", () => c.Effects, () => c.Effects = !c.Effects);
         }
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;

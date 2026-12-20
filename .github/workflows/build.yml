@@ -76,7 +76,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 libfontconfig1 fonts-dejavu-core libasound2t64 libpulse0 libxrandr2 libxi6 libxcursor1 libxfixes3 libxinerama1 libxss1
-      - name: 从压缩包启动并检查圆盘交互
+      - name: 从压缩包启动并检查圆盘交互与 Alpha 预览
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
           OSU_GRAPHICS_SURFACE: OpenGL
@@ -89,9 +89,11 @@ jobs:
           tar -C "$RUNNER_TEMP/maieditor" -xzf "$PACKAGE.tar.gz"
           cd "$RUNNER_TEMP/maieditor/$PACKAGE"
           test -x ./MaiEditor
-          for asset in libcoreclr.so libSDL3.so libSkiaSharp.so libbass.so libavcodec.so.58 libveldrid-spirv.so osu.Framework.dll SkiaSharp-LICENSE.txt SkiaSharp-NOTICES.txt Skin/tap.png; do
+          for asset in libcoreclr.so libSDL3.so libSkiaSharp.so libbass.so libavcodec.so.58 libveldrid-spirv.so osu.Framework.dll SkiaSharp-LICENSE.txt SkiaSharp-NOTICES.txt Skin/tap.png Skin/judge_text_cPerfect.png Skin/MajdataViewX/judge_text_cPerfect_break.png Skin/MajdataViewX/just_str_l.png Skin/MajdataViewX/just_wifi_d_break.png Skin/MajdataViewX/Hex_Perfect.png Skin/MajdataViewX/Star_Perfect.png Skin/MajdataViewX/TouchEffectCircle.png Skin/MajdataViewX/Firework.png THIRD-PARTY-NOTICES.txt Sources/ImportViewXSkin.ps1; do
             test -s "$asset" || { echo "缺少 $asset"; exit 1; }
           done
+          grep -Fq 'https://github.com/re-poem/MajdataViewX' THIRD-PARTY-NOTICES.txt
+          grep -Fq 'minepig' THIRD-PARTY-NOTICES.txt
           test -d SFX
           if grep -Eq 'WindowsDesktop.App|OpenTabletDriver|HidSharpCore|System.Drawing.Common' MaiEditor.deps.json; then
             echo 'Linux 发布包含意外的桌面依赖'
@@ -99,6 +101,9 @@ jobs:
           fi
           timeout 150s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --zone-audit
           grep -q '^OK 33 zones' MaiEditor.VisualTests/zones/result.txt
+          timeout 300s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --alpha-audit
+          cat MaiEditor.VisualTests/alpha/result.txt
+          grep -q '^PASS' MaiEditor.VisualTests/alpha/result.txt
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.PACKAGE }}

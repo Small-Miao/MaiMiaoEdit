@@ -83,7 +83,7 @@ public sealed partial class Codec : ISimaiCodec
             Mine = mine
         };
     }
-    public static Note ParseNote(string raw, int pos, double time, double beat)
+    static Note ParseClassic(string raw, int pos, double time, double beat)
     {
         var m = note.Match(raw);
         string zone = m.Groups["zone"].Value, flags = m.Groups["flags"].Value, tail = m.Groups["tail"].Value;
@@ -112,7 +112,7 @@ public sealed partial class Codec : ISimaiCodec
         }
         if (flags.Any(c => "!?@".Contains(c)) && slides.Count == 0 || zone == "" && flags.Contains('f') || flags.Contains('!') && flags.Contains('?'))
             throw new FormatException("修饰符无效 " + raw);
-        if (slides.Count(s => !s.Mine) > 1)
+        if (slides.Count(s => !s.Mine && !s.VisualOnly) > 1)
             foreach (var slide in slides)
                 slide.Each = !slide.Mine;
         return new(time, raw, pos, zone, lane, flags, hold, slides);
@@ -121,6 +121,7 @@ public sealed partial class Codec : ISimaiCodec
     {
         var chart = new Chart();
         var src = comment.Replace(text, m => new string(' ', m.Length));
+        if (UsesAlpha(src)) return ParseAlpha(text, first);
         double bpm = 120, speed = 1, step = 500;
         string div = "4";
         decimal t = (decimal)Math.Clamp(first, -1e10, 1e10);
@@ -196,24 +197,29 @@ public sealed partial class Codec : ISimaiCodec
             chart.Errors.Add(new(text.Length, "末尾缺少 E"));
         if (chart.Tempos.Count == 0)
             chart.Tempos.Add(new(first, 120, 0, 0));
+        MarkEach(chart);
+        return chart;
+    }
+
+    static void MarkEach(Chart chart)
+    {
         // 同一拍上，可击打的头与独立滑轨分开统计。
-        foreach (var group in chart.Notes.GroupBy(n => n.Time).Where(g => g.Count() > 1))
+        foreach (var group in chart.Notes.GroupBy(n => Math.Round(n.Time, 4)))
         {
             bool heads = group.Count(n => n.PlayableHead) > 1;
-            bool tracks = group.Sum(n => n.Slides.Count(s => !s.Mine)) > 1;
+            bool tracks = group.Sum(n => n.Slides.Count(s => !s.Mine && !s.VisualOnly)) > 1;
             foreach (var n in group)
             {
                 n.Each = heads && n.PlayableHead;
                 foreach (var slide in n.Slides)
-                    slide.Each = tracks && !slide.Mine;
+                    slide.Each = tracks && !slide.Mine && !slide.VisualOnly;
             }
-            foreach (var lane in group.Where(n => !n.Touch).GroupBy(n => n.Lane).Where(g => g.Count() > 1))
+            foreach (var lane in group.Where(n => !n.Touch && !n.Carrier).GroupBy(n => (n.Lane, n.DKey)).Where(g => g.Count() > 1))
             {
                 var paths = lane.SelectMany(n => n.Slides).ToArray();
                 foreach (var n in lane.Where(n => n.Star))
                     n.StarPaths = paths;
             }
         }
-        return chart;
     }
 }

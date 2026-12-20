@@ -57,6 +57,7 @@ public class Settings
     public bool Adjust { get; set; } = true;
     public float RingBrightness { get; set; } = .75f;
     public float RingThickness { get; set; } = 1.5f;
+    public bool DragTimecode { get; set; }
     public bool FollowNoteSpeed
     {
         get; set;
@@ -64,6 +65,11 @@ public class Settings
     public bool RhythmLines { get; set; } = true;
     public bool Ticks { get; set; } = true;
     public bool Markers { get; set; } = true;
+    public bool NoteGuides { get; set; } = true;
+    public bool ShowJudgeInfo { get; set; } = true;
+    public bool ShowComboInfo { get; set; } = true;
+    public bool ShowJudgeText { get; set; } = true;
+    public MajdataEdit.EditorComboIndicator ComboDisplay { get; set; } = MajdataEdit.EditorComboIndicator.Combo;
     public bool Timing { get; set; } = true;
     public bool Breaks { get; set; } = true;
     public bool FillVideo
@@ -156,13 +162,16 @@ public partial class Studio
 #endif
         Add(stage);
         stage.Add(new osu.Framework.Graphics.Shapes.Box { RelativeSizeAxes = Axes.Both, Colour = Color4.Black });
-        stage.Add(backgroundArea);
+        PrepareAlpha();
         backgroundArea.Add(artwork);
         InitialiseWelcome();
         InitialisePlayback();
         stage.Add(panels);
         stage.Add(ui);
         ui.Add(beatLayer);
+        comboLayer.Add(comboCaption);
+        comboLayer.Add(comboNumber);
+        ui.Add(comboLayer);
         ui.Add(eachLayer);
         stage.Add(native);
         PrepareControls();
@@ -172,6 +181,11 @@ public partial class Studio
         InitialisePointer();
         dropWindow = Window;
         dropWindow.DragDrop += QueueFileDrop;
+        if (smoke && args.Contains("--alpha-audit"))
+        {
+            AlphaSmoke();
+            return;
+        }
         if (smoke && args.Contains("--package-audit"))
         {
             PackageSmoke();
@@ -500,11 +514,21 @@ public partial class Studio
     }
     void Reload()
     {
+        designDrag = null;
+        if (page != 3) designOffset = 0;
+        alphaDesk?.Discard();
+        alphaStopAt = -1;
         ClosePopup();
         ResetPicks();
         if (ObjectDrag)
             ClearObjectDrag();
         var fresh = doc.Read();
+        if (alphaFolder != SongRoot)
+        {
+            ClearMedia();
+            ClearAlphaImages();
+            alphaFolder = SongRoot;
+        }
         body = Body;
         title = doc.Get("title", "Untitled").Trim();
         level = doc.Get("lv_" + doc.Level, "—").Trim();
@@ -519,11 +543,7 @@ public partial class Studio
         activeNode = null;
         route = 0;
 
-        chart = fresh;
-        timingChanges = NoteTracks.TimingChanges(chart);
-        previewStats = new AutoPreview(chart.Notes);
-        trackLayout = NoteTracks.Layout(chart.Notes);
-        BuildSounds();
+        UseChart(fresh);
         saveAt = Clock.CurrentTime + 1600;
         if (track != null && audioFile == "" && track.IsLoaded && chart.End + 1000 > Duration)
         {
@@ -648,11 +668,11 @@ public partial class Studio
 
     void SyncBackground()
     {
-        bool visible = BackgroundEnabled && (full || page is 1 or 3) && cfg.Dim < 1;
+        bool visible = BackgroundEnabled && (full || page is 1 or 3 || alphaDesk != null) && (chart.Alpha != null || cfg.Dim < 1);
 #if !ANDROID
         if (Reviewing) visible = false;
 #endif
-        backgroundArea.Alpha = visible ? 1 - cfg.Dim : 0;
+        backgroundArea.Alpha = visible ? chart.Alpha == null ? 1 - cfg.Dim : 1 : 0;
         if (video == null || !visible)
             return;
         if (video.Failed)
@@ -782,12 +802,15 @@ public partial class Studio
         H = (int)Math.Ceiling(DrawHeight / scale);
         stage.Size = new(W, H);
         stage.Scale = new(scale);
+        SyncExtensions();
 #if !ANDROID
         UpdatePointer();
         UpdateRoom();
 #endif
         if (welcome != null)
         {
+            CloseDesign();
+            if (alphaAudioSource != null || incoming.Path != null || outgoing.Path != null) ClearMedia();
             if (saveAt > 0 && Clock.CurrentTime >= saveAt)
                 Safe(Store);
             return;
@@ -804,6 +827,8 @@ public partial class Studio
         SyncReviewDock();
         SyncReviewTools();
 #endif
+        SyncDesign();
+        alphaDesk?.Layout();
         TickAudio();
         timelineTime = Time;
         UpdateWave();
@@ -813,10 +838,13 @@ public partial class Studio
         backgroundArea.Position = new(bare ? 0 : 240, full ? 0 : NoteTracks.Bottom);
         backgroundArea.Size = new(bare ? W : W - 600, full ? H : workHeight);
         SyncBackground();
+        SyncAlpha();
+        SyncMedia();
         used = 0;
         beatLayer.Alpha = eachLayer.Alpha = 0;
         clicks.Clear();
         BeginControls();
+        if (!PreviewIndicatorsVisible) comboLayer.Alpha = 0;
         if (!full)
             Chrome();
         else
@@ -827,9 +855,9 @@ public partial class Studio
         else
 #endif
         {
-            if (full || page is 1 or 3) Disc();
-            if (full) DrawPreviewStats();
-            else Panels();
+            if (full || page is 1 or 3 || alphaDesk != null) DrawDiscScene();
+            if (PreviewIndicatorsVisible) DrawPreviewStats();
+            if (!full) Panels();
         }
         shiftX = shiftY = 0;
 #if !ANDROID

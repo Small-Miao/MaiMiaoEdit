@@ -12,14 +12,11 @@ public partial class Studio
                 Setup();
                 break;
             case 1:
-                if (!compact)
+                if (!compact && alphaDesk == null && extensionShelf == null)
                     Compose();
                 break;
             case 2:
-                TimingPanel();
-                break;
-            case 3:
-                Design();
+                if (alphaDesk == null) TimingPanel();
                 break;
             case 4:
                 Verify();
@@ -39,6 +36,7 @@ public partial class Studio
             return;
         }
         Panel(0, 240, T("物件工具", "Objects", "オブジェクト"));
+        Btn("扩展物件", 116, 127, 108, OpenExtensions, false, 36, cyan, 16);
         Label(title, 16, 195, 22, bright, true, false, 208);
         Label(AudioCaption == "" ? "未载入音轨" : AudioCaption, 16, 222, 14, muted, false, false, 208);
         Box(16, 247, 208, 1, line);
@@ -69,30 +67,29 @@ public partial class Studio
         Panel(W - 360, 360, T("物件属性", "Properties", "プロパティ"));
         Btn(levels[doc.Level] + "   " + level, 18, 180, 324, NextLevel, true, 38, colours[doc.Level]);
         var n = focus;
-        string placementLabel = shownFlags.Length == 0 ? tools[tool] : $"{tools[tool]}   ·   {shownFlags}";
-        Label(n == null ? placementLabel : n.Kind + "   × " + selected.Count, 18, 251, 20, cyan, true, false, 207);
-        Label(Stamp(pending.Active ? pending.Time : n?.Time ?? Snap(Time)), 233, 251, 15, muted, true, false, 108);
+        if (n != null)
+            Label(n.Kind + "   × " + selected.Count, 18, 251, 20, cyan, true, false, 324);
+        else if (tool == 3)
+            Label("Slide", 18, 251, 20, cyan, true);
         if (n != null)
         {
             Btn(n.Raw.Length > 31 ? n.Raw[..30] + "…" : n.Raw, 18, 278, 324, () => Input("Simai", n.Raw, s => Transform(_ => s)), false, 38);
             if (n.Slides.Count > 0)
             {
                 SlideProperties(n);
-                Label("虚线左端调等待，右端调时长 · Shift 横拖引导星", 18, 498, 12, muted);
             }
             else if (n.IsHold)
             {
                 Label("持续时间", 18, 353, 15, muted);
                 Btn($"{n.Hold:0.##} ms", 148, 334, 194, () => DurationDialog(n, false));
             }
-            else
-                Label("拖动圆盘物件更改位置", 18, 355, 15, muted);
             Btn("↶   45°", 18, 411, 102, () => Transform(x => Edits.Transform(x.Raw, -1, false)));
             Btn("↷   45°", 129, 411, 102, () => Transform(x => Edits.Transform(x.Raw, 1, false)));
             Btn(T("镜像", "Mirror", "反転"), 240, 411, 102, () => Transform(x => Edits.Transform(x.Raw, 0, true)));
-            if (n.Slides.Count > 0 && selected.Count == 1)
-                Btn(Caption("编辑 Slide", Cmd.EditSlide), 18, 454, 158, () => RunCommand(Cmd.EditSlide), true);
-            bool split = n.Slides.Count > 0 && selected.Count == 1;
+            bool split = selected.Count == 1 && (n.Slides.Count > 0 || Codec.Extended(n.Raw));
+            if (split)
+                Btn(Codec.Extended(n.Raw) ? "编辑节点" : Caption("编辑 Slide", Cmd.EditSlide), 18, 454, 158,
+                    () => { if (Codec.Extended(n.Raw)) ShowAlpha(note: n); else RunCommand(Cmd.EditSlide); }, true);
             Btn(Caption(T("删除", "Delete", "削除"), Cmd.Delete), split ? 184 : 18, 454, split ? 158 : 324, () => Transform(_ => ""));
         }
         else if (tool == 3)
@@ -120,15 +117,10 @@ public partial class Studio
                     ModifiersForPlacement.Path.Contains('m'), accent: cyan);
             }
         }
+        else if (tool is 2 or 5)
+            Btn("持续时间   [" + length + "]", 18, 262, 324, EditLength);
         else
-        {
-            Label(tool == 0 ? T("点击物件选择，拖动可框选", "Click or drag to select", "クリックまたはドラッグで選択") : tool >= 4 ? "点击触摸区域放置" : "点击按键方向放置", 18, 302, 16, bright);
-            Label("滚轮移动时间轴", 18, 349, 15, muted);
-            Label("Ctrl + 滚轮缩放", 18, 380, 15, muted);
-            if (cfg.RhythmLines && cfg.RingBrightness > 0 && tool is 1 or 2)
-                Label(tool == 1 ? "点击圆环吸附到该拍" : "在两条圆环之间拖动设置起止拍", 18, 410, 14, cyan);
-            Btn(tool is 2 or 5 ? "持续时间   [" + length + "]" : T("插入 Simai", "Insert Simai", "Simai 挿入"), 18, 438, 324, () => { if (tool is 2 or 5) EditLength(); else Input("Simai", "1", s => Put(s, Snap(Time))); });
-        }
+            Label(T("未选择元素", "Nothing selected", "未選択"), 180, 338, 18, muted, false, true);
         Box(18, 509, 324, 1, line);
         Label("Simai", 18, 544, 18, bright, true);
         Btn(Caption(T("编辑", "Edit", "編集"), Cmd.Text), 210, 527, 132, ShowEditor, false, 32, cyan, 14);
@@ -192,7 +184,12 @@ public partial class Studio
         }
         Btn("谱面整体 Offset   ·   毫秒", 45, 758, 606, () => OffsetDialog(false));
         Btn("音频  /  " + AudioCaption, 45, 668, 606, () => OpenDialog(1));
-        Btn("背景  /  " + Path.GetFileName(bgPath), 45, 713, 606, () => OpenDialog(2));
+        var alternate = video != null ? imagePath : moviePath;
+        string background = bgPath == "" ? "选择背景图片或视频" : "背景  /  " + Path.GetFileName(bgPath);
+        Btn(background, 45, 713, bgPath == "" ? 606 : alternate == null ? 505 : 354, () => OpenDialog(2));
+        if (alternate != null && bgPath != "")
+            Btn(video != null ? "切换为图片" : "切换为视频", 408, 713, 142, () => { Background(alternate); ShowBackground(true); });
+        if (bgPath != "") Btn("清除", 559, 713, 92, () => Background(null));
         Panel(left + 12, W - left - 12, T("谱面难度", "Difficulties", "難易度"));
         shiftX = left + 12 + (W - left - 733) / 2 - 695;
         Label(levels[doc.Level] + "    " + level, 717, 206, 23, colours[doc.Level], true);
@@ -242,7 +239,16 @@ public partial class Studio
     void TimingPanel()
     {
         float width = W - 512;
-        Panel(0, width, T("时间控制点", "Control Points", "タイミング"));
+        Panel(0, width, "Timing");
+        Btn("控制点", 138, 126, 128, () => eventsTab = false, !eventsTab, 36, cyan, 17);
+        Btn("谱面事件", 274, 126, 152, () => { eventsTab = true; eventPosition = -1; FilterEvents(); }, eventsTab, 36, cyan, 17);
+        if (eventsTab) EventTable(width);
+        else TimingPoints(width);
+        TimingFields();
+    }
+
+    void TimingPoints(float width)
+    {
         var p = Point;
         int count = chart.Tempos.Count;
         if (timingIndex < 0 && Playing)
@@ -262,7 +268,8 @@ public partial class Studio
             Label(Stamp(q.Time), 30, y + 19, 16);
             Label(Number(q.Bpm), width * .34f, y + 19, 16, gold, true);
             Label(Number(Math.Round(q.Beat, 4)) + " ms", width * .56f, y + 19, 16);
-            Label(meter + " / 4", width * .86f, y + 19, 15, muted);
+            var signature = BeatGrid.MeterAt(chart, q, q.Time, meter);
+            Label($"{signature.Numerator} / {signature.Denominator}", width * .86f, y + 19, 15, muted);
             Hit(16, y, width - 32, 39, () => { timingIndex = k; Seek(q.Time); });
         }
         Label($"{pointScroll + 1} – {Math.Min(count, pointScroll + 12)}    /    {count}", 24, 750, 14, muted);
@@ -271,6 +278,11 @@ public partial class Studio
         Btn("整体 Offset", 318, 779, 155, () => OffsetDialog(false));
         Btn("跟随播放", width - 163, 779, 145, () => timingIndex = -1, timingIndex < 0);
 
+    }
+
+    void TimingFields()
+    {
+        var p = Point;
         Panel(W - 500, 500, "Timing");
         Box(13, 178, 474, 438, "2E3834", 1, 5);
         void Field(string name, double val, float y, double inc, Action<double> set)
@@ -283,7 +295,12 @@ public partial class Studio
         Field("控制点 Offset  ms", p.Time, 378, 1, v => SetTempo(p.Bpm, v - p.Time));
         Field("BPM", p.Bpm, 422, .1, v => SetTempo(v, 0));
         Btn("分析 BPM", 23, 518, 142, AnalyzeBpm, false, 38);
-        Field("拍号", meter, 652, 1, v => meter = Math.Clamp((int)v, 1, 16));
+        if (BeatGrid.MeterEvent(chart, timingIndex < 0 ? Time : p.Time) is { } signature)
+        {
+            Label("拍号", 23, 670, 15, muted, true);
+            Btn($"{signature.Directive.numerator} / {signature.Directive.denominator}", 192, 652, 285, () => ShowAlpha(signature), true);
+        }
+        else Field("拍号", meter, 652, 1, v => meter = Math.Clamp((int)v, 1, 16));
         Box(23, 709, 454, 1, line);
         Label("节拍器  ·  自动", 23, 762, 16, cyan, true);
         CheckSetting("调整已有物件", 260, 745, 217, () => cfg.Adjust = !cfg.Adjust, cfg.Adjust);
@@ -342,40 +359,5 @@ public partial class Studio
         Summary("Simai 行数", lines.Length.ToString());
         Btn(Caption("编辑 Simai", Cmd.Text), 22, 726, 410, ShowEditor);
         Btn("返回编排", 22, 773, 410, () => page = 1, true, 39);
-    }
-    void Design()
-    {
-        Panel(0, 240, T("背景", "Background", "背景"));
-        Label(bgPath == "" ? "未设置背景" : Path.GetFileName(bgPath), 16, 205, 17, bright, true, false, 208);
-        Btn("选择图片或视频", 16, 252, 208, () => OpenDialog(2));
-        Btn("清除背景", 16, 297, 208, () => Background(null));
-        Box(16, 359, 208, 1, line);
-        CheckSetting("显示背景", 16, 391, 208, () => ShowBackground(!BackgroundEnabled), BackgroundEnabled);
-        Btn("背景暗度   " + (int)(cfg.Dim * 100) + "%", 16, 438, 208, () => NumberDialog("背景暗度 %", cfg.Dim * 100, x => cfg.Dim = (float)Math.Clamp(x / 100, 0, 1)));
-        if (bgPath != "")
-        {
-            Label(video != null ? "视频背景  ·  跟随音轨" : "图片背景", 16, 516, 15, muted);
-            if (video != null)
-                CheckSetting("PV 铺满画面", 16, 590, 208,
-                    () => { cfg.FillVideo = !cfg.FillVideo; Store(); }, cfg.FillVideo);
-            if (video != null && imagePath != null)
-                Btn("切换为背景图片", 16, 542, 208, () => { Background(imagePath); ShowBackground(true); });
-            else if (video == null && moviePath != null)
-                Btn("切换为背景视频", 16, 542, 208, () => { Background(moviePath); ShowBackground(true); });
-        }
-        Panel(W - 360, 360, T("预览", "Preview", "プレビュー"));
-        Label(title, 20, 207, 21, bright, true, false, 320);
-        Label(levels[doc.Level] + "    " + level, 20, 243, 16, colours[doc.Level], true);
-        Box(20, 277, 320, 1, line);
-        Slider("流速", 319, 320, cfg.Speed, 1, 20, .25f, v => cfg.Speed = v, 7.5f);
-        Slider("Touch", 370, 320, cfg.TouchSpeed, 1, 20, .25f, v => cfg.TouchSpeed = v, 7.5f);
-        Slider("圆盘大小", 421, 320, cfg.Scale, .6f, 1.05f, .01f, v => cfg.Scale = v, 1, "×");
-        CheckSetting("触摸区域", 20, 473, 154, () => cfg.Sensors = !cfg.Sensors, cfg.Sensors);
-        CheckSetting("按键编号", 186, 473, 154, () => cfg.Numbers = !cfg.Numbers, cfg.Numbers);
-        Slider("节拍线亮度", 562, 320, cfg.RingBrightness * 100, 0, 100, 1, v => cfg.RingBrightness = v / 100, 75, "%");
-        Slider("节拍线粗细", 613, 320, cfg.RingThickness, .5f, 6, .25f, v => cfg.RingThickness = v, 1.5f, " px");
-        Btn("圆盘节奏线    " + BeatModeName, 20, 655, 320, CycleBeatMode, cfg.RhythmLines);
-        Btn("更多设置", 20, 724, 320, OpenSettings);
-        Btn(Caption("全屏预览", Cmd.Preview), 20, 771, 320, Preview, true, 40, gold);
     }
 }

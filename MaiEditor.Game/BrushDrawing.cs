@@ -3,7 +3,7 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    bool brushMode => slideMode == SlideMode.Brush;
+    bool brushMode => extensionShelf == null && slideMode == SlideMode.Brush;
     readonly List<Point2> stroke = [];
     SlideBrush.Match[] choices = [];
     int choice, strokeStart;

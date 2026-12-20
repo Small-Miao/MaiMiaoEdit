@@ -48,7 +48,7 @@ public partial class Studio
                 DrawBends(pending.Last, routes[route]);
             return;
         }
-        if (owner is not { } n || selected.Count != 1 || n.Slides.Count == 0)
+        if (owner is not { } n || selected.Count != 1 || n.Slides.Count == 0 || Codec.Extended(n.Raw))
             return;
         if (activeNode is { } editing)
         {
