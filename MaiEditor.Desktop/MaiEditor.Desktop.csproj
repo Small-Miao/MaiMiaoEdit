@@ -11,7 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../MaiEditor.Game/MaiEditor.Game.csproj" />
-    <Content Include="$(MinimoonFile)" Condition="Exists('$(MinimoonFile)')" Link="Fonts/Minimoon.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <Content Include="$(MinimoonFile)" Link="Fonts/Minimoon.ttf" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/MaiEditor-功能介绍.md" Link="MaiEditor-功能介绍.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/Simai-Alpha.md" Link="Simai-Alpha.md" CopyToOutputDirectory="PreserveNewest" />

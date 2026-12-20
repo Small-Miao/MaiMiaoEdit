@@ -1,6 +1,6 @@
 # MaiEditor
 
-Simai 谱面编辑器，版本 0.13.0。Windows 和 Linux 桌面项目使用 MaiEditor.sln 与 .NET 10 SDK。框架依赖版需要 .NET 和 ASP.NET Core 运行时，Windows 另需桌面运行时。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
+Simai 谱面编辑器，版本 0.13.1。Windows 和 Linux 桌面项目使用 MaiEditor.sln 与 .NET 10 SDK。框架依赖版需要 .NET 和 ASP.NET Core 运行时，Windows 另需桌面运行时。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
 
 ## 源码管理
 
@@ -47,7 +47,7 @@ Simai 谱面编辑器，版本 0.13.0。Windows 和 Linux 桌面项目使用 Mai
 
 ## 构建与测试
 
-[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。公开包加载用户已有的 Minimoon，缺少时使用内置字体。
+[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.1) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
 
 [GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载桌面版)。
 

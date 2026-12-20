@@ -122,7 +122,7 @@ ChartVideo 使用 osu!framework 的 VideoDecoder 解码画面，沿用 Video 着
 
 `StreamBrowser` 打开时按音符起止区间到播放头的距离排序，同距按流编号，空流使用流起点。列表最多复用六行，数字筛选优先完全匹配，其次前缀匹配。滚动、查找和排序只改变列表，显式选择后才进入目标流。事件属性也使用这套列表，写入目标仅允许主谱或一条具体流。普通弹出菜单只在首次打开时淡入。长列表滚动时重新绑定可见行，属性面板只在页码实际变化时替换字段区，Design 的附近事件随播放头更新文字与动作。
 
-`ComboFont` 通过框架的 `ITexturedGlyphLookupStore` 和 `TextBuilder` 为两行读数复用单张图集。数字等宽，标题和标点保留自然间距。透明边距防止缩小时采样相邻字形。圆心标题与数值的浅灰描边和黑色投影共用字形，整体位于物件、滑轨和命中特效下方。Windows 使用 GDI+，Linux 使用 SkiaSharp。按程序目录、用户数据目录的 `Fonts/Minimoon.ttf` 和系统同名字体顺序加载。找不到时保持 osu! 内置字库。桌面构建和发布复制项目根目录下的本地字体或 `MinimoonFile` 指定的文件，字体不写入曲包或公共 Git 历史。
+`ComboFont` 通过框架的 `ITexturedGlyphLookupStore` 和 `TextBuilder` 为两行读数复用单张图集。数字等宽，标题和标点保留自然间距。透明边距防止缩小时采样相邻字形。圆心标题与数值的浅灰描边和黑色投影共用字形，整体位于物件、滑轨和命中特效下方。Windows 使用 GDI+，Linux 使用 SkiaSharp。按程序目录、用户数据目录的 `Fonts/Minimoon.ttf` 和系统同名字体顺序加载。找不到时保持 osu! 内置字库。仓库跟踪原始 `Fonts/Minimoon.ttf`，Windows 和 Linux 桌面构建均复制至同一相对路径，构建时可通过 `MinimoonFile` 指定源路径。字体随程序发布，保持独立署名，不写入曲包。
 
 `Judgement` 和 `HitAnimation` 按 [re-poem/MajdataViewX 9c7100c](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin) 的关键帧和预制体计算判定锚点、缩放、闪烁与透明度。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花来自青山散人。普通命中用六边形，Break 用星形并按 0.9 倍速播放。Touch 与 Touch Hold 使用触摸光圈，长按粒子每 100 毫秒一轮。Slide 仅在末段按直线、圆弧、扇形及方向显示。每个触区和按键仅保留最近一次命中，分支末端独立。触区位置跟随编辑器几何，以便对齐 Alpha 轨迹与自定义半径。
 

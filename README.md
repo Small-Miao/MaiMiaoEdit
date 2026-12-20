@@ -6,7 +6,7 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.13.0](https://img.shields.io/badge/tag-v0.13.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0)
+[![版本 v0.13.1](https://img.shields.io/badge/tag-v0.13.1-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.1)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -22,7 +22,7 @@
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
 
-## 0.13.0 · Simai Alpha 与叠加流
+## Simai Alpha 与叠加流
 
 **按拍编排字幕、镜头和判定显示。** 在 Design 左侧点选事件，拖动上方片段调时间，直接拖画面里的字幕改位置。按住 <kbd>Shift</kbd> 可多选，右键可复制、剪切、粘贴和删除。
 
@@ -103,16 +103,16 @@
 
 ## 下载桌面版
 
-[MaiEditor v0.13.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.13.1 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.1) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.1/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Windows-x64-v0.13.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Windows-arm64-v0.13.0.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-x64-v0.13.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-x64-v0.13.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-arm64-v0.13.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.0/MaiEditor-Linux-arm64-v0.13.0.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.1/MaiEditor-Windows-x64-v0.13.1.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.1/MaiEditor-Windows-arm64-v0.13.1.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.1/MaiEditor-Linux-x64-v0.13.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.1/MaiEditor-Linux-x64-v0.13.1.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.1/MaiEditor-Linux-arm64-v0.13.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.13.1/MaiEditor-Linux-arm64-v0.13.1.tar.gz) |
 
 - **Windows**　完整解压到新目录，双击 `MaiEditor.exe`。免安装包已包含运行时，保留同目录的 `Skin`、`SFX` 和运行库。
 - **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。ZIP 解压后进入程序目录运行 `./MaiEditor`，也可按[下方步骤](#linux)使用 tar.gz。
-- **字体**　公开包使用内置字体，也支持本地 [Minimoon](https://www.dafont.com/minimoon.font)。个人使用时，可将字体放在程序旁的 `Fonts/Minimoon.ttf`，重新启动即可。
+- **字体**　标准包已内置 [Minimoon](https://www.dafont.com/minimoon.font)。完整解压后，Design 与 F5 的连击、分数和达成率即可使用这款字体，无需安装。
 - **Android**　暂缓本次适配与打包。已有测试版的导入、备份和导出方法见 [Android 说明](helloagents/wiki/Android.md)。
 
 需要体验开发中的功能时，可登录 GitHub，从 [Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 的成功构建中下载 **Artifacts**。Linux 构建的外层 ZIP 包含 tar.gz 和单独的校验文件。
@@ -138,7 +138,7 @@ dotnet publish "MaiEditor.Desktop" -c Release -r win-x64 --self-contained true -
 dotnet run --project "MaiEditor.Tests" -c Release
 ```
 
-桌面版在构建和发布时自动附带本地 `Fonts/Minimoon.ttf`。也可用 `-p:MinimoonFile="字体文件路径"` 指定字体。缺少该文件时可使用系统安装的 Minimoon 或内置字体。个人版保留 `Fonts` 目录即可免安装使用。
+桌面构建会将仓库中的 `Fonts/Minimoon.ttf` 复制到输出和发布目录。若要从其他位置读取同一字体，可在构建时指定 `-p:MinimoonFile="字体文件路径"`。
 
 ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-arm64`。分发时保留输出目录的所有文件。测试程序也接受一个或多个本地谱面目录作为参数，曲包不随仓库分发。
 
@@ -153,7 +153,7 @@ ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.13.0.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.13.1.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 
@@ -198,7 +198,7 @@ MaiEditor 的原创代码采用 [GNU GPL v3.0 only](LICENSE)。仓库保留各�
 - [osu!](https://github.com/ppy/osu) 和 [osu!framework](https://github.com/ppy/osu-framework) 提供界面、交互和框架基础。移植的 osu! 编辑器代码保留 [MIT 声明](MaiEditor.Resources/OSU-LICENCE.txt)。
 - [MajdataView](https://github.com/LingFeng-bbben/MajdataView) 提供滑轨几何数据的来源。仓库保留了[提取脚本](tools/ReadSlideGeometry.ps1)与[原始许可](MaiEditor.Resources/MajdataView-LICENSE.txt)。音效时序参考 [MajdataEdit](https://github.com/LingFeng-bbben/MajdataEdit)。
 - [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供 Simai Alpha 的语法、时间曲线与路径计算代码。移植说明见[第三方来源](MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
-- 圆心读数使用 Blazej Gradziel 设计的 [Minimoon](https://www.dafont.com/minimoon.font)。作者标注仅限个人免费使用。项目公开源码不附带 TTF，分发前请核实授权。
+- 圆心读数使用 Blazej Gradziel 设计的 [Minimoon](https://www.dafont.com/minimoon.font)。作者标注仅限个人免费使用。字体版权归作者所有，独立于项目的 GPL 许可。
 - 判定贴图、Hit 动画和烟花移植自 [re-poem/MajdataViewX](https://github.com/re-poem/MajdataViewX) 的[固定版本 Skin](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin)与特效实现。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花特效原作者为青山散人。
 - 贴图、音效、角色图标、字体和第三方资源的权利归各自权利人。代码许可不另行授予这些素材的使用权，详见[第三方说明](MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
 

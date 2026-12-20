@@ -1,8 +1,8 @@
 # MaiEditor 功能介绍
 
-**maimai 可视化谱面编辑器 · v0.13.0 · Windows 与 Linux · x64 / ARM64**
+**maimai 可视化谱面编辑器 · v0.13.1 · Windows 与 Linux · x64 / ARM64**
 
-从 [发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。本版暂缓 Android 适配与打包。已有移动测试版的说明见 [Android 使用与构建](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.10.0/helloagents/wiki/Android.md)。
+从 [发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.13.1) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。本版暂缓 Android 适配与打包。已有移动测试版的说明见 [Android 使用与构建](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.10.0/helloagents/wiki/Android.md)。
 
 MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境里。你可以跟着音乐在圆盘上点选物件，在时间轴上拖动调拍，再按 `F5` 检查整段演出。想精确修改某一组音符时，按 `Ctrl + T` 就能直接编辑对应的 Simai 文本。
 
@@ -160,7 +160,7 @@ MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境
 - **Compose**　进入「扩展物件」，直接在圆盘点选起点、途经点和终点。拖动时间轴可调整长度。按 `Backspace` 撤去最后一个点，右键或回车完成。
 - **Design**　左侧选择字幕、镜头、滤镜或显示工具，点一下即可添加。上方时间轴可拖动片段和末端。按住 `Shift` 多选，右键可复制、粘贴、剪切和删除。字幕和位移可以在画面中直接拖动。
 - **Timing**　进入「谱面事件」管理变速、拍号和物件规则，点击下方进度条的色点可跳转到相应事件。
-- **设置**　可将拖动提示切换为拍数或时间码。在「预览判定」中分别控制两侧统计、判定文字、圆心读数、物件引导线、Hit 特效和烟花。Design 和 F5 预览这些内容，连击、分数和达成率的描边与投影在物件下方。可将个人使用的 Minimoon 放在程序目录的 `Fonts/Minimoon.ttf`。Compose 始终隐藏判定。
+- **设置**　可将拖动提示切换为拍数或时间码。在「预览判定」中分别控制两侧统计、判定文字、圆心读数、物件引导线、Hit 特效和烟花。Design 和 F5 预览这些内容，连击、分数和达成率的描边与投影在物件下方。标准包已内置 Minimoon，保留 `Fonts` 目录即可使用。Compose 始终隐藏判定。
 
 详见 [Simai Alpha 操作和指令示例](Simai-Alpha.md)。含附加媒体的谱面需保留资源相对路径，并在分享时另行携带这些文件。
 

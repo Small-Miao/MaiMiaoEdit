@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612201329_minimoon_standard](2026-12/202612201329_minimoon_standard/task.md) · 0.13.1 标准桌面包随附 Minimoon 字体。
+
 - [202612201318_release_zip](2026-12/202612201318_release_zip/task.md) · 标签构建复用与 GitHub Release 双平台 ZIP。
 
 - [202612201305_release_0130](2026-12/202612201305_release_0130/task.md) · 0.13.0 正式版，Windows 与 Linux 双架构便携包、Simai Alpha 和叠加流。

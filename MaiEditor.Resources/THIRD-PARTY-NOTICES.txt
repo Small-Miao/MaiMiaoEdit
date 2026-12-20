@@ -39,7 +39,7 @@ https://github.com/LingFeng-bbben/MajdataEdit/blob/963812b6ec3e023360993f50fbbd7
 
 Minimoon — Blazej Gradziel
 https://www.dafont.com/minimoon.font
-作者页面标注 Free for personal use。个人使用包中的 Fonts/Minimoon.ttf 仅供个人使用，版权归作者所有。公开再分发、商用或其他超出许可范围的用途请先联系作者。字体不适用本项目的 GPL 许可。
+作者页面标注 Free for personal use。标准桌面包内的 Fonts/Minimoon.ttf 仅供个人使用，版权归作者所有。字体不适用本项目的 GPL 许可。如需再分发或商用，请向字体作者核实授权。
 参考文件 https://github.com/re-poem/MajdataViewX/blob/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/Fonts/Minimoon.ttf
 
 运行素材
