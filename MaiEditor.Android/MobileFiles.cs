@@ -78,6 +78,45 @@ public partial class Studio
         }, Fail);
     }
 
+    void Browse(FileModeChoice mode, Action<string> apply)
+    {
+        var root = alphaFolder;
+        if (root == null || Path.GetDirectoryName(root) != Projects ||
+            (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+            throw new FormatException("请先保存到应用内项目");
+        var current = doc;
+        var text = doc.Text;
+        int level = doc.Level;
+        var desk = alphaDesk;
+        var shelf = extensionShelf;
+        var intent = new Intent(Intent.ActionOpenDocument);
+        intent.AddCategory(Intent.CategoryOpenable);
+        intent.SetType(mode switch
+        {
+            FileModeChoice.NoteSkin => "image/*",
+            FileModeChoice.AlphaAudio => "audio/*",
+            _ => "*/*"
+        });
+        WithPicker(intent, (resolver, uri) =>
+        {
+            using var row = resolver.Query(uri, ["_display_name"], null, null, null);
+            string name = (row?.MoveToFirst() == true ? row.GetString(0) : uri.LastPathSegment) ?? "";
+            using var input = resolver.OpenInputStream(uri) ?? throw new IOException("无法读取所选素材");
+            string path = MobileAlpha.Import(root, name, mode, input);
+            return () =>
+            {
+                if (current != doc || text != doc.Text || level != doc.Level ||
+                    alphaFolder != root || desk != alphaDesk || shelf != extensionShelf)
+                {
+                    Msg("编辑位置已变更，素材已复制到原项目，未修改谱面");
+                    return;
+                }
+                apply(path);
+                Msg("已载入  Alpha/" + name);
+            };
+        });
+    }
+
     void OpenDialog(int kind = 0)
     {
         if (kind != 0)

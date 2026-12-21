@@ -1,4 +1,4 @@
-# MaiEditor 0.10.0 安卓测试版
+# MaiEditor 安卓测试版
 
 [查看源码标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [返回项目首页](../../README.md)
 
@@ -11,15 +11,18 @@ Git 仓库仅保存源码和运行素材。以下验证记录对应本地构建�
 3. 编辑时使用应用内副本。绘制 Slide 可点「撤点」「取消」「完成」或「采用预览」。从菜单进入全屏预览后，轻触屏幕返回。
 4. 点「保存」后可从最近项目继续。点「文件 → 导出 maidata.txt」选择写入位置。仅导出谱面文本，音乐和背景沿用原目录的素材。卸载或清除应用数据前请先导出。
 5. 保存会按每段 BPM 将可精确换算的秒数间隔写为标准拍格。控制点、音符时刻和时长经过回读检查。已有谱面里非拍格的秒数和 Hold、Slide 内部时长写法保留。
+6. 在「设置 → 编辑器」搜索 `FPS`，可开关框架的简洁或详细性能统计。
+7. 在 Alpha 属性和物件贴图工具中选择文件。系统选择器只读取本次选中的文件，复制到当前项目的 `Alpha/` 子目录。支持 PNG、JPEG、MP4 叠加素材，MP3、WAV、OGG 附加音轨，PNG、JPEG 贴图以及 TTF、OTF、TTC 字体引用。安卓的自定义字幕字体显示仍会回退到框架字体。
+8. 选择同名同内容的文件会复用副本，内容不同则提示改名。导入项目目录不会扫描附加文件夹。安卓导出仍只写 TXT，转到其他设备时请把原始附加文件放进与 `maidata.txt` 同级的 `Alpha/` 文件夹。
 
 ## 构建与验证
 
-在项目根目录单独发布 MaiEditor.Android/MaiEditor.Android.csproj。使用 .NET SDK 10.0.401、Android 工作负载 36.1.69、Android SDK 36 和 JDK 21。Android 工程复用 osu!framework Android 2026.1117.0、osu! 资源 2026.1112.1 和 ImageSharp 3.1.12。Windows 解决方案不要求安装 Android 工作负载。
+在项目根目录单独发布 MaiEditor.Android/MaiEditor.Android.csproj。目标为 net10.0-android 和 ARM64。CI 使用 .NET 10、Android SDK 36 和 JDK 21。本机也验证了 .NET SDK 11.0.101 搭配 Android 构建工具包 36.1.118。Android 工程复用 osu!framework Android 2026.1117.0、osu! 资源 2026.1112.1 和 ImageSharp 3.1.12。Windows 解决方案不要求安装 Android 工作负载。
 
 ```powershell
 dotnet publish "MaiEditor.Android/MaiEditor.Android.csproj" -c Release "-p:AndroidSdkDirectory=$env:LOCALAPPDATA/Android/Sdk" "-p:JavaSdkDirectory=C:/Program Files/Java/jdk-21.0.10" -o "MaiEditor.VisualTests/android-release"
 ```
 
-发布目录下使用以 -Signed.apk 结尾的文件。此包使用本机 Android 测试证书，包名 io.maieditor.studio。已通过 APK v2/v3 签名、zipalign 和素材核验。构建工具将 Android CoreCLR 标为实验性，并提示 libveldrid-spirv.so 的 ELF 段未按 16 KB 对齐。APK 压缩包对齐检查通过不代表该库在 16 KB 内存页设备上可用。当前未连接设备，启动、触控、音视频及系统文件选择器尚未实测。
+发布目录下使用以 `-Signed.apk` 结尾的文件。此包使用本机 Android 测试证书，包名 `io.maieditor.studio`。本地逐项验证了 v2/v3 签名、ZIP 对齐、两套皮肤、MajdataViewX 补图、音效、授权说明及程序集中的 Alpha 着色器。
 
-SHA-256 为 `D85C0DBE71B4798453A15CDAD5B3F2A92E1CE949550241004679AD7002F24927`。
+构建工具将 Android CoreCLR 标为实验性，并提示 `libveldrid-spirv.so` 的 ELF 段未按 16 KB 对齐。原生库在 16 KB 内存页设备上的兼容性仍需验证。启动、触控、音视频及系统文件选择器尚未在真机上实测。

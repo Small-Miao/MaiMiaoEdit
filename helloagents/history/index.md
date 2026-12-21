@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612211943_android_alpha](2026-12/202612211943_android_alpha/task.md) · 修复 Android 共享 Alpha 编辑器编译、素材选择及 APK 资源。
+
 - [202612211833_export_timing](2026-12/202612211833_export_timing/task.md) · 大型 Alpha 曲包导出、Web Timing 对拍、设置中的性能监视器与全曲概览优化。
 
 - [202612211747_toy_maiz](2026-12/202612211747_toy_maiz/task.md) · Toy 上传包及配图、跨端 `.maiz` 附件交接、恢复 Debug 音量控制。

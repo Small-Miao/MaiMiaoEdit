@@ -106,7 +106,7 @@ Shortcuts 以命令名保存偏离默认值的绑定。空字符串表示解除�
 
 ## Android 与拍格导出
 
-Android 工程链接桌面编辑器源文件并替换文件选择器。MainActivity 负责横屏入口和应用资源，MobileRaster 负责遮罩和图标，MobileFiles 通过系统文档选择器访问用户选择的文件。详见 [Android 使用与构建](../Android.md)。
+Android 工程链接共享编辑器，排除桌面文件选择器及其专用回归入口。MainActivity 按运行时目录解包皮肤和音效，六个 Alpha 着色器作为程序集资源加载。MobileFiles 通过系统文档选择器读取用户选择的文件，MobileAlpha 复用离线包的格式、文件头和大小校验。切换谱面、难度或面板后，先前的选材回调不会改写当前谱面。详见 [Android 使用与构建](../Android.md)。
 
 `Codec.Parse` 记录注释外的逗号位置，`Edits.Insert` 和 `InsertGroup` 据此拆分、续写拍格。Timing 在保持绝对时间时一次拼接所有补丁，和物件插入共用 `Codec.StandardizeGaps`。每个逗号前只有最后一条拍格指令生效。转换时按当前格的 BPM 匹配标准细分，优先使用短的单一拍格，长间隔可以拆成大拍与余拍。删除 E 前无效的秒数指令。
 

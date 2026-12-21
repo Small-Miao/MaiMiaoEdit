@@ -14,13 +14,14 @@ public sealed partial class MainActivity : AndroidGameActivity
     {
         var root = Studio.AssetRoot;
         Directory.CreateDirectory(root);
-        foreach (var folder in new[] { "Skin", "SFX" })
+        foreach (var folder in new[] { "Skin/sd", "Skin/dx", "Skin/MajdataViewX", "SFX" })
         {
             Directory.CreateDirectory(Path.Combine(root, folder));
             foreach (var name in Assets!.List(folder) ?? [])
                 Extract(folder + "/" + name);
         }
         Extract("MaiEditor.png");
+        Extract("THIRD-PARTY-NOTICES.txt");
         void Extract(string name)
         {
             string path = Path.Combine(root, name);

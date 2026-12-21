@@ -18,14 +18,21 @@
     <RootNamespace>MaiEditor</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="../MaiEditor.Game/**/*.cs" Exclude="../MaiEditor.Game/FileDialog.cs;../MaiEditor.Game/bin/**;../MaiEditor.Game/obj/**" Link="Game/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Game/**/*.cs" Exclude="../MaiEditor.Game/FileDialog.cs;../MaiEditor.Game/AudioProjectSmoke.cs;../MaiEditor.Game/bin/**;../MaiEditor.Game/obj/**" Link="Game/%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- 与离线包共用素材格式、大小和文件头检查，无需引用房间服务。 -->
+    <Using Include="System.Threading" />
+    <Compile Include="../MaiEditor.Collaboration/AlphaPackage.cs;../MaiEditor.Collaboration/Media.cs" Link="Media/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="../MaiEditor.Game/Shaders/*.fs;../MaiEditor.Game/Shaders/*.vs" LogicalName="$(AssemblyName).Shaders.%(Filename)%(Extension)" />
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
     <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
     <PackageReference Include="ppy.osu.Framework.Android" Version="2026.1117.0" />
     <PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
     <PackageReference Include="ppy.osu.Game.Resources" Version="2026.1112.1" />
-    <AndroidAsset Include="../Skin/sd/*.png" LogicalName="Skin/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../Skin/sd/*.png" LogicalName="Skin/sd/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../Skin/dx/*.png" LogicalName="Skin/dx/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../Skin/MajdataViewX/*.png" LogicalName="Skin/MajdataViewX/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../LICENSE" LogicalName="LICENSE.txt" />
     <AndroidAsset Include="../SFX/*.wav" LogicalName="SFX/%(Filename)%(Extension)" />
     <AndroidAsset Include="../MaiEditor.Resources/*.txt;../MaiEditor.Resources/MaiEditor.png" LogicalName="%(Filename)%(Extension)" />
     <AndroidResource Include="../MaiEditor.Resources/MaiEditor.png" Link="Resources/drawable-nodpi/maieditor.png" />

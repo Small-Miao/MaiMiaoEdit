@@ -241,11 +241,13 @@ public partial class Studio
             EditingSmoke();
             return;
         }
+#if !ANDROID
         if (smoke && args.Contains("--audio-audit"))
         {
             AudioProjectSmoke();
             return;
         }
+#endif
         if (smoke && args.Contains("--zone-audit"))
         {
             ZoneAudit();
