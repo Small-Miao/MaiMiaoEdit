@@ -11,6 +11,9 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../MaiEditor.Game/DemoTrack.cs" Link="Shared/DemoTrack.cs" />
+    <!-- 与桌面共用文件格式、媒体检查和严格 JSON 校验。浏览器不引用 ASP.NET 或房间服务。 -->
+    <Compile Include="../MaiEditor.Collaboration/ChartPackage.cs;../MaiEditor.Collaboration/PackageArchive.cs;../MaiEditor.Collaboration/ReviewFile.cs;../MaiEditor.Collaboration/Media.cs;../MaiEditor.Collaboration/Protocol.cs"
+             Link="Archive/%(Filename)%(Extension)" />
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
     <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
