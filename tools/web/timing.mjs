@@ -65,6 +65,7 @@ await withBrowser(dir,'/',async ({call,evaluate,waitFor,url,screenshot,errors})=
     await check('snapshot().page===2 && rates.length===2 && rates[0]===.25 && rates[1]===1','Timing 固定原速');
     await check('rgb(leftX+172,waveY+15).every(v=>v>240)','波形白色中线');
     await check('rows.length===4 && rows[0][1]===waveY+90','零时刻前四拍留空');
+    await delay(260);
     await run('frame(1120);');
     await shot('desktop-time');
     await run('frame(1799);window.atBeat=rows[4][0];frame(1999);');
@@ -72,6 +73,8 @@ await withBrowser(dir,'/',async ({call,evaluate,waitFor,url,screenshot,errors})=
     await run('frame(2001);');
     await check('rows[3][0]===atBeat','按整拍边界推进');
     await run("pointer('move',leftX+90,waveY+35);frame(2001);window.hovered=rows[4][0];click(leftX+90,waveY+35);pointer('move',50,50);frame(0);");
+    await delay(115);
+    await run('frame(0);');
     await shot('locked');
     await check('rows[4][0]===hovered && rgb(leftX+6,waveY+1)[0]>210','横移浏览与点击锁定');
     await run("click(leftX+25,waveY+5);pointer('move',10,10);frame(0);click(310,topY+144);frame(0);");
@@ -90,6 +93,8 @@ await withBrowser(dir,'/',async ({call,evaluate,waitFor,url,screenshot,errors})=
     await check("snapshot().message.includes('4 秒') && snapshot().text===original",'短区间不分析、不改谱');
     await run("key('Number3',1);frame(4800);key('Number1',1);frame(11000);key('Number2',1);frame(0);click(w-410,topY+535);");
     await delay(150);
+    await run('frame(0);');
+    await delay(360);
     await run('frame(0);');
     await shot('bpm');
     await check('snapshot().text===original','应用前保持原文');

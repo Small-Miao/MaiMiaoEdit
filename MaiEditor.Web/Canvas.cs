@@ -8,7 +8,7 @@ public partial class Studio
 {
     // 批次按桌面绘制顺序交给 Canvas，避免为每个音符单独跨越 JS 边界。
     [JSImport("paint", "studio")]
-    private static partial void SendFrame([JSMarshalAs<JSType.MemoryView>] Span<byte> values, string[] names, int width, int height);
+    private static partial void SendFrame([JSMarshalAs<JSType.MemoryView>] Span<byte> values, string[] names, int width, int height, bool moving, double fieldScale);
 
     [JSImport("makeTexture", "studio")]
     private static partial void MakeTexture(string key, int width, int height, string instructions);
@@ -40,6 +40,7 @@ public partial class Studio
     readonly NoteLayer ui = new();
     sealed class AlphaSprite
     {
+        public AlphaSprite Copy() => (AlphaSprite)MemberwiseClone();
         public Primitive Kind;
         public Texture? Texture;
         public string Name = "", Font = "";
@@ -175,9 +176,10 @@ public partial class Studio
     void Btn(string text, float x, float y, float w, Action action, bool active = false, float h = 34,
         string accent = pink, int size = 15)
     {
-        bool hover = Over(x + shiftX, y + shiftY, w, h);
-        Box(x, y, w, h, active ? accent : hover ? "50645E" : "394942", 1, 5);
+        int first = used;
+        Box(x, y, w, h, active ? accent : "394942", 1, 5);
         Label(text, x + w / 2, y + h / 2, size, active ? ink : bright, true, true, w - 8);
+        ButtonFeedback(first, x, y, w, h, 5, Hover(x, y, w, h) * (active ? .07f : .12f));
         Hit(x, y, w, h, action);
     }
     void Panel(float x, float w, string heading)
@@ -185,8 +187,9 @@ public partial class Studio
         shiftX = x;
         shiftY = 0;
         Box(0, NoteTracks.Bottom, w, workHeight, panel);
-        Label(heading, 9, NoteTracks.Bottom + 22, 11, bright, true);
-        Box(9, NoteTracks.Bottom + 32, 25, 1, cyan);
+        float entered = OutQuint(Progress(pageStarted, 235));
+        Label(heading, 9 + (1 - entered) * 26, NoteTracks.Bottom + 22, 11, bright, true);
+        Box(9, NoteTracks.Bottom + 32, 25 * entered, 1, cyan);
         shiftY = extraY / 2;
     }
 
@@ -216,6 +219,6 @@ public partial class Studio
             if (s.Font.Length != 0) { q[19] = names.Count; names.Add(s.Font); }
             i += stride;
         }
-        SendFrame(System.Runtime.InteropServices.MemoryMarshal.AsBytes(commandsBuffer.AsSpan(0, i)), names.ToArray(), W, H);
+        SendFrame(System.Runtime.InteropServices.MemoryMarshal.AsBytes(commandsBuffer.AsSpan(0, i)), names.ToArray(), W, H, animating, dialogScale);
     }
 }

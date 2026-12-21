@@ -65,6 +65,8 @@ public partial class Studio : BrowserInput
         var p = new Vector2((float)x, (float)y);
         var b = button == 2 ? MouseButton.Right : button == 1 ? MouseButton.Middle : MouseButton.Left;
         app.mouse = p;
+        if (kind == "cancel") app.pressed = null;
+        if (kind == "up" && b == MouseButton.Left) app.released = Clock.CurrentTime;
         if (kind == "cancel")
         {
             app.fastMetronome = false;
@@ -97,10 +99,13 @@ public partial class Studio : BrowserInput
         }
         if (kind == "down" && b == MouseButton.Left && app.popup == null && app.designDrag == null)
         {
-            var action = app.clicks.LastOrDefault(c => c.bounds.Contains(p.X, p.Y)).action;
-            if (action != null)
+            var hit = app.clicks.LastOrDefault(c => c.bounds.Contains(p.X, p.Y));
+            if (hit.action != null)
             {
-                app.Safe(action);
+                app.pressed = hit.bounds;
+                app.pressStarted = Clock.CurrentTime;
+                app.released = double.NegativeInfinity;
+                app.Safe(hit.action);
                 return true;
             }
         }

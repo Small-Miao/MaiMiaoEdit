@@ -96,7 +96,12 @@ public partial class Studio
     void TickAudio()
     {
         if (page == 2 && rate != 1) SetRate(1);
-        zoom = targetZoom + (startZoom - targetZoom) * Math.Pow(Math.Max(0, 1 - (Clock.CurrentTime - zoomClock) / 200), 5);
+        if (startZoom != targetZoom)
+        {
+            float progress = Progress(zoomClock, 200);
+            zoom = targetZoom + (startZoom - targetZoom) * (1 - OutQuint(progress));
+            if (progress == 1) startZoom = targetZoom;
+        }
         if (!Playing) { alphaStopAt = -1; previousPlaybackTime = double.NaN; return; }
         if (alphaStopAt >= 0 && Time >= alphaStopAt)
         {

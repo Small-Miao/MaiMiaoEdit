@@ -6,7 +6,7 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.14.2](https://img.shields.io/badge/tag-v0.14.2-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.2)
+[![版本 v0.15.0](https://img.shields.io/badge/tag-v0.15.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.15.0)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -14,7 +14,7 @@
 [![Android ARM64 测试版](https://img.shields.io/badge/Android-ARM64%20Beta-23875b?style=flat-square)](helloagents/wiki/Android.md)
 [![GPL v3](https://img.shields.io/badge/license-GPL--3.0--only-585d70?style=flat-square)](LICENSE)
 
-[下载桌面版](#下载桌面版) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [Simai Alpha](helloagents/wiki/Simai-Alpha.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
+**[打开网页版](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html)** · [下载桌面版](#下载桌面版) · [功能介绍](helloagents/wiki/MaiEditor-功能介绍.md) · [Simai Alpha](helloagents/wiki/Simai-Alpha.md) · [协作与审阅](helloagents/wiki/协作与审阅.md) · [更新日志](helloagents/CHANGELOG.md) · [所有标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [反馈问题](https://github.com/Small-Miao/MaiMiaoEdit/issues)
 
 **交流反馈群**　`1140435813`
 
@@ -26,19 +26,27 @@
 
 ## 网页版
 
-[`MaiEditor.Web`](helloagents/wiki/Web.md) 在浏览器里运行桌面版的谱面核心、时间轴和圆盘编辑逻辑。发布后执行 `node tools/web/serve.mjs`，在本机打开[测试页](http://127.0.0.1:56383/)。选「打开示例谱面」试画音符，或选「Alpha 示例」直接进入 Design。
+**[打开 MaiEditor 网页版（B 站 Toy）](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html)**　无需安装。选「打开示例谱面」试画音符，或选「Alpha 示例」直接进入 Design。
+
+**带上自己的谱面。** 在桌面按 `Ctrl+Shift+E` 导出 `.maiz`，再拖入网页版。Toy 版只用 `.maiz` 打开和导出外部谱面。按 `Ctrl+S` 保存本机副本，按 `Ctrl+Shift+E` 或 `Ctrl+Shift+S` 导出曲包。
 
 **试着移动一条字幕。** 在 Design 拖动上方的 STARLIGHT，再从右侧调整字号、动画和颜色。选中位移事件后，拖动圆盘上的十字手柄调整镜头。按空格播放，按 F5 查看演出。WebGL 2 用于噪域和屏幕滤镜，缺少支持时使用简化的 Canvas 效果。见[同帧对照](helloagents/wiki/Web.md#同帧对照)。
 
-本机预览、Debug 和 Release 构建沿用个人音量设置，按 F10 切换静音。自动化浏览器单独禁用扬声器输出。
+在 [Timing](helloagents/wiki/Web.md#timing-对拍) 逐拍检查波形。上方是左声道，下方是右声道。启动动画可以点击或按键跳过，网页界面跟随系统的[减少动态效果设置](helloagents/wiki/Web.md#界面动画)。
+
+[Toy 版](helloagents/wiki/Web.md#bilibili-toy)支持 B 站昵称署名、设置同步和分享预览图。云草稿按项目开启，只同步谱面和编辑位置。换设备时请用曲包携带音乐、图片和其他素材。
 
 桌面、Web 和 Toy 都可以在 **设置 → 编辑器 → 性能监视器** 选择「简洁」或「详细」，也可以直接搜索 `FPS`。要排查预览卡顿，先播放同一段谱面，再对照[实际帧率和耗时图](helloagents/wiki/Web.md#性能监视器)。
 
-使用附加音轨、叠加图片或视频、字体和物件贴图时，选择[项目目录或相应的本机文件](helloagents/wiki/Web.md#本机-alpha-素材)。按 Ctrl+Shift+E 导出 `.maiz`，勾选「Alpha 素材」并展开清单，检查各难度引用的文件。对方导入时选择「包含素材」即可恢复相对路径。
+使用附加音轨、叠加图片或视频、字体和物件贴图时，选择[项目目录或相应的本机文件](helloagents/wiki/Web.md#本机-alpha-素材)。按 Ctrl+Shift+E 导出 `.maiz`，勾选「Alpha 素材」并展开清单，检查各难度引用的文件。接收方在桌面选择「导入并打开」，在 Web 选择「包含素材」，即可恢复相对路径。
+
+### 在本机运行网页版
+
+在仓库根目录执行 `dotnet publish MaiEditor.Web -c Release`，再运行 `node tools/web/serve.mjs`，打开[本机预览](http://127.0.0.1:56383/)。[构建与测试说明](helloagents/wiki/Web.md#构建)列出了环境要求和验证命令。
 
 在独立网页版打开 `maidata.txt` 时可以同时选择音轨与背景，也可以拖入项目目录、`.maiz` 或 `.maireview`。按 Ctrl+S 优先写回已授权的谱面文件。浏览器不支持写回时会保存本机副本。Review 内按 Ctrl+S 单独保存审阅包。
 
-[Bilibili Toy 版](helloagents/wiki/Web.md#bilibili-toy) 只用 `.maiz` 打开和导出外部谱面。Ctrl+S 保存本机副本，Ctrl+Shift+S 或 Ctrl+Shift+E 导出谱面包。可用 B 站昵称署名、同步设置和分享预览图。云草稿按工程开启，只包含谱面和位置。生成上传 ZIP 可在仓库根目录执行 `pwsh -File tools/web/publish-toy.ps1`。
+本机预览、Debug 和 Release 构建沿用个人音量设置，按 F10 切换静音。自动化浏览器单独禁用扬声器输出。 需要生成 Toy 上传包时，在仓库根目录执行 `pwsh -File tools/web/publish-toy.ps1`。
 
 ## Simai Alpha 与叠加流
 
@@ -132,17 +140,17 @@
 
 > **图片安全提醒**　桌面版沿用 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12)，该版本存在[已知图片解码风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信来源的图片和曲包，导入陌生谱面包时可跳过素材。
 
-[MaiEditor v0.14.2 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.2) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.2/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.15.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.15.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.2/MaiEditor-Windows-x64-v0.14.2.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.2/MaiEditor-Windows-arm64-v0.14.2.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.2/MaiEditor-Linux-x64-v0.14.2.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.2/MaiEditor-Linux-x64-v0.14.2.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.2/MaiEditor-Linux-arm64-v0.14.2.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.14.2/MaiEditor-Linux-arm64-v0.14.2.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Windows-x64-v0.15.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Windows-arm64-v0.15.0.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Linux-x64-v0.15.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Linux-x64-v0.15.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Linux-arm64-v0.15.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Linux-arm64-v0.15.0.tar.gz) |
 
 - **Windows**　完整解压到新目录，双击 `MaiEditor.exe`。免安装包已包含运行时，保留同目录的 `Skin`、`SFX` 和运行库。
 - **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。ZIP 解压后进入程序目录运行 `./MaiEditor`，也可按[下方步骤](#linux)使用 tar.gz。
 - **字体**　标准包已内置 [Minimoon](https://www.dafont.com/minimoon.font)。完整解压后，Design 与 F5 的连击、分数和达成率即可使用这款字体，无需安装。
-- **Android**　暂缓本次适配与打包。已有测试版的导入、备份和导出方法见 [Android 说明](helloagents/wiki/Android.md)。
+- **Android**　ARM64 测试签名 APK 由 [Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 单独生成。导入、备份、导出和兼容性限制见 [Android 说明](helloagents/wiki/Android.md)。
 
 需要体验开发中的功能时，可登录 GitHub，从 [Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 的成功构建中下载 **Artifacts**。Linux 构建的外层 ZIP 包含 tar.gz 和单独的校验文件。
 
@@ -182,7 +190,7 @@ ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.14.2.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.15.0.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 

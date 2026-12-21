@@ -2,6 +2,7 @@ import { drawNoise } from './noise.js';
 import { beginFilters, endFilters } from './filters.js';
 import { firework, shadePixels } from './note-color.js';
 import { drawCaption, drawLabel } from './fonts.js';
+import { drawWaveform } from './waveform.js';
 
 const canvas = document.querySelector('#studio');
 const mainContext = canvas.getContext('2d', { alpha: false });
@@ -161,57 +162,7 @@ function drawCombo(ctx, text, x, y, width, size, color, caption) {
     ctx.fillText(text, 0, baseline);
     ctx.restore();
 }
-// 对拍窗口直接从音频样本取两声道峰值，不把时间轴的 5 ms 采样拉伸成色块。
-// 仅缓存相邻的 16 行。替换音轨时，旧缓存随 AudioBuffer 一起释放。
-const comparisonRows = new WeakMap();
-function comparisonWave(ctx, x, y, w, h, ms, span) {
-    const { track, bands } = scene;
-    if (!track || ms + span/2 <= 0 || ms - span/2 >= scene.duration) return;
-    let rows = comparisonRows.get(track);
-    if (!rows) comparisonRows.set(track, rows = new Map());
-    const first = Math.round((ms - span/2) * track.sampleRate / 1000);
-    let row = rows.get(first);
-    if (!row) {
-        row = surface(w * 2, Math.round(h * 2));
-        const target = row.getContext('2d'), middle = row.height / 2;
-        const left = track.getChannelData(0);
-        const right = track.numberOfChannels > 1 ? track.getChannelData(1) : left;
-        // 按毫秒取两声道的峰值并连接包络，避免逐像素柱在缩放后产生梳状空隙。
-        const count = Math.ceil(span), step = span * track.sampleRate / (count * 1000);
-        const bottom = new Float32Array(count);
-        const colour = target.createLinearGradient(0, 0, row.width, 0);
-        let at = first, priorBand = -1;
-        target.beginPath();
-        for (let col = 0; col < count; col++) {
-            const end = first + Math.round((col + 1) * step);
-            const band = Math.floor(200 * at / track.sampleRate) * 3;
-            let l = 0, r = 0;
-            for (; at < end; at++) {
-                if (at < 0 || at >= left.length) continue;
-                l = Math.max(l, Math.abs(left[at]));
-                r = Math.max(r, Math.abs(right[at]));
-            }
-            const u = (col + .5) / count;
-            if (band >= 0 && band !== priorBand && band < bands.length) {
-                const peak = bands[band], low = bands[band+1], high = bands[band+2];
-                colour.addColorStop(u, high > peak * .48 ? '#55b6a8' : low > peak * .48 ? '#62ffcc' : '#8ae9cf');
-                priorBand = band;
-            }
-            target.lineTo(u * row.width, middle * (1 - Math.min(1, l)));
-            bottom[col] = middle * (1 + Math.min(1, r));
-        }
-        for (let col = count - 1; col >= 0; col--)
-            target.lineTo((col + .5) * row.width / count, bottom[col]);
-        target.closePath();
-        target.fillStyle = colour;
-        target.fill();
-        if (rows.size >= 16) rows.delete(rows.keys().next().value);
-        rows.set(first, row);
-    }
-    ctx.drawImage(row, x, y, w, h);
-}
-
-function metronome(ctx, x, y, w, h, angle, bpm, flash) {
+function metronome(ctx, x, y, w, h, angle, ratio, flash) {
     ctx.save();
     ctx.translate(x + w/2, y + h);
     const trapezoid = (top, bottom, height, color) => {
@@ -235,7 +186,6 @@ function metronome(ctx, x, y, w, h, angle, bpm, flash) {
         ctx.fillStyle = 'rgba(255,255,255,' + flash + ')';
         ctx.fillRect(-2, -h*.8, 4, h*.8);
     }
-    const ratio = 1 - (1 - Math.min(1, Math.max(0, (bpm-30)/480)))**2;
     ctx.translate(0, -h*.8*(.9-.73*ratio) + 5);
     trapezoid(7.5, 5, 11, '#62ffcc');
     ctx.fillStyle = '#b2ffe6';
@@ -249,18 +199,6 @@ function metronome(ctx, x, y, w, h, angle, bpm, flash) {
     ctx.restore();
 }
 
-function waveform(ctx, x, y, w, h, ms, zoom) {
-    const { wave, duration } = scene;
-    if (!wave?.length) return;
-    const step = zoom * wave.length / (w * duration);
-    let at = (ms - zoom / 2) * wave.length / duration;
-    ctx.beginPath();
-    for (let i = 0; i < w; ++i, at += step) {
-        const peak = (wave[Math.floor(at)] ?? 0) * h * .47;
-        ctx.rect(x + i, y + h / 2 - peak, 1.1, 2 * peak);
-    }
-    ctx.fill();
-}
 export function paint(data, names, w, h) {
     const q = new Float32Array(data.slice().buffer);
     const target = capture || canvas;
@@ -339,8 +277,7 @@ export function paint(data, names, w, h) {
                 break;
             }
             case 6:
-                if (effect === 1) comparisonWave(ctx, x, y, w, h, v, detail);
-                else waveform(ctx, x, y, w, h, v, detail);
+                drawWaveform(ctx, scene.wave, x, y, w, h, v, detail, effect === 1);
                 break;
             case 7: {
                 const media = effect ? scene.overlays[effect-1] : scene.media;

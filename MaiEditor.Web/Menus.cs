@@ -19,6 +19,12 @@ public partial class Studio
     void DrawShell()
     {
         Box(0, 0, W, 40, "384640");
+        if (cfg.Wave > 0 && audioLength > 0)
+        {
+            var wave = Add(Primitive.Wave, trackGutter, NoteTracks.Top, trackWidth, NoteTracks.LaneHeight * NoteTracks.Count, bright, cfg.Wave);
+            wave.Value = (float)(timelineTime + waveOffset);
+            wave.Detail = (float)zoom;
+        }
         if (session != null) return;
         Box(0, 0, 114, 40, "142723");
         Draw(logo, 21, 20, 26, 26);
@@ -27,7 +33,8 @@ public partial class Studio
         void Menu(int index, string text, Action open)
         {
             int x = 114 + 58 * index;
-            Box(x, 0, 58, 40, Over(x, 0, 58, 40) ? "566C62" : "43554D");
+            Box(x, 0, 58, 40, "43554D");
+            MixLast("566C62", Hover(x, 0, 58, 40, 80, 80));
             Label(text, x + 29, 20, 12, muted, false, true, 56);
             Hit(x, 0, 58, 40, open);
         }
@@ -72,13 +79,15 @@ public partial class Studio
         {
             int index = order[i];
             bool active = page == index;
-            if (active || Over(left, 0, widths[i], 40)) Box(left, 0, widths[i], 40, "596F68", active ? 1 : .5f);
-            Label(index == reviewPage ? "Review" : pages[index], left + widths[i] / 2f, 20, 12, active ? bright : muted, active, true);
+            float selected = Emphasis(new(left, 0, widths[i], 40), active, 500, 500, 1);
+            float hover = Hover(left, 0, widths[i], 40, 500, 500);
+            float amount = Math.Max(selected, hover * .5f);
+            if (amount > 0) Box(left, 0, widths[i], 40, "596F68", amount);
+            Label(index == reviewPage ? "Review" : pages[index], left + widths[i] / 2f, 20, 12, muted, active, true);
+            MixLast(bright, Math.Max(selected, hover));
             Hit(left, 0, widths[i], 40, () => SwitchPage(index));
             left += widths[i];
         }
-        Add(Primitive.Wave, trackGutter, 40, trackWidth, NoteTracks.Height, "A7C7D2", cfg.Wave).Value = (float)(Time + waveOffset);
-        pool[used - 1].Detail = (float)zoom;
     }
 
     void DrawPlayback()
@@ -88,6 +97,7 @@ public partial class Studio
             float y = 40 + NoteTracks.Height * i / 2f;
             float factor = i == 0 ? 1 / 1.3f : 1.3f;
             Icon(i == 0 ? 0xf00e : 0xf010, timelineW + 12, y + NoteTracks.Height / 4, 17, "607C73");
+            MixLast(bright, Hover(timelineW, y, 25, NoteTracks.Height / 2f));
             Hit(timelineW, y, 25, NoteTracks.Height / 2f, () => SetZoom(targetZoom * factor));
         }
         Label(Stamp(Time), 15, H - 32, 21, bright);
@@ -95,17 +105,21 @@ public partial class Studio
         Label($"{EditMap.At(Time).Bpm:0.##} BPM", 86, H - 14, 12, gold, true, false, 62);
         Box(W - 340, H - 50, 220, 50, "2E3834");
         Icon(Playing ? 0xf28b : 0xf144, W - 306, H - 25, 25);
+        MixLast(cyan, Hover(W - 340, H - 50, 57, 50));
         Hit(W - 340, H - 50, 57, 50, Toggle);
         Label("Playback Speed", W - 279, H - 32, 14, page == 2 ? muted : bright);
         for (int i = 0; i < tempos.Length; i++)
         {
             var value = tempos[i];
             int x = W - 282 + i * 37;
-            Label($"{value:0%}", x + 17, H - 16, 10, rate == value ? bright : muted, rate == value, true);
+            Label($"{value:0%}", x + 17, H - 16, 10, muted, rate == value, true);
+            float active = Emphasis(new(x, H - 28, 37, 28), rate == value, 200, 200, 1);
+            MixLast(bright, Math.Max(active, Hover(x, H - 28, 37, 28, 200, 200)));
             if (page == 2) pool[used - 1].Alpha = .5f;
             else Hit(x, H - 28, 37, 28, () => SetRate(value));
         }
         Box(W - 120, H - 50, 120, 50, gold);
+        MixLast("FFE9A6", Hover(W - 120, H - 50, 120, 50, 500, 300));
         Label("Test", W - 60, H - 25, 22, ink, false, true);
         pool[used - 1].Value = 3;
         Hit(W - 120, H - 50, 120, 50, Preview);
@@ -208,7 +222,8 @@ public partial class Studio
         {
             var row = menuItems[i];
             float y = p.Y + 38 + (i - menuOffset) * 32;
-            if (i == menuIndex) Box(p.X + 4, y, p.Width - 8, 31, "425F54", 1, 5);
+            float amount = Emphasis(new(p.X + 4, y, p.Width - 8, 31), i == menuIndex, 70, 70, 2);
+            if (amount > 0) Box(p.X + 4, y, p.Width - 8, 31, "425F54", amount, 5);
             Label(row.Title, p.X + 13, y + 16, 14, row.Run == null ? "798D84" : row.Danger ? "FF888A" : bright, false, false, row.Hint == "" ? 243 : 151);
             Label(row.Hint, p.X + 211, y + 16, 12, muted, false, true, 90);
         }

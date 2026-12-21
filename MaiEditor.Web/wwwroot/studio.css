@@ -34,14 +34,75 @@ body { margin: 0; overflow: hidden; }
 #boot {
     position: absolute;
     inset: 0;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
+    overflow: hidden;
     background: linear-gradient(90deg, #16352e, #101b19);
-    gap: 12px;
+    user-select: none;
+    --unit: min(.069444vw, .101833vh);
+    --out-quint: cubic-bezier(.23, 1, .32, 1);
 }
-#boot strong { font-size: 40px; }
-#inputs input { box-sizing: border-box; background: #14231e; border: 1px solid #435a51; color: white; padding: 0 .75em; border-radius: 6px; }
+#boot .emblem {
+    position: absolute;
+    left: 50%;
+    top: calc(50% - 44 * var(--unit));
+    transform: translate(-50%, -50%);
+    width: calc(256 * var(--unit));
+    aspect-ratio: 1;
+}
+#boot .dial { position: relative; width: 100%; height: 100%; }
+#boot img { width: 100%; height: 100%; }
+/* 64 个刻度，每八格一条主刻度，标志与刻度同步转动。 */
+#boot .dial::before, #boot .dial::after {
+    content: "";
+    position: absolute;
+    inset: -17.5%;
+    border-radius: 50%;
+    background: repeating-conic-gradient(from -.4deg, #94c2b377 0 .8deg, transparent .8deg 5.625deg);
+    mask: radial-gradient(closest-side, transparent 91%, #000 91% 95%, transparent 95%);
+}
+#boot .dial::after {
+    background: repeating-conic-gradient(from -.75deg, #66ffcc 0 1.5deg, transparent 1.5deg 45deg);
+    mask: radial-gradient(closest-side, transparent 88%, #000 88% 98%, transparent 98%);
+}
+#boot .dial::before, #boot .dial::after { pointer-events: none; }
+#boot .dial { border-radius: 50%; outline: max(1px, calc(2 * var(--unit))) solid #66ffcc55; outline-offset: calc(19 * var(--unit)); }
+#boot i {
+    position: absolute;
+    inset: -20%;
+    border: max(1px, calc(3 * var(--unit))) solid #66ffcc;
+    border-radius: 50%;
+    opacity: 0;
+}
+#boot strong, #boot span {
+    position: absolute;
+    width: 100%;
+    text-align: center;
+}
+#boot strong { top: calc(50% + 150 * var(--unit)); font-size: calc(51 * var(--unit)); }
+#boot span { bottom: 5.5%; left: 10%; width: 80%; font-size: max(12px, calc(16 * var(--unit))); color: #94c2b3; overflow-wrap: anywhere; }
+#boot.finished { opacity: 0; pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+    #boot { transition: opacity 210ms ease-out; }
+    #boot .dial { animation: emblem 1070ms both; }
+    #boot.skipped .dial, #boot.skipped i, #boot.skipped strong { animation: none; }
+    #boot i { animation: ripple 1s 150ms cubic-bezier(.33, 1, .68, 1) both, glow 955ms 150ms both; }
+    #boot i:nth-child(2) { animation-delay: 405ms; }
+    #boot i:nth-child(3) { animation-delay: 660ms; }
+    #boot strong { animation: title-in 430ms 260ms var(--out-quint) both; }
+    @keyframes ripple { from { transform: scale(.6); } to { transform: scale(2.8); } }
+    @keyframes glow { from { opacity: 0; } 9.4% { opacity: .65; animation-timing-function: ease-out; } to { opacity: 0; } }
+    @keyframes emblem {
+        0% { opacity: 0; transform: rotate(-9deg) scale(.48); animation-timing-function: var(--out-quint); }
+        18.7% { opacity: 1; transform: rotate(3deg) scale(1.12); }
+        32% { transform: rotate(4.9deg) scale(.99); }
+        39.3% { transform: rotate(5deg) scale(1.01); animation-timing-function: var(--out-quint); }
+        51% { transform: rotate(-1deg) scale(1); }
+        63.1% { transform: rotate(0deg) scale(1); animation-timing-function: var(--out-quint); }
+        72% { transform: scale(1.055); animation-timing-function: ease-out; }
+        100% { transform: scale(1); }
+    }
+    @keyframes title-in { from { opacity: 0; transform: translateY(calc(32 * var(--unit))); } }
+}
+@media (prefers-reduced-motion: reduce) { #cursor::after { transition: none; } }
+#inputs { position: absolute; inset: 0; pointer-events: none; }
+#inputs input { pointer-events: auto; box-sizing: border-box; background: #14231e; border: 1px solid #435a51; color: white; padding: 0 .75em; border-radius: 6px; }
 #inputs input:focus { outline: 2px solid #66ffcc; }
-#boot span { font-size: 15px; color: #94c2b3; max-width: 80%; overflow-wrap: anywhere; }

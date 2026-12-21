@@ -31,7 +31,7 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, e
     console.log('冷启动',Date.now()-start,'ms');
     await capture('home');
     await click(668,613);
-    await waitFor("import('./canvas.js').then(({scene}) => scene.duration === 12000 && scene.wave.length === 2400)");
+    await waitFor("import('./canvas.js').then(({scene}) => scene.duration === 12000 && scene.wave.length >= 12000 && scene.wave.length < 12100)");
     const original = await snap();
     assert.equal(original.title,'Starlight');
     await call('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 168, y: 440 });

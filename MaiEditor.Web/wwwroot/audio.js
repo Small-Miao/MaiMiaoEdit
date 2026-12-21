@@ -1,5 +1,6 @@
 import { scene } from './canvas.js';
 import { AlphaMedia, prepareAlpha } from './alpha-media.js';
+import { analyseWaveform } from './waveform.js';
 
 export const names = ['answer', 'break_slide_start', 'break_slide', 'break', 'clock', 'hanabi', 'judge_break_slide',
     'judge_break', 'judge_ex', 'judge', 'slide', 'touch', 'touchHold_riser', 'track_start', 'all_perfect'];
@@ -9,7 +10,7 @@ const clamp = (v, to = 1) => Math.max(0, Math.min(v, to));
 function analyse(buffer) {
     const { sampleRate, length } = buffer, step = sampleRate * .005;
     const count = Math.ceil(length / step);
-    const frames = new Float32Array(count * 3), peaks = new Float32Array(count);
+    const frames = new Float32Array(count * 3);
     const low = 1 - Math.exp(-2 * Math.PI * 150 / sampleRate);
     const high = 1 - Math.exp(-2 * Math.PI * 4000 / sampleRate);
     for (let c = 0; c < Math.min(buffer.numberOfChannels, 2); c++) {
@@ -25,12 +26,12 @@ function analyse(buffer) {
                 b = Math.max(b, Math.abs(bass));
                 t = Math.max(t, Math.abs(v - mid));
             }
-            peaks[i] = frames[i*3] = Math.max(peaks[i], clamp(p));
+            frames[i*3] = Math.max(frames[i*3], clamp(p));
             frames[i*3+1] = Math.max(frames[i*3+1], b);
             frames[i*3+2] = Math.max(frames[i*3+2], t);
         }
     }
-    return { peaks, frames };
+    return frames;
 }
 
 export class Playback {
@@ -195,7 +196,7 @@ export class Playback {
                 } else {
                     try { next.track = await this.init().decodeAudioData(await files.music.arrayBuffer()); }
                     catch { throw Error('无法解码音乐，请选择浏览器支持的音频文件'); }
-                    next.wave = analyse(next.track);
+                    next.wave = { frames:analyse(next.track), graph:await analyseWaveform(next.track) };
                 }
             }
             if (files.background) {
@@ -230,9 +231,8 @@ export class Playback {
         this.dispose(this.assets);
         this.assets = next;
         this.alpha.install(next.alpha);
-        scene.wave = next.wave?.peaks;
+        scene.wave = next.wave?.graph;
         scene.track = next.track;
-        scene.bands = next.wave?.frames;
         scene.duration = this.duration;
         scene.media = null;
     }

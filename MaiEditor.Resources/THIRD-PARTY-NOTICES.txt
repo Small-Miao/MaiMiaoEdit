@@ -9,6 +9,7 @@ osu.Game.Resources 2026.1112.1 通过 NuGet 引用，字体、音效和美术资
 osu!framework 2026.1117.0
 https://github.com/ppy/osu-framework/tree/932a5529e34eb8a0f993d51f3c3d501faf921055
 Windows 与 Linux 版由 MaiEditor.Framework 编译上游核心源码和资源，移除了 OpenTabletDriver 及其输入处理器，在 Platform/SDLGameHost.cs 调整设备注册。保留 ppy Pty Ltd 的版权声明及 OSU-FRAMEWORK-LICENCE.txt。原始字体和其他资源遵循各自许可。
+网页版的波形采样、重采样与颜色计算参考上述版本的 Audio/Track/Waveform.cs 和 Graphics/Audio/WaveformGraph.cs。界面过渡参考桌面版和上文列出的 osu! 控件。
 
 网页版沿用 osu.Game.Resources 2026.1112.1 的 Torus 与 Noto 位图字体及 menu-cursor 系列图像，并使用上述 osu!framework 内的 Font Awesome 5 Solid 位图图标。WebAssets.targets 从同版本依赖提取字页与字形数据。
 Noto　https://github.com/notofonts/noto-cjk
@@ -37,6 +38,7 @@ minepig  https://github.com/Minepig
 采用上游提交 9c7100c32705f99f05a55cf36e1e036afb2d1844（2026-12-20 移植）。项目代码许可为 GNU GPL v3.0，正文随程序附带。
 上游列出的主要开发者有 bbben、Moying-moe、Lezi、minepig、RE_POEM。Slide 生成与 SlideCode 支持来自 minepig，烟花（Hanabi）特效来自青山散人。
 Skin/MajdataViewX 收录 Assets/StreamingAssets/Skin 的差异贴图和 Assets/Sprites/Effect 的命中特效贴图。同名同内容的贴图沿用 Skin/sd 文件。导入与校验见 Sources/ImportViewXSkin.ps1。
+Skin/sd 和 Skin/dx 中的 just_str_l、just_str_r、just_curv_l、just_curv_r、just_wifi_u、just_wifi_d 六张 PNG 同样取自该版本的 MajdataViewX，与 Skin/MajdataViewX 内对应的闪光贴图配套。
 判定位置、播放时序、分层和透明度按 EffectManager、SlideTableNeo、SlideUpdateJob、Assets/Animation/Effect、Assets/Animation/Hanabi 及 Assets/Prefab/Effect 适配到谱面时钟。上游资源权利归各自权利人。
 
 MajdataView
@@ -53,4 +55,4 @@ https://www.dafont.com/minimoon.font
 参考文件 https://github.com/re-poem/MajdataViewX/blob/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/Fonts/Minimoon.ttf
 
 运行素材
-Skin/sd（经典）、Skin/dx（maimai DX）为项目提供的两套原始 PNG，每套 126 张。SFX 由项目提供。MaiEditor.png 和 MaiEditor.ico 基于项目提供的角色参考图设计。项目代码的 GPL 声明不覆盖上述素材、第三方字体和品牌。素材原始授权未单独附明，再分发或单独使用时请先确认相关权利。未附带测试谱面、歌曲或封面。
+Skin/sd（经典）、Skin/dx（maimai DX）各有 126 张 PNG，除上述 MajdataViewX 的判定底图外，其余由项目提供。SFX 由项目提供。MaiEditor.png 和 MaiEditor.ico 基于项目提供的角色参考图设计。项目代码的 GPL 声明不覆盖上述素材、第三方字体和品牌。素材原始授权未单独附明，再分发或单独使用时请先确认相关权利。未附带测试谱面、歌曲或封面。

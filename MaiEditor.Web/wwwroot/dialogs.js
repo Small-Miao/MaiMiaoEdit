@@ -22,6 +22,13 @@ export function field(label, value = '') {
     input.autocomplete = 'off';
     return input;
 }
+export function retireDialog(dialog) {
+    dialog.inert = true;
+    const animations = dialog.getAnimations();
+    if (!animations.length) dialog.remove();
+    else Promise.allSettled(animations.map(animation => animation.finished)).then(() => dialog.remove());
+}
+
 export function panel(title, style = '') {
     const dialog = node('dialog', '', 'sheet ' + style);
     dialog.setAttribute('aria-label', title);
@@ -34,7 +41,7 @@ export function panel(title, style = '') {
     foot.append(status);
     dialog.append(head, body, foot);
     document.querySelector('#app').append(dialog);
-    dialog.addEventListener('close', () => dialog.remove(), { once: true });
+    dialog.addEventListener('close', () => retireDialog(dialog), { once: true });
     dialog.addEventListener('keydown', e => {
         if ((e.ctrlKey || e.metaKey) && ['KeyS','KeyO','KeyR'].includes(e.code)) e.preventDefault();
     });
@@ -85,6 +92,8 @@ export function changelog(releases) {
             entries.append(node('p', item.Text));
         }
         entries.scrollTop = 0;
+        if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+            entries.animate([{transform:'translateX(26px)'}, {transform:'none'}], {duration:235, easing:'cubic-bezier(.23,1,.32,1)'});
     }
     for (const release of releases) list.append(button('v' + release.Version, () => show(release)));
     body.append(list, entries);

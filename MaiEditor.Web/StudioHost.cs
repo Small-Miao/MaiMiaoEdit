@@ -334,6 +334,7 @@ public partial class Studio
             Safe(action);
         }
         if (saveAt > 0 && Clock.CurrentTime >= saveAt) Safe(Store);
+        BeginMotion();
         used = 0;
         shiftX = shiftY = 0;
         clicks.Clear();
@@ -373,8 +374,7 @@ public partial class Studio
             shiftX = shiftY = 0;
             SyncReviewTools();
         }
-        UpdatePopup();
-        if (modal) dialogs.Peek().Render();
+        DrawOverlays();
         if (messageUntil > Clock.CurrentTime)
         {
             float x = W / 2f;

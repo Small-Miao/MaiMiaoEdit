@@ -9,7 +9,28 @@ public partial class Studio
     const float comparisonWidth = 344, comparisonHeight = 180;
     const float waveOffset = 20;
     double? lockedOffset;
-    double lockStarted;
+    double lockStarted, metronomeChanged;
+    double shownBpm, startBpm, targetBpm, weight, startWeight;
+    readonly SlideValue[] rowOffsets = Enumerable.Range(0, 8).Select(_ => new SlideValue()).ToArray();
+
+    // 锁定对拍时调整控制点，保留每行上次显示的位置。正常播放和鼠标浏览按整拍直接切换。
+    sealed class SlideValue
+    {
+        double start, value, target = double.NaN, changed;
+        public double Move(Studio app, double next, bool animate)
+        {
+            if (!animate || double.IsNaN(target)) return start = target = value = next;
+            if (next != target)
+            {
+                start = value;
+                target = next;
+                changed = Clock.CurrentTime;
+            }
+            return value = start == target ? next : start + (target - start) * OutQuint(app.Progress(changed, 300));
+        }
+
+        public void Reset() => target = double.NaN;
+    }
     double swing, stoppedAngle, stoppedAt = double.NegativeInfinity;
     bool swinging;
     int MetroDivisor => fastMetronome && page == 2 ? divisor % 3 == 0 ? 3 : divisor % 2 == 0 ? 2 : 1 : 1;
@@ -17,6 +38,8 @@ public partial class Studio
     void ResetTiming()
     {
         lockedOffset = null;
+        foreach (var row in rowOffsets) row.Reset();
+        targetBpm = 0;
         tapButton.Reset();
         taps.Clear();
         swinging = false;
@@ -53,22 +76,26 @@ public partial class Studio
             if (i == 4) Box(x, top, comparisonWidth, rowHeight, "45534E", opacity);
             var row = Add(Primitive.Wave, x, top, comparisonWidth, rowHeight, "63FFCF", opacity);
             row.Effect = 1;
-            row.Value = (float)time + waveOffset;
+            row.Value = (float)rowOffsets[i].Move(this, time + waveOffset, lockedOffset.HasValue);
             row.Detail = 300;
             Label(Math.Round(offset / p.Beat + i - 4).ToString(), x + 5, top + rowHeight / 2, 12, "D7E6E0");
             pool[used - 1].Alpha = opacity;
         }
         Box(x + comparisonWidth / 2 - 1.5f, y, 3, comparisonHeight, "FFFFFF", 1, 1.5f);
-        if (lockedOffset.HasValue)
+        float locked = Emphasis(new(x, y, comparisonWidth, comparisonHeight), lockedOffset.HasValue, 100, 100, 3);
+        if (locked > 0)
         {
             const string red = "F84161";
-            Box(x, y, comparisonWidth, 3, red);
-            Box(x, y + comparisonHeight - 3, comparisonWidth, 3, red);
-            Box(x, y, 3, comparisonHeight, red);
-            Box(x + comparisonWidth - 3, y, 3, comparisonHeight, red);
-            Box(x + comparisonWidth - 55, y, 55, 22, red, 1, 3);
-            if ((Clock.CurrentTime - lockStarted) % 1200 < 600)
+            Box(x, y, comparisonWidth, 3, red, locked);
+            Box(x, y + comparisonHeight - 3, comparisonWidth, 3, red, locked);
+            Box(x, y, 3, comparisonHeight, red, locked);
+            Box(x + comparisonWidth - 3, y, 3, comparisonHeight, red, locked);
+            Box(x + comparisonWidth - 55, y, 55, 22, red, locked, 3);
+            if (reducedMotion || (Clock.CurrentTime - lockStarted) % 1200 < 600)
+            {
                 Label("Locked", x + comparisonWidth - 27, y + 11, 12, bright, true, true);
+                pool[used - 1].Alpha = locked;
+            }
         }
         Hit(x, y, comparisonWidth, comparisonHeight, () =>
         {
@@ -84,6 +111,17 @@ public partial class Studio
         double now = Time - cfg.GlobalOffset;
         var current = chart.At(now);
         double bpm = current.Bpm * MetroDivisor;
+        if (targetBpm != bpm)
+        {
+            startBpm = targetBpm == 0 ? bpm : shownBpm;
+            startWeight = targetBpm == 0 ? Weight(bpm) : weight;
+            targetBpm = bpm;
+            metronomeChanged = Clock.CurrentTime;
+        }
+        static double Weight(double bpm) => 1 - Math.Pow(1 - Math.Clamp((bpm - 30) / 480, 0, 1), 2);
+        float numberTime = Progress(metronomeChanged, 300);
+        shownBpm = numberTime == 1 ? bpm : bpm + (startBpm - bpm) * Math.Pow(2, -10 * numberTime);
+        weight = startWeight + (Weight(bpm) - startWeight) * OutQuint(Progress(metronomeChanged, 600));
         if (Playing)
         {
             double phase = (now - current.Time) * MetroDivisor / current.Beat + .5;
@@ -101,13 +139,13 @@ public partial class Studio
                 stoppedAt = Clock.CurrentTime;
             }
             bool near = Math.Abs(stoppedAngle) < 1;
-            var t = Math.Clamp((Clock.CurrentTime - stoppedAt - (near ? 0 : 350)) / (near ? 60 : 1000), 0, 1);
+            float t = Progress(stoppedAt + (near ? 0 : 350), near ? 60 : 1000);
             swing = stoppedAngle * Math.Pow(1 - t, 5);
         }
         var metro = Add(Primitive.Metronome, W - 467, y + 218, 90, 120, cyan, 1, (float)swing);
-        metro.Value = (float)bpm;
-        metro.Detail = (float)Math.Clamp(1 - (Clock.CurrentTime - lastTick) / 170, 0, 1);
-        Label(Number(Math.Round(bpm, 2)), W - 422, y + 327, 15, bright, false, true, 80);
+        metro.Value = (float)weight;
+        metro.Detail = 1 - OutQuint(Progress(lastTick, 60000 / bpm));
+        Label(Number(Math.Round(shownBpm, 2)), W - 422, y + 327, 15, bright, false, true, 80);
         DrawTap(new(W - 250, y + 536));
     }
 
@@ -131,6 +169,7 @@ public partial class Studio
         public readonly List<double> Times = [];
         public int Light;
         public bool PointerDown, KeyDown;
+        public double HitAt = double.NegativeInfinity;
         double released;
         public bool Down => PointerDown || KeyDown;
         public void Press(KeyDownEvent e) { Expire(); KeyDown = true; Hit(); }
@@ -140,6 +179,7 @@ public partial class Studio
         {
             Times.Clear();
             Light = 0;
+            HitAt = double.NegativeInfinity;
             PointerDown = KeyDown = false;
         }
         public void Expire()
@@ -148,6 +188,7 @@ public partial class Studio
         }
         public void Hit()
         {
+            HitAt = Clock.CurrentTime;
             Times.Add(TapTime);
             if (Times.Count > 132) Times.RemoveAt(0);
             Light = (Light + 1) % 8;
@@ -162,14 +203,22 @@ public partial class Studio
         tapButton.Expire();
         var times = tapButton.Times;
         bool hover = !modal && popup == null && (mouse - centre).Length <= radius;
-        Dot(centre.X, centre.Y, radius, "2E3834");
+        var bounds = new D.RectangleF(centre.X - radius, centre.Y - radius, radius*2, radius*2);
+        float over = Emphasis(bounds, hover, 100, 240);
+        float press = Emphasis(bounds, tapButton.Down, 100, 800, 1);
+        float pulse = 1 - OutQuint(Progress(tapButton.HitAt, 800));
+        float scale = 1 - .01f * press;
+        Dot(centre.X, centre.Y, radius * scale, "2E3834");
         for (int i = 0; i < 8; i++)
         {
             bool lit = times.Count != 0 && (i - tapButton.Light) % 4 == 0;
-            Arc(centre, 67, 16, lit ? cyan : "45534E", 1, (i + 1) * 45 + 1.26f, .118f);
+            Arc(centre, 67 * scale, 16, "45534E", 1, (i + 1) * 45 + 1.26f, .118f);
+            MixLast(cyan, Emphasis(bounds, lit, 70, 300, 10 + i));
         }
-        Dot(centre.X, centre.Y, tapButton.Down ? 46 : 48, tapButton.Down ? cyan : "45534E");
-        if (hover) Dot(centre.X, centre.Y, radius, "C3DDCE", .08f);
+        Dot(centre.X, centre.Y, 48 * (1 - .04f * press), "45534E");
+        MixLast(cyan, Math.Max(press, pulse));
+        MixLast(bright, pulse * .65f);
+        if (over > 0) Dot(centre.X, centre.Y, radius, "C3DDCE", .08f * over);
         string colour = tapButton.Down ? ink : hover || times.Count != 0 ? "DEEDE5" : "62786F";
         Label("Tap", centre.X, centre.Y - 11, 29, colour, true, true, 88);
         var value = times.Count == 0 ? "the beat!" : times.Count < 8 ? new string('.', times.Count) : $"{Math.Round(TapBpm(times))} BPM";

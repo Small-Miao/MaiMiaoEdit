@@ -10,6 +10,8 @@
 
 [网页版](../Web.md) 从 `StudioHost` 启动，鼠标、触摸和键盘进入同一套编辑命令。音符、撤销历史与 Simai 语法分类保留在 C#。Web 端使用 Web Audio 播放及生成波形，绘图层从原始字页、皮肤和图标生成画布。测试脚本 `tools/web/editor.mjs` 会验证示例工程、语法检查、撤销重做及触摸绘制。
 
+网页界面使用 `Motion.cs` 记录当前交互的起止时间。渲染时通过 `SendFrame` 告知浏览器是否仍需下一帧，弹层关闭立即移除点击区域和输入框，淡出仅用绘制指令。起始页、弹窗和设置抽屉响应系统减少动态效果偏好。
+
 Web Design 由 `Design.cs` 管理分类、搜索、附近事件与多选。`DesignInspector.cs` 使用 `AlphaArgument` 拆分字段，模式切换沿用 `AlphaModes`，替换和移动通过 `AlphaEditing` 校验后提交。字幕与位移手柄共用 `DesignPosition`。拖动时预览临时谱面，松开只写入一次，取消恢复原谱。撤销或重新解析后按位置、音符流和指令重新绑定选中项。移动和删除媒体开始事件时联动已配对的结束事件。
 
 圆盘工具与右键菜单基于 `DiscPointer` 处理镜头变换，时间轴和侧栏保留屏幕坐标。浏览器回归 `tools/web/alpha.mjs` 覆盖字幕拖动、多选、属性修改、镜头命中、本机素材和降级显示。滤镜测试卡和同谱对照的命令见[渲染测试](../Web.md#同帧对照)。
@@ -212,7 +214,7 @@ Design 从主谱或叠加流的变速记录直接查找事件 BPM。AlphaReader 
 
 `Judgement` 和 `HitAnimation` 按 [re-poem/MajdataViewX 9c7100c](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin) 的关键帧和预制体计算判定锚点、缩放、闪烁与透明度。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花来自青山散人。普通命中用六边形，Break 用星形并按 0.9 倍速播放。Touch 与 Touch Hold 使用触摸光圈，长按粒子每 100 毫秒一轮。Slide 仅在末段按直线、圆弧、扇形及方向显示。每个触区和按键仅保留最近一次命中，分支末端独立。触区位置跟随编辑器几何，以便对齐 Alpha 轨迹与自定义半径。
 
-桌面程序使用 `Skin/sd`（经典）与 `Skin/dx`（maimai DX）两套原图，各 126 张。谱面指定的贴图优先。内置资源由 `SkinPath` 按套装和名称查找，DX 缺图时沿用 sd。两套均缺失的 Mine、引导线和命中特效从 `Skin/MajdataViewX` 补齐，最后兼容旧版平铺目录。Break Touch 中心点与 Break 判定文字分别映射到 `touch_point_break.png` 与 `judge_text_break.png`。原图、Hold 切片与审阅轮廓按实际文件路径缓存，切换不会混用。Alpha 的着色器保留原图轮廓，只按谱面处理物件颜色、灰度和进度等效果。
+桌面程序使用 `Skin/sd`（经典）与 `Skin/dx`（maimai DX）两套皮肤，各 126 张。两套中的六张 Slide 末端判定底图均沿用 MajdataViewX 原图。直线和圆弧为 410×140，扇形为 668×200，与各自的闪光帧同尺寸。普通 Slide 与 Slide Break 共用底图，Break 仅按原时序切换闪光图。谱面指定的贴图优先。内置资源由 `SkinPath` 按套装和名称查找，DX 缺图时沿用 sd。两套均缺失的 Mine、引导线和命中特效从 `Skin/MajdataViewX` 补齐，最后兼容旧版平铺目录。Break Touch 中心点与 Break 判定文字分别映射到 `touch_point_break.png` 与 `judge_text_break.png`。原图、Hold 切片与审阅轮廓按实际文件路径缓存，切换不会混用。Alpha 的着色器保留原图轮廓，只按谱面处理物件颜色、灰度和进度等效果。
 
 `tools/ImportViewXSkin.ps1 -Source <本地检出目录> -VerifyOnly` 对比 203 张 Skin 和 8 张 Hit 贴图。同名且内容相同的 79 张沿用 Skin/sd 原图，其余 132 张位于 Skin/MajdataViewX。Guide_ 前缀用于区分指引线与普通滑轨文件名。上游没有普通 Mine Touch Hold 独立边框，默认复用普通边框。运行 `--smoke --window --alpha-audit` 可检查页面隔离、开关、回拖、判定贴图、特效和变体。
 
@@ -249,6 +251,8 @@ NoteTracks 统一标尺、轨高、编号和鼠标坐标。Tap、Hold、星星�
 Timing 页面打开 BpmDialog。后台读取当前 Waveform，按音轨时长与波形点数的比例截取整曲或有效 A/B 区间，生成 5 ms 帧。BpmAnalyzer 提取双声道峰值、低频与高频的上升沿，在 60–240 BPM 内比较一至四拍自相关，再用多拍峰值细化周期。短于 4 秒、起音过少或周期不明显时不提供应用操作。
 
 分析开始时记录目标控制点，关闭弹窗会取消任务。确认时检查音轨与谱面仍一致，沿用 SetTempo、调整已有物件设置与文档撤销。运行桌面入口并传入 `--smoke --window --bpm-audit` 可用内置示例验证取消、区间分析、控制点定位和撤销，结果位于 `MaiEditor.VisualTests/bpm`。
+
+Web 使用 `waveform.js` 读取解码后的左右声道。参考桌面的 WaveformGraph，按约 1 ms 记录峰值，每 1024 帧计算低、中、高频能量，再按整轨像素位置和缩放应用高斯平滑。主时间轴在 `NoteTracks.Top` 下方的八轨范围绘制，滚动时复用当前窗口及两侧的图像。主时间轴和对拍窗口都保留 20 ms 显示偏移。浏览器解码采样率、谱窗和抗锯齿可能使颜色和边缘与桌面略有差异。
 
 Web 的 `Timing.cs` 以选中控制点为波形基准，每拍推进一行，缓存不超过 16 行。横移浏览可锁定相对偏移。`TickAudio` 使用播放时间、拍号、细分和全局校准计算跨拍，避开谱面已有的时钟音。估算速度复用 `BpmAnalyzer` 的 5 ms 输入帧，按用户选中的整曲或循环区间处理。`tools/web/timing.mjs` 验证整拍边界、锁定、变速、按键、短区间、冲突拒绝与撤销。
 

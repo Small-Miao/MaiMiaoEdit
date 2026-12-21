@@ -1,5 +1,5 @@
 import { studio } from './core.js';
-import { node, field, button } from './dialogs.js';
+import { node, field, button, retireDialog } from './dialogs.js';
 import { scene } from './canvas.js';
 import { names } from './audio.js';
 import { drawLabel } from './fonts.js';
@@ -29,6 +29,8 @@ export function settings(audio, value) {
     const title = node('strong', '设置');
     title.prepend(glyph(0xf013));
     sidebar.append(title);
+    const stripe = node('span', '', 'stripe');
+    sidebar.append(stripe);
     bar.append(glyph(0xf002), search, button('×', close));
     let group;
     function update() {
@@ -182,6 +184,11 @@ export function settings(audio, value) {
     function highlight() {
         const current = groups.filter(g => !g.list.hidden && g.list.offsetTop <= body.scrollTop+4).at(-1);
         for (const g of groups) g.link.classList.toggle('active', g === current);
+        stripe.style.opacity = current ? '1' : '0';
+        if (current) {
+            stripe.style.height = current.link.offsetHeight + 'px';
+            stripe.style.transform = 'translateY(' + current.link.offsetTop + 'px)';
+        }
     }
     function filter() {
         const q = search.value.trim().toLowerCase();
@@ -195,7 +202,7 @@ export function settings(audio, value) {
     search.oninput = filter;
     body.onscroll = highlight;
     dialog.onclick = e => { if (e.target === dialog && e.clientX > dialog.getBoundingClientRect().right) close(); };
-    dialog.onclose = () => { audio.stopVoices(); dialog.remove(); };
+    dialog.onclose = () => { audio.stopVoices(); retireDialog(dialog); };
     sidebar.append(back);
     document.querySelector('#app').append(dialog);
     dialog.showModal();

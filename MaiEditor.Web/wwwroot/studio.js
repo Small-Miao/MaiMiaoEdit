@@ -112,7 +112,14 @@ function signal(name, value) {
     }));
 }
 let paintTime = 0;
-function drawScene(data, names, width, height) {
+function drawScene(data, names, width, height, moving, fieldScale) {
+    if (moving) scene.redraw = true;
+    const inputs = form && document.querySelector('#inputs');
+    if (inputs) {
+        inputs.style.transformOrigin = (scene.x + canvas.clientWidth * scene.zoom / 2) + 'px ' +
+            (scene.y + canvas.clientHeight * scene.zoom / 2) + 'px';
+        inputs.style.transform = fieldScale === 1 ? '' : 'scale(' + fieldScale + ')';
+    }
     if (monitor.mode !== 2) return paint(data, names, width, height);
     const start = performance.now();
     paint(data, names, width, height);
@@ -135,6 +142,10 @@ export async function start() {
     try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }
     try { studio.Initialise(pref, isToy); }
     catch { studio.Initialise('', isToy); notice('设置读取失败，已载入默认设置'); }
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => { studio.ReduceMotion(motion.matches); refresh(); };
+    motion.addEventListener('change', syncMotion);
+    syncMotion();
     new ResizeObserver(() => {
         app.style.setProperty('--scale', Math.min(canvas.clientWidth/1440, canvas.clientHeight/982));
         refresh();

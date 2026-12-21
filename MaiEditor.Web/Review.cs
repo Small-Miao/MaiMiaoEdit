@@ -151,7 +151,9 @@ public partial class Studio
         {
             var row = state.Rows[i + reviewOffset];
             var y = top + 124 + i * reviewRowHeight;
-            Box(x + 12, y, 391, 73, state.Selected == row ? "42594F" : Over(x+12, y, 391, 73) ? "394942" : "2C3733", 1, 6);
+            Box(x + 12, y, 391, 73, "2C3733", 1, 6);
+            MixLast("394942", Hover(x + 12, y, 391, 73, 100, 150));
+            MixLast("42594F", Emphasis(new(x + 12, y, 391, 73), state.Selected == row, 100, 150, 1));
             Box(x + 12, y + 6, 3, 61, row.Tint);
             Label(row.Title, x + 27, y + 22, 17, row.Tint, true);
             Label(Stamp(row.Time), x + 120, y + 22, 15, muted);

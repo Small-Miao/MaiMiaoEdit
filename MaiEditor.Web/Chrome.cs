@@ -19,6 +19,7 @@ public partial class Studio
     void DrawHome()
     {
         Add(Primitive.Gradient, 0, 0, W, H, "16352E", 1);
+        int content = used;
         float left = (W - 1216) / 2f, top = (H - 622) / 2f;
         var c = new Vector2(left + 225, top + 170);
         foreach (var radius in new int[] { 395, 500, 610, 730, 880, 1040 }) Arc(c, radius, 1.6f, cyan, .06f, 0, 1);
@@ -28,10 +29,12 @@ public partial class Studio
         Label(version, 228, 45, 14, muted);
         void Link(string label, int x, int width, int icon, Action action, string colour = muted, float y = 21)
         {
-            var hover = Over(x, y, width, 44);
-            if (hover) Box(x, y, width, 44, bright, .08f, 6);
-            Icon(icon, x + 22, y + 22, 18, hover ? bright : colour);
-            Label(label, x + 41, y + 22, 15, hover ? bright : colour, true);
+            float hover = Hover(x, y, width, 44, 100, 150);
+            if (hover > 0) Box(x, y, width, 44, bright, .08f * hover, 6);
+            Icon(icon, x + 22, y + 22, 18, colour);
+            MixLast(bright, hover);
+            Label(label, x + 41, y + 22, 15, colour, true);
+            if (label.Length > 0) MixLast(bright, hover);
             Hit(x, y, width, 44, action);
         }
         Link("更新日志", 305, 119, 0xf1da, () => Signal("changelog", JsonSerializer.Serialize(ReleaseNotes.All.Value, WebJson.Default.Releases)));
@@ -68,16 +71,17 @@ public partial class Studio
         void MainButton(int y, string label, int icon, Cmd cmd, bool active)
         {
             float x = left + 21, py = top + y;
+            int first = used;
             Box(x, py, 408, 66, active ? cyan : "334A43", 1, 9);
-            if (Over(x, py, 408, 66)) Box(x, py, 408, 66, bright, .13f, 9);
             Icon(icon, x + 36, py + 33, 23, active ? ink : bright);
             Label(label, x + 70, py + 33, 21, active ? ink : bright, true);
             Label(Shortcut(cmd), x + 353, py + 33, 15, active ? "22574B" : muted, true, true, 94);
+            ButtonFeedback(first, x, py, 408, 66, 9, Hover(x, py, 408, 66, 40, 800) * .13f);
             Hit(x, py, 408, 66, () => RunCommand(cmd));
         }
         MainButton(462, "新建项目", 0xf067, Cmd.New, true);
         MainButton(541, toy ? "打开 .maiz 谱面包" : "打开项目", 0xf07c, Cmd.Open, false);
-        float rx = left + 541;
+        float rx = left + 541 + 51 * (1 - OutQuint(Progress(pageStarted, 420)));
         Box(rx, top, 675, 622, "20312D", 1, 19);
         Icon(0xf1da, rx + 46, top + 49, 23, cyan);
         Label("最近项目", rx + 76, top + 49, 25, bright, true);
@@ -96,7 +100,8 @@ public partial class Studio
             {
                 var r = recent[recentOffset + i];
                 float y = top + 109 + i * 102;
-                Box(rx + 26, y, 623, 92, Over(rx + 26, y, 623, 92) ? "38594F" : "293E38", 1, 10);
+                Box(rx + 26, y, 623, 92, "293E38", 1, 10);
+                MixLast("38594F", Hover(rx + 26, y, 623, 92, 110, 150));
                 Icon(0xf001, rx + 61, y + 46, 22, cyan);
                 Label(r.title, rx + 95, y + 29, 20, bright, true, false, 346);
                 Label(r.artist, rx + 95, y + 62, 14, muted, false, false, 412);
@@ -115,6 +120,9 @@ public partial class Studio
         Label(Caption("切换全屏", Cmd.Window), 590, H - 38, 15, muted);
         Link("第三方致谢", 846, 162, 0xf004, () => Signal("credits", ""), muted, H - 60);
         if (hasRecovery) Btn("恢复上次编辑", W - 230, H - 60, 192, Recover, false, 44);
+        float fade = OutQuint(Progress(pageStarted, 330));
+        if (fade < 1)
+            for (int i = content; i < used; i++) pool[i].Alpha *= fade;
     }
 
     void DrawTools()
@@ -124,7 +132,9 @@ public partial class Studio
             int k = i;
             float y = 263 + i * 48 + extraY / 2;
             var btn = toolsUI[k];
-            Box(16, y, 208, 42, btn.Selected.Value ? "596F68" : Over(16, y, 208, 42) ? "50615C" : "394640", 1, 5);
+            int first = used;
+            Box(16, y, 208, 42, "394640", 1, 5);
+            MixLast("596F68", Emphasis(new(16, y, 208, 42), btn.Selected.Value, 170, 240, 1));
             if (k == 0) Icon(0xf245, 36, y + 21, 18);
             else if (k <= 3)
             {
@@ -144,6 +154,7 @@ public partial class Studio
             }
             Label(btn.Text, 56, y + 21, 13);
             Label(Shortcut(Cmd.Select + k), 196, y + 21, 13, muted, true, true, 53);
+            ButtonFeedback(first, 16, y, 208, 42, 5, Hover(16, y, 208, 42) * .1f);
             Hit(16, y, 208, 42, () => RunCommand(Cmd.Select + k));
         }
     }

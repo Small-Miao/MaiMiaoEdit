@@ -59,11 +59,12 @@
 .suggestions { position: absolute; width: 474px; overflow: hidden; border-radius: 7px; }
 .suggestions button { display: block; width: 100%; text-align: left; min-height: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.sheet.prefs[open] {
+.sheet.prefs {
     --accent: #8c66ff; color: #fff; background: #302e38; position: fixed;
     border-radius: 0; width: 622px; margin: 0; inset: 0 auto 0 0; height: 100%;
-    display: grid; grid-template-columns: 170px 1fr; grid-template-rows: 72px 1fr; font-size: 13px;
+    grid-template-columns: 170px 1fr; grid-template-rows: 72px 1fr; font-size: 13px;
 }
+.sheet.prefs[open] { display: grid; }
 .prefs [hidden] { display: none !important; }
 .prefs nav { display: flex; flex-direction: column; background: #23212a; grid-row: 1/-1; padding: 0 7px; }
 .prefs nav strong, .prefs h3, .prefs button { display: flex; align-items: center; gap: 12px; }
@@ -122,3 +123,43 @@
 .export details summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
 .export details p { margin: 5px 0; }
 .recovery section button { display: block; text-align: left; margin-bottom: 8px; width: 100%; }
+
+/* 与桌面弹窗、设置抽屉、选中标记的进出节奏一致。关闭即释放焦点，淡出的卡片不拦截输入。 */
+.sheet { --out-quint: cubic-bezier(.23, 1, .32, 1); }
+.sheet[open] { opacity: 1; }
+.sheet:not([open]) { opacity: 0; pointer-events: none; }
+.prefs nav { position: relative; }
+.prefs nav .active { box-shadow: none; }
+.prefs .stripe { position: absolute; left: 2px; top: 0; width: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+    .sheet {
+        transition: opacity 90ms var(--out-quint), display 90ms allow-discrete, overlay 90ms allow-discrete;
+    }
+    .sheet[open] { transition-duration: 150ms; }
+    .sheet[open]:not(.prefs) { animation: enter-card 340ms both; }
+    .sheet::backdrop { opacity: 0; transition: opacity 90ms var(--out-quint), display 90ms allow-discrete, overlay 90ms allow-discrete; }
+    .sheet[open]::backdrop { opacity: 1; transition-duration: 150ms; }
+    .sheet.prefs {
+        transform: translateX(-100%);
+        transition: opacity 210ms var(--out-quint), transform 400ms var(--out-quint), display 210ms allow-discrete, overlay 210ms allow-discrete;
+    }
+    .sheet.prefs[open] { transform: translateX(0); transition: transform 600ms var(--out-quint), opacity 150ms var(--out-quint); }
+    @starting-style {
+        .sheet[open], .sheet[open]::backdrop { opacity: 0; }
+        .sheet.prefs[open] { transform: translateX(-100%); }
+    }
+    @keyframes enter-card {
+        from { transform: scale(.94); animation-timing-function: var(--out-quint); }
+        32% { transform: scale(1.011); }
+        55% { transform: scale(.998); }
+        to { transform: scale(1); }
+    }
+    .sheet button {
+        transition: background-color 240ms var(--out-quint), color 170ms var(--out-quint), transform 450ms cubic-bezier(.22,1.45,.5,1), filter 240ms var(--out-quint);
+    }
+    .sheet button:hover { transition-duration: 70ms, 170ms, 450ms, 70ms; }
+    .sheet button:active:enabled { transform: scale(.98); filter: brightness(1.22); transition-duration: 70ms; }
+    .prefs .stripe { transition: transform 270ms var(--out-quint), opacity 120ms; }
+    .prefs .switch::after { transition: width 170ms var(--out-quint), background-color 170ms var(--out-quint); }
+}
+@media (prefers-reduced-motion: reduce) { .sheet button { transition: none; } }

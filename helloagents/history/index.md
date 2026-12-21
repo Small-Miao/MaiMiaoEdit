@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612212045_release_0_15_0](2026-12/202612212045_release_0_15_0/task.md) · 发布 v0.15.0，补充网页版入口、Slide Break 成套贴图、双声道波形及网页界面动画。
+
 - [202612211943_android_alpha](2026-12/202612211943_android_alpha/task.md) · 修复 Android 共享 Alpha 编辑器编译、素材选择及 APK 资源。
 
 - [202612211833_export_timing](2026-12/202612211833_export_timing/task.md) · 大型 Alpha 曲包导出、Web Timing 对拍、设置中的性能监视器与全曲概览优化。

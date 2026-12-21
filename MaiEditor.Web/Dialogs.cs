@@ -87,6 +87,10 @@ public partial class Studio
             app.shiftX = app.shiftY = 0;
             app.Box(0, 0, app.W, app.H, "050907", .76f);
             app.shiftX = (app.W - width) / 2f;
+            if (app.shownOverlay != this) app.overlayStarted = Clock.CurrentTime;
+            float t = app.Progress(app.overlayStarted, 340);
+            app.dialogScale = .94f + .06f * Elastic(t);
+            if (t < 1) app.PushTransform(System.Numerics.Matrix3x2.CreateScale(app.dialogScale, new System.Numerics.Vector2(app.W / 2f, app.H / 2f)));
             app.shiftY = (app.H - height) / 2f;
             app.Box(0, 0, width, height, "21312C", 1, 16);
             app.Box(0, 0, width, 76, "2C4039", 1, 16);
@@ -95,6 +99,7 @@ public partial class Studio
             app.Box(0, height - 84, width, 1, line);
             app.Label(Status.Text, 30, height - 40, 14, gold, false, false, width - 380);
             foreach (var element in draw) element();
+            if (t < 1) app.Plane(Primitive.EndClip);
             if (Fields.Count != 0)
             {
                 if (focus == -2) focus = InitialFocus == null ? 0 : Fields.IndexOf(InitialFocus);
@@ -166,9 +171,13 @@ public partial class Studio
     }
     void CheckSetting(string text, float x, float y, float width, Action change, bool active)
     {
-        Label(text, x, y + 21, 15, active ? bright : muted, true, false, width - 59);
-        Box(x + width - 49, y + 11, 45, 20, active ? "3DAF8A" : "3A4A44", 1, 10);
-        Dot(shiftX + x + width - (active ? 14 : 39), shiftY + y + 21, 8, active ? bright : muted);
+        float amount = Emphasis(new(shiftX + x, shiftY + y, width, 42), active, 170, 170, 1);
+        Label(text, x, y + 21, 15, muted, true, false, width - 59);
+        MixLast(bright, Math.Max(amount, Hover(x, y, width, 42)));
+        Box(x + width - 49, y + 11, 45, 20, "3A4A44", 1, 10);
+        MixLast("3DAF8A", amount);
+        Dot(shiftX + x + width - 39 + 25 * amount, shiftY + y + 21, 8, muted);
+        MixLast(bright, amount);
         Hit(x, y, width, 42, change);
     }
 

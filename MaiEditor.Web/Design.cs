@@ -112,14 +112,16 @@ public partial class Studio
             app.shiftY = NoteTracks.Bottom;
             app.Box(0, 0, width, app.workHeight, panel);
             app.Box(0, 0, width, 60, "2C3935");
-            app.Label(title, 17, 30, 20, bright, true, false, x > 0 && Active != null ? 133 : width - 88);
+            float entry = OutQuint(app.Progress(app.pageStarted, 235));
+            app.Label(title, 17 + (1 - entry) * 26, 30, 20, bright, true, false, x > 0 && Active != null ? 133 : width - 88);
             app.Box(15, app.workHeight - 65, width - 30, 1, line);
         }
 
         void Row(float x, float y, float width, float height, string accent, bool highlighted, Action action)
         {
-            bool hover = app.Over(x + app.shiftX, y + app.shiftY, width, height);
-            app.Box(x, y, width, height, highlighted ? "48645B" : hover ? "3D514A" : "2B3733", 1, 6);
+            app.Box(x, y, width, height, "2B3733", 1, 6);
+            app.MixLast("3D514A", app.Hover(x, y, width, height));
+            app.MixLast("48645B", app.Emphasis(new(x + app.shiftX, y + app.shiftY, width, height), highlighted, 100, 150, 1));
             app.Box(x + 5, y + 8, 3, height - 16, accent, 1, 1);
             app.Hit(x, y, width, height, action);
         }

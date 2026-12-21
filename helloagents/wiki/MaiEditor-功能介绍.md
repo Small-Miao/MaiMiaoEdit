@@ -1,8 +1,8 @@
 # MaiEditor 功能介绍
 
-**maimai 可视化谱面编辑器 · v0.14.0 · Windows 与 Linux · x64 / ARM64**
+**maimai 可视化谱面编辑器 · v0.15.0 · Windows 与 Linux · x64 / ARM64**
 
-从 [发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.14.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。本版暂缓 Android 适配与打包。已有移动测试版的说明见 [Android 使用与构建](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.10.0/helloagents/wiki/Android.md)。
+从 [v0.15.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.15.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.15.0/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.15.0/helloagents/wiki/Android.md)。
 
 MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境里。你可以跟着音乐在圆盘上点选物件，在时间轴上拖动调拍，再按 `F5` 检查整段演出。想精确修改某一组音符时，按 `Ctrl + T` 就能直接编辑对应的 Simai 文本。
 
@@ -188,7 +188,7 @@ MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境
 在 **设置 → 编辑器 → 性能监视器** 选择「简洁」或「详细」，也可搜索 `FPS`。默认关闭，选择会保存在本机。
 
 - 桌面版的详细模式分别显示输入、音频、更新和绘制线程的耗时图。播放容易卡顿的片段，查看哪个线程的柱子升高。
-- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](Web.md#性能监视器)。
+- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.15.0/helloagents/wiki/Web.md#性能监视器)。
 
 ## Simai 文本与项目管理
 

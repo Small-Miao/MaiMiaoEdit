@@ -1,5 +1,9 @@
 # MaiEditor 网页版
 
+**[在 B 站 Toy 打开网页版](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html)** · [导入与导出曲包](#曲包与离线审阅) · [云草稿与设置同步](#bilibili-toy)
+
+第一次使用可选择「打开示例谱面」或「Alpha 示例」。要继续编辑桌面项目，请先在桌面版按 `Ctrl+Shift+E` 导出 `.maiz`。下面的构建步骤用于本机运行和开发。
+
 ## 构建
 
 使用 .NET 10 SDK，在仓库根目录执行以下命令。
@@ -8,6 +12,8 @@
 dotnet publish MaiEditor.Web -c Release
 node tools/web/smoke.mjs
 node tools/web/editor.mjs
+node tools/web/waveform.mjs
+node tools/web/motion.mjs
 node tools/web/timing.mjs
 node tools/web/monitor.mjs
 node tools/web/alpha.mjs
@@ -17,6 +23,10 @@ node --test tools/web/cloud.test.mjs
 node tools/web/toy.mjs
 node tools/web/serve.mjs
 ```
+
+## 界面动画
+
+启动时点击或按任意键即可跳过标志动画。进入起始页后，最近项目从右侧滑入。页签、按钮、列表、菜单、弹窗和设置抽屉都有反馈。按 Esc 关闭弹窗后可立即继续操作。界面动画独立于播放速度。启用系统的「减少动态效果」后，界面直接切到目标状态，圆盘仍按谱面时间播放。
 
 ## 音量
 
@@ -31,6 +41,8 @@ Debug、Release 和本机预览沿用用户的静音和分轨音量设置。F10 
 底部概览与桌面共用事件投影。事件和叠加流分别占一行，只有标记来源、音轨时长或显示宽度改变时才重建。播放、暂停或拖动播放头会复用已经画好的两行。
 
 ## Timing 对拍
+
+八轨时间轴的中线位于第 4 轨与第 5 轨之间。上半部显示左声道，下半部显示右声道。单声道音轨会在上下两侧显示相同轮廓。波形按频段着色，放大时显示更多细节。可在设置中调整波形透明度。
 
 控制点和谱面事件两页均显示八行波形。每行覆盖 300 ms，白线对应拍点，第五行跟随当前拍。横移光标浏览整曲，点击锁定，再点解锁。变速区间外的拍降低亮度。进入 Timing 自动恢复原速，播放时按住 Ctrl 可按细分加密节拍。Web 用已有时钟音升调提示强拍，音色与桌面有差异。
 
@@ -150,3 +162,5 @@ SDK 不支持有条件的原子写入。两台设备在最后一次检查与索�
 ## 素材
 
 静态资源来自仓库的 `Skin`、`SFX`、`Fonts` 和 `MaiEditor.Resources`。保留 [GPL v3](../../LICENSE)、[来源说明与各组件许可](../../MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。不打包用户曲谱、音乐或本机配置。
+
+经典和 DX 两套皮肤共用 MajdataViewX 的六张 Slide 判定底图。普通 Slide 只显示底图，Slide Break 按原时序在同尺寸的底图和闪光图之间切换。
