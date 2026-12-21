@@ -4,6 +4,10 @@ Windows 和 Linux 由 MaiEditor.Desktop 启动 osu!framework。Android 由 MaiEd
 
 MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度计算。MaiEditor.Simai 负责文档、时值和局部编辑。MaiEditor.Rulesets.Mai 提供分区与轨迹几何。轨迹数据在构建时嵌入程序集。
 
+## 浏览器
+
+[`MaiEditor.Web`](Web.md) 由 .NET WebAssembly 加载 Core、Simai 与 Rulesets。静态入口、脚本、字体、皮肤和音效均使用相对路径，支持站点根目录和 Toy 子目录。浏览器测试用独立资料目录和只监听回环地址的临时静态服务器。
+
 ## 桌面谱面预览
 
 - [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供解析、轨迹、速度和过渡曲线代码。Core 与 Simai 的 `Alpha/Upstream` 文件保留来源与移植说明。扩展指令与音符流关联，按原始位置局部回写。

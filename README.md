@@ -24,6 +24,10 @@
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
 
+## 网页版
+
+[`MaiEditor.Web`](helloagents/wiki/Web.md) 与桌面版共用 .NET 10 谱面核心，在浏览器中运行。构建方法、静态部署和浏览器测试见[网页版说明](helloagents/wiki/Web.md)。
+
 ## Simai Alpha 与叠加流
 
 **Simai Alpha 语法作者**　[Jian04](https://github.com/Jian04)

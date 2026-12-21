@@ -1,0 +1,105 @@
+// 只服务本次发布目录。测试使用临时浏览器资料和专用管道，不连接日常浏览器。
+import { createServer } from 'node:http';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createReadStream, existsSync } from 'node:fs';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { resolve, sep, extname, join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const types = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
+    '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav', '.ttf': 'font/ttf' };
+
+export async function withBrowser(directory, prefix, run) {
+    const base = resolve(directory);
+    const misses = [];
+    const server = createServer(async (req, res) => {
+        try {
+            const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+            if (!path.startsWith(prefix)) throw new Error();
+            const file = resolve(base, path.substring(prefix.length) || 'index.html');
+            if (!file.startsWith(base + sep) || !(await stat(file)).isFile()) throw new Error();
+            res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
+            createReadStream(file).pipe(res);
+        } catch {
+            misses.push(req.url);
+            res.writeHead(404).end();
+        }
+    });
+    const browser = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+        'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe', '/usr/bin/google-chrome',
+        '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p));
+    if (!browser) throw Error('请设置 CHROME_PATH 指向本机 Chromium 浏览器');
+    const profile = await mkdtemp(join(tmpdir(), 'maieditor-web-'));
+    const child = spawn(browser, ['--headless=new', '--remote-debugging-pipe', '--disable-extensions',
+        '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + profile],
+        { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
+    const pending = new Map();
+    let seq = 0, data = '', sessionId, trace = '';
+    const errors = [];
+    child.stderr.on('data', buf => { trace = (trace + buf).slice(-1200); });
+    child.stdio[4].setEncoding('utf8').on('data', part => {
+        const packets = (data + part).split('\0');
+        data = packets.pop();
+        for (const packet of packets) {
+            const { id, method, params, result, error } = JSON.parse(packet);
+            if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description || params.exceptionDetails.text);
+            if (method === 'Runtime.consoleAPICalled' && params.type === 'error')
+                errors.push(params.args.map(x => x.description ?? x.value).join(' '));
+            const req = pending.get(id);
+            if (!req) continue;
+            pending.delete(id);
+            clearTimeout(req.timer);
+            if (error) req.reject(Error(error.message));
+            else req.resolve(result);
+        }
+    });
+    function call(method, params = {}) {
+        return new Promise((resolve, reject) => {
+            const id = ++seq;
+            const timer = setTimeout(() => reject(Error(method + ' 超时 ' + trace)), 30000);
+            pending.set(id, { resolve, reject, timer });
+            child.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
+        });
+    }
+    async function evaluate(expression) {
+        const result = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: true });
+        if (result.exceptionDetails) throw Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+        return result.result.value;
+    }
+    async function waitFor(expression) {
+        for (let i = 0; i < 250; i++) {
+            if (await evaluate(expression)) return;
+            if (errors.length) break;
+            await delay(80);
+        }
+        throw Error('等待失败 ' + expression + ': ' + errors.join('\n') + misses.join(', ') + await evaluate('document.body.innerText'));
+    }
+    async function screenshot(path) {
+        const result = await call('Page.captureScreenshot', { format: 'png' });
+        await writeFile(path, Buffer.from(result.data, 'base64'));
+    }
+    try {
+        server.listen(0, '127.0.0.1');
+        await once(server, 'listening');
+        const target = await call('Target.createTarget', { url: 'about:blank' });
+        ({ sessionId } = await call('Target.attachToTarget', { ...target, flatten: true }));
+        await call('Page.enable');
+        await call('Runtime.enable');
+        await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+        const url = 'http://127.0.0.1:' + server.address().port + prefix;
+        await run({ call, evaluate, waitFor, screenshot, url, errors, misses });
+        if (errors.length || misses.length) throw Error([...errors, ...misses].join('\n'));
+    } finally {
+        server.close();
+        if (child.exitCode === null) {
+            const exited = once(child, 'exit');
+            sessionId = undefined;
+            await call('Browser.close').catch(() => child.kill());
+            await exited;
+        }
+        for (const request of pending.values()) clearTimeout(request.timer);
+        await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 150 });
+    }
+}

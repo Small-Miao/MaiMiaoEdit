@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk.WebAssembly">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <WasmEnableHotReload>false</WasmEnableHotReload>
+    <WasmEnableWebcil>true</WasmEnableWebcil>
+    <CompressionEnabled>false</CompressionEnabled>
+    <DefineConstants>$(DefineConstants);WEB</DefineConstants>
+    <PublishTrimmed>false</PublishTrimmed>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MaiEditor.Game/DemoTrack.cs" Link="Shared/DemoTrack.cs" />
+    <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
+    <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
+    <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="../Skin/**/*.png" Link="wwwroot/Skin/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Content Include="../Fonts/Minimoon.ttf" Link="wwwroot/Fonts/Minimoon.ttf" />
+    <Content Include="../SFX/*.wav" Link="wwwroot/SFX/%(Filename)%(Extension)" />
+    <Content Include="../MaiEditor.Resources/MaiEditor.png;../MaiEditor.Resources/*.txt" Link="wwwroot/%(Filename)%(Extension)" />
+    <Content Include="../LICENSE" Link="wwwroot/LICENSE.txt" />
+  </ItemGroup>
+</Project>
