@@ -119,6 +119,20 @@ Chart Parse(string s)
 }
 var demo = new Document(Document.Demo);
 Check(demo.Read().Errors.Count == 0, "演示谱面");
+{
+    var browserDoc = new Document(Document.Empty);
+    browserDoc.Set("title", "保存时");
+    var snapshot = browserDoc.ExportText();
+    browserDoc.Set("artist", "保存后");
+    bool stale = false;
+    try { browserDoc.AcceptExport(snapshot); }
+    catch (InvalidOperationException) { stale = true; }
+    Check(stale && browserDoc.Dirty && browserDoc.Get("artist") == "保存后", "迟到的写入结果不能覆盖新编辑");
+    browserDoc.AcceptExport(browserDoc.ExportText());
+    Check(!browserDoc.Dirty && browserDoc.Path == null, "浏览器确认保存无需本机路径");
+    browserDoc.Undo();
+    Check(browserDoc.Dirty && browserDoc.Text == snapshot, "保存后仍能撤销");
+}
 foreach (var raw in new[] { "1", "1b", "1x", "1bx", "1h[4:1]", "5hb[2:1]", "2h", "Ch", "Ch[2:1]", "B2h[#1.25]", "A1f", "D3", "E8", "C1", "C2", "1$", "2$$", "1@-5[4:1]", "1?-5[4:1]", "1!-5[4:1]", "15", "1/5", "1\u00602", "1-4[4:3]*-6[8:5]", "1-4q7-2[1:2]", "1-4[2:1]q7[2:1]-2[1:1]", "1b-4[4:1]b", "1-4[3##160#8:3]", "1-4[3##1.5]", "1-4[160#2]", "1-4[3##8:3]" })
 {
     var c = Parse("(120){4}" + raw + ",E");

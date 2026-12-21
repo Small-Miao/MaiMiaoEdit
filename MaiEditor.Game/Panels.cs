@@ -128,7 +128,11 @@ public partial class Studio
                 Btn("完成   " + pending.Segments.Count + " 段", 184, 423, 158, FinishSlide, true);
             else
                 Label(!pending.Active ? "选择起点" : routes[route] == "V" && pending.Via == 0 ? "选择折返点" : "选择终点", 190, 440, 15, cyan);
+#if WEB
+            if (usingTouch && pending.Active)
+#else
             if (OperatingSystem.IsAndroid() && pending.Active)
+#endif
             {
                 Btn("撤点", 18, 465, 89, UndoDraftPoint);
                 Btn("取消", 114, 465, 89, () => { pending.Clear(); ResetDrawing(); });
@@ -183,7 +187,7 @@ public partial class Studio
     }
     void ReplaceOne(Note n, string raw)
     {
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom)
         {
             if (raw != n.Raw) RoomNotes([new(NoteIndex(n), raw, n.Time)]);

@@ -1,8 +1,10 @@
 // 桌面编辑器生命周期、文档事务及控制点。
 using System.Text.Json;
 using System.Globalization;
+#if !WEB
 using osu.Framework.Configuration;
 using SixLabors.ImageSharp;
+#endif
 namespace MaiEditor;
 
 public class Settings
@@ -99,8 +101,10 @@ public partial class Studio
     Chart chart = new();
     double[] timingChanges = [];
     Settings cfg = new();
+#if !WEB
     static readonly string data = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MaiEditor");
     static readonly string config = Path.Combine(data, "studio.json"), recovery = Path.Combine(data, "recovery.txt");
+#endif
     string Body => doc.Get(doc.Key);
     string title = "", level = "", message = "", body = "";
     string[] lines = [];
@@ -111,6 +115,7 @@ public partial class Studio
     readonly HashSet<Note> selected = [];
     Note? focus => selected.LastOrDefault();
     Tempo Point => timingIndex >= 0 && timingIndex < chart.Tempos.Count ? chart.Tempos[timingIndex] : chart.At(Time);
+#if !WEB
     Texture? backdrop;
     readonly Container backgroundArea = new() { Masking = true };
     readonly Sprite artwork = new() { RelativeSizeAxes = Axes.Both, Anchor = Anchor.Centre, Origin = Anchor.Centre, FillMode = FillMode.Fill };
@@ -508,6 +513,7 @@ public partial class Studio
         }
         Scheduler.AddDelayed(Exit, 2500);
     }
+#endif
     void Safe(Action a)
     {
         try
@@ -533,12 +539,14 @@ public partial class Studio
         if (ObjectDrag)
             ClearObjectDrag();
         var fresh = parsed ?? doc.Read();
+#if !WEB
         if (alphaFolder != SongRoot)
         {
             ClearMedia();
             ClearAlphaImages();
             alphaFolder = SongRoot;
         }
+#endif
         body = Body;
         title = doc.Get("title", "Untitled").Trim();
         level = doc.Get("lv_" + doc.Level, "—").Trim();
@@ -556,13 +564,16 @@ public partial class Studio
         RestoreStream(fresh);
         UseChart(fresh);
         saveAt = Clock.CurrentTime + 1600;
+#if !WEB
         if (track != null && audioFile == "" && track.IsLoaded && chart.End + 1000 > Duration)
         {
             var pos = Time;
             ChangeTrack(null);
             Seek(pos);
         }
+#endif
     }
+#if !WEB
     void Open(string path)
     {
 #if !ANDROID
@@ -744,6 +755,7 @@ public partial class Studio
         else
             moviePath = imagePath = null;
     }
+#endif
     void Commit(string newBody, string? source = null)
     {
         if (chart.Errors.Count > 0)
@@ -753,7 +765,7 @@ public partial class Studio
         var parsed = draft.Read();
         if (parsed.Errors.Count > 0)
             throw new FormatException(parsed.Errors[0].Message);
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom && (source == null || source == doc.Text))
         {
             if (roomHost == null) throw new InvalidOperationException("只有房主可以修改 Timing");
@@ -775,6 +787,7 @@ public partial class Studio
         }
         Commit(next, src);
     }
+#if !WEB
     void Save(string path)
     {
 #if !ANDROID
@@ -904,4 +917,5 @@ public partial class Studio
         Finish();
         EndControls();
     }
+#endif
 }

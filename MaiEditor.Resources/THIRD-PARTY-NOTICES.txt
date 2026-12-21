@@ -10,6 +10,11 @@ osu!framework 2026.1117.0
 https://github.com/ppy/osu-framework/tree/932a5529e34eb8a0f993d51f3c3d501faf921055
 Windows 与 Linux 版由 MaiEditor.Framework 编译上游核心源码和资源，移除了 OpenTabletDriver 及其输入处理器，在 Platform/SDLGameHost.cs 调整设备注册。保留 ppy Pty Ltd 的版权声明及 OSU-FRAMEWORK-LICENCE.txt。原始字体和其他资源遵循各自许可。
 
+网页版沿用 osu.Game.Resources 2026.1112.1 的 Torus 与 Noto 位图字体及 menu-cursor 系列图像，并使用上述 osu!framework 内的 Font Awesome 5 Solid 位图图标。WebAssets.targets 从同版本依赖提取字页与字形数据。
+Noto　https://github.com/notofonts/noto-cjk
+Font Awesome Free　https://fontawesome.com/license/free
+osu.Game.Resources　https://www.nuget.org/packages/ppy.osu.Game.Resources/2026.1112.1
+
 SkiaSharp 4.159.0 及 SkiaSharp.NativeAssets.Linux 4.159.0
 https://github.com/mono/SkiaSharp
 仅 Linux 桌面目标使用。发布目录附带来自 NuGet 包的 SkiaSharp-LICENSE.txt 和 SkiaSharp-NOTICES.txt，包含 MIT 许可与原生组件声明。

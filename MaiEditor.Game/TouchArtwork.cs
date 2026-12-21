@@ -32,6 +32,7 @@ public partial class Studio
         touchArtwork[(hold ? 1 : 0) | (each ? 2 : 0) | (isBreak ? 4 : 0) | (mine ? 8 : 0)];
 
     // 左侧工具和 Review 会复用图标。只在切换皮肤时更换贴图，不重建整个面板。
+#if !WEB
     sealed partial class NoteSkinSprite : Sprite
     {
         readonly Studio owner;
@@ -79,6 +80,7 @@ public partial class Studio
         return icon;
     }
 
+#endif
     void DrawTouchIcon(Note n, Vector2 centre, float size, float opacity)
     {
         float unit = size / touchIconWidth;

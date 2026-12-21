@@ -176,8 +176,16 @@ public sealed class Document
             File.Replace(temp, path, path + "." + DateTime.Now.ToString("yyyyMMddHHmmssfff") + ".bak");
         else
             File.Move(temp, path);
+        AcceptExport(exported);
+        Path = path;
+    }
+
+    // 浏览器文件提交是异步的。只有已持久化的内容仍等于当前导出文本，才清除修改标记。
+    public void AcceptExport(string exported)
+    {
+        if (exported != Text && exported != ExportText())
+            throw new InvalidOperationException("谱面在保存过程中发生了变化");
         Change(exported);
         saved = Text;
-        Path = path;
     }
 }

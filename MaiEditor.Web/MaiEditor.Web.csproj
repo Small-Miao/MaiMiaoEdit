@@ -10,7 +10,19 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="ppy.osuTK.NS20" Version="1.0.211" />
+    <PackageReference Include="ppy.osu.Game.Resources" Version="2026.1112.1" ExcludeAssets="all" GeneratePathProperty="true" />
+    <Compile Include="../MaiEditor.Game/Studio.cs;../MaiEditor.Game/EditorShell.cs;../MaiEditor.Game/Panels.cs;../MaiEditor.Game/Controls.cs;../MaiEditor.Game/Shortcuts.cs;../MaiEditor.Game/EditorContextMenu.cs"
+             Link="Editor/%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Game/Timeline*.cs;../MaiEditor.Game/BeatDivisor*.cs;../MaiEditor.Game/DragPreview.cs;../MaiEditor.Game/PlacementSnap.cs;../MaiEditor.Game/BrushDrawing.cs;../MaiEditor.Game/Slide*.cs;../MaiEditor.Game/Touch*.cs"
+             Exclude="../MaiEditor.Game/*Smoke.cs" Link="Editor/%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Game/Disc.cs;../MaiEditor.Game/HitEffects.cs;../MaiEditor.Game/NoteArt.cs;../MaiEditor.Game/SensorOverlay.cs"
+             Link="Editor/%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Game/Alpha/ComposeStreams.cs;../MaiEditor.Game/Alpha/AlphaArt.cs;../MaiEditor.Game/Alpha/AlphaEventPanel.cs;../MaiEditor.Game/Alpha/ExtensionPlacement.cs;../MaiEditor.Game/Alpha/Design*.cs"
+             Exclude="../MaiEditor.Game/Alpha/DesignDrawers.cs" Link="Editor/Alpha/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/DemoTrack.cs" Link="Shared/DemoTrack.cs" />
+    <Compile Include="../MaiEditor.Game/DurationDialog.cs;../MaiEditor.Game/StarDialog.cs;../MaiEditor.Game/OffsetDialog.cs;../MaiEditor.Game/Alpha/AlphaNoise.cs" Link="Editor/%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Game/Alpha/AlphaTimelineView.cs;../MaiEditor.Game/Alpha/AlphaLibrary.cs;../MaiEditor.Game/Alpha/AlphaScene.cs;../MaiEditor.Game/Alpha/ExtensionIcons.cs;../MaiEditor.Game/RoomEditing.cs" Link="Editor/%(Filename)%(Extension)" />
     <!-- 与桌面共用文件格式、媒体检查和严格 JSON 校验。浏览器不引用 ASP.NET 或房间服务。 -->
     <Compile Include="../MaiEditor.Collaboration/ChartPackage.cs;../MaiEditor.Collaboration/PackageArchive.cs;../MaiEditor.Collaboration/ReviewFile.cs;../MaiEditor.Collaboration/Media.cs;../MaiEditor.Collaboration/Protocol.cs"
              Link="Archive/%(Filename)%(Extension)" />
@@ -25,4 +37,5 @@
     <Content Include="../MaiEditor.Resources/MaiEditor.png;../MaiEditor.Resources/*.txt" Link="wwwroot/%(Filename)%(Extension)" />
     <Content Include="../LICENSE" Link="wwwroot/LICENSE.txt" />
   </ItemGroup>
+  <Import Project="WebAssets.targets" />
 </Project>

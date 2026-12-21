@@ -11,7 +11,7 @@ public partial class Studio
     {
         return Paint("timeline/" + kind, 96, 96, g =>
         {
-#if ANDROID || LINUX
+#if ANDROID || LINUX || WEB
             g.Glyph(kind);
 #else
             using var path = new D.Drawing2D.GraphicsPath();
@@ -131,6 +131,7 @@ public partial class Studio
             float x = Tx(n.Time), y = e.Y, size = head.Size;
             if (x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2) continue;
             timelineHits.Add((n, x, y, size));
+#if !WEB
             if (plain && head.Glyph != null)
             {
                 var images = CurrentBatch().Images;
@@ -138,6 +139,7 @@ public partial class Studio
                 images.Add(new(head.Glyph, new(x, y), new(size), 0, head.Tint, false));
                 continue;
             }
+#endif
             bool moving = HasDragPreview(n);
             if (selected.Count != 0 && selected.Contains(n) || session?.Current == n)
                 Dot(x, y, size * .61f, cyan, moving ? .35f : 1);

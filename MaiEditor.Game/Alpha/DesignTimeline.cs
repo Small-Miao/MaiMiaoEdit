@@ -352,9 +352,11 @@ public partial class Studio
     sealed partial class AlphaWorkbench
     {
         public static int GroupOf(string name) => items.FirstOrDefault(e => e.Name == name)?.Group ?? 1;
+#if !WEB
         public string? PreviewBody => preview;
         public bool Matches(AlphaClip clip) => !isNote && preview != null && clip.Token.Stream == stream &&
             clip.Token.Raw == raw && Math.Abs(clip.Start - time) < .001;
+#endif
 
     }
 }

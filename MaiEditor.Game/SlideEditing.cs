@@ -1,4 +1,6 @@
+#if !WEB
 using osu.Framework.Input.Events;
+#endif
 using osuTK.Input;
 namespace MaiEditor;
 
@@ -27,7 +29,7 @@ public partial class Studio
             Toggle();
         if (ObjectDrag)
             ClearObjectDrag();
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom)
         {
             try { Reserve([note]); }
@@ -62,7 +64,7 @@ public partial class Studio
             ReplaceOne(edit.Original, edit.Current.Raw);
         CancelDrawing();
         session = null;
-#if !ANDROID
+#if !ANDROID && !WEB
         ReleaseReservation();
 #endif
         page = returnAfterSlide;

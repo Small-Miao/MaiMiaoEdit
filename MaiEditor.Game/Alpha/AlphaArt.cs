@@ -16,9 +16,11 @@ public partial class Studio
     }
 
     readonly ConditionalWeakTable<Chart, AlphaView> alphaViews = new();
+#if !WEB
     readonly Dictionary<string, Texture?> localImages = new(StringComparer.Ordinal);
     string? alphaFolder;
     long imagePixels;
+#endif
 
     AlphaPlayback? PlaybackFor(Chart map)
     {
@@ -46,6 +48,7 @@ public partial class Studio
         return view.Window.At(now, Math.Max(320, Math.Max(cfg.StarTrail, cfg.StarLinger)));
     }
 
+#if !WEB
     string? SongRoot => doc.Path is { } file ? Path.GetDirectoryName(Path.GetFullPath(file)) :
         audioFile.Length > 0 ? Path.GetDirectoryName(Path.GetFullPath(audioFile)) : null;
 
@@ -88,6 +91,7 @@ public partial class Studio
         return null;
     }
 
+#endif
     Vector2 AlphaPoint(Note n, float radius) => OnDisc(Judgement.Contact(n, radius));
 
     // 先按原皮肤的锚点拼好各切片，再绕同一中心应用物件变换，避免花瓣或长条接缝分离。

@@ -2,8 +2,10 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+#if !WEB
     NoiseFrame noiseFrame = NoiseFrame.Empty;
     float warningDepth;
+#endif
 
     void DrawNoise(Chart map, AlphaPlayback sampler, double ms)
     {
@@ -16,10 +18,12 @@ public partial class Studio
         }
         var frame = view.Field.Sample(ms);
         if (frame == NoiseFrame.Empty) return;
+#if !WEB
         if (ui == alphaDisc) noiseFrame = frame;
 
         // 双盘审阅没有独立的全屏后处理，保留各自可选的范围线，不扭曲批注和旁边的圆盘。
         if (ui != alphaDisc)
+#endif
         {
             foreach (var patch in frame.Borders.Concat(frame.Active))
             {

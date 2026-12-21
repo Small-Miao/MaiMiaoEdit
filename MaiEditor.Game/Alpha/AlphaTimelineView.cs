@@ -1,6 +1,8 @@
 using MajdataCore;
+#if !WEB
 using osu.Framework.Graphics.Rendering;
 using SixLabors.ImageSharp.PixelFormats;
+#endif
 
 namespace MaiEditor;
 
@@ -118,6 +120,7 @@ public partial class Studio
 
     // 全曲概览用两行像素保存细线。每个词元独立投影，不扩大间距或注册点击区域。
     // 同一像素内的线自然覆盖，分界线上下互不遮挡。
+#if !WEB
     static void PaintSummaryTicks(List<AlphaToken> tokens, double duration, Span<Rgba32> pixels)
     {
         int width = pixels.Length / 2;
@@ -169,6 +172,7 @@ public partial class Studio
         Draw(streamTicks!, centreX, H - 15, summaryW, 16, bright, .85f);
     }
 
+#endif
     readonly List<MarkerGroup> rulerMarks = [];
 
     // 起点、BPM 和小节号共用 16 像素高的标尺，给同拍的菱形与圆点留出空间。

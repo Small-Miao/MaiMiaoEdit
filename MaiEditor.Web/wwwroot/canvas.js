@@ -1,0 +1,184 @@
+import { drawLabel } from './fonts.js';
+
+const canvas = document.querySelector('#studio');
+const ctx = canvas.getContext('2d', { alpha: false });
+const images = new Map(), shades = new Map();
+const catalog = await fetch('./skins.json').then(r => r.json());
+const tau = Math.PI * 2;
+export const scene = { w: 1440, h: 980, zoom: 1, x: 0, y: 0, media: null, wave: null, duration: 1, redraw: true };
+export const imageSize = name => catalog[name] ?? 0;
+
+function load(name) {
+    if (!images.has(name)) {
+        const img = new Image();
+        img.onload = () => { scene.redraw = true; };
+        img.src = './' + name;
+        images.set(name, img);
+    }
+    const img = images.get(name);
+    return img instanceof HTMLImageElement && !img.naturalWidth ? null : img;
+}
+function surface(w, h) {
+    const result = document.createElement('canvas');
+    result.width = w;
+    result.height = h;
+    return result;
+}
+function glyph(g, kind) {
+    g.fillStyle = g.strokeStyle = '#fff';
+    g.lineWidth = 7;
+    g.lineJoin = 'round';
+    g.beginPath();
+    if (kind === 'tap') g.arc(48, 48, 37, 0, tau);
+    else {
+        const n = kind === 'star' ? 10 : 6;
+        for (let i = 0; i < n; ++i) {
+            const a = tau * i / n, r = n === 10 && i % 2 ? 23 : 40;
+            g.lineTo(48 + r * Math.sin(a), 48 - r * Math.cos(a));
+        }
+        g.closePath();
+    }
+    g.stroke();
+    g.fill();
+    g.globalCompositeOperation = 'destination-out';
+    g.beginPath();
+    if (kind === 'hold') g.rect(25, 42, 46, 12);
+    else g.arc(48, 48, kind === 'star' ? 10 : 25, 0, tau);
+    g.fill();
+}
+export function makeTexture(name, w, h, json) {
+    const img = surface(w, h);
+    images.set(name, img);
+    const g = img.getContext('2d');
+    for (const [op, color, a, b, c, d] of JSON.parse(json)) {
+        if (op === 'glyph') { glyph(g, color); continue; }
+        if (op === 'translate') { g.translate(color, a); continue; }
+        g.fillStyle = g.strokeStyle = color;
+        if (op === 'text') {
+            g.font = 'bold ' + b + 'px "Segoe UI",sans-serif';
+            g.textAlign = 'center';
+            g.textBaseline = 'middle';
+            g.fillText(a, c, d);
+        } else {
+            g.beginPath();
+            if (op === 'ellipse') g.ellipse(a + c/2, b + d/2, c/2, d/2, 0, 0, tau);
+            else for (const { X, Y } of a) g.lineTo(X, Y);
+            g.closePath();
+            if (op === 'stroke') {
+                g.lineWidth = b;
+                g.setLineDash(c.map(n => b * n));
+                g.stroke();
+            } else g.fill();
+        }
+    }
+}
+function tinted(img, name, color, opacity) {
+    const key = name + color + opacity;
+    if (shades.has(key)) return shades.get(key);
+    const s = surface(img.width, img.height);
+    const g = s.getContext('2d');
+    g.drawImage(img, 0, 0);
+    g.globalCompositeOperation = 'source-atop';
+    g.globalAlpha = opacity;
+    g.fillStyle = color;
+    g.fillRect(0, 0, img.width, img.height);
+    if (shades.size > 160) shades.delete(shades.keys().next().value);
+    shades.set(key, s);
+    return s;
+}
+function waveform(x, y, w, h, ms, zoom) {
+    const { wave, duration } = scene;
+    if (!wave?.length) return;
+    const step = zoom * wave.length / (w * duration);
+    let at = (ms - zoom / 2) * wave.length / duration;
+    ctx.beginPath();
+    for (let i = 0; i < w; ++i, at += step) {
+        const peak = (wave[Math.floor(at)] ?? 0) * h * .47;
+        ctx.rect(x + i, y + h / 2 - peak, 1.1, 2 * peak);
+    }
+    ctx.fill();
+}
+export function paint(data, names, w, h) {
+    const q = new Float32Array(data.slice().buffer);
+    scene.w = w; scene.h = h;
+    const density = Math.min(2, window.devicePixelRatio || 1);
+    const width = Math.round(canvas.clientWidth * density), height = Math.round(canvas.clientHeight * density);
+    if (canvas.width !== width) canvas.width = width;
+    if (canvas.height !== height) canvas.height = height;
+    const factor = width / w * scene.zoom;
+    ctx.setTransform(factor, 0, 0, height / h * scene.zoom, scene.x * density, scene.y * density);
+    const icons = { 0xf001: '♫', 0xf1da: '◴', 0xf067: '+', 0xf07c: '▱', 0xf013: '⚙', 0xf11c: '⌨',
+        0xf245: '➤', 0xf144: '▶', 0xf28b: 'Ⅱ', 0xf004: '♥', 0xf086: '◌', 0xf028: '◖', 0xf6a9: '×',
+        0xf00e: '⊕', 0xf010: '⊖', 0xf0c2: '☁' };
+    for (let i = 0; i < q.length; i += 20) {
+        const x = q[i+1], y = q[i+2], w = q[i+3], h = q[i+4];
+        const color = '#' + q[i+5].toString(16).padStart(6, '0');
+        const a = q[i+7] * Math.PI / 180, v = q[i+10], detail = q[i+11], name = names[q[i+12]], effect = q[i+13];
+        ctx.fillStyle = ctx.strokeStyle = color;
+        ctx.globalAlpha = q[i+6];
+        switch (q[i]) {
+            case 0: {
+                let image = name === 'pixel' ? null : load(name);
+                if (name !== 'pixel' && !image) break;
+                ctx.save();
+                ctx.translate(x, y);
+                ctx.rotate(a);
+                ctx.scale(q[i+8], q[i+9]);
+                if (!image) ctx.fillRect(-w/2, -h/2, w, h);
+                else {
+                    if (effect === 16) {
+                        ctx.beginPath();
+                        ctx.moveTo(0, 0);
+                        ctx.arc(0, 0, w + h, -tau/4, tau * (v - .25)); ctx.clip();
+                    }
+                    if (effect & 1) ctx.filter = 'grayscale(1)';
+                    if (color !== '#ffffff') image = tinted(image, name, color, q[i+14] || 1);
+                    if (detail > 1) ctx.globalAlpha = 1 - Math.pow(1 - ctx.globalAlpha, detail);
+                    ctx.drawImage(image, q[i+15], q[i+16], q[i+17], q[i+18], -w/2, -h/2, w, h);
+                }
+                ctx.restore();
+                break;
+            }
+            case 1:
+                if (v) { ctx.beginPath(); ctx.roundRect(x, y, w, h, v); ctx.fill(); }
+                else ctx.fillRect(x, y, w, h);
+                break;
+            case 2:
+                ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(w, h); ctx.lineWidth = v; ctx.stroke(); break;
+            case 3:
+                ctx.beginPath(); ctx.arc(x, y, w, 0, tau); ctx.fill(); break;
+            case 4:
+                ctx.beginPath(); ctx.arc(x, y, w, a - tau/4, a - tau/4 + tau*v); ctx.lineWidth = h; ctx.stroke(); break;
+            case 5:
+            case 9: {
+                const icon = q[i] === 9;
+                if (effect !== 32 && drawLabel(ctx, name, v, icon, color, x, y, h, detail === 1, w,
+                    Math.min(3, Math.max(1.5, Math.ceil(factor * 1.5))))) break;
+                const font = effect === 32 ? 'Minimoon' : '"Segoe UI", "Microsoft YaHei", sans-serif';
+                ctx.font = (v ? 'bold ' : '') + (icon ? h : h * .84) + 'px ' + font;
+                ctx.textAlign = icon || detail === 1 ? 'center' : 'left';
+                ctx.textBaseline = 'middle';
+                ctx.fillText(icon ? icons[v] ?? '•' : name, x, y, w);
+                break;
+            }
+            case 6: waveform(x, y, w, h, v, detail); break;
+            case 7: {
+                const media = scene.media;
+                if (!media) break;
+                const sw = media.videoWidth || media.naturalWidth, sh = media.videoHeight || media.naturalHeight;
+                if (!sw || !sh) break;
+                const ratio = v ? Math.max(w/sw,h/sh) : Math.min(w/sw,h/sh);
+                ctx.drawImage(media, x+(w-sw*ratio)/2, y+(h-sh*ratio)/2, sw*ratio, sh*ratio);
+                break;
+            }
+            case 8: {
+                const gradient = ctx.createLinearGradient(0, 0, w, 0);
+                gradient.addColorStop(0, color);
+                gradient.addColorStop(1, '#101b19');
+                ctx.fillStyle = gradient; ctx.fillRect(x, y, w, h); break;
+            }
+            case 10: ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); break;
+            case 11: ctx.restore(); break;
+        }
+    }
+}

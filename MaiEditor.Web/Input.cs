@@ -1,0 +1,123 @@
+global using osuTK;
+global using osuTK.Graphics;
+global using D = System.Drawing;
+global using static MaiEditor.Chart;
+global using static MaiEditor.BrowserInput;
+global using Raster = MaiEditor.WebRaster;
+using osuTK.Input;
+using System.Runtime.InteropServices.JavaScript;
+
+namespace MaiEditor;
+
+// 桌面命令只需要逻辑坐标、按键、按钮与修饰键。浏览器在发送时先撤销缩放和平移。
+public abstract class BrowserInput
+{
+    public record InputEvent(int Flags)
+    {
+        public bool ControlPressed => (Flags & 1) != 0;
+        public bool ShiftPressed => (Flags & 2) != 0;
+        public bool AltPressed => (Flags & 4) != 0;
+    }
+    public record KeyDownEvent(Key Key, int Flags, bool Repeat) : InputEvent(Flags);
+    public record KeyUpEvent(Key Key, int Flags) : InputEvent(Flags);
+    public record MouseEvent(Vector2 ScreenSpaceMousePosition, int Flags) : InputEvent(Flags);
+    public record MouseDownEvent(Vector2 P, MouseButton Button, int Flags) : MouseEvent(P, Flags);
+    public record MouseUpEvent(Vector2 P, MouseButton Button, int Flags) : MouseEvent(P, Flags);
+    public record ClickEvent(Vector2 P, MouseButton Button, int Flags) : MouseEvent(P, Flags);
+    public record DoubleClickEvent(Vector2 P, MouseButton Button, int Flags) : MouseEvent(P, Flags);
+    public record MouseMoveEvent(Vector2 P, int Flags) : MouseEvent(P, Flags);
+    public record ScrollEvent(Vector2 P, Vector2 ScrollDelta, int Flags) : MouseEvent(P, Flags);
+
+    protected abstract bool OnMouseMove(MouseMoveEvent e);
+    protected abstract bool OnMouseDown(MouseDownEvent e);
+    protected abstract void OnMouseUp(MouseUpEvent e);
+    protected abstract bool OnClick(ClickEvent e);
+    protected abstract bool OnDoubleClick(DoubleClickEvent e);
+    protected abstract bool OnScroll(ScrollEvent e);
+    protected abstract bool OnKeyDown(KeyDownEvent e);
+    protected virtual void OnKeyUp(KeyUpEvent e) { }
+}
+
+public partial class Studio : BrowserInput
+{
+    sealed record Option(string Title, Action? Run, string Hint = "", Action? Preview = null, bool Danger = false);
+    public static readonly Studio Instance = new([]);
+    readonly Viewport stage = new();
+    sealed class Viewport
+    {
+        public Vector2 Scale = Vector2.One;
+        public Vector2 ToLocalSpace(Vector2 coordinates) => coordinates;
+    }
+    static class Clock { public static double CurrentTime; }
+    Vector2 mouse = new(-1);
+    bool ShiftDown, usingTouch;
+    [JSExport]
+    public static void Touch(bool touch) => Instance.usingTouch = touch;
+    readonly List<(D.RectangleF bounds, Action action)> clicks = [];
+    void Hit(float x, float y, float w, float h, Action action) => clicks.Add((new(x + shiftX, y + shiftY, w, h), action));
+    bool Over(float x, float y, float w, float h) => mouse.X >= x && mouse.X < x + w && mouse.Y >= y && mouse.Y < y + h;
+
+    [JSExport]
+    public static bool Pointer(string kind, double x, double y, int button, int flags, double delta)
+    {
+        var app = Instance;
+        app.ShiftDown = (flags & 2) != 0;
+        var p = new Vector2((float)x, (float)y);
+        var b = button == 2 ? MouseButton.Right : button == 1 ? MouseButton.Middle : MouseButton.Left;
+        app.mouse = p;
+        if (kind == "cancel")
+        {
+            app.CancelGesture();
+            return true;
+        }
+        if (kind == "down" && b == MouseButton.Left && app.popup == null)
+        {
+            var action = app.clicks.LastOrDefault(c => c.bounds.Contains(p.X, p.Y)).action;
+            if (action != null)
+            {
+                app.Safe(action);
+                return true;
+            }
+        }
+        switch (kind)
+        {
+            case "down": return app.OnMouseDown(new(p, b, flags));
+            case "up": app.OnMouseUp(new(p, b, flags)); return true;
+            case "move": return app.OnMouseMove(new(p, flags));
+            case "double": return app.OnClick(new(p, b, flags)) && app.OnDoubleClick(new(p, b, flags));
+            case "wheel": return app.OnScroll(new(p, new(0, (float)-delta), flags));
+            default: return false;
+        }
+    }
+
+    void CancelGesture()
+    {
+        if (ObjectDrag) ClearObjectDrag();
+        if (designDrag != null) EndDesignDrag(true);
+        drag = "";
+        grabbed = null;
+    }
+
+    [JSExport]
+    public static bool Keyboard(string name, int flags, bool down, bool repeat)
+    {
+        if (!Enum.TryParse<Key>(name, out var key)) return false;
+        var app = Instance;
+        app.ShiftDown = (flags & 2) != 0;
+        if (!down) { app.OnKeyUp(new(key, flags)); return true; }
+        var e = new KeyDownEvent(key, flags, repeat);
+        if (app.modal)
+        {
+            if (key == Key.Escape) app.dialogs.Peek().Close();
+            if (key is Key.Enter or Key.KeypadEnter) app.dialogs.Peek().Submit();
+            return true;
+        }
+        if (app.welcome != null)
+        {
+            if (app.MatchKey(Chord(e)) is Cmd.New or Cmd.Open or Cmd.Recover or Cmd.Keys or Cmd.Window or Cmd.Mute)
+                app.Safe(() => app.RunCommand(app.MatchKey(Chord(e))!.Value));
+            return true;
+        }
+        return app.OnKeyDown(e);
+    }
+}

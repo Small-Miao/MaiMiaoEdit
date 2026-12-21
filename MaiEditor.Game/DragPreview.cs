@@ -65,7 +65,7 @@ public partial class Studio
 
     void ClearObjectDrag()
     {
-#if !ANDROID
+#if !ANDROID && !WEB
         if (session == null) ReleaseReservation();
 #endif
         onClick = null;
@@ -120,7 +120,7 @@ public partial class Studio
         }
         float dx = mouse.X - down.X;
         bool active = drag == "track" || (drag == "lane" ? Vector2.Distance(mouse, down) : Math.Abs(dx)) >= 4;
-#if !ANDROID
+#if !ANDROID && !WEB
         if (active && !crossedThreshold && InRoom)
         {
             try { Reserve(selected); }
@@ -221,7 +221,11 @@ public partial class Studio
                     {
                         // 给双击保留原始命中位置，避免第一次松手后时间轴跳走。
                         double at = Time;
+#if WEB
+                        Schedule(() =>
+#else
                         Scheduler.AddDelayed(() =>
+#endif
                         {
                             if (session == null && !Playing && drag == "" && popup == null && !modal && ComposeSurface &&
                                 focus == n && selected.Count == 1 && Math.Abs(Time - at) < .001)

@@ -1,4 +1,8 @@
+#if WEB
+using RectangleF = System.Drawing.RectangleF;
+#else
 using osu.Framework.Graphics.Primitives;
+#endif
 namespace MaiEditor;
 
 public partial class Studio

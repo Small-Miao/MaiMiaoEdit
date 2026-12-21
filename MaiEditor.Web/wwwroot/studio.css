@@ -11,6 +11,16 @@ body { margin: 0; overflow: hidden; }
     inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 #studio { width: 100%; height: 100%; outline: none; touch-action: none; display: block; }
+#cursor {
+    position: absolute; top: 0; left: 0; width: 312px; height: 442px;
+    pointer-events: none; transform-origin: 0 0; z-index: 2;
+    background: url('./menu-cursor.png') no-repeat;
+}
+#cursor::after {
+    content: ""; position: absolute; inset: 0; background: #ff66ab;
+    mask: url('./menu-cursor-additive.png') no-repeat; opacity: 0; transition: opacity .5s;
+}
+#cursor.pressed::after { opacity: .8; }
 #boot {
     position: absolute;
     inset: 0;
@@ -22,4 +32,6 @@ body { margin: 0; overflow: hidden; }
     gap: 12px;
 }
 #boot strong { font-size: 40px; }
+#inputs input { box-sizing: border-box; background: #14231e; border: 1px solid #435a51; color: white; padding: 0 .75em; border-radius: 6px; }
+#inputs input:focus { outline: 2px solid #66ffcc; }
 #boot span { font-size: 15px; color: #94c2b3; max-width: 80%; overflow-wrap: anywhere; }

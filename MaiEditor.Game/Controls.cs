@@ -1,5 +1,7 @@
 // 鼠标和键盘操作统一经过可撤销的谱面编辑。
+#if !WEB
 using osu.Framework.Input.Events;
+#endif
 using osuTK.Input;
 namespace MaiEditor;
 
@@ -25,7 +27,7 @@ public partial class Studio
         if (selected.Count == 0)
             return;
         var indices = chart.Notes.Select((n, i) => (n, i)).Where(p => selected.Contains(p.n)).ToArray();
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom)
         {
             RoomNotes(indices.Select(x => new NoteEdit(x.i, edit(x.n), x.n.Time)).Where(e => e.Raw != chart.Notes[e.Index].Raw));
@@ -55,7 +57,7 @@ public partial class Studio
     }
     void Put(string raw, double when)
     {
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom)
         {
             RoomNotes(MajdataCore.NoteSlotParser.SplitTopLevel(raw).Select(s => new NoteEdit(-1, s, when, Stream: EditStream)), cfg.AutoSeek ? when : null, true);
@@ -81,7 +83,7 @@ public partial class Studio
             return;
         if (move && Math.Abs(when - group[0].Time) < .00001)
             return;
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom)
         {
             RoomNotes(group.Select(n => new NoteEdit(move ? NoteIndex(n) : -1, n.Raw, when + n.Time - group[0].Time, Stream: EditStream)), when);
@@ -117,7 +119,7 @@ public partial class Studio
             return;
         // 直接在原词元旁插入副本，保留反引号错位、变速和原有网格。
         var indices = chart.Notes.Select((note, index) => (note, index)).Where(x => selected.Contains(x.note)).ToList();
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom)
         {
             RoomNotes(indices.Select(x => new NoteEdit(x.index, x.note.Raw, x.note.Time, true)));
@@ -239,7 +241,7 @@ public partial class Studio
         UpdateMouse(e);
         if (modal || welcome != null)
             return true;
-#if !ANDROID
+#if !ANDROID && !WEB
         if (OverChat && !ObjectDrag) return true;
         if (ChatVisible) { CloseChat(); return true; }
         if (InRoom && mouse.Y >= H - 50 && mouse.X >= W - 340 - chatWidth && mouse.X < W - 340) return false;
@@ -325,10 +327,12 @@ public partial class Studio
             return false;
         if (session != null && (mouse.Y <= NoteTracks.Bottom || mouse.Y >= H - 50))
             return true;
+#if !WEB
         if (panelSwitches.Any(b => b.Alpha > 0 && b.IsHovered) || panelSliders.Values.Any(b => b.Alpha > 0 && b.IsHovered))
             return false;
         if (buttons.Any(b => b.Alpha > 0 && b.IsHovered) || toolsUI.Any(b => b.Alpha > 0 && b.IsHovered) || tabs.IsHovered)
             return false;
+#endif
         var action = clicks.LastOrDefault(c => c.bounds.Contains(mouse.X, mouse.Y)).action;
         if (action != null)
         {
@@ -392,7 +396,7 @@ public partial class Studio
         }
         if (!ComposeSurface || Vector2.Distance(centre, mouse) > R * 1.18f)
             return true;
-#if !ANDROID
+#if !ANDROID && !WEB
         if (tool == 3 && !pending.Active && sentEdit != default)
         {
             Msg("上一条编辑正在同步，请稍候");
@@ -510,7 +514,9 @@ public partial class Studio
         UpdateMouse(e);
 #if !ANDROID
         if (Reviewing && !full && !modal && mouse.X >= ReviewLeft && mouse.Y >= NoteTracks.Bottom && mouse.Y < H - 50) return true;
+#if !WEB
         if (OverChat && !modal) return true;
+#endif
 #endif
         if (popup != null)
         {
@@ -573,11 +579,15 @@ public partial class Studio
     protected override bool OnKeyDown(KeyDownEvent e)
     {
 #if !ANDROID
+#if !WEB
         if (HandleChatKey(e) || !modal && (ChatTyping || ReviewTyping)) return true;
+#endif
 #endif
         if (welcome != null)
             return true;
+#if !WEB
         if (settings != null && !modal) return true;
+#endif
         if (designDrag != null)
         {
             if (e.Key == Key.Escape) EndDesignDrag(true);

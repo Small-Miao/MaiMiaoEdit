@@ -1,0 +1,270 @@
+using System.Globalization;
+using System.Runtime.InteropServices.JavaScript;
+using System.Text.Json;
+using MaiEditor.Collaboration;
+
+namespace MaiEditor;
+
+public partial class Studio
+{
+    [JSImport("signal", "studio")]
+    private static partial void Signal(string name, string value);
+
+    int serial, project;
+    bool toy, hasRecovery, hasProject;
+    int recentOffset;
+    bool? welcome = true;
+    readonly Dictionary<int, Action<string>> replies = [];
+    sealed record Recent(string id, string title, string artist, string opened);
+    Recent[] recent = [];
+    readonly List<(double Due, Action Action)> timers = [];
+
+    void Request(string kind, object data, Action<string> receive)
+    {
+        int id = ++serial;
+        replies.Add(id, receive);
+        Signal(kind, JsonSerializer.Serialize(new { id, data }));
+    }
+
+    [JSExport]
+    public static void Reply(int id, string? result)
+    {
+        if (Instance.replies.Remove(id, out var action) && result != null) Instance.Safe(() => action(result));
+    }
+    [JSExport]
+    public static void Notice(string text) => Instance.Msg(text);
+    [JSExport]
+    public static void Initialise(string preferences, bool hasToy)
+    {
+        var app = Instance;
+        app.toy = hasToy;
+        app.Reload();
+        Preferences(preferences);
+    }
+    [JSExport]
+    public static void Preferences(string value)
+    {
+        var app = Instance;
+        var next = string.IsNullOrEmpty(value) ? new Settings() : JsonSerializer.Deserialize<Settings>(value) ?? new();
+        next.Shortcuts ??= [];
+        next.Volumes ??= [];
+        next.Scale = Math.Clamp(next.Scale, .3f, 2);
+        next.Speed = Math.Clamp(next.Speed, 1, 20);
+        next.TouchSpeed = Math.Clamp(next.TouchSpeed, 1, 20);
+        next.HoldSpeed = Math.Clamp(next.HoldSpeed, 0, 20);
+        next.SpeedVersion = 1;
+        next.GlobalOffset = Math.Clamp(next.GlobalOffset, -1000, 1000);
+        next.CursorSize = Math.Clamp(next.CursorSize, .4f, 1.6f);
+        next.Language = Math.Clamp(next.Language, 0, 2);
+        next.HoverDelay = Math.Clamp(next.HoverDelay, 0, 2000);
+        app.cfg = next;
+        app.BuildSounds();
+        Signal("preferences", JsonSerializer.Serialize(next));
+    }
+    [JSExport]
+    public static string GetPreferences() => JsonSerializer.Serialize(Instance.cfg);
+    [JSExport]
+    public static void SetRecent(string json, bool recoveryFound)
+    {
+        Instance.recent = JsonSerializer.Deserialize<Recent[]>(json) ?? [];
+        Instance.recentOffset = Instance.recent.Length > 4 ? Instance.recentOffset : 0;
+        Instance.hasRecovery = recoveryFound;
+    }
+
+    void StartDocument(string text, int level, double position, int target, bool dirty)
+    {
+        if (text.Length > 8 * 1024 * 1024) throw new FormatException("谱面文本超过 8 MiB");
+        var next = new Document(dirty ? Document.Empty : text);
+        if (dirty) next.Change(text);
+        if (level is >= 1 and <= 7) next.Level = level;
+        var map = next.Read();
+        CancelGesture();
+        CloseExtensions();
+        ClosePopup();
+        ClearReview();
+        replies.Clear();
+        project++;
+        tool = 0;
+        timingIndex = -1;
+        session = null;
+        alphaDesk = designShelf = null;
+        designSelection.Clear();
+        pointScroll = 0;
+        browsingPoints = eventsTab = compact = full = false;
+        loopA = loopB = -1;
+        if (Playing) Toggle();
+        track.IsRunning = false;
+        audioLength = 0;
+        audioFile = bgPath = "";
+        imagePath = moviePath = video = null;
+        userTextures.Clear();
+        welcome = null;
+        hasProject = true;
+        page = target;
+        doc = next;
+        chart = new();
+        ReloadChart(map);
+        Seek(position);
+        messageUntil = 0;
+    }
+
+    [JSExport]
+    public static void OpenProject(string text, int level, double position, string reviewJson, bool dirty)
+    {
+        var record = string.IsNullOrEmpty(reviewJson) ? null : JsonSerializer.Deserialize<ReviewData>(reviewJson, Wire.Json);
+        record?.Validate();
+        if (record != null && record.After != text) throw new FormatException("审阅新版与谱面内容不一致");
+        Instance.StartDocument(text, level, position, 1, dirty);
+        if (record != null) Instance.EnterReview(record);
+    }
+
+    [JSExport]
+    public static string Snapshot(bool export)
+    {
+        var a = Instance;
+        if (export && a.chart.Errors.Count != 0)
+            throw new FormatException("请先在 Simai 文本中修复错误");
+        return JsonSerializer.Serialize(new
+        {
+            a.project, a.title, artist = a.doc.Get("artist"), text = export ? a.doc.ExportText() : a.doc.Text,
+            level = a.doc.Level, position = a.Time, dirty = a.UnsavedWork, review = a.CurrentReview(),
+            reviewing = a.Reviewing, home = a.welcome != null, a.hasProject
+        });
+    }
+
+    [JSExport]
+    public static void Saved(int project, string text, bool review)
+    {
+        var a = Instance;
+        if (project != a.project) return;
+        if (review) { a.MarkReviewSaved(text); return; }
+        if (a.doc.ExportText() != text) return;
+        var original = a.doc.Text;
+        a.doc.AcceptExport(text);
+        if (original != text) a.Reload();
+    }
+
+    void Store()
+    {
+        Signal("preferences", GetPreferences());
+        if (hasProject && UnsavedWork) Signal("recover", Snapshot(false));
+        saveAt = 0;
+    }
+    void OpenDialog(int type = 0)
+    {
+        if (type == 0) Discard(() => Signal("open", "project"));
+        else Signal("open", type == 1 ? "music" : "background");
+    }
+    void SaveDialog(bool copy = false) => Signal("save", Reviewing ? "review" : copy ? "as" : "current");
+    void ExportPackageDialog() => Signal("save", "package");
+    void SaveReviewDialog() => Signal("save", "review");
+    void Recover() => Discard(() => Signal("restore", ""));
+    void WindowModeToggle() => Signal("fullscreen", "");
+    void ShowEditor() => ShowEditorAt(focus?.Position ?? 0);
+    void ShowEditorAt(int offset)
+    {
+        if (Playing) Toggle();
+        var original = doc;
+        Request("text", new { body, offset, level = doc.Level, title, source = doc.Text, difficulty = levels[doc.Level] + "   " + level }, value =>
+        {
+            if (original != doc) throw new InvalidOperationException("工程已改变，请重新打开文本编辑器");
+            var source = SetBody(doc.Text, doc.Level, value);
+            var candidate = new Document(source) { Level = doc.Level };
+            var map = candidate.Read();
+            if (map.Errors.Count != 0) throw new FormatException(map.Errors[0].Message);
+            if (source != doc.Text) ApplySource(source, parsed: map);
+        });
+    }
+    void ShortcutDialog() => Signal("shortcuts", JsonSerializer.Serialize(commands.Where(c => c.Id != Cmd.Chat)
+        .Select(c => new { id = c.Id.ToString(), label = c.Name, key = c.Default })));
+    void OpenSettings() => Signal("settings", GetPreferences());
+    void OpenExample() => Discard(() =>
+    {
+        StartDocument(Document.Demo, 5, 1120, 1, false);
+        audioFile = "Starlight.wav";
+        Signal("example", "");
+    });
+    void Home()
+    {
+        if (Playing) Toggle();
+        ClosePopup();
+        welcome = true;
+        Store();
+        Signal("recent", "");
+    }
+    void UseChart(Chart view)
+    {
+        shapes.Clear();
+        chart = view;
+        previewStats = new AutoPreview(view.Notes);
+        PrepareStream();
+    }
+    void Schedule(Action action, int delay) => timers.Add((Clock.CurrentTime + delay, action));
+
+    [JSExport]
+    public static void Frame(double elapsed, double width, double height, double time, bool running)
+    {
+        var app = Instance;
+        Clock.CurrentTime = elapsed;
+        var scale = Math.Max(.01, Math.Min(width / 1440, height / layoutHeight));
+        app.W = (int)Math.Ceiling(width / scale);
+        app.H = (int)Math.Ceiling(height / scale);
+        app.stage.Scale = new((float)scale);
+        app.Time = time;
+        app.track.IsRunning = running;
+        app.Frame();
+    }
+    void Frame()
+    {
+        for (int i = timers.Count - 1; i >= 0; i--)
+        {
+            if (timers[i].Due > Clock.CurrentTime) continue;
+            var action = timers[i].Action;
+            timers.RemoveAt(i);
+            Safe(action);
+        }
+        if (saveAt > 0 && Clock.CurrentTime >= saveAt) Safe(Store);
+        used = 0;
+        shiftX = shiftY = 0;
+        clicks.Clear();
+        Box(0, 0, W, H, "000000");
+        if (welcome != null) DrawHome();
+        else
+        {
+            SyncStreamSurface();
+            TickAudio();
+            timelineTime = Time;
+            SyncScene();
+            if (!full)
+            {
+                DrawShell();
+                Chrome();
+                if (session == null) DrawPlayback();
+            }
+            if (Reviewing && !full) DrawReview();
+            else
+            {
+                if (full || page is 1 or 3 || alphaDesk != null) DrawDiscScene();
+                if (PreviewIndicatorsVisible) DrawPreviewStats();
+                if (!full)
+                {
+                    Panels();
+                    if (page == 1 && !compact && session == null && extensionShelf == null) DrawTools();
+                    if (page == 2 && !eventsTab) DrawTiming();
+                    if (page == 3 || extensionShelf != null || alphaDesk != null) DrawWorkbenches();
+                }
+            }
+            shiftX = shiftY = 0;
+        }
+        UpdatePopup();
+        if (modal) dialogs.Peek().Render();
+        if (messageUntil > Clock.CurrentTime)
+        {
+            float x = W / 2f;
+            float y = pending.Active ? NoteTracks.Bottom + 31 : H - 86;
+            Box(x - 318, y - 18, 636, 36, ink, .96f, 8);
+            Label(message, x, y, 15, gold, true, true, 613);
+        }
+        Finish();
+    }
+}

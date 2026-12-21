@@ -1,4 +1,6 @@
+#if !WEB
 using osu.Framework.Input.Events;
+#endif
 using osuTK.Input;
 namespace MaiEditor;
 
@@ -193,7 +195,9 @@ public partial class Studio
     {
 #if !ANDROID
         if (cmd == Cmd.ExportPackage && !full) { ExportPackageDialog(); return; }
+#if !WEB
         if (cmd == Cmd.Chat && InRoom && !full) { ToggleChat(); return; }
+#endif
         if (cmd == Cmd.Annotate && !full && session == null) { MarkSelection(); return; }
         if (Reviewing)
         {

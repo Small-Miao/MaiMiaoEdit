@@ -26,7 +26,7 @@
 
 ## 网页版
 
-[`MaiEditor.Web`](helloagents/wiki/Web.md) 与桌面版共用 .NET 10 谱面核心，在浏览器中运行。构建方法、静态部署和浏览器测试见[网页版说明](helloagents/wiki/Web.md)。
+[`MaiEditor.Web`](helloagents/wiki/Web.md) 在浏览器里运行桌面版的谱面核心、时间轴和圆盘编辑逻辑。发布后执行 `node tools/web/serve.mjs`，在本机打开 [测试页](http://127.0.0.1:56383/)，选择「打开示例谱面」。构建方法、静态部署和浏览器测试见[网页版说明](helloagents/wiki/Web.md)。
 
 ## Simai Alpha 与叠加流
 

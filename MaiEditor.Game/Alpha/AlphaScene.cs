@@ -2,6 +2,7 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+#if !WEB
     readonly Container backgroundSlot = new() { RelativeSizeAxes = Axes.Both };
     readonly Container alphaWorld = new(), alphaBackground = new();
     readonly NoteLayer alphaDisc = new() { RelativeSizeAxes = Axes.Both };
@@ -159,6 +160,7 @@ public partial class Studio
         DrawCaptions(screen);
     }
 
+#endif
     void DrawJudgeLine()
     {
         if (display.Opacity <= .001) return;

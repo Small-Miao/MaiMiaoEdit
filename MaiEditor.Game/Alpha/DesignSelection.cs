@@ -6,8 +6,10 @@ public partial class Studio
 {
     readonly List<AlphaToken> designSelection = [];
     AlphaToken[] copiedEffects = [];
+#if !WEB
     bool ShiftDown => GetContainingInputManager()?.CurrentState.Keyboard is { } kb &&
         (kb.Keys.IsPressed(Key.ShiftLeft) || kb.Keys.IsPressed(Key.ShiftRight));
+#endif
 
     void SetDesignSelection(IEnumerable<AlphaToken> selectedEvents, bool reveal = false)
     {
@@ -181,6 +183,7 @@ public partial class Studio
         }
     }
 
+#if !WEB
     sealed partial class AlphaWorkbench
     {
         public void AddEffect(int category, string? name, double? at = null)
@@ -281,4 +284,5 @@ public partial class Studio
             }
         }
     }
+#endif
 }

@@ -8,6 +8,8 @@ MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度�
 
 [`MaiEditor.Web`](Web.md) 由 .NET WebAssembly 加载 Core、Simai 与 Rulesets。静态入口、脚本、字体、皮肤和音效均使用相对路径，支持站点根目录和 Toy 子目录。浏览器测试用独立资料目录和只监听回环地址的临时静态服务器。
 
+Web 目标用 `WEB` 条件编译共享 `MaiEditor.Game` 的命令、面板、时间轴和圆盘。宿主将图元按绘制顺序分批发送给 Canvas，按桌面逻辑坐标进行反向命中测试。Web Audio 时钟驱动播放与预览。文本输入和设置使用浏览器原生输入控件，便于接收中文输入法和触摸键盘。
+
 ## 桌面谱面预览
 
 - [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供解析、轨迹、速度和过渡曲线代码。Core 与 Simai 的 `Alpha/Upstream` 文件保留来源与移植说明。扩展指令与音符流关联，按原始位置局部回写。

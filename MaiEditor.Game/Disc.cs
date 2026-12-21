@@ -19,7 +19,9 @@ public partial class Studio
     static double Speed(Note n, Settings cfg) => Math.Max(.01, n.Speed) * (n.Touch ? cfg.TouchSpeed : PreviewSpeed.Units(n.IsHold && cfg.HoldSpeed > 0 ? cfg.HoldSpeed : cfg.Speed));
     static double Lead(Note n, Settings cfg) => PreviewSpeed.Lead(Speed(n, cfg), n.Touch);
     // 采用 osu! 圆形吸附网格同款 CircularProgress，按连续半径绘制边缘。
+#if !WEB
     readonly Container<osu.Framework.Graphics.UserInterface.CircularProgress> beatLayer = new() { RelativeSizeAxes = Axes.Both };
+#endif
     BeatDisplay BeatMode => !cfg.RhythmLines ? BeatDisplay.Off : cfg.FollowNoteSpeed ? BeatDisplay.FollowSpeed : BeatDisplay.Adaptive;
     string BeatModeName => BeatMode switch { BeatDisplay.Adaptive => "自适应", BeatDisplay.FollowSpeed => "跟随流速", _ => "关闭" };
     void CycleBeatMode()
@@ -33,11 +35,13 @@ public partial class Studio
     {
         if (cfg.RingBrightness <= 0)
             return;
+#if !WEB
         float depth = .5f - used;
         if (beatLayer.Depth != depth)
             ui.ChangeChildDepth(beatLayer, depth);
         beatLayer.Alpha = 1;
         int count = 0;
+#endif
         var mode = BeatMode;
         double travel = BeatPreview.Travel(EditMap.At(now), cfg.Speed, mode);
         foreach (var beat in BeatPreview.Visible(EditMap, now, travel, divisor, meter, mode))
@@ -53,6 +57,11 @@ public partial class Studio
             float radius = R * progress;
             float width = cfg.RingThickness * beat.Style.Width;
             float outer = radius + width / 2;
+#if WEB
+            float alpha = cfg.RingBrightness * beat.Style.Height * fade;
+            Arc(centre, outer, width, beat.Style.Colour, alpha, 0, 1);
+            if (alpha > 0 && beat.Time <= Duration)
+#else
             if (count == beatLayer.Count)
                 beatLayer.Add(new osu.Framework.Graphics.UserInterface.CircularProgress { Origin = Anchor.Centre, Progress = 1 });
             var ring = beatLayer[count++];
@@ -62,11 +71,15 @@ public partial class Studio
             ring.Colour = Col(beat.Style.Colour);
             ring.Alpha = cfg.RingBrightness * beat.Style.Height * fade;
             if (ring.Alpha > 0 && beat.Time <= Duration)
+#endif
                 visibleRings.Add(new(radius, beat.Time));
         }
+#if !WEB
         for (int i = count; i < beatLayer.Count; i++)
             beatLayer[i].Alpha = 0;
+#endif
     }
+#if !WEB
     Container<osu.Framework.Graphics.UserInterface.CircularProgress> eachLayer => ui.Arcs;
     // 圆弧从正上方顺时针绘制，反向短弧通过交换起点实现。
     void EachArc(int index, float angle, double sweep, float radius, float opacity = 1)
@@ -82,10 +95,15 @@ public partial class Studio
         arc.Progress = sweep;
         arc.Alpha = .58f * opacity;
     }
+#else
+    void EachArc(int index, float angle, double sweep, float radius, float opacity = 1) =>
+        Arc(centre, radius + 1, 2, gold, .58f * opacity, angle, (float)sweep);
+#endif
     void Disc()
     {
         centre = new(W / 2f - (full || compact && page == 1 ? 0 : 60), H / 2f + (full ? 0 : (NoteTracks.Bottom - 50) / 2f));
         R = (full ? Math.Min(W, H) * .404f : Math.Min(workHeight * .385f, (W - (compact && page == 1 ? 0 : 600)) * .40f)) * cfg.Scale;
+#if !WEB
         video?.Layout(R, backgroundArea.Size, cfg.FillVideo, onAlphaSurface);
         if (onAlphaSurface)
         {
@@ -93,6 +111,7 @@ public partial class Studio
             outgoing.Layout(R, backgroundArea.Size, cfg.FillVideo);
             incoming.Layout(R, backgroundArea.Size, cfg.FillVideo);
         }
+#endif
         if ((cfg.Sensors || extensionShelf != null || alphaDesk?.Picking == true) && !full && !PickingZones)
             DrawSensors();
         else if (BackgroundEnabled && !onAlphaSurface)
@@ -103,7 +122,9 @@ public partial class Studio
         visibleRings.Clear();
         if (cfg.RhythmLines && session == null)
             DrawBeatRings(VisualTime);
+#if !WEB
         if (ui == alphaDisc) warningDepth = .5f - used;
+#endif
         DrawJudgeLine();
         for (int lane = 1; lane <= 8; lane++)
         {
@@ -179,8 +200,10 @@ public partial class Studio
         var alpha = PlaybackFor(map == streamMap ? chart : map);
         if (alpha != null && ghosts == null) DrawNoise(map, alpha, now);
         float arcDepth = .5f - used;
+#if !WEB
         if (arcCount == 0 && eachLayer.Depth != arcDepth)
             ui.ChangeChildDepth(eachLayer, arcDepth);
+#endif
         bool dense = notes.Length > 64;
         Note? previous = null;
         double afterSlide = Math.Max(320, Math.Max(cfg.StarTrail, cfg.StarLinger));
@@ -250,9 +273,11 @@ public partial class Studio
             if (star.Copies > 1) ((AlphaSprite)pool[used - 1]).Repeat(star.Copies);
             if (used > begin && pool[used - 1].Alpha > 0) targets.Add((star.Position, star.Note));
         }
+#if !WEB
         eachLayer.Alpha = arcCount > 0 ? 1 : 0;
         for (int i = arcCount; i < eachLayer.Count; i++)
             eachLayer[i].Alpha = 0;
+#endif
         float headOpacity = track.IsRunning || full ? 1 : .96f;
         for (int i = notes.Length - 1; i >= 0; i--)
         {

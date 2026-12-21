@@ -1,4 +1,5 @@
 // 对齐本地 Editor、TimelineArea 与 BottomBar 的布局尺寸。
+#if !WEB
 using osu.Framework.Graphics.UserInterface;
 using osu.Game.Screens.Edit.Components;
 using osu.Game.Screens.Edit.Components.Menus;
@@ -8,6 +9,7 @@ using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Framework.Graphics.Shapes;
+#endif
 namespace MaiEditor;
 
 public partial class Studio
@@ -16,10 +18,11 @@ public partial class Studio
     int trackWidth => timelineW - trackGutter;
     float playheadX => trackGutter + trackWidth / 2f;
     int summaryW => W - 490
-#if !ANDROID
+#if !ANDROID && !WEB
         - (InRoom ? chatWidth : 0)
 #endif
         ;
+#if !WEB
     readonly Container chrome = new() { RelativeSizeAxes = Axes.Both, Depth = -5 };
     readonly OsuSpriteText clockLabel = new() { Font = OsuFont.Torus.With(size: 23, fixedWidth: true), Position = new(15, 854) };
     readonly OsuSpriteText bpmLabel = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col("FFD966"), Origin = Anchor.TopRight, Position = new(135, 879) };
@@ -97,10 +100,13 @@ public partial class Studio
         waveClip.X = trackGutter;
         waveClip.Width = trackWidth;
     }
+#endif
     void CustomSnap() => NumberDialog("吸附", divisor, v => divisor = Math.Clamp((int)v, 1, 192));
     void ShellFrame()
     {
+#if !WEB
         chrome.Alpha = top.Alpha = full || session != null ? 0 : 1;
+#endif
         if (full)
             return;
         if (session == null)
@@ -151,9 +157,11 @@ public partial class Studio
             return;
         }
         Hit(W - 115, 126, 110, 26, CustomSnap);
+#if !WEB
         clockLabel.Text = Stamp(Time);
         percent.Text = $"{Time / Duration:0.00%}";
         bpmLabel.Text = $"{EditMap.At(Time).Bpm:0.##} BPM";
+#endif
         Box(0, H - 50, 150, 50, panel);
         Box(150, H - 50, summaryW, 50, ink);
         Box(150, H - 26, summaryW, 1, "45534D");

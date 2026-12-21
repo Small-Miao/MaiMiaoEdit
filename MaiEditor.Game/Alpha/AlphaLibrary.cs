@@ -1,6 +1,8 @@
 using MajdataCore;
+#if !WEB
 using osu.Framework.Graphics.Sprites;
 using osu.Game.Graphics.Sprites;
+#endif
 
 namespace MaiEditor;
 
@@ -67,6 +69,7 @@ public partial class Studio
             new("ClipEnd", "片段终点", 5, ["@end"])
         ];
 
+#if !WEB
         int indexOfToken;
         static string Short(string text, int length = 40)
         {
@@ -210,12 +213,14 @@ public partial class Studio
             ActionButton(left, "›", 184, 677, 40, 38, () => scrollLibrary(count), muted, true, 23);
         }
 
+#endif
         public static string ToolName(AlphaTool tool) =>
             tool <= AlphaTool.Reverse ? items[(int)tool].Name : items[(int)tool].Label;
 
         public static string NameOf(string name) => names.GetValueOrDefault(name, name);
         static string StreamName(int id) => id == 0 ? "主谱" : "叠加 " + id;
 
+#if !WEB
         void Choose(Entry item)
         {
             if (app.page == 3) app.designGroup = item.Group;
@@ -231,5 +236,6 @@ public partial class Studio
             time = app.Snap(app.Time);
             Set(item.Name, item.Variants, item.Group == 0);
         }
+#endif
     }
 }

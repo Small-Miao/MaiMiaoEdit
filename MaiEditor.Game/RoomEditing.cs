@@ -11,7 +11,7 @@ public partial class Studio
         || ReviewEditing
 #endif
         ;
-#if ANDROID
+#if ANDROID || WEB
     bool InRoom => false;
     bool DocumentDirty => doc.Dirty;
 #else
@@ -39,7 +39,7 @@ public partial class Studio
 
     void ApplySource(string source, int switchTo = 0, Chart? parsed = null)
     {
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom)
         {
             if (roomHost == null) throw new InvalidOperationException("只有房主可以更改项目信息、难度和 Timing");
@@ -59,7 +59,7 @@ public partial class Studio
 
     void UndoEdit(bool redo)
     {
-#if !ANDROID
+#if !ANDROID && !WEB
         if (InRoom)
         {
             SendRoom(redo ? EditKind.Redo : EditKind.Undo);
@@ -70,7 +70,7 @@ public partial class Studio
         Reload();
     }
 
-#if !ANDROID
+#if !ANDROID && !WEB
     RoomClient? roomClient;
     RoomHost? roomHost;
     Sheet? roomSheet;

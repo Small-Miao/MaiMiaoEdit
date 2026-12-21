@@ -1,0 +1,66 @@
+<Project>
+  <!-- 从本仓库的桌面依赖提取原始位图字体。只复制运行时所需资源。 -->
+  <UsingTask TaskName="PrepareMaiEditorAssets" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <WebRoot Required="true" ParameterType="System.String" />
+      <Library Required="true" ParameterType="System.String" />
+      <Framework Required="true" ParameterType="System.String" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.IO.Compression" />
+      <Using Namespace="System.Reflection" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs"><![CDATA[
+        var fonts = Directory.CreateDirectory(Path.Combine(WebRoot, "Fonts")).FullName;
+        var resources = Assembly.LoadFrom(Library);
+        foreach (var id in resources.GetManifestResourceNames())
+        {
+            const string cursor = "osu.Game.Resources.Textures.Cursor.";
+            const string torus = "osu.Game.Resources.Fonts.Torus.";
+            const string noto = "osu.Game.Resources.Fonts.Noto.";
+            string output;
+            if (id.StartsWith(cursor + "menu-cursor")) output = Path.Combine(WebRoot, id.Substring(cursor.Length));
+            else if (id.StartsWith(torus) || id.StartsWith(noto))
+                output = Path.Combine(fonts, id.Substring(id.StartsWith(torus) ? torus.Length : noto.Length));
+            else continue;
+            using (var src = resources.GetManifestResourceStream(id))
+            using (var dest = File.Create(output)) src.CopyTo(dest);
+        }
+        using (var file = File.OpenRead(Framework))
+        using (var zip = new ZipArchive(file))
+        foreach (var entry in zip.Entries)
+        {
+            if (!entry.FullName.StartsWith("Resources/Fonts/FontAwesome5/FontAwesome-Solid")) continue;
+            using (var src = entry.Open())
+            using (var dest = File.Create(Path.Combine(fonts, entry.Name.Replace(".fnt", ".bin"))))
+                src.CopyTo(dest);
+        }
+        // 先读取 PNG 头，浏览器在纹理下载前也能按原图尺寸排版。
+        var images = Directory.GetFiles(Path.Combine(WebRoot, "Skin"), "*.png", SearchOption.AllDirectories);
+        Array.Sort(images, StringComparer.Ordinal);
+        var list = new List<string>();
+        foreach (var path in images)
+        {
+            var name = path.Substring(WebRoot.Length).Replace('\\', '/').TrimStart('/');
+            using (var src = File.OpenRead(path))
+            using (var reader = new BinaryReader(src))
+            {
+                src.Position = 16;
+                int width = System.Net.IPAddress.NetworkToHostOrder(reader.ReadInt32());
+                int height = System.Net.IPAddress.NetworkToHostOrder(reader.ReadInt32());
+                if (width <= 0 || width > 16384 || height <= 0 || height > 16384)
+                    throw new InvalidDataException(name);
+                list.Add("\"" + name + "\":" + (width * 65536 + height));
+            }
+        }
+        File.WriteAllText(Path.Combine(WebRoot, "skins.json"), "{" + string.Join(",", list) + "}", new UTF8Encoding(false));
+      ]]></Code>
+    </Task>
+  </UsingTask>
+  <Target Name="PublishMaiEditorAssets" AfterTargets="Publish">
+    <PrepareMaiEditorAssets WebRoot="$([System.IO.Path]::GetFullPath('$(PublishDir)wwwroot'))"
+                            Library="$(Pkgppy_osu_Game_Resources)/lib/net8.0/osu.Game.Resources.dll"
+                            Framework="$(MSBuildProjectDirectory)/../MaiEditor.Framework/osu.Framework-2026.1117.0.sources.zip" />
+  </Target>
+</Project>
