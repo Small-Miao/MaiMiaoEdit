@@ -72,7 +72,7 @@ public sealed record ReviewFile(int Version, ReviewData Data, ReviewMusic? Music
         using var zip = Open(file);
         var entry = zip.GetEntry(manifest) ?? throw new FormatException("审阅清单丢失");
         var json = PackageArchive.Read(entry, maxManifest);
-        var result = JsonSerializer.Deserialize<ReviewFile>(json, Wire.Json);
+        var result = JsonSerializer.Deserialize(json, ArchiveJson.Strict.ReviewFile);
         if (result is not { Version: 1, Data: not null }) throw new FormatException("无法打开此版本的审阅文件");
         result.Music?.Validate();
         if (result.Music is { Included: true } music)
@@ -99,7 +99,7 @@ public sealed record ReviewFile(int Version, ReviewData Data, ReviewMusic? Music
 
     void WriteManifest(ZipArchive archive)
     {
-        var bytes = JsonSerializer.SerializeToUtf8Bytes(this, Wire.Json);
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(this, ArchiveJson.Strict.ReviewFile);
         if (bytes.Length > maxManifest) throw new FormatException("审阅文件过大，请减少批注");
         using var entry = archive.CreateEntry(manifest, CompressionLevel.Fastest).Open();
         entry.Write(bytes);

@@ -1,5 +1,7 @@
 # 架构和来源
 
+Web 发布使用源生成的 JSON 元数据保留浏览器通信和曲包字段。噪域与桌面共用 NoiseField、NoiseMask、NoisePattern、预警三角网格及两份着色器。浏览器只在遇到噪域时初始化 WebGL 2，缺少支持时以 Canvas 降级绘制。
+
 Windows 和 Linux 由 MaiEditor.Desktop 启动 osu!framework。Android 由 MaiEditor.Android 的 AndroidGameActivity 启动，复用编辑器与谱面工程，使用 Android 图形接口与系统文档选择器。MaiEditor.Game 组合 Osu_Miao 控件与自绘时间轴、属性栏及圆盘。编辑器对话框由框架内的 OverlayContainer 绘制。文件列表在后台读取，编辑命令和界面更新由框架更新线程处理。多行谱面编辑通过 TextInputSource 接收文本和输入法结果。仅 Windows 目标引用 Windows Desktop 并使用 GDI+。
 
 MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度计算。MaiEditor.Simai 负责文档、时值和局部编辑。MaiEditor.Rulesets.Mai 提供分区与轨迹几何。轨迹数据在构建时嵌入程序集。

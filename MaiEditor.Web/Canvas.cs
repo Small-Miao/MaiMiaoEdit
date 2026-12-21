@@ -16,7 +16,7 @@ public partial class Studio
     [JSImport("imageSize", "studio")]
     private static partial int ImageSize(string path);
 
-    enum Primitive { Image, Rect, Line, Dot, Arc, Text, Wave, Media, Gradient, Icon, Clip, EndClip }
+    enum Primitive { Image, Rect, Line, Dot, Arc, Text, Wave, Media, Gradient, Icon, Clip, EndClip, NoiseWarning, NoiseActive }
     enum Axes { None }
     sealed record Texture(string Name, float Width, float Height, float Left = 0, float Top = 0)
     {
@@ -44,7 +44,7 @@ public partial class Studio
         {
             Colour = new(tint.X, tint.Y, tint.Z, 1f);
             TintWeight = tint.W;
-            Effect = (grayscale ? 1 : 0) | (isBreak ? 2 : 0) | (arrow ? 4 : 0);
+            Effect = 64 | (grayscale ? 1 : 0) | (isBreak ? 2 : 0) | (arrow ? 4 : 0);
         }
         public void Repeat(int count) => Detail = count;
         public void Firework(float opacity, double now) { Alpha *= opacity; Rotation += (float)(now % 360); Effect = 8; }
@@ -103,7 +103,7 @@ public partial class Studio
         if (cache.TryGetValue(key, out var texture)) return texture;
         var graphics = new Raster.Graphics();
         paint(graphics);
-        MakeTexture(key, width, height, JsonSerializer.Serialize(graphics.Operations));
+        MakeTexture(key, width, height, JsonSerializer.Serialize(graphics.Operations, WebJson.Default.DrawOperations));
         return cache[key] = new(key, width, height);
     }
 

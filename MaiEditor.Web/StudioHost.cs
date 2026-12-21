@@ -21,15 +21,14 @@ public partial class Studio
     int recentOffset;
     bool? welcome = true;
     readonly Dictionary<int, Action<string>> replies = [];
-    sealed record Recent(string id, string title, string artist, string opened);
-    Recent[] recent = [];
+    BrowserRecent[] recent = [];
     readonly List<(double Due, Action Action)> timers = [];
 
-    void Request(string kind, object data, Action<string> receive)
+    void Request(string kind, TextRequest? data, Action<string> receive)
     {
         int id = ++serial;
         replies.Add(id, receive);
-        Signal(kind, JsonSerializer.Serialize(new { id, data }));
+        Signal(kind, JsonSerializer.Serialize(new BrowserRequest(id, data), WebJson.Default.BrowserRequest));
     }
 
     [JSExport]
@@ -51,7 +50,7 @@ public partial class Studio
     public static void Preferences(string value)
     {
         var app = Instance;
-        var next = string.IsNullOrEmpty(value) ? new Settings() : JsonSerializer.Deserialize<Settings>(value) ?? new();
+        var next = string.IsNullOrEmpty(value) ? new Settings() : JsonSerializer.Deserialize(value, WebJson.Default.Settings) ?? new();
         next.Shortcuts ??= [];
         next.Volumes ??= [];
         next.Scale = Math.Clamp(next.Scale, .3f, 2);
@@ -65,16 +64,16 @@ public partial class Studio
         next.HoverDelay = Math.Clamp(next.HoverDelay, 0, 2000);
         app.cfg = next;
         app.BuildSounds();
-        Signal("preferences", JsonSerializer.Serialize(next));
+        Signal("preferences", JsonSerializer.Serialize(next, WebJson.Default.Settings));
     }
     [JSExport]
-    public static string DefaultPreferences() => JsonSerializer.Serialize(new Settings());
+    public static string DefaultPreferences() => JsonSerializer.Serialize(new Settings(), WebJson.Default.Settings);
     [JSExport]
-    public static string GetPreferences() => JsonSerializer.Serialize(Instance.cfg);
+    public static string GetPreferences() => JsonSerializer.Serialize(Instance.cfg, WebJson.Default.Settings);
     [JSExport]
     public static void SetRecent(string json, bool recoveryFound)
     {
-        Instance.recent = JsonSerializer.Deserialize<Recent[]>(json) ?? [];
+        Instance.recent = JsonSerializer.Deserialize(json, WebJson.Default.BrowserRecentArray) ?? [];
         if (Instance.recentOffset >= Instance.recent.Length) Instance.recentOffset = 0;
         Instance.hasRecovery = recoveryFound;
     }
@@ -122,7 +121,7 @@ public partial class Studio
     [JSExport]
     public static void OpenProject(string text, int level, double position, string reviewJson, string? baseline)
     {
-        var record = string.IsNullOrEmpty(reviewJson) ? null : JsonSerializer.Deserialize<ReviewData>(reviewJson, Wire.Json);
+        var record = string.IsNullOrEmpty(reviewJson) ? null : JsonSerializer.Deserialize(reviewJson, ArchiveJson.Strict.ReviewData);
         record?.Validate();
         if (record != null && record.After != text) throw new FormatException("审阅新版与谱面内容不一致");
         Instance.StartDocument(text, level, position, 1, baseline != null, baseline);
@@ -145,14 +144,10 @@ public partial class Studio
         var a = Instance;
         if (export && a.chart.Errors.Count != 0)
             throw new FormatException("请先在 Simai 文本中修复错误");
-        return JsonSerializer.Serialize(new
-        {
-            a.project, a.title, artist = a.doc.Get("artist"), text = export ? a.doc.ExportText() : a.doc.Text,
-            level = a.doc.Level, position = a.Time, dirty = a.UnsavedWork, review = a.CurrentReview(),
-            reviewing = a.Reviewing, reviewDirty = a.ReviewDirty, chartDirty = a.doc.Dirty,
-            baseline = !export && a.doc.Dirty ? a.doc.SavedText : null,
-            home = a.welcome != null, a.hasProject, a.page, a.full, a.tool, a.message
-        });
+        var result = new BrowserSnapshot(a.project, a.title, a.doc.Get("artist"), export ? a.doc.ExportText() : a.doc.Text,
+            a.doc.Level, a.Time, a.UnsavedWork, a.CurrentReview(), a.Reviewing, a.ReviewDirty, a.doc.Dirty,
+            !export && a.doc.Dirty ? a.doc.SavedText : null, a.welcome != null, a.hasProject, a.page, a.full, a.tool, a.message);
+        return JsonSerializer.Serialize(result, WebJson.Default.BrowserSnapshot);
     }
 
     [JSExport]
@@ -191,7 +186,7 @@ public partial class Studio
     {
         if (Playing) Toggle();
         var original = doc;
-        Request("text", new { body, offset, level = doc.Level, title, source = doc.Text, difficulty = levels[doc.Level] + "   " + level }, value =>
+        Request("text", new(body, offset, doc.Level, title, doc.Text, levels[doc.Level] + "   " + level), value =>
         {
             if (original != doc) throw new InvalidOperationException("工程已改变，请重新打开文本编辑器");
             var source = SetBody(doc.Text, doc.Level, value);
@@ -202,7 +197,7 @@ public partial class Studio
         });
     }
     void ShortcutDialog() => Signal("shortcuts", JsonSerializer.Serialize(commands.Where(c => c.Id != Cmd.Chat)
-        .Select(c => new { id = c.Id.ToString(), label = c.Name, key = c.Default })));
+        .Select(c => new ShortcutItem(c.Id.ToString(), c.Name, c.Default)).ToArray(), WebJson.Default.ShortcutItemArray));
     void OpenSettings() => Signal("settings", GetPreferences());
     void OpenExample() => Discard(() =>
     {
@@ -223,6 +218,8 @@ public partial class Studio
     {
         shapes.Clear();
         chart = view;
+        chartEnd = view.End;
+        if (view.Notes.Any(n => n.Noise)) Signal("noise-init", "");
         previewStats = new AutoPreview(view.Notes);
         PrepareStream();
     }

@@ -33,7 +33,7 @@ public partial class Studio
             changed += action;
             if (runOnceImmediately) action(text);
         }
-        public object State() => new { text, x, y, width, hint };
+        public FieldValue State() => new(text, x, y, width, hint);
         public void Enter() => enter();
     }
 
@@ -96,7 +96,8 @@ public partial class Studio
             if (Fields.Count != 0)
             {
                 if (focus == -2) focus = InitialFocus == null ? 0 : Fields.IndexOf(InitialFocus);
-                var state = JsonSerializer.Serialize(new { id, x = app.shiftX, y = app.shiftY, focus, fields = Fields.Select(f => f.State()) });
+                var state = JsonSerializer.Serialize(new DialogState(id, app.shiftX, app.shiftY, focus,
+                    Fields.Select(f => f.State()).ToArray()), WebJson.Default.DialogState);
                 if (state != lastState) Signal("fields", lastState = state);
                 focus = -1;
             }
@@ -134,7 +135,7 @@ public partial class Studio
             d.Button("使用 B 站昵称", 30, 188, 192, 44, () =>
             {
                 var prior = field.Text;
-                Request("profile", new { }, result =>
+                Request("profile", null, result =>
                 {
                     if (dialogs.TryPeek(out var currentDialog) && currentDialog == d && field.Text == prior)
                         field.Text = result;

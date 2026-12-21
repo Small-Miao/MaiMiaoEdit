@@ -30,9 +30,9 @@ public partial class Studio
     ReviewData? CurrentReview() => review == null ? null : new(review.Baseline, doc.Text, [.. review.Marks], doc.Level, Time);
     void MarkReviewSaved(string text)
     {
-        if (review == null || JsonSerializer.Deserialize<ReviewData>(text) is not { } saved) return;
+        if (review == null || JsonSerializer.Deserialize(text, ArchiveJson.Strict.ReviewData) is not { } saved) return;
         var current = CurrentReview()! with { Position = saved.Position };
-        if (JsonSerializer.Serialize(current) != JsonSerializer.Serialize(saved)) return;
+        if (JsonSerializer.Serialize(current, WebJson.Default.ReviewData) != JsonSerializer.Serialize(saved, WebJson.Default.ReviewData)) return;
         review.Changed = false;
         review.Written = doc.Text;
     }

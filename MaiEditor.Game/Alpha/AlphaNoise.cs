@@ -2,8 +2,8 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-#if !WEB
     NoiseFrame noiseFrame = NoiseFrame.Empty;
+#if !WEB
     float warningDepth;
 #endif
 
@@ -18,7 +18,10 @@ public partial class Studio
         }
         var frame = view.Field.Sample(ms);
         if (frame == NoiseFrame.Empty) return;
-#if !WEB
+#if WEB
+        if (onAlphaSurface) noiseFrame = frame;
+        else
+#else
         if (ui == alphaDisc) noiseFrame = frame;
 
         // 双盘审阅没有独立的全屏后处理，保留各自可选的范围线，不扭曲批注和旁边的圆盘。

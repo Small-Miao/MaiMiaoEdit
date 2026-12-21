@@ -24,6 +24,8 @@
             else if (id.StartsWith(torus) || id.StartsWith(noto))
                 output = Path.Combine(fonts, id.Substring(id.StartsWith(torus) ? torus.Length : noto.Length));
             else continue;
+            if (output.EndsWith(".bmfc", StringComparison.OrdinalIgnoreCase)) continue;
+            if (Path.GetFileName(output) == "LICENCE") output += ".txt";
             using (var src = resources.GetManifestResourceStream(id))
             using (var dest = File.Create(output)) src.CopyTo(dest);
         }

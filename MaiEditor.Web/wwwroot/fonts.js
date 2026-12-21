@@ -108,7 +108,7 @@ export function drawLabel(ctx, text, style, icon, color, x, y, size, center, max
     }
     const { img, width, unit } = row;
     const factor = icon ? 1 : Math.min(1, max / width);
-    const left = x - (center || icon ? width * factor / 2 : 0) - 6 * unit * factor;
+    const left = x - (center === 2 ? width * factor : center || icon ? width * factor / 2 : 0) - 6 * unit * factor;
     ctx.drawImage(img, left, y - img.height * unit / 2, img.width * unit * factor, img.height * unit);
     return true;
 }

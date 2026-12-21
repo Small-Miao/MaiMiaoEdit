@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MaiEditor 同帧对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;background:#101715;color:#ecfff8;max-width:1430px;padding:16px 3vw;font:15px system-ui}
+header,nav,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between}h1{font-size:21px}
+button,select{font:inherit;padding:7px 14px;border-radius:5px;border:1px solid #476257;background:#1e2e28;color:inherit;cursor:pointer}
+button[aria-pressed=true]{background:#66ffcc;color:#101715;border-color:#66ffcc}p,small{color:#b2cbc2}
+figure{position:relative;margin:18px auto;background:#000}figure img{width:100%;display:block}#cover{position:absolute;inset:0}
+#marker{height:100%;position:absolute;top:0;left:50%;background:#66ffcc;width:2px}input{flex:1;accent-color:#66ffcc}
+[hidden]{display:none}a{color:#66ffcc}#links{display:flex;gap:18px}small{line-height:1.8}
+</style>
+<header><h1>MaiEditor　同帧对照</h1><nav><button id="prev">上一帧</button><select id="frame" aria-label="选择帧"></select><button id="next">下一帧</button></nav></header>
+<nav id="modes"><button aria-pressed="true">并排对照</button></nav>
+<figure><img id="base" alt="渲染结果"><img id="cover" alt="桌面版" hidden><span id="marker" hidden></span></figure>
+<div class="bar" hidden id="slider">桌面版<input type="range" id="ratio" aria-label="分隔线" value="50"><span id="right"></span></div>
+<p id="metrics"></p><p id="links"></p>
+<small>可用方向键切换画面。对照图只做等比缩放，滑动对照使用原始截图。差异率按对比区域内任一 RGB 通道绝对差值大于 24 的像素占比计算。平均差值使用 RGB 三通道的平均绝对差，取值 0 到 255。</small>
+<script>
+const {results,names} = /*DATA*/;
+const $ = id => document.getElementById(id);
+const frame = $('frame'), buttons = $('modes'), base = $('base'), cover = $('cover');
+let mode=0;
+results.forEach((r,i) => frame.add(new Option(r.stamp,i)));
+names.slice(1).forEach(n => {
+    const btn = document.createElement('button');
+    btn.textContent = '滑动对照 · '+n;
+    buttons.append(btn);
+});
+function show() {
+    const r = results[frame.selectedIndex];
+    cover.hidden = $('slider').hidden = $('marker').hidden = mode===0;
+    base.src = (mode ? mode+'/' : '')+r.file;
+    if (mode) { cover.src = '0/'+r.file; $('right').textContent=names[mode]; }
+    $('metrics').textContent = r.crop[2]+' × '+r.crop[3]+' 像素　'+r.stats.map((s,i) =>
+        names[i+1]+'与桌面版的平均差值 '+s.mae+'，差异率 '+s.changed+'%').join('　');
+    $('links').replaceChildren(...names.map((n,i) => {
+        const a = document.createElement('a');
+        a.href = i+'/'+r.file;
+        a.textContent=n+'原图';
+        return a;
+    }));
+    [...buttons.children].forEach((btn,i) => btn.setAttribute('aria-pressed',i===mode));
+}
+[...buttons.children].forEach((btn,i) => btn.onclick=()=>{mode=i;show()});
+$('ratio').oninput = () => {
+    cover.style.clipPath='inset(0 '+(100-$('ratio').value)+'% 0 0)';
+    $('marker').style.left=$('ratio').value+'%';
+};
+$('ratio').oninput();
+const move = n => {frame.selectedIndex=(frame.selectedIndex+n+results.length)%results.length;show()};
+$('prev').onclick=()=>move(-1);
+$('next').onclick=()=>move(1);
+frame.onchange=show;
+document.onkeydown=e=>{
+    if(e.target.matches('input,select'))return;
+    if(e.key==='ArrowLeft')move(-1);
+    if(e.key==='ArrowRight')move(1);
+};
+const initial=results.findIndex(r=>r.file==='31000.png');
+if(initial>=0) frame.selectedIndex=initial;
+show();
+</script></html>

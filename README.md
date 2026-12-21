@@ -26,6 +26,8 @@
 
 ## 网页版
 
+网页版使用 WebGL 2 绘制噪域的预警、位移、闪点与光晕，缺少 WebGL 2 时用 Canvas 显示简化效果。桌面和网页的同帧对照方法见[渲染测试](helloagents/wiki/Web.md#同帧对照)。
+
 [`MaiEditor.Web`](helloagents/wiki/Web.md) 在浏览器里运行桌面版的谱面核心、时间轴和圆盘编辑逻辑。发布后执行 `node tools/web/serve.mjs`，在本机打开 [测试页](http://127.0.0.1:56383/)，选择「打开示例谱面」。构建方法、静态部署和浏览器测试见[网页版说明](helloagents/wiki/Web.md)。
 
 打开 `maidata.txt` 时可以同时选择音轨与背景，也可以拖入项目目录、`.maiz` 或 `.maireview`。按 Ctrl+S 优先写回已授权的谱面文件。浏览器不支持写回时会保存本机副本。Review 内按 Ctrl+S 单独保存审阅包。

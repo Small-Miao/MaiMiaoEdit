@@ -9,6 +9,43 @@ public sealed record NoisePatch(int Sensor, Note Note, Vector2[] Points, Vector4
 public sealed record NoiseFrame(NoisePatch[] Warnings, NoisePatch[] Borders, NoisePatch[] Active)
 {
     public static readonly NoiseFrame Empty = new([], [], []);
+
+    // 两个渲染器使用同一个三角扇和内描边网格。负闪烁值标识不采样噪声的边。
+    public void VisitWarnings(Action<NoisePatch, Vector2, Vector2, Vector2, float> triangle)
+    {
+        foreach (var patch in Warnings)
+        {
+            var poly = patch.Points;
+            var first = poly[0];
+            for (int i = 1; i + 1 < poly.Length; i++)
+                triangle(patch, first, poly[i], poly[i + 1], patch.Flash);
+        }
+        foreach (var border in Borders)
+        {
+            var points = border.Points;
+            var previous = Inset(points, points.Length - 1);
+            for (int i = 0; i < points.Length; i++)
+            {
+                var next = Inset(points, i);
+                triangle(border, previous.Outer, next.Outer, next.Inner, -1);
+                triangle(border, previous.Outer, next.Inner, previous.Inner, -1);
+                previous = next;
+            }
+        }
+
+        (Vector2 Outer, Vector2 Inner) Inset(Vector2[] points, int i)
+        {
+            var p = points[i];
+            var a = p - points[(i + points.Length - 1) % points.Length];
+            var b = points[(i + 1) % points.Length] - p;
+            if (a.LengthSquared() < 1e-10f || b.LengthSquared() < 1e-10f) return (p, p);
+            var n1 = Vector2.Normalize(new Vector2(-a.Y, a.X));
+            var n2 = Vector2.Normalize(new Vector2(-b.Y, b.X));
+            var sum = n1 + n2;
+            var normal = sum.LengthSquared() > .000001f ? Vector2.Normalize(sum) : n2;
+            return (p, p + normal * (.022f / Math.Max(.35f, Vector2.Dot(normal, n2))));
+        }
+    }
 }
 
 public sealed class NoiseField
@@ -35,7 +72,7 @@ public sealed class NoiseField
 
     readonly AlphaPlayback playback;
     readonly NoiseZoneTimeline timeline;
-    readonly (Note Note, int Id)[] events;
+    readonly NoteWindow visible;
     readonly Note?[] selected = new Note?[33];
     readonly bool[] warnings = new bool[33];
     readonly float[] alpha = new float[33], shine = new float[33];
@@ -45,9 +82,10 @@ public sealed class NoiseField
     public NoiseField(AlphaPlayback playback, int? stream = null)
     {
         this.playback = playback;
-        events = playback.NoiseNotes.Where(n => stream == null || n.Stream == stream)
+        var events = playback.NoiseNotes.Where(n => stream == null || n.Stream == stream)
             .Select(n => (Note: n, Id: NoiseZoneTimeline.SensorIndex(n.Zone[0], n.Lane)))
             .Where(item => item.Id >= 0).ToArray();
+        visible = new(events.Select(e => e.Note).ToList(), playback.VisibleFrom);
         timeline = playback.Noise;
         if (stream != null)
         {
@@ -59,16 +97,18 @@ public sealed class NoiseField
 
     public NoiseFrame Sample(double ms)
     {
-        if (events.Length == 0) return NoiseFrame.Empty;
+        var candidates = visible.At(ms, .001);
+        if (candidates.IsEmpty) return NoiseFrame.Empty;
         Array.Clear(selected);
         Array.Clear(alpha);
         Array.Clear(warnings);
         Array.Clear(shine);
         double time = ms / 1000;
         bool any = false;
-        foreach (var (note, id) in events)
+        foreach (var note in candidates)
         {
             if (time >= note.Time / 1000 + note.Hold / 1000) continue;
+            int id = NoiseZoneTimeline.SensorIndex(note.Zone[0], note.Lane);
             bool begun = ms >= note.Time;
             if (!begun)
             {

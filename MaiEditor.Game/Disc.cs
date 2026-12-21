@@ -122,7 +122,9 @@ public partial class Studio
         visibleRings.Clear();
         if (cfg.RhythmLines && session == null)
             DrawBeatRings(VisualTime);
-#if !WEB
+#if WEB
+        if (onAlphaSurface) warningPlane = Plane(Primitive.NoiseWarning, 0);
+#else
         if (ui == alphaDisc) warningDepth = .5f - used;
 #endif
         DrawJudgeLine();

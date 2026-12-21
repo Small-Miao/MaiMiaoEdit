@@ -1,3 +1,5 @@
+import { drawNoise } from './noise.js';
+import { shadePixels } from './note-color.js';
 import { drawLabel } from './fonts.js';
 
 const canvas = document.querySelector('#studio');
@@ -95,19 +97,52 @@ export function makeTexture(name, w, h, json) {
         }
     }
 }
-function tinted(img, name, color, opacity) {
-    const key = name + color + opacity;
+let cachedPixels = 0;
+function tinted(img, name, color, effect, weight) {
+    const material = effect & 64;
+    if (material ? !(effect & 1) && weight <= 0 : color === '#ffffff') return img;
+    const key = [name, effect, color, weight].join('/');
     if (shades.has(key)) return shades.get(key);
     const s = surface(img.width, img.height);
     const g = s.getContext('2d');
     g.drawImage(img, 0, 0);
-    g.globalCompositeOperation = 'source-atop';
-    g.globalAlpha = opacity;
-    g.fillStyle = color;
-    g.fillRect(0, 0, img.width, img.height);
-    if (shades.size > 160) shades.delete(shades.keys().next().value);
+    if (material) {
+        const pixels = g.getImageData(0, 0, s.width, s.height);
+        shadePixels(pixels.data, effect, parseInt(color.slice(1), 16), weight);
+        g.putImageData(pixels, 0, 0);
+    } else {
+        g.globalCompositeOperation = 'source-atop';
+        g.fillStyle = color;
+        g.fillRect(0, 0, img.width, img.height);
+    }
+    cachedPixels += img.width * img.height;
+    while (shades.size && (shades.size >= 160 || cachedPixels > 8 * 1024 * 1024)) {
+        const [oldKey, old] = shades.entries().next().value;
+        cachedPixels -= old.width * old.height;
+        shades.delete(oldKey);
+    }
     shades.set(key, s);
     return s;
+}
+function drawCombo(ctx, text, x, y, width, size, color, caption) {
+    ctx.save();
+    ctx.font = size + 'px Minimoon';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    const metrics = ctx.measureText(text);
+    const baseline = (metrics.actualBoundingBoxAscent - metrics.actualBoundingBoxDescent) / 2;
+    const shade = size * (caption ? .074 : .052);
+    ctx.translate(x, y);
+    ctx.scale(Math.min(1, width / Math.max(1, metrics.width)), 1);
+    ctx.fillStyle = '#000';
+    ctx.fillText(text, shade, baseline + shade);
+    ctx.strokeStyle = '#ddd';
+    ctx.lineWidth = 2 * Math.max(.7, size * (caption ? .038 : .024));
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, 0, baseline);
+    ctx.fillStyle = color;
+    ctx.fillText(text, 0, baseline);
+    ctx.restore();
 }
 function waveform(ctx, x, y, w, h, ms, zoom) {
     const { wave, duration } = scene;
@@ -159,8 +194,7 @@ export function paint(data, names, w, h) {
                         ctx.moveTo(0, 0);
                         ctx.arc(0, 0, w + h, -tau/4, tau * (v - .25)); ctx.clip();
                     }
-                    if (effect & 1) ctx.filter = 'grayscale(1)';
-                    if (color !== '#ffffff') image = tinted(image, name, color, q[i+14] || 1);
+                    image = tinted(image, name, color, effect, q[i+14]);
                     if (detail > 1) ctx.globalAlpha = 1 - Math.pow(1 - ctx.globalAlpha, detail);
                     ctx.drawImage(image, q[i+15], q[i+16], q[i+17], q[i+18], -w/2, -h/2, w, h);
                 }
@@ -180,11 +214,12 @@ export function paint(data, names, w, h) {
             case 5:
             case 9: {
                 const icon = q[i] === 9;
-                if (effect !== 32 && drawLabel(ctx, name, v, icon, color, x, y, h, detail === 1, w,
+                if (effect === 32) { drawCombo(ctx, name, x, y, w, h, color, v); break; }
+                if (drawLabel(ctx, name, v, icon, color, x, y, h, detail, w,
                     Math.min(3, Math.max(1.5, Math.ceil(factor * 1.5))))) break;
-                const font = effect === 32 ? 'Minimoon' : '"Segoe UI", "Microsoft YaHei", sans-serif';
+                const font = '"Segoe UI", "Microsoft YaHei", sans-serif';
                 ctx.font = (v ? 'bold ' : '') + (icon ? h : h * .84) + 'px ' + font;
-                ctx.textAlign = icon || detail === 1 ? 'center' : 'left';
+                ctx.textAlign = detail === 2 ? 'right' : icon || detail === 1 ? 'center' : 'left';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(icon ? icons[v] ?? '•' : name, x, y, w);
                 break;
@@ -207,6 +242,8 @@ export function paint(data, names, w, h) {
             }
             case 10: ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); break;
             case 11: ctx.restore(); break;
+            case 12:
+            case 13: drawNoise(ctx, q[i] === 12, x, y, w, h); break;
         }
     }
 }

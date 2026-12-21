@@ -6,17 +6,21 @@
     <WasmEnableWebcil>true</WasmEnableWebcil>
     <CompressionEnabled>false</CompressionEnabled>
     <DefineConstants>$(DefineConstants);WEB</DefineConstants>
-    <PublishTrimmed>false</PublishTrimmed>
+    <!-- 不裁剪未标记的工程模型。曲包和网页通信使用源生成的 JSON 元数据。 -->
+    <PublishTrimmed Condition="'$(Configuration)' == 'Release'">true</PublishTrimmed>
+    <TrimMode>partial</TrimMode>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
+    <TrimmableAssembly Include="osuTK;MaiEditor.Core;MaiEditor.Simai;MaiEditor.Rulesets.Mai" />
     <PackageReference Include="ppy.osuTK.NS20" Version="1.0.211" />
     <PackageReference Include="ppy.osu.Game.Resources" Version="2026.1112.1" ExcludeAssets="all" GeneratePathProperty="true" />
     <Compile Include="../MaiEditor.Game/Studio.cs;../MaiEditor.Game/EditorShell.cs;../MaiEditor.Game/Panels.cs;../MaiEditor.Game/Controls.cs;../MaiEditor.Game/Shortcuts.cs;../MaiEditor.Game/EditorContextMenu.cs"
              Link="Editor/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/Timeline*.cs;../MaiEditor.Game/BeatDivisor*.cs;../MaiEditor.Game/DragPreview.cs;../MaiEditor.Game/PlacementSnap.cs;../MaiEditor.Game/BrushDrawing.cs;../MaiEditor.Game/Slide*.cs;../MaiEditor.Game/Touch*.cs"
              Exclude="../MaiEditor.Game/*Smoke.cs" Link="Editor/%(Filename)%(Extension)" />
-    <Compile Include="../MaiEditor.Game/Disc.cs;../MaiEditor.Game/HitEffects.cs;../MaiEditor.Game/NoteArt.cs;../MaiEditor.Game/SensorOverlay.cs"
+    <Compile Include="../MaiEditor.Game/Disc.cs;../MaiEditor.Game/PreviewStats.cs;../MaiEditor.Game/HitEffects.cs;../MaiEditor.Game/NoteArt.cs;../MaiEditor.Game/SensorOverlay.cs"
              Link="Editor/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/Alpha/ComposeStreams.cs;../MaiEditor.Game/Alpha/AlphaArt.cs;../MaiEditor.Game/Alpha/AlphaEventPanel.cs;../MaiEditor.Game/Alpha/ExtensionPlacement.cs;../MaiEditor.Game/Alpha/Design*.cs"
              Exclude="../MaiEditor.Game/Alpha/DesignDrawers.cs" Link="Editor/Alpha/%(Filename)%(Extension)" />
@@ -26,13 +30,15 @@
     <Compile Include="../MaiEditor.Game/ReviewSession.cs;../MaiEditor.Game/ReviewDiscussion.cs;../MaiEditor.Game/ReviewPage.cs;../MaiEditor.Game/ReviewTools.cs;../MaiEditor.Game/ReviewOutline.cs"
              Link="Editor/%(Filename)%(Extension)" />
     <!-- 与桌面共用文件格式、媒体检查和严格 JSON 校验。浏览器不引用 ASP.NET 或房间服务。 -->
-    <Compile Include="../MaiEditor.Collaboration/ChartPackage.cs;../MaiEditor.Collaboration/PackageArchive.cs;../MaiEditor.Collaboration/ReviewFile.cs;../MaiEditor.Collaboration/Media.cs;../MaiEditor.Collaboration/Protocol.cs"
+    <Compile Include="../MaiEditor.Collaboration/ArchiveJson.cs;../MaiEditor.Collaboration/ChartPackage.cs;../MaiEditor.Collaboration/PackageArchive.cs;../MaiEditor.Collaboration/ReviewFile.cs;../MaiEditor.Collaboration/Media.cs;../MaiEditor.Collaboration/Protocol.cs"
              Link="Archive/%(Filename)%(Extension)" />
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
     <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaNoiseComposite.fs" LogicalName="noise.fs" />
+    <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaNoiseZone.fs" LogicalName="warning.fs" />
     <Content Include="../Skin/**/*.png" Link="wwwroot/Skin/%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Include="../Fonts/Minimoon.ttf" Link="wwwroot/Fonts/Minimoon.ttf" />
     <Content Include="../SFX/*.wav" Link="wwwroot/SFX/%(Filename)%(Extension)" />

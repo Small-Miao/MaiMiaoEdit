@@ -1,6 +1,7 @@
 import { studio, connect } from './core.js';
 import { scene, paint, makeTexture, imageSize } from './canvas.js';
 
+import { noise, prepareNoise } from './noise.js';
 import { Playback } from './audio.js';
 import { controls } from './controls.js';
 
@@ -78,6 +79,7 @@ function signal(name, value) {
     if (name === 'playing') audio.update(value === '1');
     else if (name === 'seek') audio.update(audio.running, Number(value));
     else if (name === 'rate') audio.update(audio.running, audio.time, Number(value));
+    else if (name === 'noise-init') queueMicrotask(() => { prepareNoise(studio); refresh(); });
     else if (name === 'cues') audio.setCues(JSON.parse(value));
     else if (name === 'fields') queueMicrotask(() => fields(JSON.parse(value)));
     else if (name === 'preferences') {
@@ -110,7 +112,7 @@ function draw() {
 }
 function refresh() { scene.redraw = true; }
 export async function start() {
-    connect({ paint, imageSize, makeTexture, signal });
+    connect({ paint, imageSize, makeTexture, signal, noise });
     let pref = '';
     try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }
     try { studio.Initialise(pref, isToy); }

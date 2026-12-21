@@ -25,7 +25,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
     const int mib = 1024 * 1024;
     const int maxReview = 17 * mib;
     static readonly UTF8Encoding utf8 = new(false, true);
-    sealed record Manifest(int Version, int Level, double Position, PackageItem[] Items);
+    internal sealed record Manifest(int Version, int Level, double Position, PackageItem[] Items);
 
     static long Limit(string name) => name switch
     {
@@ -135,7 +135,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                 }
                 var metadata = new Manifest(1, Level, Position, [.. items]);
                 using var manifest = zip.CreateEntry(manifestName, CompressionLevel.Fastest).Open();
-                JsonSerializer.Serialize(manifest, metadata, Wire.Json);
+                JsonSerializer.Serialize(manifest, metadata, ArchiveJson.Strict.Manifest);
             }
             token.ThrowIfCancellationRequested();
             PackageArchive.Finish(temporary, file);
@@ -151,7 +151,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
     {
         var entry = zip.GetEntry(manifestName) ?? throw new FormatException("缺少谱面包清单");
         var bytes = PackageArchive.Read(entry, 32768);
-        var meta = JsonSerializer.Deserialize<Manifest>(bytes, Wire.Json);
+        var meta = JsonSerializer.Deserialize(bytes, ArchiveJson.Strict.Manifest);
         if (meta is not { Version: 1, Items.Length: >= 1 and <= 5 } || zip.Entries.Count != meta.Items.Length + 1)
             throw new FormatException("谱面包版本或条目数量错误");
         CheckPosition(meta.Level, meta.Position);

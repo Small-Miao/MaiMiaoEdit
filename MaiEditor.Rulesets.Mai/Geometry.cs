@@ -3,6 +3,9 @@ using System.Numerics;
 using MajdataCore;
 namespace MaiEditor;
 
+[System.Text.Json.Serialization.JsonSerializable(typeof(Dictionary<string, float[][]>), TypeInfoPropertyName = "Templates")]
+internal sealed partial class GeometryJson : System.Text.Json.Serialization.JsonSerializerContext;
+
 public interface ISlidePath
 {
     Vector2 Point(double progress);
@@ -28,7 +31,7 @@ public sealed partial class Geometry : ISlidePath
     static Dictionary<string, float[][]> ReadTemplates()
     {
         using var stream = typeof(Geometry).Assembly.GetManifestResourceStream("SlideGeometry.json")!;
-        return System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, float[][]>>(stream)!;
+        return System.Text.Json.JsonSerializer.Deserialize(stream, GeometryJson.Default.Templates)!;
     }
     public readonly record struct Bar(Vector2 Position, float Angle, double Progress, int Wifi, int Part = 0);
     public List<Bar> Bars { get; } = [];

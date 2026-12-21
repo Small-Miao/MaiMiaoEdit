@@ -12,8 +12,36 @@ public sealed class NoiseMask(int width, int height)
     readonly int[] queue = new int[width * height];
     readonly byte[] distance = new byte[width * height];
 
+    Matrix3x2 previousProjection;
+    readonly List<(Vector4 Color, Vector2[] Points)> previous = [];
+    bool filled;
+    public bool Changed { get; private set; }
+
+    // 只有轮廓、颜色或相机投影变化时才重新栅格化与扩散。位移与光晕仍然逐帧采样。
+    // 复制坐标快照，避免调用方复用同一组可变顶点时误判缓存命中。
+    bool Matches(NoisePatch[] regions, Matrix3x2 projection)
+    {
+        if (previousProjection != projection || previous.Count != regions.Length) return false;
+        for (int i = 0; i < regions.Length; i++)
+            if (previous[i].Color != regions[i].Color || !previous[i].Points.AsSpan().SequenceEqual(regions[i].Points))
+                return false;
+        return true;
+    }
+
     public bool Fill(NoisePatch[] regions, Matrix3x2 worldToViewport)
     {
+        Changed = !Matches(regions, worldToViewport);
+        if (!Changed) return filled;
+        previousProjection = worldToViewport;
+        if (previous.Count > regions.Length) previous.RemoveRange(regions.Length, previous.Count - regions.Length);
+        for (int i = 0; i < regions.Length; i++)
+        {
+            if (previous.Count == i) previous.Add((default, []));
+            var points = previous[i].Points;
+            if (points.Length != regions[i].Points.Length) points = new Vector2[regions[i].Points.Length];
+            regions[i].Points.CopyTo(points, 0);
+            previous[i] = (regions[i].Color, points);
+        }
         Array.Clear(Data);
         Array.Fill(distance, byte.MaxValue);
         var projection = worldToViewport * Matrix3x2.CreateScale(width, height);
@@ -34,7 +62,7 @@ public sealed class NoiseMask(int width, int height)
             if (source >= width) Spread(source, source - width);
             if (source + width < distance.Length) Spread(source, source + width);
         }
-        return tail != 0;
+        return filled = tail != 0;
 
         void Spread(int source, int target)
         {

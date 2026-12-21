@@ -67,7 +67,7 @@ public static partial class WebEditor
     public static string Inspect(int id)
     {
         var archive = transfers[id].Files["archive"];
-        return JsonSerializer.Serialize(ChartPackage.Inspect(archive));
+        return JsonSerializer.Serialize(ChartPackage.Inspect(archive), WebJson.Default.PackagePreview);
     }
 
     [JSExport]
@@ -107,8 +107,8 @@ public static partial class WebEditor
             }
         }
         var media = files.Where(x => x.Key != "archive").ToDictionary(x => x.Key,
-            x => new { name = Path.GetFileName(x.Value), size = new FileInfo(x.Value).Length });
-        return JsonSerializer.Serialize(new { text, level, position, review, reference, media });
+            x => new BrowserFile(Path.GetFileName(x.Value), new FileInfo(x.Value).Length));
+        return JsonSerializer.Serialize(new PackageResult(text, level, position, review, reference, media), WebJson.Default.PackageResult);
     }
 
     [JSExport]
@@ -116,13 +116,13 @@ public static partial class WebEditor
     {
         var transfer = transfers[id];
         var files = transfer.Files;
-        var review = reviewJson == "" ? null : JsonSerializer.Deserialize<ReviewData>(reviewJson, Wire.Json);
+        var review = reviewJson == "" ? null : JsonSerializer.Deserialize(reviewJson, ArchiveJson.Strict.ReviewData);
         var music = files.GetValueOrDefault("music");
         var output = transfer.PathFor(reviewOnly ? "project.maireview" : "project.maiz");
         if (reviewOnly)
         {
             if (review == null) throw new FormatException("当前没有审阅记录");
-            var reference = musicJson == "" ? null : JsonSerializer.Deserialize<ReviewMusic>(musicJson, Wire.Json);
+            var reference = musicJson == "" ? null : JsonSerializer.Deserialize(musicJson, ArchiveJson.Strict.ReviewMusic);
             ReviewFile.Write(output, review, music, music != null, reference);
         }
         else

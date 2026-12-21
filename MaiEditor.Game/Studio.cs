@@ -190,6 +190,11 @@ public partial class Studio
         InitialisePointer();
         dropWindow = Window;
         dropWindow.DragDrop += QueueFileDrop;
+        if (smoke && args.Contains("--noise-frames"))
+        {
+            NoiseFrames();
+            return;
+        }
         if (smoke && args.Contains("--perf-audit"))
         {
             PerformanceSmoke();

@@ -14,7 +14,9 @@ public partial class Studio
     string? video, moviePath, imagePath;
     bool fastMetronome;
     bool Playing => track.IsRunning;
-    double Duration => audioLength > 0 ? audioLength : Math.Max(30000, Math.Max(chart.End, reviewEnd) + 5000);
+    // Chart.End 需要遍历所有物件，切换谱面时计算一次，避免按时间轴中的每个事件重复扫描。
+    double chartEnd;
+    double Duration => audioLength > 0 ? audioLength : Math.Max(30000, Math.Max(chartEnd, reviewEnd) + 5000);
     string AudioCaption => audioFile.Length > 34 ? audioFile[..20] + "…" + audioFile[^11..] : audioFile;
     double VisualTime => timelineTime - cfg.GlobalOffset + cfg.Offset;
     bool BackgroundEnabled => video != null ? cfg.VideoBackground : cfg.Background;
@@ -51,9 +53,9 @@ public partial class Studio
         var origin = reviewSoundMap == null ? doc : new Document(review!.Baseline);
         int.TryParse(origin.Get("clock_count"), out var count);
         var events = SoundSchedule.Build(reviewSoundMap ?? EditMap, count);
-        Signal("cues", JsonSerializer.Serialize(new { events, duration = Duration, offset = cfg.GlobalOffset }));
+        Signal("cues", JsonSerializer.Serialize(new PlaybackCues(events, Duration, cfg.GlobalOffset), WebJson.Default.PlaybackCues));
     }
-    void Sound(string name, double until = 0) => Signal("sound", JsonSerializer.Serialize(new { name, until }));
+    void Sound(string name, double until = 0) => Signal("sound", JsonSerializer.Serialize(new SampleRequest(name, until), WebJson.Default.SampleRequest));
     void Toggle()
     {
         track.IsRunning = !Playing;

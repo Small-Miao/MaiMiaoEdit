@@ -34,7 +34,7 @@ public partial class Studio
             Label(label, x + 41, y + 22, 15, hover ? bright : colour, true);
             Hit(x, y, width, 44, action);
         }
-        Link("更新日志", 305, 119, 0xf1da, () => Signal("changelog", JsonSerializer.Serialize(ReleaseNotes.All.Value)));
+        Link("更新日志", 305, 119, 0xf1da, () => Signal("changelog", JsonSerializer.Serialize(ReleaseNotes.All.Value, WebJson.Default.Releases)));
         Link("快捷键", 428, 108, 0xf11c, ShortcutDialog);
         Link(toy ? "云存档" : "项目目录", 540, 119, toy ? 0xf0c2 : 0xf07c,
             () => { if (toy) Signal("cloud", ""); else Discard(() => Signal("open", "directory")); }, "FF98BD");

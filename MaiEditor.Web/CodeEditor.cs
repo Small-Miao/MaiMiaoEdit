@@ -22,7 +22,8 @@ public partial class Studio
         if (input.Text != text) input.Restore(text);
         input.Move(start);
         input.Move(end, true);
-        return JsonSerializer.Serialize(SimaiCompletion.At(input, manual));
+        var options = SimaiCompletion.At(input, manual);
+        return options == null ? "null" : JsonSerializer.Serialize(options, WebJson.Default.SimaiCompletion);
     }
 
     [JSExport]
@@ -31,15 +32,9 @@ public partial class Studio
         var value = source.Contains("\r\n", StringComparison.Ordinal) ? body.ReplaceLineEndings("\r\n") : body;
         var next = Document.Set(source, "inote_" + level, value);
         var map = new Document(next) { Level = level }.Read();
-        return JsonSerializer.Serialize(new
-        {
-            count = map.Notes.Count,
-            errors = map.Errors.Take(100).Select(e => new
-            {
-                message = e.Message,
-                offset = value[..Math.Clamp(e.Position, 0, value.Length)].ReplaceLineEndings("\n").Length
-            })
-        });
+        var errors = map.Errors.Take(100).Select(e => new SyntaxError(e.Message,
+            value[..Math.Clamp(e.Position, 0, value.Length)].ReplaceLineEndings("\n").Length)).ToArray();
+        return JsonSerializer.Serialize(new CheckResult(map.Notes.Count, errors), WebJson.Default.CheckResult);
     }
 
     [JSExport]

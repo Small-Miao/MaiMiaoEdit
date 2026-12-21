@@ -73,40 +73,8 @@ internal sealed partial class NoiseWarnings : Drawable
                 return ColourInfo.SingleColour(new Color4(c.X, c.Y, c.Z, c.W));
             }
             triangles.Clear();
-            foreach (var patch in layer.frame.Warnings)
-            {
-                var color = Tint(patch);
-                var poly = patch.Points;
-                var first = Project(poly[0]);
-                for (int i = 1; i + 1 < poly.Length; i++)
-                    triangles.Add((new(first, Project(poly[i]), Project(poly[i + 1])), color, patch.Flash));
-            }
-            foreach (var border in layer.frame.Borders)
-            {
-                var color = Tint(border);
-                var points = border.Points;
-                var previous = Inset(points, points.Length - 1);
-                for (int i = 0; i < points.Length; i++)
-                {
-                    var next = Inset(points, i);
-                    triangles.Add((new(previous.Outer, next.Outer, next.Inner), color, -1));
-                    triangles.Add((new(previous.Outer, next.Inner, previous.Inner), color, -1));
-                    previous = next;
-                }
-            }
-
-            (Vector2 Outer, Vector2 Inner) Inset(Point[] points, int i)
-            {
-                var p = points[i];
-                var a = p - points[(i + points.Length - 1) % points.Length];
-                var b = points[(i + 1) % points.Length] - p;
-                if (a.LengthSquared() < 1e-10f || b.LengthSquared() < 1e-10f) return (Project(p), Project(p));
-                var n1 = Point.Normalize(new Point(-a.Y, a.X));
-                var n2 = Point.Normalize(new Point(-b.Y, b.X));
-                var sum = n1 + n2;
-                var normal = sum.LengthSquared() > .000001f ? Point.Normalize(sum) : n2;
-                return (Project(p), Project(p + normal * (.022f / Math.Max(.35f, Point.Dot(normal, n2)))));
-            }
+            layer.frame.VisitWarnings((patch, a, b, c, flash) =>
+                triangles.Add((new(Project(a), Project(b), Project(c)), Tint(patch), flash)));
         }
 
         protected override void Draw(IRenderer renderer)

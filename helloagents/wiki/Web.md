@@ -14,6 +14,18 @@ node tools/web/toy.mjs
 node tools/web/serve.mjs
 ```
 
+## 同帧对照
+
+在完成 Release 发布后，使用不含用户素材的测试谱检查预警、扩张、合并和收回。
+
+```sh
+dotnet run --project MaiEditor.Desktop -c Release -- --smoke --window --noise-frames
+node tools/web/noise.mjs
+node tools/web/compare.mjs artifacts/noise MaiEditor.VisualTests/noise - comparison
+```
+
+打开本机 `artifacts/comparison/index.html` 查看原图和滑动对照。默认比较中央正方形区域，差异率统计任一 RGB 通道偏差超过 24 的像素。桌面可传入 `--times=31000,50800` 和本机谱面路径，截图写入 `MaiEditor.VisualTests/noise-chart`。网页脚本依次接受发布目录、截图目录名、谱面路径、毫秒列表和模式。模式 `bench` 计时连续定位的同步调用，`media` 使用同目录音视频测播放帧间隔，`software` 检查无 WebGL 时的降级显示。测试截图和谱面均留在本机。
+
 将 `MaiEditor.Web/bin/Release/net10.0/publish/wwwroot/` 作为静态目录提供。使用 HTTP 本机开发地址或 HTTPS 站点，服务端为 `.wasm` 指定 `application/wasm`，为 `.js` 指定 JavaScript 类型。网页使用相对路径，部署在子目录时入口 URL 以斜杠结束。
 
 测试使用 Node.js 22 或更高版本及 Chrome 或 Edge，浏览器不在标准位置时设置 `CHROME_PATH`。测试分别挂载在 `/` 与 `/toy/test/`，检查运行时、示例谱面、原版字体和音频。子目录测试用于验证资源路径，B 站网页和 App 的实际容器需要另外验证。

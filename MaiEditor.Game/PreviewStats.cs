@@ -1,7 +1,9 @@
 using System.Globalization;
 using MajdataCore;
 using MajdataEdit;
+#if !WEB
 using osu.Game.Graphics;
+#endif
 
 namespace MaiEditor;
 
@@ -13,11 +15,13 @@ public partial class Studio
         !Reviewing &&
 #endif
         (full || page == 3);
+#if !WEB
     readonly Container comboLayer = new() { Alpha = 0, Size = Vector2.One };
     readonly ComboOutline captionEdge = new(), numberEdge = new();
     readonly ComboText comboCaption = new() { Origin = Anchor.Centre };
     readonly ComboText comboNumber = new() { Origin = Anchor.Centre };
 
+#endif
     static EditorComboIndicator ComboMode(string key) => AlphaCommandGrammar.TryParseComboMode(key, out int mode)
         ? (EditorComboIndicator)mode : EditorComboIndicator.None;
 
@@ -27,9 +31,12 @@ public partial class Studio
         var hit = previewStats.At(VisualTime);
         if (mode == EditorComboIndicator.None || mode == EditorComboIndicator.Combo && hit.Total == 0)
         {
+#if !WEB
             comboLayer.Alpha = 0;
+#endif
             return;
         }
+#if !WEB
         // 参考 CanvasCombo 所在的背景层。读数压在按键、轨迹与 Touch 下方，保持屏幕正向。
         // 框架从大到小绘制。上一个背景精灵的深度是 1 - used，节拍线是 .5 - used，
         // 后面所有物件从 -used 开始。普通盘和 Alpha 盘都按各自的精灵池确定间隙。
@@ -42,6 +49,7 @@ public partial class Studio
             comboLayer.Rotation = 0;
             comboLayer.Scale = Vector2.One;
         }
+#endif
         var total = previewStats.Total;
         var value = hit.Indicator(total, mode);
         var rateColour = value switch { >= 100 => "FFD659", >= 97 => "D0D9E2", >= 80 => "FF906B", _ => "5DBCEE" };
@@ -57,6 +65,18 @@ public partial class Studio
         };
         string text = value.ToString(format, CultureInfo.InvariantCulture);
         float size = Math.Min(R * .15f, R * 1.32f / text.Length);
+#if WEB
+        void Part(string content, float y, float height, bool caption)
+        {
+            var item = Add(Primitive.Text, centre.X, centre.Y + y, R * .81f, height, tint, 1);
+            item.Name = content;
+            item.Effect = 32;
+            item.Detail = 1;
+            item.Value = caption ? 1 : 0;
+        }
+        Part(title, -size * .65f, R * .052f, true);
+        Part(text, size * .14f, size, false);
+#else
         void Part(ComboText part, string content, float y, float height)
         {
             part.Text = content;
@@ -70,6 +90,7 @@ public partial class Studio
         Part(comboNumber, text, size * .14f, size);
         captionEdge.Match(comboCaption, true);
         numberEdge.Match(comboNumber, false);
+#endif
     }
 
     void DrawPreviewStats()
@@ -85,9 +106,15 @@ public partial class Studio
         void TextAt(float x, float y, string text, int size, string colour, float max, float opacity, bool alignRight = false)
         {
             Label(text, x, y, (int)MathF.Round(size * scale), colour, true, false, max * scale);
+#if WEB
+            var label = pool[used - 1];
+            label.Alpha = opacity;
+            if (alignRight) label.Detail = 2;
+#else
             var label = labels[labelCount - 1];
             label.Alpha = opacity;
             if (alignRight) label.X -= label.Width * label.Scale.X;
+#endif
         }
 
         void Pair(float x, float y, string name, string value, string tint, float opacity, int split)

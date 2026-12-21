@@ -43,6 +43,13 @@ internal static class NoiseTests
         check(Count(field.Sample(1550)) == entering && field.Sample(780).Warnings[0].Flash == warning.Warnings[0].Flash,
             "回拖时重新采样，不依赖历史帧");
 
+        int faces = 0, outlines = 0;
+        warning.VisitWarnings((patch, a, b, c, flash) => { if (flash < 0) outlines++; else faces++; });
+        check(faces == warning.Warnings.Sum(p => p.Points.Length - 2) &&
+            outlines == warning.Borders.Sum(p => p.Points.Length * 2), "预警三角扇和轮廓内描边完整");
+        var pattern = NoisePattern.Create();
+        check(pattern.Length == 256 * 256 * 4 && pattern.SequenceEqual(NoisePattern.Create()) &&
+            pattern[3] == 255 && NoisePattern.GlowWeights().All(w => w >= .01f), "桌面和网页可重建相同的闪点图与光晕");
         var connected = new NoiseField(Read(",,XC[8:1]/XB1[8:1]/XB8[8:1],"));
         check(connected.Sample(750) is { Warnings.Length: 3, Borders.Length: 1 }, "相邻预警去掉内部边");
         check(Count(connected.Sample(1001)) == Count(connected.Sample(1249)), "不超过 250ms 的脉冲完整显示");
@@ -80,6 +87,11 @@ internal static class NoiseTests
             At(30, 2) == 255 && At(30, 1) == 0, "先写入的颜色优先，光晕样式填充八格但不扩大遮罩");
         check(small.Fill([cell], Matrix3x2.CreateScale(1, -1) * Matrix3x2.CreateTranslation(0, 1)) &&
             At(10, 9) == 255 && At(10, 10) == 0, "镜像后按反向顶点顺序正确采样");
+        check(small.Fill([cell], Matrix3x2.Identity) && small.Changed &&
+            small.Fill([cell with { Points = cell.Points.ToArray() }], Matrix3x2.Identity) && !small.Changed, "稳定的区域沿用原遮罩");
+        cell.Points[0] -= new Vector2(.1f);
+        check(small.Fill([cell], Matrix3x2.Identity) && small.Changed &&
+            small.Fill([cell with { Color = Vector4.One }], Matrix3x2.Identity) && small.Changed, "顶点或颜色改变时重绘遮罩");
         check(!small.Fill([], Matrix3x2.Identity) && small.Data.All(value => value == 0), "无活动遮罩时颜色一起清空");
     }
 }
