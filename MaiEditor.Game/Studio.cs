@@ -97,18 +97,6 @@ public partial class Studio
 {
     readonly string[] args;
     public Studio(string[] args) => this.args = args;
-    // 调试静音只在当前进程生效，不写入 Settings 或云端偏好。
-    bool debugMuted;
-    void ConfigureDebugAudio(bool preview)
-    {
-#if DEBUG
-        debugMuted = true;
-#elif WEB
-        debugMuted = preview;
-#else
-        debugMuted = preview || System.Diagnostics.Debugger.IsAttached;
-#endif
-    }
     Document doc = new();
     Chart chart = new();
     double[] timingChanges = [];
@@ -148,8 +136,6 @@ public partial class Studio
     protected override void LoadComplete()
     {
         base.LoadComplete();
-        ConfigureDebugAudio(smoke);
-        InitialiseMaster();
         Directory.CreateDirectory(data);
         if (!smoke && File.Exists(config))
             try
@@ -682,12 +668,19 @@ public partial class Studio
 
     void LoadBackground(string dir)
     {
-        Background(null);
         string? Find(params string[] names) => names.Select(n => Path.Combine(dir, n)).FirstOrDefault(File.Exists);
-        imagePath = Find("bg.jpg", "bg.png", "bg.jpeg", "maidata.png", "cover.jpg");
-        moviePath = (from ext in videoTypes
+        var image = Find("bg.jpg", "bg.png", "bg.jpeg", "maidata.png", "cover.jpg");
+        var movie = (from ext in videoTypes
                      from name in new[] { "pv", "mv", "bg" }
                      select Path.Combine(dir, name + ext)).FirstOrDefault(File.Exists);
+        LoadBackgroundFiles(image, movie);
+    }
+
+    void LoadBackgroundFiles(string? image, string? movie)
+    {
+        Background(null);
+        imagePath = image;
+        moviePath = movie;
         bool failed = false;
         if (moviePath != null)
         {

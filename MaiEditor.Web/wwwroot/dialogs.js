@@ -1,4 +1,5 @@
 import { studio } from './core.js';
+import { assetPath } from './platform.js';
 import { keyName } from './controls.js';
 
 export function node(tag, text = '', style = '') {
@@ -62,7 +63,7 @@ export async function credits() {
     const list = node('nav'), doc = node('pre');
     const show = async name => {
         doc.textContent = '正在加载…';
-        const res = await fetch('./' + name + '.txt');
+        const res = await fetch(assetPath('./' + name + '.txt'));
         if (!res.ok) throw Error('未找到许可文件');
         doc.textContent = await res.text();
         doc.scrollTop = 0;

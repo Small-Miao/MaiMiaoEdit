@@ -31,7 +31,11 @@ public partial class Studio
             Label(text, x + 29, 20, 12, muted, false, true, 56);
             Hit(x, 0, 58, 40, open);
         }
-        Menu(0, T("文件", "File", "ファイル"), () => ShowPopup("文件", [
+        Menu(0, T("文件", "File", "ファイル"), () => ShowPopup("文件", toy ? [
+            new("返回起始页", Home), CommandOption(Cmd.New),
+            CommandOption(Cmd.Open, "打开 .maiz 谱面包"), CommandOption(Cmd.Save, "保存本机副本"),
+            CommandOption(Cmd.ExportPackage, "导出 .maiz 谱面包"), CommandOption(Cmd.Recover)
+        ] : [
             new("返回起始页", Home), CommandOption(Cmd.New), CommandOption(Cmd.Open),
             new("打开项目目录", () => Discard(() => Signal("open", "directory"))),
             CommandOption(Cmd.Save), CommandOption(Cmd.SaveAs), CommandOption(Cmd.ExportPackage),
@@ -49,8 +53,11 @@ public partial class Studio
         Menu(3, T("设置", "Settings", "設定"), OpenSettings);
         Menu(4, toy ? "Toy" : "协作", () =>
         {
-            var items = new List<Option> { new("打开审阅", () => Discard(() => Signal("open", "review"))),
-                new("对照原稿", () => Signal("compare", "")), new("保存审阅记录", SaveReviewDialog) };
+            List<Option> items = toy ? [
+                new("对照 .maiz 原稿", PickBaseline), new("导出含审阅的谱面包", ExportPackageDialog, ".maiz")
+            ] : [
+                new("打开审阅", BrowseReview), new("对照原稿", PickBaseline), new("保存审阅记录", SaveReviewDialog)
+            ];
             if (toy)
             {
                 items.Insert(0, new("云存档与项目同步", () => Signal("cloud", "")));

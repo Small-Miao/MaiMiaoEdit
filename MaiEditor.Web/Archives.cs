@@ -12,6 +12,8 @@ public static partial class WebEditor
     {
         public readonly DirectoryInfo Root = Directory.CreateTempSubdirectory("MaiEditor-");
         public readonly Dictionary<string, string> Files = [];
+        public readonly Dictionary<string, PackageAsset> Alpha = [];
+        public long AlphaBytes;
         public string PathFor(string name) => Path.Combine(Root.FullName, name);
         public void Dispose() => Root.Delete(true);
     }
@@ -33,23 +35,43 @@ public static partial class WebEditor
     }
 
     [JSExport]
+    public static string RegisterAlpha(int id, string name)
+    {
+        var transfer = transfers[id];
+        var path = AlphaPackage.Normalize(name) ?? throw new FormatException("Alpha 素材路径无效");
+        if (transfer.Alpha.Count >= AlphaPackage.MaxFiles ||
+            transfer.Alpha.Values.Any(x => x.RelativePath.Equals(path, StringComparison.OrdinalIgnoreCase)))
+            throw new FormatException("Alpha 素材过多或存在重名");
+        string slot = "alpha" + transfer.Alpha.Count;
+        transfer.Alpha.Add(slot, new(path, transfer.PathFor(slot + Path.GetExtension(path).ToLowerInvariant())));
+        return slot;
+    }
+
+    [JSExport]
     public static void Append(int id, string slot, string extension, byte[] bytes)
     {
         var transfer = transfers[id];
+        if (bytes.Length is 0 or > 1048576) throw new FormatException("文件分块大小无效");
+        transfer.Alpha.TryGetValue(slot, out var asset);
         long max = slot switch
         {
-            "archive" when extension is ".maiz" or ".maireview" => 1364L * 1024 * 1024,
+            "archive" when extension == ".maiz" => ChartPackage.MaxArchiveBytes,
+            "archive" when extension == ReviewFile.Extension && !Studio.PackageOnly => ChartPackage.MaxArchiveBytes,
             "music" when extension is ".wav" or ".flac" or ".mp3" or ".ogg" => MediaInfo.MaxBytes(MediaSlot.Music),
             "background" when extension is ".jpg" or ".jpeg" or ".png" => MediaInfo.MaxBytes(MediaSlot.Background),
             "video" when extension is ".mp4" or ".webm" or ".avi" or ".m4v" or ".mkv" or ".mov" => MediaInfo.MaxBytes(MediaSlot.Video),
+            _ when asset != null && extension == Path.GetExtension(asset.Source) => AlphaPackage.Limit(extension),
             _ => throw new FormatException("曲包不支持此文件类型 " + extension)
         };
-        string path = transfer.PathFor(slot + extension);
+        if (asset != null && transfer.AlphaBytes + bytes.Length > AlphaPackage.MaxBytes)
+            throw new FormatException("Alpha 素材合计超过 768 MiB");
+        string path = asset?.Source ?? transfer.PathFor(slot + extension);
         if (transfer.Files.TryGetValue(slot, out var old) && old != path)
             throw new FormatException("同一素材不能混合不同格式");
         using var output = new FileStream(path, FileMode.Append, FileAccess.Write);
         if (output.Length + bytes.Length > max) throw new FormatException("文件过大");
         output.Write(bytes);
+        if (asset != null) transfer.AlphaBytes += bytes.Length;
         transfer.Files[slot] = path;
     }
 
@@ -83,6 +105,7 @@ public static partial class WebEditor
         double position;
         if (archive.EndsWith(ReviewFile.Extension, StringComparison.Ordinal))
         {
+            if (Studio.PackageOnly) throw new FormatException("Toy 仅支持打开 .maiz 谱面包");
             var record = ReviewFile.Read(archive);
             reference = record.Music;
             review = record.Data;
@@ -100,11 +123,10 @@ public static partial class WebEditor
             position = song.Position;
             review = song.Review;
             if (song.Music != null) files["music"] = song.Music;
-            foreach (var file in Directory.EnumerateFiles(Path.GetDirectoryName(song.File)!))
-            {
-                if (Path.GetFileNameWithoutExtension(file) == "bg") files["background"] = file;
-                if (Path.GetFileNameWithoutExtension(file) == "pv") files["video"] = file;
-            }
+            if (song.Background != null) files["background"] = song.Background;
+            if (song.Video != null) files["video"] = song.Video;
+            foreach (var asset in song.Alpha)
+                files["alpha/" + asset.RelativePath] = asset.Source;
         }
         var media = files.Where(x => x.Key != "archive").ToDictionary(x => x.Key,
             x => new BrowserFile(Path.GetFileName(x.Value), new FileInfo(x.Value).Length));
@@ -121,13 +143,14 @@ public static partial class WebEditor
         var output = transfer.PathFor(reviewOnly ? "project.maireview" : "project.maiz");
         if (reviewOnly)
         {
+            if (Studio.PackageOnly) throw new FormatException("Toy 仅支持导出 .maiz 谱面包");
             if (review == null) throw new FormatException("当前没有审阅记录");
             var reference = musicJson == "" ? null : JsonSerializer.Deserialize(musicJson, ArchiveJson.Strict.ReviewMusic);
             ReviewFile.Write(output, review, music, music != null, reference);
         }
         else
             new ChartPackage(text, level, position, review, music, files.GetValueOrDefault("background"),
-                files.GetValueOrDefault("video")).Write(output);
+                files.GetValueOrDefault("video"), [.. transfer.Alpha.Values]).Write(output);
         files["archive"] = output;
         return checked((int)new FileInfo(output).Length);
     }

@@ -373,8 +373,8 @@ public partial class Studio
             Command("恢复默认流速", FontAwesome.Solid.Undo, () => { c.Speed = c.TouchSpeed = 7.5f; c.HoldSpeed = 0; });
 
             SectionHeader(app.T("音频", "Audio", "オーディオ"), FontAwesome.Solid.VolumeUp);
-            Check(app.debugMuted ? "调试期间已静音" : app.Caption("静音", Cmd.Mute), () => app.debugMuted || c.Muted, app.ToggleMute);
-            Adjust("总音量", () => app.debugMuted ? 0 : c.Master * 100, v => app.SetMaster(v / 100), enabled: () => !app.debugMuted);
+            Check(app.Caption("静音", Cmd.Mute), () => c.Muted, app.ToggleMute);
+            Adjust("总音量", () => c.Master * 100, v => app.SetMaster(v / 100));
             Adjust("音乐", () => (float)app.music.Value * 100, v => app.music.Value = v / 100, initial: 70);
             Adjust("音效总音量", () => c.Sfx * 100, v => c.Sfx = v / 100, initial: 65);
 

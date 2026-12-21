@@ -16,7 +16,7 @@ Web 目标用 `WEB` 条件编译共享 `MaiEditor.Game` 的命令、面板、时
 
 浏览器本机存储按站点与入口目录隔离。IndexedDB 中 `projects` 保存工作副本与可持久化的文件句柄，`media` 保存用户选择的素材，`drafts` 单独记录未保存的谱面和输入，`sync` 保存云同步关联和设置版本。文件和审阅操作回传时检查当前项目与内容，避免较早完成的保存清除后来编辑的修改标记。
 
-`AlphaAssetNames` 按各难度解析结果收集引用。`alpha-files.js` 在已选文件或目录句柄内解析相对路径，`media.alpha` 只保留相对路径和文件副本。画布使用内部贴图编号和字体族名。附加音轨按播放时间同步，两层画面按视觉时间从 `AlphaMediaFrame` 读取局部时间和过渡透明度。换项目时停止播放、释放视频地址、移除字体并清空自定义贴图缓存。曲包导出仅接受标准音乐、背景和视频槽位。
+`AlphaAssetNames` 按各难度解析结果收集引用。`alpha-files.js` 在已选文件或目录句柄内解析相对路径，`media.alpha` 只保留相对路径和文件副本。画布使用内部贴图编号和字体族名。附加音轨按播放时间同步，两层画面按视觉时间从 `AlphaMediaFrame` 读取局部时间和过渡透明度。换项目时停止播放、释放视频地址、移除字体并清空自定义贴图缓存。`AlphaPackage` 与桌面共用引用提取及路径规则。Web 按编号注册临时槽位，按 1 MiB 分块写入，导入后用清单恢复 `media.alpha`。
 
 仅 Toy 入口加载 `toy/index.js`。该模块适配 SDK 能力、容器状态、用户主动署名和分享。`toy/cloud.js` 仅在本机保存之后检查项目关联，`toy/preferences.js` 按白名单合并设置。`toy/vault.js` 用存档内随机标记识别账号空间切换，无需用户资料。每个云稿有独立索引，批量提交新版本分段并回读，更新索引后核对摘要，再清理旧分段。SDK 没有条件写，最终检查到写入之间仍存在竞争。
 
@@ -25,14 +25,14 @@ Web 目标用 `WEB` 条件编译共享 `MaiEditor.Game` 的命令、面板、时
 - [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供解析、轨迹、速度和过渡曲线代码。Core 与 Simai 的 `Alpha/Upstream` 文件保留来源与移植说明。扩展指令与音符流关联，按原始位置局部回写。
 - Design 与 F5 共用谱面时钟。物件几何交给 Rulesets，滤镜、字幕、音视频和判定交给 Game。特效以固定时间窗口回查并按位置合并，暂停、跳转或改变播放速度时与音符同步。
 - 判定、命中动画与纹理来自 [re-poem/MajdataViewX](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin)。感谢 [minepig](https://github.com/Minepig)、MajdataViewX 团队与烟花作者青山散人。版本、许可与来源见[第三方说明](../../MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。
-- Alpha 附加资源限定在谱面目录。房间和谱面包目前只收集主音乐、主背景和 PV。详见 [Simai Alpha](Simai-Alpha.md)。
+- 桌面查找 Alpha 文件时限定在谱面目录。房间素材保持主音乐、背景和 PV 三类。`.maiz` 可勾选跨难度的 Alpha 素材，见 [Simai Alpha](Simai-Alpha.md)。
 
 ## Windows 协作与交接
 
 - `MaiEditor.Simai` 在本机提供局部文本替换、难度间隔离及两版物件匹配。`MaiEditor.Collaboration` 维护房间权威版本、占用、恢复日志、素材和两种文件格式。`MaiEditor.Game` 负责输入、绘制、编辑手势及权限提示。单机项目无需监听端口。
 - 房主开房才启动内置 ASP.NET Core Kestrel。`/sync` 使用 WSS 交换一次性邀请、快照、变更、位置和聊天。`/rooms/{room}/assets/{id}/{block}` 由同一端口的 HTTPS 按权限读取固定资源块。成员按邀请地址和本次房间证书指纹连接。客户端不启用自动重定向或主机代理。
 - 房主按顺序处理命令，核对修订号、身份和占用，先写恢复文件再发送回执。每 100 次变更、距上次快照超过 60 秒或日志超过 16 MiB 时随下一次提交写完整快照。Windows 预留 128 KiB 增量空间，按末个完整换行读取，检查点与旧的无预留格式兼容。恢复后重新发邀请。房间背景转为受限像素数据，缓存与用户原文件隔离。
-- `ReviewData` 记录两版原文、讨论和定位。`.maireview` 可单独携带音乐。`.maiz` 另存当前完整 `maidata.txt` 并按需附带审阅和素材，嵌套审阅只含文本。两种格式均检查 ZIP 目录和条目大小。导入使用独立临时目录，校验通过后整体改名。见[协作与审阅](协作与审阅.md)。
+- `ReviewData` 记录两版原文、讨论和定位。`.maireview` 可单独携带音乐。`.maiz` 另存当前完整 `maidata.txt` 并按需附带审阅和素材，嵌套审阅只含文本。有独立 Alpha 附件时用版本 2 的 `RelativePath` 恢复相对路径，ZIP 内仍是自动生成的平面名称。无额外附件时保留版本 1。两种格式均检查 ZIP 目录和条目大小。导入使用独立临时目录，校验通过后整体改名。见[协作与审阅](协作与审阅.md)。
 - Windows 运行时继续使用包内的 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12)。NuGet 安全审计仍报告 NU1902 和 NU1903，媒体文件需要可信来源。房间素材默认关闭分发，导入谱面包可跳过全部素材。
 
 ## 启动资源

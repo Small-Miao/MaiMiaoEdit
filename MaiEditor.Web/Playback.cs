@@ -74,7 +74,6 @@ public partial class Studio
     }
     void ToggleMute()
     {
-        if (debugMuted) { Msg("调试期间已静音"); return; }
         cfg.Muted = !cfg.Muted;
         Store();
     }

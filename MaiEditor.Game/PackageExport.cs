@@ -29,13 +29,73 @@ public partial class Studio
         if (client.Self is not { Role: not RoomRole.Viewer }) throw new InvalidOperationException("旁观者不能导出房间谱面");
     }
 
+    void PackageAssetList(IReadOnlyList<string> paths)
+    {
+        var d = Popup("Alpha 素材清单", 810, 604);
+        const int rows = 10;
+        int offset = 0;
+        var entries = Enumerable.Range(0, rows).Select(i => d.Caption("", 30, 112 + i * 40, 16, bright)).ToArray();
+        foreach (var entry in entries)
+        {
+            entry.MaxWidth = 750;
+            ((SpriteText)entry).Truncate = true;
+        }
+        void Show(int delta)
+        {
+            offset = Math.Clamp(offset + delta, 0, (paths.Count - 1) / rows * rows);
+            for (int i = 0; i < rows; i++)
+                entries[i].Text = i + offset < paths.Count ? paths[i + offset] : "";
+            d.Status.Text = $"{offset + 1} – {Math.Min(paths.Count, offset + rows)}    /    {paths.Count}";
+        }
+        d.Button("上一页", 356, 534, 126, 46, () => Show(-rows));
+        d.Button("下一页", 494, 534, 126, 46, () => Show(rows));
+        d.Button("关闭", 632, 534, 148, 46, d.Close, true);
+        d.Scroll = direction => Show(direction * rows);
+        Show(0);
+    }
+
     void ExportPackageDialog()
     {
         RequirePackageWriter();
         bool local = !InRoom || roomHost != null;
         bool canReview = review != null ? !review.HasDraft : doc.Dirty && doc.Path != null;
         bool includeReview = canReview && review != null;
-        var d = Popup("导出谱面包", 842, 616, FontAwesome.Solid.Archive);
+        var sourceText = doc.Text;
+        var attached = new List<PackageAsset>();
+        var details = new List<string>();
+        long attachedBytes = 0;
+        int missing = 0;
+        if (local)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var raw in AlphaPackage.References(sourceText))
+            {
+                var relative = AlphaPackage.Normalize(raw);
+                if (relative != null && !seen.Add(relative)) continue;
+                var path = relative == null ? null : AlphaAssets.Resolve(alphaFolder, relative, Path.GetExtension(relative));
+                if (path == null)
+                {
+                    // 两种内置字体允许使用系统回退，不要求曲目额外提供字体文件。
+                    if (raw is "Allerta-Regular.ttf" or "NotoSansSC-VF.ttf") continue;
+                    missing++;
+                    details.Add("未附带    ·    " + (relative ?? "不支持的路径"));
+                    continue;
+                }
+                var bytes = new FileInfo(path).Length;
+                if (bytes < 12 || bytes > AlphaPackage.Limit(Path.GetExtension(path)) || attached.Count >= AlphaPackage.MaxFiles)
+                {
+                    missing++;
+                    details.Add("超限或为空    ·    " + relative);
+                    continue;
+                }
+                attached.Add(new(relative!, path) { SourceRoot = alphaFolder });
+                attachedBytes += bytes;
+                details.Add(PackageSize(bytes) + "    ·    " + relative);
+            }
+        }
+        bool includeAlpha = !InRoom && attached.Count > 0;
+        int extra = details.Count > 0 ? 58 : 0;
+        var d = Popup("导出谱面包", 842, 616 + extra, FontAwesome.Solid.Archive);
         d.Caption(title, 30, 110, 23, bright, true).MaxWidth = 780;
         d.Caption("完整 maidata.txt    ·    全部难度    ·    包含当前已确认的修改", 30, 150, 16, cyan, true);
         d.Card.Add(Block(30, 183, 782, 1, "524550"));
@@ -59,17 +119,29 @@ public partial class Studio
         d.Caption(review == null ? canReview ? "以上次保存为原稿，与当前版本对照" : "尚无对照，可从 Review 创建"
             : review.HasDraft ? "有未发送的草稿，请先发送或清空" : $"含原稿、{review.Marks.Count} 条批注和全部回复",
             294, 402, 16, canReview ? bright : muted);
-        d.Card.Add(Block(30, 448, 782, 1, "524550"));
-        d.Caption("收件人可将 .maiz 文件拖入 MaiEditor。请只分享有权分发的谱面和素材。", 30, 483, 16);
-        d.Caption("不会包含聊天、房间邀请、恢复日志或本机路径。", 30, 513, 16);
+        if (extra != 0)
+        {
+            d.Check("Alpha 素材", 30, 439, 226, () => includeAlpha, value => includeAlpha = value, attached.Count > 0);
+            string summary = $"{attached.Count} 个    ·    " + (attachedBytes > 0 ? PackageSize(attachedBytes) : "0 KiB");
+            if (missing != 0) summary += $"    ·    {missing} 个未附带";
+            d.Caption(summary, 294, 460, 16, missing > 0 ? gold : bright).MaxWidth = 384;
+            d.Button("查看清单", 688, 439, 124, 42, () => PackageAssetList(details));
+        }
+        d.Card.Add(Block(30, 448 + extra, 782, 1, "524550"));
+        d.Caption("收件人可将 .maiz 文件拖入 MaiEditor。请只分享有权分发的谱面和素材。", 30, 483 + extra, 16);
+        d.Caption(extra == 0 ? "不会包含聊天、房间邀请、恢复日志或本机路径。" : "带 Alpha 素材的谱面包需用新版打开。取消勾选可兼容旧版。",
+            30, 513 + extra, 16);
         d.Actions("选择位置", () =>
         {
             RequirePackageWriter();
+            if (sourceText != doc.Text) throw new InvalidOperationException("谱面已更新，请重新确认素材清单");
+            if (includeAlpha && attachedBytes > AlphaPackage.MaxBytes)
+                throw new InvalidOperationException("Alpha 素材合计超过 768 MiB，请减少素材或取消勾选");
             double position = Time;
             var snapshot = includeReview ? review != null ? AuditSnapshot() :
                 new ReviewData(doc.SavedText, doc.Text, [], doc.Level, position) : null;
             var package = new ChartPackage(doc.Text, doc.Level, snapshot?.Position ?? position, snapshot,
-                musicFile(), picture(), movie());
+                musicFile(), picture(), movie(), includeAlpha ? attached : null);
             d.Close();
             Browse(FileModeChoice.ExportPackage, path => Scheduler.Add(() => Safe(() => WritePackage(path, package))));
         });

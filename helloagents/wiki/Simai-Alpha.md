@@ -193,6 +193,6 @@ Alpha 默认按判定圈直径的 1.125 倍设定背景高度，保持图片与�
 
 [查看 56 类指令的验证范围与已知差异](Alpha-audit.md)
 
-分享时请一并提供有权分发的附加文件，并保留目录结构。现有 `.maiz` 和协作房间按选定的主音乐、背景与 PV 传输，尚不自动收集 Alpha 指令引用的额外文件。旧版本编辑器可能无法解析扩展谱面。
+桌面或 Web 版导出 `.maiz` 时，勾选「Alpha 素材」并查看清单，可携带所有难度引用的附加音轨、叠加媒体、字幕字体与物件贴图。接收者用新版编辑器导入时选择包含素材，即可恢复相对路径。请只分享有权分发的文件。协作房间仍只传选定的主音乐、背景与 PV。
 
 本版以 [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 为参照。显示分组参考 [DisplayTimelineController](https://github.com/Jian04/MajdataViewAlpha/blob/82573f7d42c1f7162b7204390387b547f6be7915/Assets/Scripts/UI/DisplayTimelineController.cs#L670-L695)，计分和圆心读数参考 [ObjectCounter](https://github.com/Jian04/MajdataViewAlpha/blob/82573f7d42c1f7162b7204390387b547f6be7915/Assets/Scripts/UI/ObjectCounter.cs#L929-L969)。预览使用 osu!framework 与 MaiEditor 皮肤。滤镜、字体和视频帧的视觉效果可能与 Unity 预览有差异。

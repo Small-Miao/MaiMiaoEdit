@@ -147,9 +147,23 @@ export async function mediaTests({ evaluate, waitFor, screenshot }) {
     assert.equal(await evaluate('retrieve(savedId).then(item => item.media.alpha.at(-1).file.name)'), 'extra.wav');
     await evaluate('undo();void projects.handle("save","package")');
     await waitFor('!!document.querySelector(".export[open]")');
-    assert.doesNotMatch(await evaluate('document.querySelector(".export").innerText'), /extra\.wav|layer\.png|NaN/);
-    await evaluate('document.querySelector(".export").close()');
+    const selected = await evaluate('document.querySelector(".export").textContent');
+    assert.doesNotMatch(selected, /extra\.wav|NaN/);
+    for (const path of expected) assert.ok(selected.includes(path), '清单遗漏 ' + path);
+    await evaluate(`window.showSaveFilePicker = async ({ suggestedName }) => {
+        const root = await navigator.storage.getDirectory();
+        return window.packageHandle = await root.getFileHandle(suggestedName, { create:true });
+    }; document.querySelector('.export footer .primary').click()`);
     await waitFor('!projects.busy');
+    const roundTrip = await evaluate(`(async () => {
+        const { unpack } = await import('./archives.js');
+        const file = await packageHandle.getFile();
+        const all = await unpack(file);
+        const bare = await unpack(file, () => false);
+        return [all.media.alpha.map(entry => entry.path), all.media.background.name,
+            Object.keys(bare.media), all.text === chart && bare.text === chart];
+    })()`);
+    assert.deepEqual(roundTrip,[expected,'bg.png',[],true], '导出只带已引用的 Alpha 素材，允许跳过全部素材');
 
     const file = await evaluate('(' + movie.toString() + ')().then(file=>{window.cut=file;return file.size})');
     assert.ok(file > 0,'浏览器没有编码出有效的 MP4');

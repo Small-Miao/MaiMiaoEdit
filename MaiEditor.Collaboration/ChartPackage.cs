@@ -5,18 +5,23 @@ using System.Text.Json;
 
 namespace MaiEditor.Collaboration;
 
-public sealed record PackageItem(string Name, long Bytes, string Sha256);
+public sealed record PackageItem(string Name, long Bytes, string Sha256, string? RelativePath = null);
 
 public sealed record PackagePreview(string Title, int Level, double Position, int? Comments, PackageItem[] Items, string Digest)
 {
     public bool HasMedia => Items.Any(i => i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName));
 }
 
-public sealed record ImportedChart(string File, string? Music, int Level, double Position, ReviewData? Review);
+public sealed record ImportedChart(string File, string? Music, int Level, double Position, ReviewData? Review)
+{
+    public string? Background { get; init; }
+    public string? Video { get; init; }
+    public PackageAsset[] Alpha { get; init; } = [];
+}
 
-// 清单只记录包内的标准文件名，绝不序列化来源路径、聊天、成员或恢复日志。
+// 版本 1 仅含标准文件。版本 2 把 Alpha 的相对路径放在清单里，ZIP 内仍然只有平面文件名。
 public sealed record ChartPackage(string Text, int Level, double Position, ReviewData? Review = null,
-    string? Music = null, string? Background = null, string? Video = null)
+    string? Music = null, string? Background = null, string? Video = null, IReadOnlyList<PackageAsset>? Alpha = null)
 {
     public const string Extension = ".maiz";
     public const string ChartName = "maidata.txt";
@@ -24,6 +29,8 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
     const string manifestName = "manifest.json";
     const int mib = 1024 * 1024;
     const int maxReview = 17 * mib;
+    const int maxManifest = 2 * mib;
+    public const long MaxArchiveBytes = 1364L * mib;
     static readonly UTF8Encoding utf8 = new(false, true);
     internal sealed record Manifest(int Version, int Level, double Position, PackageItem[] Items);
 
@@ -95,7 +102,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         else if (Review == null) ReviewData.ValidateChart(Text);
         byte[] chart = utf8.GetBytes(exported);
         byte[]? review = Review == null ? null : ReviewFile.WithoutMusic(Review with { After = exported });
-        var assets = new List<(string Name, string Source, long Bytes)>();
+        var assets = new List<(string Name, string Source, long Bytes, string? RelativePath)>();
         void Include(string key, string? source)
         {
             if (string.IsNullOrEmpty(source)) return;
@@ -103,12 +110,50 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             var name = key + input.Extension.ToLowerInvariant();
             if (!input.Exists || input.Length < 12 || input.Length > Limit(name))
                 throw new FormatException("所选素材不可读或大小超限，请重新选择");
-            assets.Add((name, source, input.Length));
+            assets.Add((name, source, input.Length, null));
         }
         Include("track", Music);
         Include("bg", Background);
         Include("pv", Video);
+        int alphaCount = 0;
+        if (Alpha is { Count: > 0 })
+        {
+            if (Alpha.Count > AlphaPackage.MaxFiles) throw new FormatException("Alpha 素材数量超过 256 个");
+            var references = AlphaPackage.Paths(exported);
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            long bytes = 0;
+            foreach (var asset in Alpha)
+            {
+                token.ThrowIfCancellationRequested();
+                var path = AlphaPackage.Normalize(asset.RelativePath);
+                if (path == null || !references.Contains(path) || !names.Add(path))
+                    throw new FormatException("Alpha 素材未被谱面引用、重名或路径无效");
+                if (asset.SourceRoot != null && AlphaAssets.Resolve(asset.SourceRoot, path, Path.GetExtension(path)) != asset.Source)
+                    throw new FormatException("Alpha 素材位置已变更，请重新确认清单");
+                var input = new FileInfo(asset.Source);
+                if (!input.Exists || input.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
+                    input.Length < 12 || input.Length > AlphaPackage.Limit(Path.GetExtension(path)))
+                    throw new FormatException("Alpha 素材不可读或大小超限：" + path);
+                bytes += input.Length;
+                if (bytes > AlphaPackage.MaxBytes) throw new FormatException("Alpha 素材合计超过 768 MiB");
+
+                // 同一个文件既是主素材又被事件引用时只写一次，不允许用另一份同名文件覆盖它。
+                var shared = assets.FindIndex(a => a.RelativePath == null && a.Name.Equals(path, StringComparison.OrdinalIgnoreCase));
+                if (shared >= 0)
+                {
+                    var main = assets[shared];
+                    if (main.Source != input.FullName && (main.Bytes != input.Length ||
+                        MediaInfo.Fingerprint(main.Source) != MediaInfo.Fingerprint(input.FullName)))
+                        throw new FormatException("Alpha 素材与主素材同名，请修改其中一项的路径：" + path);
+                    continue;
+                }
+                assets.Add((AlphaPackage.Entry(alphaCount++, path), input.FullName, input.Length, path));
+            }
+            CheckDestinations(assets.Select(a => a.RelativePath ?? a.Name).Append(ChartName).Append(ReviewName));
+        }
         long total = assets.Sum(a => a.Bytes), done = 0;
+        if (total + chart.Length + (review?.Length ?? 0) > MaxArchiveBytes)
+            throw new FormatException("谱面包合计超过 1364 MiB，请减少素材");
         void Advance(int n) => progress?.Invoke((double)(done += n) / total);
 
         string temporary = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -128,41 +173,75 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                 foreach (var asset in assets)
                 {
                     using var input = File.OpenRead(asset.Source);
-                    MediaInfo.CheckHeader(input, Path.GetExtension(asset.Name), asset.Bytes);
+                    AlphaPackage.CheckHeader(input, Path.GetExtension(asset.Name), asset.Bytes);
                     using var output = zip.CreateEntry(asset.Name, CompressionLevel.NoCompression).Open();
                     string digest = Copy(input, output, asset.Bytes, token, Advance);
-                    items.Add(new(asset.Name, asset.Bytes, digest));
+                    items.Add(new(asset.Name, asset.Bytes, digest, asset.RelativePath));
                 }
-                var metadata = new Manifest(1, Level, Position, [.. items]);
+                var metadata = new Manifest(alphaCount > 0 ? 2 : 1, Level, Position, [.. items]);
                 using var manifest = zip.CreateEntry(manifestName, CompressionLevel.Fastest).Open();
                 JsonSerializer.Serialize(manifest, metadata, ArchiveJson.Strict.Manifest);
             }
             token.ThrowIfCancellationRequested();
+            if (new FileInfo(temporary).Length > MaxArchiveBytes)
+                throw new FormatException("谱面包合计超过 1364 MiB，请减少素材");
             PackageArchive.Finish(temporary, file);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
-    static ZipArchive Open(string path) => PackageArchive.Open(File.OpenRead(path), 1364L * mib, 6);
+    static ZipArchive Open(string path) =>
+        PackageArchive.Open(File.OpenRead(path), MaxArchiveBytes, 6 + AlphaPackage.MaxFiles, 64 * 1024);
+
+    static void CheckDestinations(IEnumerable<string> paths)
+    {
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in paths)
+        {
+            if (!files.Add(path) || folders.Contains(path)) throw new FormatException("谱面包文件目标重复");
+            for (int i = path.IndexOf('/'); i >= 0; i = path.IndexOf('/', i + 1))
+            {
+                var folder = path[..i];
+                if (files.Contains(folder)) throw new FormatException("谱面包内目录与文件重名");
+                folders.Add(folder);
+            }
+        }
+    }
 
     sealed record Contents(PackagePreview Preview, byte[] Chart, byte[]? Sidecar, ReviewData? Review);
 
     static Contents Read(ZipArchive zip)
     {
         var entry = zip.GetEntry(manifestName) ?? throw new FormatException("缺少谱面包清单");
-        var bytes = PackageArchive.Read(entry, 32768);
+        var bytes = PackageArchive.Read(entry, maxManifest);
         var meta = JsonSerializer.Deserialize(bytes, ArchiveJson.Strict.Manifest);
-        if (meta is not { Version: 1, Items.Length: >= 1 and <= 5 } || zip.Entries.Count != meta.Items.Length + 1)
+        if (meta is not { Version: 1 or 2, Items.Length: >= 1 } || zip.Entries.Count != meta.Items.Length + 1 ||
+            meta.Version == 1 && (meta.Items.Length > 5 || bytes.Length > 32768))
             throw new FormatException("谱面包版本或条目数量错误");
         CheckPosition(meta.Level, meta.Position);
         var parts = new HashSet<string>();
+        int alphaCount = 0;
+        long alphaBytes = 0, total = 0;
         foreach (var i in meta.Items)
         {
-            if (i == null || string.IsNullOrEmpty(i.Name) || i.Bytes < 1 || i.Bytes > Limit(i.Name)
-                || i.Sha256 is not { Length: 64 } || !i.Sha256.All(char.IsAsciiHexDigit)
-                || !parts.Add(Path.GetFileNameWithoutExtension(i.Name)) || zip.GetEntry(i.Name)?.Length != i.Bytes)
+            if (i == null || string.IsNullOrEmpty(i.Name) || i.Bytes < 1 || i.Bytes > MaxArchiveBytes ||
+                i.Sha256 is not { Length: 64 } || !i.Sha256.All(char.IsAsciiHexDigit) ||
+                !parts.Add(Path.GetFileNameWithoutExtension(i.Name)) || zip.GetEntry(i.Name)?.Length != i.Bytes)
                 throw new FormatException("谱面包项目缺失、重复或超出大小限制");
+            total += i.Bytes;
+            if (total > MaxArchiveBytes) throw new FormatException("谱面包解压大小超限");
+            if (i.RelativePath is { } path)
+            {
+                if (meta.Version != 2 || path != AlphaPackage.Normalize(path) || alphaCount >= AlphaPackage.MaxFiles ||
+                    i.Name != AlphaPackage.Entry(alphaCount++, path) || i.Bytes < 12 ||
+                    i.Bytes > AlphaPackage.Limit(Path.GetExtension(path)) || (alphaBytes += i.Bytes) > AlphaPackage.MaxBytes)
+                    throw new FormatException("Alpha 素材名称、路径或大小不正确");
+            }
+            else if (i.Bytes > Limit(i.Name)) throw new FormatException("谱面包项目大小超限");
         }
+        if (meta.Version == 2 && alphaCount == 0) throw new FormatException("扩展谱面包缺少 Alpha 素材");
+        CheckDestinations(meta.Items.Select(i => i.RelativePath ?? i.Name));
         byte[] Verified(string name)
         {
             var item = meta.Items.FirstOrDefault(i => i.Name == name) ?? throw new FormatException("缺少 " + name);
@@ -183,6 +262,12 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             CheckReview(text, meta.Level, meta.Position, review);
         }
         else ReviewData.ValidateChart(text);
+        if (alphaCount > 0)
+        {
+            var references = AlphaPackage.Paths(text);
+            if (meta.Items.Any(i => i.RelativePath != null && !references.Contains(i.RelativePath)))
+                throw new FormatException("谱面包包含未被谱面引用的 Alpha 素材");
+        }
         var title = new Document(text).Get("title", "Untitled");
         var preview = new PackagePreview(title, meta.Level, meta.Position, review?.Marks.Length, meta.Items, Hash(bytes));
         return new(preview, chart, sidecar, review);
@@ -210,7 +295,9 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         string staging = Path.Combine(root, ".import-" + id);
         string folder = Path.Combine(root, DateTime.Now.ToString("yyyyMMdd-HHmmss") + "-" + id);
         var written = new List<string>();
-        string? music = null;
+        var directories = new HashSet<string>();
+        var alpha = new List<PackageAsset>();
+        string? music = null, background = null, video = null;
         var assets = preview.Items.Where(i => i.Name is not (ChartName or ReviewName)).ToArray();
         long total = assets.Sum(i => i.Bytes), done = 0;
         void Advance(int n) => progress?.Invoke((double)(done += n) / total);
@@ -218,7 +305,16 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             throw new IOException("导入目录无效");
         FileStream Create(string name)
         {
-            var local = Path.Combine(staging, name);
+            var parent = staging;
+            var parts = name.Split('/');
+            foreach (var segment in parts.AsSpan(0, parts.Length - 1))
+            {
+                parent = Path.Combine(parent, segment);
+                if (Directory.CreateDirectory(parent).Attributes.HasFlag(FileAttributes.ReparsePoint))
+                    throw new IOException("素材目录不能使用链接");
+                directories.Add(parent);
+            }
+            var local = Path.Combine(parent, parts[^1]);
             var stream = new FileStream(local, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None);
             written.Add(local);
             return stream;
@@ -232,21 +328,30 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             if (withMedia)
                 foreach (var item in assets)
                 {
-                    using var output = Create(item.Name);
+                    token.ThrowIfCancellationRequested();
+                    var target = item.RelativePath ?? item.Name;
+                    using var output = Create(target);
                     using var input = zip.GetEntry(item.Name)!.Open();
                     if (Copy(input, output, item.Bytes, token, Advance) != item.Sha256)
-                        throw new FormatException(item.Name + " 素材校验失败");
-                    MediaInfo.CheckHeader(output, Path.GetExtension(item.Name), item.Bytes);
-                    if (item.Name.StartsWith("track.", StringComparison.Ordinal))
-                        music = Path.Combine(folder, item.Name);
+                        throw new FormatException(target + " 素材校验失败");
+                    AlphaPackage.CheckHeader(output, Path.GetExtension(item.Name), item.Bytes);
+                    var final = Path.Combine(folder, target);
+                    if (item.RelativePath != null) alpha.Add(new(target, final));
+                    else if (item.Name.StartsWith("track.", StringComparison.Ordinal)) music = final;
+                    else if (item.Name.StartsWith("bg.", StringComparison.Ordinal)) background = final;
+                    else if (item.Name.StartsWith("pv.", StringComparison.Ordinal)) video = final;
                 }
             token.ThrowIfCancellationRequested();
             Directory.Move(staging, folder);
-            return new(Path.Combine(folder, ChartName), music, preview.Level, preview.Position, contents.Review);
+            return new(Path.Combine(folder, ChartName), music, preview.Level, preview.Position, contents.Review)
+            {
+                Background = background, Video = video, Alpha = [.. alpha]
+            };
         }
         catch
         {
             foreach (string file in written) File.Delete(file);
+            foreach (string directory in directories.OrderByDescending(s => s.Length)) Directory.Delete(directory);
             Directory.Delete(staging);
             throw;
         }

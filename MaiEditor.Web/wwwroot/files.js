@@ -2,15 +2,16 @@ import { choose, panel, button, node, field } from './dialogs.js';
 import { unpack } from './archives.js';
 import { editor, studio } from './core.js';
 import { alphaTypes, assetKey, collectAssets } from './alpha-files.js';
+import { isToy } from './platform.js';
 
 const audio = ['.mp3','.ogg','.wav','.flac'];
 const video = ['.mp4','.m4v','.mov','.avi','.webm','.mkv'];
 const image = ['.png','.jpg','.jpeg'];
-const project = ['.txt','.maiz','.maireview'];
-const extensions = { ...alphaTypes, music: audio, background: [...image,...video], compare: ['.txt','.maiz'],
-    project: [...project,...audio,...image,...video,...alphaTypes.font], review: ['.maireview'] };
-const heads = { music: '载入音乐', background: '选择背景图片或视频', compare: '选择旧版 maidata.txt',
-    project: '打开谱面、音乐或谱面包', review: '打开审阅包', font: '选择字幕字体',
+const project = isToy ? ['.maiz'] : ['.txt','.maiz','.maireview'];
+const extensions = { ...alphaTypes, music: audio, background: [...image,...video], compare: isToy ? project : ['.txt','.maiz'],
+    project: isToy ? project : [...project,...audio,...image,...video,...alphaTypes.font], review: ['.maireview'] };
+const heads = { music: '载入音乐', background: '选择背景图片或视频', compare: isToy ? '选择 .maiz 原稿' : '选择旧版 maidata.txt',
+    project: isToy ? '打开 .maiz 谱面包' : '打开谱面、音乐或谱面包', review: '打开审阅包', font: '选择字幕字体',
     overlay: '选择叠加图片或视频', audio: '选择附加音轨', image: '选择单物件贴图' };
 const ext = name => name.slice(name.lastIndexOf('.')).toLowerCase();
 export const isUnsupported = e => ['SecurityError','NotSupportedError','TypeError'].includes(e.name);
@@ -31,9 +32,20 @@ async function handles(list) {
     }
     return entries;
 }
+const packageHint = 'Toy 仅支持打开单个 .maiz 谱面包，可在桌面版或网页版的文件菜单中导出。';
+function requirePackage(items) {
+    const item = items?.[0];
+    if (items?.length !== 1 || item.directory || item.path !== item.name || ext(item.name) !== '.maiz')
+        throw Error(packageHint);
+}
 export async function dropped(transfer) {
     const fallback = readFiles(transfer.files);
     const selections = [...transfer.items].filter(i => i.kind === 'file');
+    if (isToy) {
+        if (selections.some(s => s.webkitGetAsEntry?.()?.isDirectory)) throw Error(packageHint);
+        requirePackage(fallback);
+        return fallback;
+    }
     if (selections.length && selections.every(i => i.getAsFileSystemHandle)) {
         try {
             const list = await Promise.all(selections.map(i => i.getAsFileSystemHandle()));
@@ -49,7 +61,7 @@ async function browse(kind, directory) {
         if (directory && window.showDirectoryPicker)
             return await handles([await window.showDirectoryPicker({ mode: 'read' })]);
         if (!directory && window.showOpenFilePicker) {
-            const list = await window.showOpenFilePicker({ multiple: kind === 'project',
+            const list = await window.showOpenFilePicker({ multiple: !isToy && kind === 'project', excludeAcceptAllOption: isToy,
                 types: [{ description: heads[kind], accept: { 'application/octet-stream': accept } }] });
             return await handles(list);
         }
@@ -58,7 +70,7 @@ async function browse(kind, directory) {
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = accept.join(',');
-        input.multiple = kind === 'project';
+        input.multiple = !isToy && kind === 'project';
         if (directory) input.webkitdirectory = true;
         input.oncancel = () => resolve(null);
         input.onchange = () => resolve(readFiles(input.files));
@@ -67,6 +79,7 @@ async function browse(kind, directory) {
 }
 
 export async function pick(kind) {
+    if (isToy && (kind === 'directory' || kind === 'review')) throw Error(packageHint);
     if (kind === 'directory') return browse('project',true);
     const list = extensions[kind];
     return new Promise(resolve => {
@@ -83,7 +96,8 @@ export async function pick(kind) {
             const labels = selected.filter(v => v.name.toLowerCase().includes(query));
             results.replaceChildren();
             if (!selected.length) {
-                const text = kind === 'project' ? '选择谱面包，或同时选择谱面、音乐和背景。含 Alpha 素材时可选择项目目录。' : '请从设备上选择文件。';
+                const text = isToy && (kind === 'project' || kind === 'compare') ? packageHint :
+                    kind === 'project' ? '选择谱面包，或同时选择谱面、音乐和背景。含 Alpha 素材时可选择项目目录。' : '请从设备上选择文件。';
                 results.append(node('p', text));
             } else for (const entry of labels.slice(page*10, page*10+10)) {
                 const row = button(entry.name, () => {
@@ -104,6 +118,7 @@ export async function pick(kind) {
             try {
                 const next = await browse(kind,directory);
                 if (!next) return;
+                if (isToy && (kind === 'project' || kind === 'compare')) requirePackage(next);
                 selected = next;
                 page = 0;
                 filter.value = '';
@@ -112,13 +127,13 @@ export async function pick(kind) {
         }
         filter.oninput = () => { page = 0; render(); };
         nav.append(button('选择文件', () => load(false)));
-        if (kind === 'project') nav.append(button('项目目录', () => load(true)));
+        if (!isToy && kind === 'project') nav.append(button('项目目录', () => load(true)));
         pager.append(caption, button('上一页', () => { page = Math.max(0,page-1); render(); }),
             button('下一页', () => { if ((page+1)*10 < selected.filter(e => e.name.toLowerCase().includes(filter.value.toLowerCase())).length) page++; render(); }));
         const name = node('div');
         name.append(node('strong','文件名'), selectedName);
         body.append(filter, nav, results, pager, name, node('small', list.map(x => x.toUpperCase()).join('　')));
-        if (alphaTypes[kind]) body.append(node('small', '谱面中写入文件名。素材保存在此浏览器，不会随谱面包导出。'));
+        if (alphaTypes[kind]) body.append(node('small', '谱面中写入文件名，导出 .maiz 时可附带正在引用的素材。'));
         foot.append(button('取消', () => dialog.close()),open);
         dialog.onclose = () => resolve(null);
         render();
@@ -140,15 +155,21 @@ function findMedia(items, types, stem, referenced) {
 }
 export async function readSelection(items, kind = 'project') {
     if (!items?.length) throw Error('没有选择可用的文件');
+    if (isToy) {
+        if (kind === 'project' || kind === 'compare') requirePackage(items);
+        else if (kind !== 'music' && kind !== 'background') throw Error(packageHint);
+        else if (items.length !== 1 || !extensions[kind].includes(ext(items[0].name))) throw Error('请选择匹配的媒体文件');
+    }
     const charts = items.filter(item => project.includes(ext(item.name)));
     const chart = charts.find(x => /^maidata\.txt$/i.test(x.name)) || charts.find(x => /^majdata\.txt$/i.test(x.name))
         || (charts.length === 1 ? charts[0] : undefined);
     if (!chart && charts.length) throw Error('请选择一个谱面文件或谱面包');
     const file = await asFile(chart);
+    if (isToy && chart && (!file || ext(file.name) !== '.maiz')) throw Error(packageHint);
     if (file && ext(file.name) !== '.txt') {
         return unpack(file, kind === 'compare' ? () => false : preview =>
             choose('导入谱面包', preview.Title + '　·　难度 ' + preview.Level + '\n' +
-                preview.Items.map(it => it.Name + '　' + bytes(it.Bytes)).join('\n'),
+                preview.Items.map(it => (it.RelativePath ? 'Alpha　' + it.RelativePath : it.Name) + '　' + bytes(it.Bytes)).join('\n'),
             [['取消',null],['只导入谱面',false],['包含素材',true,'primary']]));
     }
     const result = { media: {} };
@@ -177,7 +198,11 @@ export async function readSelection(items, kind = 'project') {
     return result;
 }
 
+function requireExportName(name) {
+    if (isToy && ext(name) !== '.maiz') throw Error('Toy 仅支持导出 .maiz 谱面包');
+}
 export async function pickSave(name) {
+    requireExportName(name);
     if (!window.showSaveFilePicker) return null;
     try {
         const suffix = ext(name);
@@ -187,6 +212,7 @@ export async function pickSave(name) {
     } catch (e) { if (!isUnsupported(e)) throw e; return null; }
 }
 export async function writeOriginal(handle, blob, expected) {
+    requireExportName(handle.name);
     if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted')
         throw Error('未获得写入授权，原文件没有改动');
     if (expected) {
@@ -207,6 +233,7 @@ export async function writeOriginal(handle, blob, expected) {
     return true;
 }
 export function download(blob, name) {
+    requireExportName(name);
     const a = document.createElement('a');
     a.download = name;
     a.href = URL.createObjectURL(blob);
@@ -217,6 +244,7 @@ export function download(blob, name) {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
 }
 export async function copy(text) {
+    if (isToy) throw Error('Toy 仅支持导出 .maiz 谱面包');
     try { await navigator.clipboard.writeText(text); return true; }
     catch {
         const { body, foot, dialog } = panel('复制谱面文本');

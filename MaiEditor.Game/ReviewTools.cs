@@ -30,6 +30,17 @@ public partial class Studio
     void ReviewOptions()
     {
         List<Option> options = [];
+#if WEB
+        if (toy)
+        {
+            ShowPopup("审阅选项", [
+                new("打开谱面包", BrowseReview, ".maiz"), new("选择原稿", PickBaseline, ".maiz"),
+                new("匹配音乐", MatchReviewAudio), new("导出含审阅的谱面包", ExportPackageDialog, ".maiz"),
+                new("结束审阅", EndReview, Danger: true)
+            ], new(W - 285, NoteTracks.Bottom + 60));
+            return;
+        }
+#endif
         if (!InRoom) options.Add(new("打开审阅包", BrowseReview, ".maireview"));
         if (!ReviewReadOnly)
         {

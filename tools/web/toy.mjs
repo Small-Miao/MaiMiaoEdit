@@ -90,9 +90,9 @@ async function device(app,seed,test) {
             await evaluate(get + '.click()');
             await delay(135);
         };
-        const key = async code => {
+        const key = async (code, shift = false) => {
             for (const type of ['rawKeyDown','keyUp'])
-                await call('Input.dispatchKeyEvent',{type,code,key:code.slice(-1),modifiers:2});
+                await call('Input.dispatchKeyEvent',{type,code,key:code.slice(-1),modifiers:shift ? 10 : 2});
             await delay(125);
         };
         const menu = async share => {
@@ -203,4 +203,63 @@ await device(false,saved,async ({press,click,key,menu,evaluate,waitFor,screensho
     assert.equal(await evaluate('draftKeys().length'),1);
     assert.equal(await evaluate("data[draftKeys()[0]]"),saved[Object.keys(saved).find(k => k.startsWith('me1_d_'))]);
     console.log('第二个浏览器接续草稿、设置与设备偏移隔离、网页版分享降级及账号切换保护通过');
+});
+
+// 通过 Toy 的真实拖放、菜单快捷键与浏览器文件系统完成一次交接。
+await device(false,{},async ({click,key,evaluate,waitFor}) => {
+    const blocked = await evaluate(asyncCode(async () => {
+        const { pack, unpack } = await import('./archives.js');
+        const { readSelection, dropped } = await import('./files.js');
+        const { Projects } = await import('./projects.js');
+        const load = Projects.prototype.load;
+        Projects.prototype.load = function (...args) {
+            window.packageProjects = this;
+            return load.apply(this,args);
+        };
+        const text = '&title=ToyPack\n&inote_5=(120){4}<PVOVERLAY*(True,fx/layer.png)>1,2,E';
+        const image = new File([await (await fetch('./MaiEditor.png')).blob()], 'layer.png', {type:'image/png'});
+        const project = { text, level:5, position:250, media:{ alpha:[{path:'fx/layer.png',file:image}] } };
+        const file = await pack(project);
+        const forbidden = ['maidata.txt','old.maireview','track.wav','renamed.maiz'].map(name => new File([text],name));
+        const entry = file => ({ file, name:file.name, path:file.name });
+        const data = new DataTransfer();
+        data.items.add(file);
+        const bad = new DataTransfer();
+        bad.items.add(file);
+        bad.items.add(forbidden[0]);
+        const results = await Promise.allSettled([
+            ...forbidden.map(f => readSelection([entry(f)])),
+            readSelection([entry(forbidden[0])],'compare'), readSelection([entry(file),entry(file)]),
+            readSelection([entry(file)],'music'), dropped(bad), pack(project,true)
+        ]);
+        window.showSaveFilePicker = async ({ suggestedName }) => {
+            const root = await navigator.storage.getDirectory();
+            return window.output = await root.getFileHandle(suggestedName, { create:true });
+        };
+        window.openOutput = async () => {
+            const out = await output.getFile();
+            const saved = await unpack(out);
+            const baseline = await readSelection([entry(out)],'compare');
+            const item = saved.media.alpha[0];
+            return [out.name,saved.text === text,item.path,item.file.size === image.size,baseline.text === text,Object.keys(baseline.media)];
+        };
+        window.dispatchEvent(new DragEvent('drop',{dataTransfer:data}));
+        return results.map(result => result.status);
+    }));
+    assert.deepEqual(blocked,Array(9).fill('rejected'));
+    await waitFor('!!buttonByName("包含素材")');
+    await click('包含素材');
+    await waitFor('snapshot().title === "ToyPack" && !window.packageProjects?.busy');
+    await key('KeyS');
+    await waitFor('snapshot().message.includes("本机副本")');
+    await key('KeyS',true);
+    await waitFor('!!document.querySelector(".export[open]")');
+    assert.ok(await evaluate('document.querySelector(".export").textContent.includes("fx/layer.png")'));
+    await click('导出');
+    await waitFor('!!buttonByName("保存 .maiz")');
+    await click('保存 .maiz');
+    await waitFor('snapshot().message.includes("已写入")');
+    assert.deepEqual(await evaluate('openOutput()'),['ToyPack.maiz',true,'fx/layer.png',true,true,[]]);
+    assert.equal(await evaluate('draftKeys().length'),0);
+    console.log('Toy 拒绝散谱、单独审阅包、伪造扩展名和多文件，单包拖放、保存、附带 Alpha 导出与原稿回读通过');
 });

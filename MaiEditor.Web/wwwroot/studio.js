@@ -1,4 +1,5 @@
 import { studio, connect } from './core.js';
+import { isToy } from './platform.js';
 import { scene, paint, makeTexture, imageSize } from './canvas.js';
 import { captionWidth } from './fonts.js';
 
@@ -16,7 +17,6 @@ const canvas = document.querySelector('#studio');
 const app = document.querySelector('#app');
 const audio = new Playback(notice);
 const projects = new Projects(audio, notice);
-const isToy = !!document.querySelector('script[data-mai-toy]');
 const preferencesKey = isToy ? 'maieditor.preferences:' + new URL('.',location.href).pathname : 'maieditor.preferences';
 let form, toy;
 function notice(msg) {
@@ -64,7 +64,7 @@ async function action(name, value) {
         openText(JSON.parse(value), {
             restore: projects.raw,
             recover: raw => projects.rawChanged(raw),
-            save: () => projects.handle('save', snapshot().reviewing ? 'review' : 'current')
+            save: () => projects.handle('save', !isToy && snapshot().reviewing ? 'review' : 'current')
         });
     } else if (name === 'settings') settings(audio, value);
     else if (name === 'shortcuts') shortcuts(JSON.parse(value));
@@ -119,9 +119,8 @@ export async function start() {
         syncMedia: (...args) => audio.alpha.sync(...args) });
     let pref = '';
     try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }
-    const initialise = value => { audio.silent = studio.Initialise(value, isToy, audio.silent); };
-    try { initialise(pref); }
-    catch { initialise(''); notice('设置读取失败，已载入默认设置'); }
+    try { studio.Initialise(pref, isToy); }
+    catch { studio.Initialise('', isToy); notice('设置读取失败，已载入默认设置'); }
     new ResizeObserver(() => {
         app.style.setProperty('--scale', Math.min(canvas.clientWidth/1440, canvas.clientHeight/982));
         refresh();

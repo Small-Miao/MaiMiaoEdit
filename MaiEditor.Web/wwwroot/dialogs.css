@@ -116,4 +116,7 @@
 .browser article + div p { margin-right: auto; }
 .export section label { display: flex; align-items: center; gap: 15px; overflow-wrap: anywhere; }
 .export input { accent-color: var(--accent); width: 21px; }
+.export details { margin: 8px 0 0 36px; font-size: 14px; color: var(--muted); }
+.export details summary { cursor: pointer; color: var(--accent); padding: 6px 0; }
+.export details p { margin: 5px 0; }
 .recovery section button { display: block; text-align: left; margin-bottom: 8px; width: 100%; }

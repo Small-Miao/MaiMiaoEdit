@@ -30,13 +30,13 @@
 
 **试着移动一条字幕。** 在 Design 拖动上方的 STARLIGHT，再从右侧调整字号、动画和颜色。选中位移事件后，拖动圆盘上的十字手柄调整镜头。按空格播放，按 F5 查看演出。WebGL 2 用于噪域和屏幕滤镜，缺少支持时使用简化的 Canvas 效果。见[同帧对照](helloagents/wiki/Web.md#同帧对照)。
 
-本机开发服务器、Debug 构建和自动化回归全程静音。正常部署的 Release 版沿用个人音量设置。
+本机预览、Debug 和 Release 构建沿用个人音量设置，按 F10 切换静音。自动化浏览器单独禁用扬声器输出。
 
-使用附加音轨、叠加图片或视频、字体和物件贴图时，选择[项目目录或相应的本机文件](helloagents/wiki/Web.md#本机-alpha-素材)。附加素材仅保留在本机，交接谱面时请一并提供对应的相对路径和文件。
+使用附加音轨、叠加图片或视频、字体和物件贴图时，选择[项目目录或相应的本机文件](helloagents/wiki/Web.md#本机-alpha-素材)。按 Ctrl+Shift+E 导出 `.maiz`，勾选「Alpha 素材」并展开清单，检查各难度引用的文件。对方导入时选择「包含素材」即可恢复相对路径。
 
-打开 `maidata.txt` 时可以同时选择音轨与背景，也可以拖入项目目录、`.maiz` 或 `.maireview`。按 Ctrl+S 优先写回已授权的谱面文件。浏览器不支持写回时会保存本机副本。Review 内按 Ctrl+S 单独保存审阅包。
+在独立网页版打开 `maidata.txt` 时可以同时选择音轨与背景，也可以拖入项目目录、`.maiz` 或 `.maireview`。按 Ctrl+S 优先写回已授权的谱面文件。浏览器不支持写回时会保存本机副本。Review 内按 Ctrl+S 单独保存审阅包。
 
-Bilibili Toy 版在「Toy」菜单提供云存档与分享。设置自动同步，谱面需按项目开启。可使用 B 站昵称署名，或分享编辑器入口和预览图片。云草稿不包含媒体与审阅讨论。独立站无需 B 站账号。
+[Bilibili Toy 版](helloagents/wiki/Web.md#bilibili-toy) 只用 `.maiz` 打开和导出外部谱面。Ctrl+S 保存本机副本，Ctrl+Shift+S 或 Ctrl+Shift+E 导出谱面包。可用 B 站昵称署名、同步设置和分享预览图。云草稿按工程开启，只包含谱面和位置。生成上传 ZIP 可在仓库根目录执行 `pwsh -File tools/web/publish-toy.ps1`。
 
 ## Simai Alpha 与叠加流
 
@@ -60,7 +60,7 @@ Bilibili Toy 版在「Toy」菜单提供云存档与分享。设置自动同步�
 
 ## 谱面包、协作与审阅
 
-**用一个文件交谱**　按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> 导出 `.maiz`。按需带上音乐、背景、PV 和审阅记录。对方把文件拖入 MaiEditor 即可导入独立副本，继续编辑同一难度、查看原稿和回复批注。
+**用一个文件交谱**　按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> 导出 `.maiz`。按需带上音乐、背景、PV、Alpha 素材和审阅记录。对方把文件拖入 MaiEditor 即可导入独立副本，继续编辑同一难度、查看原稿和回复批注。
 
 <details>
 <summary><b>查看谱面包导出与接收界面</b></summary>

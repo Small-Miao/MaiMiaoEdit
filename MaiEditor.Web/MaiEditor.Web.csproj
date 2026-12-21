@@ -31,7 +31,7 @@
     <Compile Include="../MaiEditor.Game/ReviewSession.cs;../MaiEditor.Game/ReviewDiscussion.cs;../MaiEditor.Game/ReviewPage.cs;../MaiEditor.Game/ReviewTools.cs;../MaiEditor.Game/ReviewOutline.cs"
              Link="Editor/%(Filename)%(Extension)" />
     <!-- 与桌面共用文件格式、媒体检查和严格 JSON 校验。浏览器不引用 ASP.NET 或房间服务。 -->
-    <Compile Include="../MaiEditor.Collaboration/ArchiveJson.cs;../MaiEditor.Collaboration/ChartPackage.cs;../MaiEditor.Collaboration/PackageArchive.cs;../MaiEditor.Collaboration/ReviewFile.cs;../MaiEditor.Collaboration/Media.cs;../MaiEditor.Collaboration/Protocol.cs"
+    <Compile Include="../MaiEditor.Collaboration/ArchiveJson.cs;../MaiEditor.Collaboration/ChartPackage.cs;../MaiEditor.Collaboration/AlphaPackage.cs;../MaiEditor.Collaboration/PackageArchive.cs;../MaiEditor.Collaboration/ReviewFile.cs;../MaiEditor.Collaboration/Media.cs;../MaiEditor.Collaboration/Protocol.cs"
              Link="Archive/%(Filename)%(Extension)" />
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />

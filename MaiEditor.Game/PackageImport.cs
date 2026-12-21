@@ -107,9 +107,16 @@ public partial class Studio
             d.Caption(preview.Title, 30, 112, 23, bright, true).MaxWidth = 760;
             d.Caption(levels[preview.Level] + "    ·    " + Stamp(preview.Position) + "    ·    " +
                 (preview.Comments is int n ? $"含原稿与 {n} 条批注" : "无审阅记录"), 30, 153, 17, cyan, true);
-            string media = string.Join("    ·    ", preview.Items.Where(i => i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName))
-                .Select(i => i.Name + "   " + PackageSize(i.Bytes)));
-            d.Caption(media.Length > 0 ? media : "未附带音乐或背景", 30, 210, 17, bright).MaxWidth = 766;
+            var media = preview.Items.Where(i => i.RelativePath == null && i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName))
+                .Select(i => i.Name + "   " + PackageSize(i.Bytes)).ToList();
+            var alpha = preview.Items.Where(i => i.RelativePath != null).ToArray();
+            if (alpha.Length > 0)
+            {
+                media.Add($"Alpha   {alpha.Length} 个   " + PackageSize(alpha.Sum(i => i.Bytes)));
+                d.Button("素材清单", 672, 310, 130, 40, () => PackageAssetList(alpha.Select(i =>
+                    PackageSize(i.Bytes) + "    ·    " + i.RelativePath).ToArray()));
+            }
+            d.Caption(media.Count > 0 ? string.Join("    ·    ", media) : "未附带素材", 30, 210, 16, bright).MaxWidth = 766;
             d.Caption("将保存为独立项目，可从「最近项目」继续编辑。收到的压缩包保持原样。", 30, 255, 16);
             if (preview.HasMedia) d.Caption("只载入可信来源的素材。也可以跳过全部素材，保留谱面和审阅。", 30, 293, 16);
             if (UnsavedWork)
@@ -134,7 +141,7 @@ public partial class Studio
         StartDocument(next, null, 1);
         if (project.Music != null) Safe(() => ChangeTrack(project.Music));
         string folder = Path.GetDirectoryName(project.File)!;
-        LoadBackground(folder);
+        LoadBackgroundFiles(project.Background, project.Video);
         Remember();
         if (project.Review != null) AttachImportedReview(project.Review, folder);
         else Seek(project.Position);

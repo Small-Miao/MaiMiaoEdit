@@ -38,20 +38,17 @@ public partial class Studio
         Link("快捷键", 428, 108, 0xf11c, ShortcutDialog);
         Link(toy ? "云存档" : "项目目录", 540, 119, toy ? 0xf0c2 : 0xf07c,
             () => { if (toy) Signal("cloud", ""); else Discard(() => Signal("open", "directory")); }, "FF98BD");
-        Link("打开审阅", 663, 119, 0xf086, () => Discard(() => Signal("open", "review")), cyan);
+        if (toy) Link("谱面包", 663, 119, 0xf07c, () => OpenDialog(), cyan);
+        else Link("打开审阅", 663, 119, 0xf086, BrowseReview, cyan);
         Link("", 792, 44, 0xf013, OpenSettings);
         int audioX = W - 439;
-        Icon(debugMuted || cfg.Muted ? 0xf6a9 : 0xf028, audioX + 18, 43, 19, muted);
+        Icon(cfg.Muted ? 0xf6a9 : 0xf028, audioX + 18, 43, 19, muted);
         Hit(audioX - 2, 18, 41, 50, ToggleMute);
-        if (debugMuted) Label("调试期间已静音", audioX + 45, 43, 15, muted);
-        else
-        {
-            Box(audioX + 43, 40, 138, 6, "3C524A", 1, 3);
-            Box(audioX + 43, 40, 138 * cfg.Master, 6, cyan, 1, 3);
-            Dot(audioX + 43 + 138 * cfg.Master, 43, 7, bright);
-            Label($"{cfg.Master:0%}", audioX + 193, 43, 13, muted);
-            Hit(audioX + 42, 18, 141, 50, () => { cfg.Master = Math.Clamp((mouse.X - audioX - 43) / 138, 0, 1); cfg.Muted = false; Store(); });
-        }
+        Box(audioX + 43, 40, 138, 6, "3C524A", 1, 3);
+        Box(audioX + 43, 40, 138 * cfg.Master, 6, cyan, 1, 3);
+        Dot(audioX + 43 + 138 * cfg.Master, 43, 7, bright);
+        Label($"{cfg.Master:0%}", audioX + 193, 43, 13, muted);
+        Hit(audioX + 42, 18, 141, 50, () => { cfg.Master = Math.Clamp((mouse.X - audioX - 43) / 138, 0, 1); cfg.Muted = false; Store(); });
         Btn("全屏", W - 195, 22, 86, WindowModeToggle, false, 42);
         Btn("退出", W - 97, 22, 72, () => Signal("exit", ""), false, 42);
         if (hasProject) Btn("继续编辑", W - 587, 22, 132, () => welcome = null, true, 42);
@@ -79,7 +76,7 @@ public partial class Studio
             Hit(x, py, 408, 66, () => RunCommand(cmd));
         }
         MainButton(462, "新建项目", 0xf067, Cmd.New, true);
-        MainButton(541, "打开项目", 0xf07c, Cmd.Open, false);
+        MainButton(541, toy ? "打开 .maiz 谱面包" : "打开项目", 0xf07c, Cmd.Open, false);
         float rx = left + 541;
         Box(rx, top, 675, 622, "20312D", 1, 19);
         Icon(0xf1da, rx + 46, top + 49, 23, cyan);
@@ -113,8 +110,8 @@ public partial class Studio
         if (recent.Length > 4) Btn(recentOffset + 4 < recent.Length ? "下一页" : "第一页", rx + 498, top + 549, 143,
             () => recentOffset = recentOffset + 4 < recent.Length ? recentOffset + 4 : 0, false, 46);
         Box(0, H - 75, W, 1, "35514A");
-        Label(Caption("打开项目或拖入 .maiz", Cmd.Open), 42, H - 38, 15, muted);
-        if (!debugMuted) Label(Caption("静音", Cmd.Mute), 362, H - 38, 15, muted);
+        Label(Caption(toy ? "打开或拖入单个 .maiz" : "打开项目或拖入 .maiz", Cmd.Open), 42, H - 38, 15, muted);
+        Label(Caption("静音", Cmd.Mute), 362, H - 38, 15, muted);
         Label(Caption("切换全屏", Cmd.Window), 590, H - 38, 15, muted);
         Link("第三方致谢", 846, 162, 0xf004, () => Signal("credits", ""), muted, H - 60);
         if (hasRecovery) Btn("恢复上次编辑", W - 230, H - 60, 192, Recover, false, 44);

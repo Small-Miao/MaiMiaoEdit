@@ -243,7 +243,11 @@ public partial class Studio
             }
         }
         Btn(Caption("新建", Cmd.New), 717, 710, 201, NewDoc);
+#if WEB
+        Btn(toy ? "导出 .maiz 谱面包" : "另存为", 930, 710, 218, () => SaveDialog(true));
+#else
         Btn(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为", 930, 710, 218, () => SaveDialog(true));
+#endif
         Btn(Caption("恢复副本", Cmd.Recover), 1160, 710, 230, Recover);
     }
     void SyncTempo(int id)

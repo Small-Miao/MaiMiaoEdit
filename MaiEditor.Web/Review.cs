@@ -24,7 +24,7 @@ public partial class Studio
         reviewEnd = Math.Max(state.Previous.End, state.Threads.Select(m => m.Time).DefaultIfEmpty().Max());
         BuildSounds();
     }
-    void BrowseReview() => Discard(() => Signal("open", "review"));
+    void BrowseReview() => Discard(() => Signal("open", toy ? "project" : "review"));
     void PickBaseline() => Signal("compare", "");
     void MatchReviewAudio() => OpenDialog(1);
     ReviewData? CurrentReview() => review == null ? null : new(review.Baseline, doc.Text, [.. review.Marks], doc.Level, Time);

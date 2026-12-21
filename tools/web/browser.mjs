@@ -3,11 +3,10 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createReadStream, existsSync } from 'node:fs';
-import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve, sep, extname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
-import { debugEntry } from './entry.mjs';
 
 const types = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
     '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav', '.ttf': 'font/ttf' };
@@ -22,7 +21,7 @@ export async function withBrowser(directory, prefix, run, testEntry) {
             const file = resolve(base, path.substring(prefix.length) || 'index.html');
             if (!file.startsWith(base + sep) || !(await stat(file)).isFile()) throw new Error();
             res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
-            if (file === join(base, 'index.html')) res.end(debugEntry(testEntry ?? await readFile(file, 'utf8')));
+            if (testEntry && file === join(base, 'index.html')) res.end(testEntry);
             else createReadStream(file).pipe(res);
         } catch {
             misses.push(req.url);

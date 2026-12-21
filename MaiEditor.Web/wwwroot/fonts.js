@@ -1,8 +1,10 @@
+import { assetPath } from './platform.js';
+
 // 桌面端使用的原始 BMFont 3 字库。每个字只取实际使用的字页，画布缓存按像素预算回收。
 const pages = new Map(), labels = new Map();
 let pixels = 0;
 async function font(name) {
-    const response = await fetch('./Fonts/' + name + '.bin');
+    const response = await fetch(assetPath('./Fonts/' + name + '.bin'));
     if (!response.ok) throw Error('无法加载字体 ' + name);
     const b = new DataView(await response.arrayBuffer());
     if (b.getUint32(0) !== 0x424d4603) throw Error('不支持的位图字体 ' + name);

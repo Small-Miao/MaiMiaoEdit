@@ -6,7 +6,7 @@ namespace MaiEditor.Collaboration;
 // 仅接受本程序生成的小目录 ZIP。先检查尾记录，再允许框架分配条目对象。
 internal static class PackageArchive
 {
-    public static ZipArchive Open(Stream file, long maxBytes, int maxEntries)
+    public static ZipArchive Open(Stream file, long maxBytes, int maxEntries, int maxDirectoryBytes = 4096)
     {
         try
         {
@@ -21,7 +21,7 @@ internal static class PackageArchive
             if (BinaryPrimitives.ReadUInt32LittleEndian(end) != 0x06054b50 ||
                 BinaryPrimitives.ReadUInt32LittleEndian(end[4..]) != 0 ||
                 BinaryPrimitives.ReadUInt16LittleEndian(end[8..]) != count || count < 1 || count > maxEntries ||
-                size > 4096 || (long)start + size != file.Length - 22 || end[20] != 0 || end[21] != 0)
+                size > maxDirectoryBytes || (long)start + size != file.Length - 22 || end[20] != 0 || end[21] != 0)
                 throw new FormatException("压缩包目录错误或格式不受支持");
             file.Position = 0;
             var archive = new ZipArchive(file, ZipArchiveMode.Read);

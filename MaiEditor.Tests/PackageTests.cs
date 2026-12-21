@@ -130,6 +130,54 @@ internal static class PackageTests
             var small = ChartPackage.Inspect(path);
             check(small is { HasMedia: false, Comments: null, Items.Length: 1 } &&
                 File.ReadAllText(ChartPackage.Import(path, imports, small.Digest, false).File) == now, "仅谱面包完整保留自定义字段");
+
+            string alphaText = "&title=交接\n&inote_4=(120){4}<AUDIO*(True,音频/bass.wav)>1,E\n" +
+                "&inote_5=(120){4}<TEXT*(\"STAR\",4,0,-0.4,34,fonts/star.ttf,1,Fade,0.1,FFBBEE,Center)>" +
+                "<PVOVERLAY*(True,fx/layer.png)>1~[head.png]-5~[rail.png][4:1],<PVOVERLAY*(True,fx/cut.mp4)>2,E";
+            string font = Dir("字幕.ttf");
+            byte[] header = new byte[28];
+            header[1] = header[5] = 1;
+            File.WriteAllBytes(font, header);
+            PackageAsset[] extra = [new("音频/bass.wav", music), new("fx/layer.png", bg), new("fx/cut.mp4", pv),
+                new("fonts/star.ttf", font), new("head.png", bg), new("rail.png", bg)];
+            string package = Dir("扩展谱面.maiz");
+            var rich = new ChartPackage(alphaText, 5, 245, new(alphaText, alphaText, [], 5, 245), music, bg, pv, extra);
+            rich.Write(package);
+            var details = ChartPackage.Inspect(package);
+            check(details.Items.Count(i => i.RelativePath != null) == extra.Length, "所有难度的媒体、字体与贴图共同入包");
+            using (var zip = ZipFile.OpenRead(package))
+            {
+                using var manifest = JsonDocument.Parse(zip.GetEntry("manifest.json")!.Open());
+                check(manifest.RootElement.GetProperty("Version").GetInt32() == 2 &&
+                    zip.Entries.All(e => e.Name == e.FullName) && !manifest.RootElement.ToString().Contains(temp.Name),
+                    "扩展清单只记录谱面相对路径，ZIP 保持平面布局");
+            }
+            var loaded = ChartPackage.Import(package, imports, details.Digest, true);
+            check(loaded.Alpha.Length == extra.Length && loaded.Alpha.Zip(extra).All(pair =>
+                pair.First.RelativePath == pair.Second.RelativePath &&
+                File.ReadAllBytes(pair.First.Source).SequenceEqual(File.ReadAllBytes(pair.Second.Source))) &&
+                loaded.Background != null && loaded.Video != null && loaded.Review?.Before == alphaText,
+                "恢复子目录中的附件且不覆盖主素材或审阅");
+            var noAssets = ChartPackage.Import(package, imports, details.Digest, false);
+            check(noAssets.Alpha.Length == 0 && noAssets.Video == null && noAssets.Music == null && noAssets.Background == null &&
+                noAssets.Review != null, "可跳过整组主素材及 Alpha 素材");
+            foreach (var unsafePath in new[] { "../a.png", "fx/../a.png", "C:/a.png", "/a.png", @"\\host\dir\a.png",
+                "a./b.png", "AUX.png", "x/Lpt1.png", "a.bmp", "fonts/test.ttf:abc" })
+                check(AlphaPackage.Normalize(unsafePath) == null, "拒绝不安全路径 " + unsafePath);
+            Refuse(() => (rich with { Alpha = [new("unused.png", bg)] }).Write(Dir("未引用.maiz")), "拒绝未引用的附件");
+            Refuse(() => (rich with { Alpha = [new("head.png", bg), new("HEAD.PNG", bg)] }).Write(Dir("重名.maiz")), "拒绝重名附件");
+            Refuse(() => (rich with { Alpha = [new("fonts/star.ttf", bg)] }).Write(Dir("伪字体.maiz")), "拒绝伪装的字体");
+            var shared = new ChartPackage(alphaText.Replace("fx/layer.png", "bg.png"), 5, 0,
+                Background: bg, Alpha: [new("bg.png", bg)]);
+            shared.Write(Dir("共用.maiz"));
+            check(ChartPackage.Inspect(Dir("共用.maiz")).Items.Length == 2, "主背景和叠加画面共用同一文件时保留一份");
+            using (var zip = ZipFile.Open(package, ZipArchiveMode.Update))
+            {
+                using var entry = zip.Entries.First(e => e.Name.StartsWith("alpha-")).Open();
+                entry.Position = 17;
+                entry.WriteByte(33);
+            }
+            Refuse(() => ChartPackage.Import(package, imports, details.Digest, true), "拒绝被修改的子目录素材");
         }
         finally { temp.Delete(true); }
     }

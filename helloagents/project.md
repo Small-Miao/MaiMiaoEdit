@@ -8,9 +8,9 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 ## 使用
 
-- [网页版](wiki/Web.md) 在本机运行 WebAssembly。起始页的「Alpha 示例」可试听并直接编辑 Design 事件。附加素材随浏览器工作副本恢复，交接项目时另行提供素材文件。
+- [网页版](wiki/Web.md) 在本机运行 WebAssembly。起始页的「Alpha 示例」可试听并直接编辑 Design 事件。附加素材随本机副本恢复。Bilibili Toy 版只用 `.maiz` 交换外部谱面。
 - 桌面版支持 [Simai Alpha](wiki/Simai-Alpha.md)。Compose 编辑物件，Design 编排字幕、滤镜与显示状态，Timing 管理谱面事件。按 Shift 多选事件，拖动片段或右键操作。拖动提示可在设置中选择拍数或时间码。
-- Windows 版可用 Ctrl+Shift+E 导出 .maiz，拖入窗口打开。可携带自选 BGM、背景、PV 与审阅。Review 提供逐项对照、单处还原、侧栏讨论与 .maireview 交接。
+- Windows 和 Web 版可用 Ctrl+Shift+E 导出 .maiz，拖入窗口打开。可携带自选 BGM、背景、PV、Alpha 素材与审阅。桌面和独立网页版的 Review 提供逐项对照、单处还原、侧栏讨论与 .maireview 交接。
 - 从协作面板创建 Windows 局域网房间，起始页可申请加入。F8 展开底部聊天。参见[协作与审阅](wiki/协作与审阅.md)。
 - 全高设置抽屉支持搜索、分类定位、滚动和右侧流速预览。「操作与快捷键」可以调整默认启用的 osu! 光标或切回系统光标。
 

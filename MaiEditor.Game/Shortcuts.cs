@@ -209,6 +209,9 @@ public partial class Studio
             }
             if (!full)
             {
+#if WEB
+                if (toy && cmd == Cmd.SaveAs) { ExportPackageDialog(); return; }
+#endif
                 if (cmd is Cmd.Save or Cmd.SaveAs) { SaveReviewDialog(); return; }
                 if (cmd is Cmd.PreviousChange or Cmd.NextChange) { ReviewStep(cmd == Cmd.NextChange ? 1 : -1); return; }
                 if (cmd == Cmd.Panels) return;

@@ -12,6 +12,7 @@ public partial class Studio
 
     int serial, project;
     bool toy, canProfile, canShare, hasRecovery, hasProject;
+    internal static bool PackageOnly => Instance.toy;
     [JSExport]
     public static void ToyCapabilities(bool profile, bool share)
     {
@@ -46,14 +47,12 @@ public partial class Studio
     [JSExport]
     public static void Notice(string text) => Instance.Msg(text);
     [JSExport]
-    public static bool Initialise(string preferences, bool hasToy, bool preview)
+    public static void Initialise(string preferences, bool hasToy)
     {
         var app = Instance;
-        app.ConfigureDebugAudio(preview);
         app.toy = hasToy;
         app.Reload();
         Preferences(preferences);
-        return app.debugMuted;
     }
     [JSExport]
     public static void Preferences(string value)
@@ -186,9 +185,13 @@ public partial class Studio
         if (type == 0) Discard(() => Signal("open", "project"));
         else Signal("open", type == 1 ? "music" : "background");
     }
-    void SaveDialog(bool copy = false) => Signal("save", copy ? "as" : Reviewing ? "review" : "current");
+    void SaveDialog(bool copy = false)
+    {
+        if (toy) Signal("save", copy ? "package" : "current");
+        else Signal("save", copy ? "as" : Reviewing ? "review" : "current");
+    }
     void ExportPackageDialog() => Signal("save", "package");
-    void SaveReviewDialog() => Signal("save", "review");
+    void SaveReviewDialog() => Signal("save", toy ? "current" : "review");
     void Recover() => Discard(() => Signal("restore", ""));
     void WindowModeToggle() => Signal("fullscreen", "");
     void ShowEditor() => ShowEditorAt(focus?.Position ?? 0);
@@ -207,7 +210,13 @@ public partial class Studio
         });
     }
     void ShortcutDialog() => Signal("shortcuts", JsonSerializer.Serialize(commands.Where(c => c.Id != Cmd.Chat)
-        .Select(c => new ShortcutItem(c.Id.ToString(), c.Name, c.Default)).ToArray(), WebJson.Default.ShortcutItemArray));
+        .Select(c => new ShortcutItem(c.Id.ToString(), toy ? c.Id switch
+        {
+            Cmd.Open => "打开 .maiz 谱面包",
+            Cmd.Save => "保存本机副本",
+            Cmd.SaveAs or Cmd.ExportPackage => "导出 .maiz 谱面包",
+            _ => c.Name
+        } : c.Name, c.Default)).ToArray(), WebJson.Default.ShortcutItemArray));
     void OpenSettings() => Signal("settings", GetPreferences());
     void OpenExample() => OpenExample(false);
     void OpenExample(bool alpha) => Discard(() =>

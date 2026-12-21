@@ -1,4 +1,10 @@
 import { dotnet } from './_framework/dotnet.js';
+import { assetPath, toyPackage } from './platform.js';
+
+if (toyPackage) dotnet.withResourceLoader((_type, _name, uri) => {
+    const path = assetPath(uri);
+    return path === uri ? undefined : path;
+});
 
 const runtime = await dotnet.create();
 const { MaiEditor } = await runtime.getAssemblyExports('MaiEditor.Web.dll');
