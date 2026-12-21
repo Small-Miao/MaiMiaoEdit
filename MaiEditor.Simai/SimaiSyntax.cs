@@ -58,7 +58,7 @@ public sealed class SimaiSyntax
     {
         while (--at >= 0)
         {
-            if (text[at] is '\n' or ',' or '}' or ')' or '>') return true;
+            if (text[at] is '\n' or ',' or '，' or '}' or ')' or '>') return true;
             if (!char.IsWhiteSpace(text[at]) && kinds[at] != SimaiKind.Comment) return false;
         }
         return true;
@@ -95,7 +95,7 @@ public sealed class SimaiSyntax
             case '(' or '{':
                 char terminator = ch == '(' ? ')' : '}';
                 int j = i + 1;
-                while (j < text.Length && text[j] != terminator && text[j] is not ('\n' or ',' or '|')) j++;
+                while (j < text.Length && text[j] != terminator && text[j] is not ('\n' or ',' or '，' or '|')) j++;
                 Mark(j < text.Length && text[j] == terminator ? j + 1 : j, SimaiKind.Beat);
                 return;
             case '~' when next == '[':

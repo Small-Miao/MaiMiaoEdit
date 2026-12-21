@@ -49,7 +49,7 @@ export async function unpack(file, chooseMedia) {
         }
         // 引用 track、bg 或 pv 本身时，归档只存一份。旧版谱面包也可以复用这些文件。
         if (include && packageFile && Object.keys(project.media).length) {
-            const referenced = new Set(studio.AlphaAssetNames(project.text).map(assetKey).filter(Boolean));
+            const referenced = new Set((project.references ?? studio.AlphaAssetNames(project.text)).map(assetKey).filter(Boolean));
             for (const file of Object.values(project.media)) {
                 if (!referenced.has(assetKey(file.name))) continue;
                 try { alpha = appendAsset(alpha, file.name, file); }
@@ -57,6 +57,7 @@ export async function unpack(file, chooseMedia) {
             }
         }
         if (alpha.length) project.media.alpha = alpha;
+        delete project.references;
         return project;
     } finally {
         editor.EndTransfer(id);

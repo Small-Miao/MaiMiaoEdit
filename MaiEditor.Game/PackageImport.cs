@@ -1,6 +1,5 @@
 #if !ANDROID
 using System.Threading;
-using System.Threading.Tasks;
 using MaiEditor.Collaboration;
 using osu.Framework.Platform;
 
@@ -66,25 +65,23 @@ public partial class Studio
             if (value >= 0) info.Text = $"正在处理素材    ·    {value}%";
         };
         d.Status.Text = "按 Esc 取消";
-        _ = Task.Run(() => work(cancel.Token, p => Volatile.Write(ref percent, (int)(p * 100))))
-            .ContinueWith(task => Scheduler.Add(() =>
+        RunFileTask(() => work(cancel.Token, p => Volatile.Write(ref percent, (int)(p * 100))), (value, error) =>
+        {
+            d.Closed -= cancel.Cancel;
+            cancel.Dispose();
+            if (!d.Current) return;
+            d.RefreshPanel = null;
+            if (error != null)
             {
-                d.Closed -= cancel.Cancel;
-                cancel.Dispose();
-                var error = task.Exception?.GetBaseException();
-                if (!d.Current) return;
-                d.RefreshPanel = null;
-                if (!task.IsCompletedSuccessfully)
-                {
-                    d.Status.Text = "";
-                    info.Text = error is FormatException or IOException or UnauthorizedAccessException
-                        ? error.Message : "无法处理谱面包，请确认文件完整且版本兼容";
-                    info.MaxWidth = 624;
-                    return;
-                }
-                d.Close();
-                Safe(() => finish(task.Result));
-            }), TaskScheduler.Default);
+                d.Status.Text = "";
+                info.Text = error is FormatException or IOException or UnauthorizedAccessException
+                    ? error.Message : "无法处理谱面包，请确认文件完整且版本兼容";
+                info.MaxWidth = 624;
+                return;
+            }
+            d.Close();
+            Safe(() => finish(value));
+        });
     }
 
     void OpenChartPackage(string path)
@@ -95,7 +92,7 @@ public partial class Studio
         DocumentTask("打开谱面包", () => ChartPackage.Inspect(path), preview =>
         {
             void Import(bool media) => PackageJob("导入谱面包",
-                (token, progress) => ChartPackage.Import(path, importRoot, preview.Digest, media, token, progress),
+                (token, progress) => ChartPackage.Import(path, importRoot, preview.Digest, media, token, progress, preview),
                 LoadImport);
 
             if (!preview.HasMedia && !UnsavedWork)

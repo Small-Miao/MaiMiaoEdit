@@ -13,13 +13,16 @@ public partial class Studio
     [JSImport("makeTexture", "studio")]
     private static partial void MakeTexture(string key, int width, int height, string instructions);
 
+    [JSImport("summaryTexture", "studio")]
+    private static partial void SetSummaryTexture(string[] pixels);
+
     [JSImport("imageSize", "studio")]
     private static partial int ImageSize(string path);
 
     enum Primitive
     {
         Image, Rect, Line, Dot, Arc, Text, Wave, Media, Gradient, Icon, Clip, EndClip, NoiseWarning, NoiseActive,
-        Transform, Dim, Subtitle, BeginFilters, EndFilters
+        Transform, Dim, Subtitle, BeginFilters, EndFilters, Metronome
     }
     enum Axes { None }
     sealed record Texture(string Name, float Width, float Height, float Left = 0, float Top = 0)

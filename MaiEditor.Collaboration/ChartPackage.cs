@@ -9,6 +9,7 @@ public sealed record PackageItem(string Name, long Bytes, string Sha256, string?
 
 public sealed record PackagePreview(string Title, int Level, double Position, int? Comments, PackageItem[] Items, string Digest)
 {
+    internal PackageChart? Validation { get; init; }
     public bool HasMedia => Items.Any(i => i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName));
 }
 
@@ -29,6 +30,8 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
     const string manifestName = "manifest.json";
     const int mib = 1024 * 1024;
     const int maxReview = 17 * mib;
+    internal PackageChart? ImportedSource { get; init; }
+    public const int MaxChartBytes = 8 * mib;
     const int maxManifest = 2 * mib;
     public const long MaxArchiveBytes = 1364L * mib;
     static readonly UTF8Encoding utf8 = new(false, true);
@@ -36,7 +39,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
 
     static long Limit(string name) => name switch
     {
-        ChartName => mib,
+        ChartName => MaxChartBytes,
         ReviewName => maxReview,
         "track.ogg" or "track.mp3" or "track.wav" or "track.flac" => MediaInfo.MaxBytes(MediaSlot.Music),
         "bg.png" or "bg.jpg" or "bg.jpeg" => MediaInfo.MaxBytes(MediaSlot.Background),
@@ -83,23 +86,8 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         token.ThrowIfCancellationRequested();
         CheckPosition(Level, Position);
         if (Review != null) CheckReview(Text, Level, Position, Review);
-        string exported = Text;
-        if (Text.Contains("{#", StringComparison.Ordinal))
-        {
-            ReviewData.ValidateChart(Text);
-            string candidate = new Document(Text).ExportText();
-            if (candidate != Text)
-            {
-                // 细分展开后若超出谱面包对格数或时长的限制，仍可分享已校验的原谱。
-                try
-                {
-                    ReviewData.ValidateChart(candidate);
-                    exported = candidate;
-                }
-                catch (FormatException) { exported = Text; }
-            }
-        }
-        else if (Review == null) ReviewData.ValidateChart(Text);
+        var validated = PackageChart.Prepare(Text, ImportedSource);
+        string exported = validated.Text;
         byte[] chart = utf8.GetBytes(exported);
         byte[]? review = Review == null ? null : ReviewFile.WithoutMusic(Review with { After = exported });
         var assets = new List<(string Name, string Source, long Bytes, string? RelativePath)>();
@@ -110,6 +98,12 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             var name = key + input.Extension.ToLowerInvariant();
             if (!input.Exists || input.Length < 12 || input.Length > Limit(name))
                 throw new FormatException("所选素材不可读或大小超限，请重新选择");
+            if (key == "bg")
+            {
+                // 有些曲包把 PNG 命名为 bg.jpg。只修正包内主背景名，不改变字节和原文件。
+                string type = MediaInfo.BackgroundExtension(source);
+                if (type == ".png" || name == "bg.png") name = key + type;
+            }
             assets.Add((name, source, input.Length, null));
         }
         Include("track", Music);
@@ -119,7 +113,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         if (Alpha is { Count: > 0 })
         {
             if (Alpha.Count > AlphaPackage.MaxFiles) throw new FormatException("Alpha 素材数量超过 256 个");
-            var references = AlphaPackage.Paths(exported);
+            var references = AlphaPackage.Paths(validated.References);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             long bytes = 0;
             foreach (var asset in Alpha)
@@ -173,7 +167,8 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                 foreach (var asset in assets)
                 {
                     using var input = File.OpenRead(asset.Source);
-                    AlphaPackage.CheckHeader(input, Path.GetExtension(asset.Name), asset.Bytes);
+                    try { AlphaPackage.CheckHeader(input, Path.GetExtension(asset.Name), asset.Bytes); }
+                    catch (FormatException e) { throw new FormatException($"{asset.RelativePath ?? asset.Name} 的{e.Message}", e); }
                     using var output = zip.CreateEntry(asset.Name, CompressionLevel.NoCompression).Open();
                     string digest = Copy(input, output, asset.Bytes, token, Advance);
                     items.Add(new(asset.Name, asset.Bytes, digest, asset.RelativePath));
@@ -211,7 +206,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
 
     sealed record Contents(PackagePreview Preview, byte[] Chart, byte[]? Sidecar, ReviewData? Review);
 
-    static Contents Read(ZipArchive zip)
+    static Contents Read(ZipArchive zip, PackagePreview? inspected = null)
     {
         var entry = zip.GetEntry(manifestName) ?? throw new FormatException("缺少谱面包清单");
         var bytes = PackageArchive.Read(entry, maxManifest);
@@ -238,7 +233,8 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                     i.Bytes > AlphaPackage.Limit(Path.GetExtension(path)) || (alphaBytes += i.Bytes) > AlphaPackage.MaxBytes)
                     throw new FormatException("Alpha 素材名称、路径或大小不正确");
             }
-            else if (i.Bytes > Limit(i.Name)) throw new FormatException("谱面包项目大小超限");
+            else if (i.Bytes > Limit(i.Name))
+                throw new FormatException(i.Name == ChartName ? "谱面正文超过 8 MiB" : "谱面包项目大小超限");
         }
         if (meta.Version == 2 && alphaCount == 0) throw new FormatException("扩展谱面包缺少 Alpha 素材");
         CheckDestinations(meta.Items.Select(i => i.RelativePath ?? i.Name));
@@ -261,15 +257,19 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             review = record.Data;
             CheckReview(text, meta.Level, meta.Position, review);
         }
-        else ReviewData.ValidateChart(text);
+        // 仍逐次核验清单和文件摘要。仅在校验后的全文完全相等时复用解析结果。
+        var validated = inspected?.Validation;
+        if (validated?.Text != text)
+            validated = review == null ? PackageChart.Check(text, selectedLevel: OperatingSystem.IsBrowser() ? meta.Level : 0) : null;
         if (alphaCount > 0)
         {
-            var references = AlphaPackage.Paths(text);
+            var references = AlphaPackage.Paths(validated?.References ?? AlphaPackage.References(text));
             if (meta.Items.Any(i => i.RelativePath != null && !references.Contains(i.RelativePath)))
                 throw new FormatException("谱面包包含未被谱面引用的 Alpha 素材");
         }
         var title = new Document(text).Get("title", "Untitled");
-        var preview = new PackagePreview(title, meta.Level, meta.Position, review?.Marks.Length, meta.Items, Hash(bytes));
+        var preview = new PackagePreview(title, meta.Level, meta.Position, review?.Marks.Length, meta.Items, Hash(bytes))
+            { Validation = validated };
         return new(preview, chart, sidecar, review);
     }
 
@@ -281,11 +281,11 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
 
     // 重新读取并核对用户见过的清单。所有写入都在独立目录，完成前不替换当前项目。
     public static ImportedChart Import(string path, string root, string expectedDigest, bool withMedia,
-        CancellationToken token = default, Action<double>? progress = null)
+        CancellationToken token = default, Action<double>? progress = null, PackagePreview? inspected = null)
     {
         token.ThrowIfCancellationRequested();
         using var zip = Open(path);
-        var contents = Read(zip);
+        var contents = Read(zip, inspected);
         var preview = contents.Preview;
         if (preview.Digest != expectedDigest) throw new FormatException("谱面包已变化，请重新打开");
         root = Path.GetFullPath(root);

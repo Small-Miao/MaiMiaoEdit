@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Text.Json;
 
@@ -39,6 +38,8 @@ public partial class Studio
     {
         var a = Instance;
         a.audioFile = music;
+        a.audioRevision++;
+        a.ResetTiming();
         a.audioLength = ms;
         a.imagePath = still == "" ? null : still;
         a.moviePath = clip == "" ? null : clip;
@@ -53,6 +54,8 @@ public partial class Studio
         var origin = reviewSoundMap == null ? doc : new Document(review!.Baseline);
         int.TryParse(origin.Get("clock_count"), out var count);
         var events = SoundSchedule.Build(reviewSoundMap ?? EditMap, count);
+        chartClocks = events.Where(e => e.Name == "clock").Select(e => e.Time).ToArray();
+        previousPlaybackTime = Time - cfg.GlobalOffset;
         Signal("cues", JsonSerializer.Serialize(new PlaybackCues(events, Duration, cfg.GlobalOffset), WebJson.Default.PlaybackCues));
     }
     void Sound(string name, double until = 0) => Signal("sound", JsonSerializer.Serialize(new SampleRequest(name, until), WebJson.Default.SampleRequest));
@@ -60,11 +63,13 @@ public partial class Studio
     {
         track.IsRunning = !Playing;
         if (Playing && Time >= Duration - 1) Seek(0);
+        previousPlaybackTime = Time - cfg.GlobalOffset - .01;
         Signal("playing", Playing ? "1" : "0");
     }
     void Seek(double time)
     {
         Time = Math.Clamp(time, 0, Duration);
+        previousPlaybackTime = Time - cfg.GlobalOffset - .01;
         Signal("seek", Number(Time));
     }
     void SetRate(double value)
@@ -84,86 +89,39 @@ public partial class Studio
         zoomClock = Clock.CurrentTime;
     }
 
-    double lastBeat = double.NaN;
+    int audioRevision;
+    double previousPlaybackTime = double.NaN, lastTick = double.NegativeInfinity;
+    double[] chartClocks = [];
+
     void TickAudio()
     {
+        if (page == 2 && rate != 1) SetRate(1);
         zoom = targetZoom + (startZoom - targetZoom) * Math.Pow(Math.Max(0, 1 - (Clock.CurrentTime - zoomClock) / 200), 5);
-        if (!Playing) { alphaStopAt = -1; lastBeat = double.NaN; return; }
+        if (!Playing) { alphaStopAt = -1; previousPlaybackTime = double.NaN; return; }
         if (alphaStopAt >= 0 && Time >= alphaStopAt)
         {
             Toggle();
             Seek(alphaStopAt);
             alphaStopAt = -1;
+            return;
         }
-        if (snippetEnd < 0 && loopA >= 0 && loopB > loopA && Time >= loopB) Seek(loopA);
-        if (page == 2 && !full)
+        bool loop = snippetEnd < 0 && alphaStopAt < 0 && loopA >= 0 && loopB > loopA && Time >= loopB;
+        double now = (loop ? loopB - .001 : Time) - cfg.GlobalOffset;
+        double previous = double.IsNaN(previousPlaybackTime) ? now - .01 : previousPlaybackTime;
+        if (page == 2 && !full && now > previous)
         {
-            double now = Time - cfg.GlobalOffset;
             var point = chart.At(now);
             var signature = BeatGrid.MeterAt(chart, point, now, meter);
-            int div = fastMetronome ? divisor % 3 == 0 ? 3 : divisor % 2 == 0 ? 2 : 1 : 1;
-            double beat = signature.Unit(point.Beat) / div;
+            double beat = signature.Unit(point.Beat) / MetroDivisor;
             double tick = Math.Floor((now - signature.Origin) / beat);
-            if (beat >= 10 && lastBeat != tick) Sound("clock");
-            lastBeat = tick;
+            if (beat >= 10 && tick != Math.Floor((previous - signature.Origin) / beat) &&
+                !chartClocks.Any(t => t > previous && t <= now && t >= now - 250))
+            {
+                lastTick = Clock.CurrentTime;
+                Sound(tick % ((long)signature.Numerator * MetroDivisor) == 0 ? "clock-downbeat" : "clock");
+            }
         }
-    }
-
-    sealed class TapControl
-    {
-        public bool Down;
-        public void Press(KeyDownEvent e) { Down = true; Instance.Tap(); }
-        public void Release(KeyUpEvent e) => Down = false;
-    }
-    readonly TapControl tapButton = new();
-    readonly List<double> taps = [];
-    void Tap()
-    {
-        if (taps.Count > 0 && Clock.CurrentTime - taps[^1] > 1800) taps.Clear();
-        taps.Add(Clock.CurrentTime);
-        if (taps.Count > 32) taps.RemoveAt(0);
-        if (taps.Count < 8) { Msg($"继续打拍  {taps.Count} / 8"); return; }
-        var seconds = (taps[^1] - taps[4]) / (taps.Count - 5);
-        SetTempo(Math.Clamp(Math.Round(60000 / Math.Max(1, seconds) / (Playing ? rate : 1)), 1, 1000), 0);
-    }
-    void AnalyzeBpm() => Signal("bpm", "");
-    [JSExport]
-    public static void Estimate(byte[] audio)
-    {
-        var bpm = BpmAnalyzer.Estimate(MemoryMarshal.Cast<byte, BpmAnalyzer.Frame>(audio));
-        if (bpm is not { } estimate) { Instance.Msg("没有检测到稳定节拍，请使用打拍"); return; }
-        Instance.Confirm("分析 BPM", $"检测结果  {estimate:0.##} BPM    ·    应用到当前控制点？", "应用",
-            () => Instance.SetTempo(estimate, 0));
-    }
-
-    void DrawTiming()
-    {
-        float y = extraY / 2;
-        float x = W - 477;
-        double ratio = (Time - Point.Time) / Point.Beat;
-        float tx = x + 45, ty = y + 304;
-        float angle = (float)(Math.Sin(ratio * Math.PI) * .42);
-        var p = new Vector2(tx, ty);
-        var direction = new Vector2(MathF.Sin(angle), -MathF.Cos(angle));
-        Line(p, p + direction * 97, 3, cyan);
-        Dot(tx, ty, 5, muted);
-        Dot(tx + direction.X * 54, ty + direction.Y * 54, 7, cyan);
-        Label(Number(Math.Round(Point.Bpm, 2)), tx, ty + 17, 13, bright, true, true);
-        for (int i = 0; i < 8; i++)
-        {
-            float rowY = y + 188 + 22 * i;
-            long nearest = (long)Math.Round(ratio);
-            var t = Point.Time + (nearest + i - 4) * Point.Beat;
-            if (i == 4) Box(W - 367, rowY, 344, 22, muted, .25f);
-            Add(Primitive.Wave, W - 367, rowY, 344, 22, cyan, 1).Value = (float)t;
-            pool[used - 1].Detail = (float)Point.Beat;
-            Label((nearest + i - 3).ToString(), W - 363, rowY + 11, 12);
-        }
-        tx = W - 252;
-        ty = y + 534;
-        Ring(tx, ty, 68, muted, 72, tapButton.Down ? .9f : .26f);
-        Label("Tap", tx, ty - 11, 23, muted, true, true);
-        Label("the beat!", tx, ty + 14, 15, muted, false, true);
-        Hit(tx - 68, ty - 68, 136, 136, Tap);
+        previousPlaybackTime = now;
+        if (loop) Seek(loopA);
     }
 }

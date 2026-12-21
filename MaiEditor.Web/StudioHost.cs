@@ -70,14 +70,19 @@ public partial class Studio
         next.CursorSize = Math.Clamp(next.CursorSize, .4f, 1.6f);
         next.Language = Math.Clamp(next.Language, 0, 2);
         next.HoverDelay = Math.Clamp(next.HoverDelay, 0, 2000);
+        next.PerformanceMonitor = Math.Clamp(next.PerformanceMonitor, 0, 2);
+        // 更新监视器或显示设置时保留正在播放的音效及其调度位置。
+        bool offsetChanged = app.cfg.GlobalOffset != next.GlobalOffset;
         app.cfg = next;
-        app.BuildSounds();
+        if (offsetChanged) app.BuildSounds();
         Signal("preferences", JsonSerializer.Serialize(next, WebJson.Default.Settings));
     }
     [JSExport]
     public static string DefaultPreferences() => JsonSerializer.Serialize(new Settings(), WebJson.Default.Settings);
     [JSExport]
     public static string GetPreferences() => JsonSerializer.Serialize(Instance.cfg, WebJson.Default.Settings);
+    [JSExport]
+    public static double ManagedBytes() => GC.GetTotalMemory(false);
     [JSExport]
     public static void SetRecent(string json, bool recoveryFound)
     {
@@ -86,12 +91,36 @@ public partial class Studio
         Instance.hasRecovery = recoveryFound;
     }
 
+    // 解包和媒体解码之间只保留一个候选。取消、超时或切换谱面后不能套用旧难度。
+    (int Level, PackageChart Source)? pendingImport;
+    PackageChart? importedSource;
+    internal static PackageChart? ImportedSource => Instance.importedSource;
+    int importRevision;
+    internal static void StageImport(int level, PackageChart source)
+    {
+        var app = Instance;
+        int revision = ++app.importRevision;
+        app.pendingImport = (level, source);
+        app.Schedule(() =>
+        {
+            if (app.importRevision == revision) app.pendingImport = null;
+        }, 60000);
+    }
+
+    internal static Chart? CurrentChart(string text, int level) =>
+        Instance.hasProject && Instance.doc.Level == level && Instance.doc.Text == text ? Instance.chart : null;
+
     void StartDocument(string text, int level, double position, int target, bool dirty, string? baseline = null)
     {
         if (text.Length > 8 * 1024 * 1024) throw new FormatException("谱面文本超过 8 MiB");
         var next = dirty ? Document.Recover(text, baseline ?? Document.Empty) : new Document(text);
         if (level is >= 1 and <= 7) next.Level = level;
-        var map = next.Read();
+        var prepared = pendingImport;
+        pendingImport = null;
+        var source = prepared is { } loaded && loaded.Level == next.Level && loaded.Source.Text == text ? loaded.Source : null;
+        var map = source?.Selected ?? next.Read();
+        // 换曲释放上一份校验结果，编辑期间无需再保留一份大型叠加流。
+        importedSource = source == null ? null : source with { Selected = null };
         CancelGesture();
         CloseExtensions();
         ClosePopup();
@@ -112,6 +141,8 @@ public partial class Studio
         if (Playing) Toggle();
         track.IsRunning = false;
         audioLength = 0;
+        audioRevision++;
+        ResetTiming();
         audioFile = bgPath = "";
         imagePath = moviePath = video = null;
         extensionSkin = "";
@@ -335,7 +366,7 @@ public partial class Studio
                 {
                     Panels();
                     if (page == 1 && !compact && session == null && extensionShelf == null) DrawTools();
-                    if (page == 2 && !eventsTab) DrawTiming();
+                    if (page == 2 && alphaDesk == null) DrawTiming();
                     if (page == 3 || extensionShelf != null || alphaDesk != null) DrawWorkbenches();
                 }
             }

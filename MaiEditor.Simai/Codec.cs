@@ -3,8 +3,19 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 namespace MaiEditor;
 
+// 外部曲包可单独限制解析中间结果，避免先分配完整对象图再判定超限。
+public sealed record ParseLimits(int Notes, int MainCells, int OverlayCells, int Events);
+
 public sealed partial class Codec : ISimaiCodec
 {
+    public ParseLimits? Limits { get; init; }
+    public const string MissingEnd = "末尾缺少 E";
+
+    static void CheckCount(int count, int maximum, string name)
+    {
+        if (count >= maximum) throw new InvalidDataException($"{name}超过 {maximum} 个");
+    }
+
     static readonly Regex comment = new(@"\|\|[^\r\n]*");
     static readonly Regex head = new(@"\G(?:\((?<b>[^)]*)\)|\{(?<d>[^}]*)\}|<H(?:S\*)?(?<v>[^>]*)>|\s+)");
     static readonly Regex note = new(@"^(?<zone>[ABDE](?=[1-8])|C(?=[12])|C(?!\d))?(?<lane>[1-8]?)(?<flags>[bxhfm$@!?]*)(?<tail>.*)$");
@@ -135,8 +146,8 @@ public sealed partial class Codec : ISimaiCodec
         var src = comment.Replace(text, m => new string(' ', m.Length));
         if (UsesAlpha(src)) return ParseAlpha(text, first);
         int slots = src.AsSpan().Count(',');
-        chart.Cells.EnsureCapacity(slots);
-        chart.Notes.EnsureCapacity(Math.Min(slots, text.Length - slots));
+        chart.Cells.EnsureCapacity(Math.Min(slots, Limits?.MainCells ?? int.MaxValue));
+        chart.Notes.EnsureCapacity(Math.Min(Math.Min(slots, text.Length - slots), Limits?.Notes ?? int.MaxValue));
         bool updateStep = false;
         double bpm = 120, speed = 1, step = 500;
         string div = "4";
@@ -144,9 +155,8 @@ public sealed partial class Codec : ISimaiCodec
         bool ended = false;
         for (int i = 0; i < src.Length;)
         {
-            int end = src.IndexOf(',', i);
-            if (end < 0)
-                end = src.Length;
+            int atComma = src.AsSpan(i).IndexOfAny(',', '，');
+            int end = atComma < 0 ? src.Length : i + atComma;
             try
             {
                 while (i < end)
@@ -162,6 +172,7 @@ public sealed partial class Codec : ISimaiCodec
                         updateStep = true;
                         if (bpm < 1 || bpm > 10000)
                             throw new FormatException("BPM 超出范围");
+                        if (Limits != null) CheckCount(chart.Tempos.Count, Limits.Events, "变速点");
                         chart.Tempos.Add(new((double)t, bpm, i, m.Length));
                     }
                     if (m.Groups["d"].Success)
@@ -186,6 +197,7 @@ public sealed partial class Codec : ISimaiCodec
                 }
                 double at = (double)t;
                 string value = SlotText(text.AsSpan(i, raw.Length));
+                if (Limits != null) CheckCount(chart.Cells.Count, Limits.MainCells, "主谱格数");
                 chart.Cells.Add(new(at, step, div, i, raw.Length, value) { Comma = end });
                 ReadClassicSlot(chart.Notes, raw, value, i, at, 60000 / bpm, speed);
             }
@@ -194,7 +206,7 @@ public sealed partial class Codec : ISimaiCodec
             i = end + 1;
         }
         if (!ended && text.Trim() != "")
-            chart.Errors.Add(new(text.Length, "末尾缺少 E"));
+            chart.Errors.Add(new(text.Length, MissingEnd));
         if (chart.Tempos.Count == 0)
             chart.Tempos.Add(new(first, 120, 0, 0));
         MarkEach(chart);
@@ -205,7 +217,7 @@ public sealed partial class Codec : ISimaiCodec
     static string SlotText(ReadOnlySpan<char> value) =>
         value.Length == 1 && value[0] is >= '1' and <= '8' ? keys[value[0] - '0'] : value.ToString();
 
-    static void ReadClassicSlot(List<Note> notes, ReadOnlySpan<char> raw, string original, int position,
+    void ReadClassicSlot(List<Note> notes, ReadOnlySpan<char> raw, string original, int position,
         double time, double beat, double speed)
     {
         for (int i = 0; i < raw.Length;)
@@ -231,6 +243,7 @@ public sealed partial class Codec : ISimaiCodec
                     if (raw[j] is >= '1' and <= '8')
                     {
                         int lane = raw[j] - '0';
+                        if (Limits != null) CheckCount(notes.Count, Limits.Notes, "音符");
                         notes.Add(new(time, keys[lane], position + j, "", lane, "", 0, []) { Speed = speed });
                     }
                 continue;
@@ -241,6 +254,7 @@ public sealed partial class Codec : ISimaiCodec
                 ? ParseNote(Regex.Replace(token.ToString(), @"\s+", ""), position + start, time, beat)
                 : ParseClassic(token.Length == original.Length ? original : SlotText(token), position + start, time, beat);
             note.Speed = speed;
+            if (Limits != null) CheckCount(notes.Count, Limits.Notes, "音符");
             notes.Add(note);
         }
     }

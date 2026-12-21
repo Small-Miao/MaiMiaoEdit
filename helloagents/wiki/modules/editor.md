@@ -218,9 +218,9 @@ Design 从主谱或叠加流的变速记录直接查找事件 BPM。AlphaReader 
 
 ## 底部概览和 F5
 
-上方标尺的 `GroupMarkers` 按缩放合并过近的节点。普通事件圆点和流起点菱形各自保留命中区。单流直接调用 `ChooseStream`，同组多条流交给流选择器。Timing 的事件列表可逐条选择同拍事件。
+上方标尺的 `GroupMarkers` 二分定位可见窗口的第一个事件，再按缩放合并过近的节点。普通事件圆点和流起点菱形各自保留命中区。单流直接调用 `ChooseStream`，同组多条流交给流选择器。Timing 的事件列表可逐条选择同拍事件。
 
-下方概览将 `AlphaTimeline.Tokens` 的原始时间分别投影到两行纹理。普通事件画在横线上方，叠加流起点在下方。同像素的线可以自然重叠，两个区域互不覆盖。仅在标记来源、音轨时长或实际像素宽度变化时重新上传。概览没有事件命中区，点击和拖动只按指针位置定位。白色播放头最后绘制，A/B 循环行为不变。
+桌面和 Web 共用 `PaintSummaryTicks`，将 `AlphaTimeline.Tokens` 的原始时间分别投影到两行纹理。普通事件画在横线上方，叠加流起点在下方。同像素的线可以自然重叠，两个区域互不覆盖。仅在标记来源、音轨时长或实际像素宽度变化时重新上传。概览没有事件命中区，点击和拖动只按指针位置定位。白色播放头最后绘制，A/B 循环行为不变。Web 通过 `summaryTexture` 以最近邻方式绘制上下两行，`tools/web/alpha.mjs` 核对同拍投影、复用与时长、宽度和换曲后的刷新。
 
 `NoteTracks.TimingChanges` 在同一时刻取最后一条 BPM 声明，仅在 BPM 发生变化时在横线上方绘制较长的青线。首个基准、重复 BPM、普通物件及循环区间均不画标记。
 
@@ -250,7 +250,11 @@ Timing 页面打开 BpmDialog。后台读取当前 Waveform，按音轨时长与
 
 分析开始时记录目标控制点，关闭弹窗会取消任务。确认时检查音轨与谱面仍一致，沿用 SetTempo、调整已有物件设置与文档撤销。运行桌面入口并传入 `--smoke --window --bpm-audit` 可用内置示例验证取消、区间分析、控制点定位和撤销，结果位于 `MaiEditor.VisualTests/bpm`。
 
+Web 的 `Timing.cs` 以选中控制点为波形基准，每拍推进一行，缓存不超过 16 行。横移浏览可锁定相对偏移。`TickAudio` 使用播放时间、拍号、细分和全局校准计算跨拍，避开谱面已有的时钟音。估算速度复用 `BpmAnalyzer` 的 5 ms 输入帧，按用户选中的整曲或循环区间处理。`tools/web/timing.mjs` 验证整拍边界、锁定、变速、按键、短区间、冲突拒绝与撤销。
+
 ## 设置与光标
+
+`Settings.PerformanceMonitor` 按 0、1、2 保存关闭、简洁、详细三档。桌面绑定框架 `FrameStatistics`，Web 的 `FrameMonitor` 使用真实 `requestAnimationFrame` 和绘制过程计时，不单独请求刷新。详细模式绘制最近 120 帧，同时记录动画回调的最长间隔与 .NET 托管堆。关闭时释放图表及历史缓冲，切换档位不重建音效队列。此项保留在本机，Toy 不上传。
 
 `SettingsDrawer` 覆盖整个窗口并压暗未占用区域。左侧目录通过滚动容器的实际布局定位，等待首帧测量完成再处理跳转。目录和内容均接收滚轮。右侧 `SpeedPreview` 根据流速设置独立预演。Timing 仅在该页面启用节拍器，退出、切换或进入 F5 时停止。Windows 可以从设置切回系统指针。[桌面框架](../arch.md#windows-框架与输入) 保留系统鼠标、触摸和 SDL3 笔输入，应用不再启动 OpenTabletDriver 或直接访问其设备。桌面初始化时关闭 [MouseHandler.UseRelativeMode](https://github.com/ppy/osu-framework/blob/932a5529e34eb8a0f993d51f3c3d501faf921055/osu.Framework/Input/Handlers/Mouse/MouseHandler.cs#L168-L192)，使系统指针和自绘光标都使用窗口绝对坐标。指针位置只做一次舞台坐标转换，光标大小和点击动画仅缩放图像。`EditorCursor` 和协作者位置各自渲染，均不参与命中检测。
 
@@ -266,12 +270,14 @@ Timing 页面打开 BpmDialog。后台读取当前 Waveform，按音轨时长与
 
 ## 导入与导出
 
-文件菜单或 Ctrl+Shift+E 打开 `PackageExport`。导出快照保留所有难度，不清除当前修改状态。`ChartPackage` 先核对原始审阅与正文，再以和 `Document.Save` 共用的 `Document.ExportText` 生成包内谱面及审阅新版。旧版原文不参与转换。若展开后超出谱面包容量，使用已通过校验的原文。`PackageImport` 将窗口单文件拖放、打开菜单和命令行参数统一交给后台导入，询问是否加载素材。导入时恢复交接难度和时间，异步音轨准备好后应用最后一次定位。重开导入目录内的 `maidata.txt` 时，使用磁盘正文和同目录的审阅原稿、批注。其他文件不会自动附加该审阅。操作步骤见[协作与审阅](../协作与审阅.md)。
+文件菜单或 Ctrl+Shift+E 打开 `PackageExport`。导出快照保留所有难度，不清除当前修改状态。`ChartPackage` 先核对原始审阅与正文，交由 `PackageChart` 校验各难度。仅按解析记录的分格位置规范逗号，主谱以完整分格结束且唯一错误为缺 E 时只在副本中补齐。秒数分拍沿用 `Document.ExportText`，审阅新版跟随包内正文，原稿逐字保留。若展开后超出谱面包容量，使用已通过校验的原文。`PackageImport` 将窗口单文件拖放、打开菜单和命令行参数统一交给后台导入，询问是否加载素材。导入时恢复交接难度和时间，异步音轨准备好后应用最后一次定位。重开导入目录内的 `maidata.txt` 时，使用磁盘正文和同目录的审阅原稿、批注。其他文件不会自动附加该审阅。操作步骤见[协作与审阅](../协作与审阅.md)。
 
 `AlphaPackage.References` 从当前正文中解析各难度的有效资源引用，不按目录枚举。桌面通过 `AlphaAssets.Resolve` 查找本地文件，Web 从已选择的附件中匹配。两端默认勾选可用附件，桌面在协作房间内默认不勾选。版本 2 按受限相对路径、数量、类型、大小、文件头和摘要校验附件，与主素材目标冲突时拒绝覆盖。Toy 入口统一限制文件选择、拖放、审阅及另存操作为 `.maiz`。
 
+`ParseLimits` 分别限制离线包的主格、叠加格、音符和事件。`Sheet.GuardSource` 与 `ReviewTransfer` 保留房间原有限制。导入检查和解包只在全文相同的前提下复用解析结果，媒体仍逐个校验。Web 在媒体解码期间暂存一个当前难度，最长 60 秒，打开时同时核对全文和难度。原文无需规范化时可复用本次导入的附件引用，切换工程即释放。
+
 ## 验证范围
 
-Windows 桌面回放使用 `--smoke --window` 加一项参数。`--settings-audit` 检查跳转、滚动与光标，`--room-audit` 检查协作和聊天，`--review-audit` 检查审阅，`--package-audit` 检查谱面包交接。谱面包测试可追加 `--package-video 路径` 和 `--package-demo 路径`。`MaiEditor.Tests` 可用 `--rooms`、`--review`、`--package` 分别执行回归，`--room-load 1800` 运行本机四人半小时模拟。
+Windows 桌面回放使用 `--smoke --window` 加一项参数。`--settings-audit` 检查性能档位、跳转、滚动与光标，`--room-audit` 检查协作和聊天，`--review-audit` 检查审阅，`--package-audit` 检查谱面包交接、分格修复与错误定位。谱面包测试可追加 `--package-video 路径` 和 `--package-demo 路径`。`MaiEditor.Tests` 可用 `--rooms`、`--review`、`--package` 分别执行回归，`--room-load 1800` 运行本机四人半小时模拟。
 
 真实曲目《系ぎて》的五个难度分别解析出 336、535、652、1127、1323 个谱面词元，每个难度有 18 个 BPM 控制点。测试包含临时文件保存回读、其余难度文本比对和原文件 SHA-256 复核。界面审计覆盖 2560×1440 无边框与 1280×800 窗口。音效测试验证调度和采样加载，不能代替实际声卡延迟测量。

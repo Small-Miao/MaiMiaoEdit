@@ -68,7 +68,7 @@ public partial class Studio
         if (local)
         {
             var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var raw in AlphaPackage.References(sourceText))
+            foreach (var raw in AlphaPackage.References(sourceText, doc.Level, chart))
             {
                 var relative = AlphaPackage.Normalize(raw);
                 if (relative != null && !seen.Add(relative)) continue;
@@ -129,8 +129,7 @@ public partial class Studio
         }
         d.Card.Add(Block(30, 448 + extra, 782, 1, "524550"));
         d.Caption("收件人可将 .maiz 文件拖入 MaiEditor。请只分享有权分发的谱面和素材。", 30, 483 + extra, 16);
-        d.Caption(extra == 0 ? "不会包含聊天、房间邀请、恢复日志或本机路径。" : "带 Alpha 素材的谱面包需用新版打开。取消勾选可兼容旧版。",
-            30, 513 + extra, 16);
+        d.Caption("大型谱面或附带 Alpha 素材的谱面包需用新版打开。包内不含聊天或房间邀请。", 30, 513 + extra, 16);
         d.Actions("选择位置", () =>
         {
             RequirePackageWriter();

@@ -226,6 +226,36 @@ public partial class Studio
             w.Until("独立示例回到 1500 毫秒", () => Math.Abs(Time - 1500) < 10);
             w.Shot("demo");
         }
+        const string repairable = "&title=打包测试\n&inote_5=(120){4}@*{8}3，*@1，2，";
+        const string invalid = "&title=错误测试\n&inote_5=(120){4}1,\nZ，";
+        string repaired = Path.Combine(temp.FullName, "修正.maiz");
+        string refused = Path.Combine(temp.FullName, "拒绝.maiz");
+        w.Do(() => StartDocument(new Document(repairable), null, 1));
+        w.Do(Export);
+        w.Until("缺少末尾 E 的完整拍格可以进入导出", Confirming);
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Do(() => Pick(repaired));
+        w.Until("含全角分格的多流谱面导出成功", () => File.Exists(repaired) && Confirming());
+        w.Do(() =>
+        {
+            var preview = ChartPackage.Inspect(repaired);
+            w.Check(preview is { Level: 5, HasMedia: false } && doc.Text == repairable && !doc.Dirty,
+                "导出副本可以重新打开，编辑中的原文与保存状态不变");
+            dialogs.Peek().Close();
+            StartDocument(new Document(invalid), null, 1);
+        });
+        w.Do(Export);
+        w.Until("错误谱面仍能查看导出选项", Confirming);
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Do(() => Pick(refused));
+        w.Until("校验失败时在导出窗口定位错误难度和行列", () => modal && dialogs.Peek().Card.Children.OfType<SpriteText>()
+            .Any(t => t.Text.ToString().Contains("inote_5 第 2 行第 1 列")));
+        w.Shot("export-error");
+        w.Do(() =>
+        {
+            w.Check(doc.Text == invalid && !File.Exists(refused), "错误谱面不生成残包，不改动原文");
+            dialogs.Peek().Close();
+        });
         w.Do(() => StartDocument(new Document(), null, 1));
         w.Run(() =>
         {

@@ -326,6 +326,24 @@ public partial class Studio
             Check("放置时自动定位", () => c.AutoSeek, () => c.AutoSeek = !c.AutoSeek);
             Check("调整 BPM 时移动已有物件", () => c.Adjust, () => c.Adjust = !c.Adjust);
             Adjust("波形透明度", () => c.Wave * 100, v => c.Wave = v / 100, initial: 25);
+            var monitor = new Container { Width = inner, Height = 51 };
+            monitor.Add(UiText("性能监视器", 0, 25, 17, secondary, true));
+            string[] levels = ["关闭", "简洁", "详细"];
+            for (int i = 0; i < levels.Length; i++)
+            {
+                int mode = i;
+                float width = (inner - 110) / 3;
+                var option = new QuietAction(levels[i], 106 + i * (width + 2), 5, width - 2, 40,
+                    () => Apply(() => app.FrameStatistics.Value = (osu.Framework.Graphics.Performance.FrameStatisticsMode)mode),
+                    colour: secondary, centred: true);
+                monitor.Add(option);
+                updates.Add(() =>
+                {
+                    option.Active = c.PerformanceMonitor == mode;
+                    option.Title.Colour = option.Active ? preferencesPalette.Highlight1 : preferencesPalette.Light1;
+                });
+            }
+            Entry("性能监视器 帧率 帧时间 FPS 调试", monitor);
             Command("全局播放 Offset", FontAwesome.Solid.Clock, () => app.OffsetDialog(true), () => $"{c.GlobalOffset:+0;-0;0} ms");
             Command("拖动提示", FontAwesome.Solid.Clock, () => c.DragTimecode = !c.DragTimecode,
                 () => c.DragTimecode ? "时间码" : "拍数");

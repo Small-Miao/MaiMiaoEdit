@@ -5,26 +5,36 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+    // 文件错误在工作线程内捕获，再把结果交给界面线程，避免后台任务以未处理异常结束。
+    void RunFileTask<T>(Func<T> work, Action<T, Exception?> complete)
+    {
+        _ = Task.Run(() =>
+        {
+            T value = default!;
+            Exception? error = null;
+            try { value = work(); }
+            catch (Exception e) { error = e; }
+            Scheduler.Add(() => complete(value, error));
+        });
+    }
+
     void DocumentTask<T>(string titleText, Func<T> task, Action<T> ready, string progress = "正在处理审阅文件…")
     {
         var d = Popup(titleText, 662, 216);
         d.Caption(progress, 30, 115, 18, bright);
         d.Status.MaxWidth = 597;
-        _ = Task.Run(task).ContinueWith(result => Scheduler.Add(() =>
+        RunFileTask(task, (value, error) =>
         {
             if (!d.Current) return;
-            if (result.IsCompletedSuccessfully)
+            if (error != null)
             {
-                d.Close();
-                Safe(() => ready(result.Result));
-            }
-            else
-            {
-                var error = result.Exception?.GetBaseException();
                 d.Status.Text = error is FormatException or IOException or UnauthorizedAccessException or InvalidOperationException
                     ? error.Message : "文件损坏或版本不兼容";
+                return;
             }
-        }), TaskScheduler.Default);
+            d.Close();
+            Safe(() => ready(value));
+        });
     }
 
     void PickBaseline()
@@ -35,10 +45,9 @@ public partial class Studio
         {
             DocumentTask("载入原稿谱面", () =>
             {
-                if (new FileInfo(path).Length > 1024 * 1024) throw new FormatException("谱面超过 1 MiB");
+                if (new FileInfo(path).Length > ChartPackage.MaxChartBytes) throw new FormatException("原稿谱面超过 8 MiB");
                 var input = Document.Open(path);
-                if (!Enumerable.Range(1, 7).Any(i => input.Get("inote_" + i) != "")) throw new FormatException("没有找到可用的难度");
-                Sheet.Create(input.Text).Validate();
+                ReviewData.ValidateBaseline(input.Text);
                 return input;
             }, baseline =>
             {

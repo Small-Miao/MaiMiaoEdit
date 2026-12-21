@@ -63,6 +63,8 @@ public partial class Studio
         public void Focus(DialogField field) => focus = Fields.IndexOf(field);
         public void Button(string name, int x, int y, int w, int h, Action run, bool active = false, string color = cyan)
             => draw.Add(() => app.Btn(name, x, y, w, run, active, h, color, 16));
+        public void Option(string name, int x, int y, int w, int h, Action run, Func<bool> active)
+            => draw.Add(() => app.Btn(name, x, y, w, run, active(), h, cyan, 16));
         public void Check(string name, int x, int y, int w, Func<bool> get, Action<bool> set) =>
             draw.Add(() => app.CheckSetting(name, x, y, w, () => set(!get()), get()));
         public void Actions(string name, Action run, string color = cyan)

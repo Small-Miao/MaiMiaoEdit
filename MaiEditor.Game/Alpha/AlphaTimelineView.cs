@@ -55,10 +55,17 @@ public partial class Studio
     {
         if (chart.Alpha is not { Markers.Length: > 0 } alpha) yield break;
         var marks = alpha.Markers;
-        for (int i = 0; i < marks.Length;)
+        // 从窗口左边界开始，避免播放到曲尾时逐帧扫描前面的几万个时间点。
+        int start = 0, end = marks.Length;
+        while (start < end)
+        {
+            int mid = (start + end) / 2;
+            if (Tx(marks[mid][0].Time) < trackGutter) start = mid + 1;
+            else end = mid;
+        }
+        for (int i = start; i < marks.Length;)
         {
             float x = Tx(marks[i][0].Time);
-            if (x < trackGutter) { i++; continue; }
             if (x > timelineW) yield break;
             int first = i, events = 0, streams = 0;
             AlphaToken? ordinary = null, stream = null;
@@ -120,23 +127,43 @@ public partial class Studio
 
     // 全曲概览用两行像素保存细线。每个词元独立投影，不扩大间距或注册点击区域。
     // 同一像素内的线自然覆盖，分界线上下互不遮挡。
-#if !WEB
-    static void PaintSummaryTicks(List<AlphaToken> tokens, double duration, Span<Rgba32> pixels)
+    static void PaintSummaryTicks<T>(List<AlphaToken> tokens, double duration, Span<T> pixels, Func<string, T> colour)
     {
         int width = pixels.Length / 2;
         pixels.Clear();
+        var stream = colour(cyan);
         foreach (var token in tokens)
         {
             if (!(token.Time >= 0 && token.Time <= duration)) continue;
             int x = Math.Min(width - 1, (int)(token.Time / duration * width));
-            if (token.Name == "叠加流")
-                pixels[width + x] = Rgba32.ParseHex(cyan);
-            else
-                pixels[x] = Rgba32.ParseHex(EventColour(token));
+            if (token.Name == "叠加流") pixels[width + x] = stream;
+            else pixels[x] = colour(EventColour(token));
         }
     }
 
-    Texture? summaryTicks, eventTicks, streamTicks;
+#if !WEB
+    static void PaintSummaryTicks(List<AlphaToken> tokens, double duration, Span<Rgba32> pixels) =>
+        PaintSummaryTicks(tokens, duration, pixels, static value => Rgba32.ParseHex(value));
+
+    Texture? summaryTicks;
+    int SummaryLimit => renderer.MaxTextureSize;
+
+    void UploadSummary(AlphaTimeline alpha, double duration, int width)
+    {
+        if (summaryTicks == null || summaryTicks.Width != width)
+        {
+            summaryTicks?.Dispose();
+            summaryTicks = renderer.CreateTexture(width, 2, true, TextureFilteringMode.Nearest);
+            eventTicks = summaryTicks.Crop(new(0, 0, width, 1));
+            streamTicks = summaryTicks.Crop(new(0, 1, width, 1));
+        }
+        var upload = new ArrayPoolTextureUpload(width, 2);
+        PaintSummaryTicks(alpha.Tokens, duration, upload.RawData[..(2 * width)]);
+        summaryTicks.SetData(upload);
+    }
+#endif
+
+    Texture? eventTicks, streamTicks;
     AlphaToken[][]? summarySource;
     double summaryDuration;
 
@@ -149,21 +176,11 @@ public partial class Studio
         }
 
         // 大谱有数万条事件。只在谱面、音轨时长或实际显示宽度改变时重新上传。
-        int width = Math.Clamp((int)MathF.Round(summaryW * stage.Scale.X), 1, renderer.MaxTextureSize);
+        int width = Math.Clamp((int)MathF.Round(summaryW * stage.Scale.X), 1, SummaryLimit);
         double duration = Duration;
-        if (summaryTicks == null || summaryTicks.Width != width)
+        if (summarySource != alpha.Markers || summaryDuration != duration || eventTicks?.Width != width)
         {
-            summaryTicks?.Dispose();
-            summaryTicks = renderer.CreateTexture(width, 2, true, TextureFilteringMode.Nearest);
-            eventTicks = summaryTicks.Crop(new(0, 0, width, 1));
-            streamTicks = summaryTicks.Crop(new(0, 1, width, 1));
-            summarySource = null;
-        }
-        if (summarySource != alpha.Markers || summaryDuration != duration)
-        {
-            var upload = new ArrayPoolTextureUpload(width, 2);
-            PaintSummaryTicks(alpha.Tokens, duration, upload.RawData[..(2 * width)]);
-            summaryTicks.SetData(upload);
+            UploadSummary(alpha, duration, width);
             summarySource = alpha.Markers;
             summaryDuration = duration;
         }
@@ -171,8 +188,6 @@ public partial class Studio
         Draw(eventTicks!, centreX, H - 36, summaryW, 16, bright, .85f);
         Draw(streamTicks!, centreX, H - 15, summaryW, 16, bright, .85f);
     }
-
-#endif
     readonly List<MarkerGroup> rulerMarks = [];
 
     // 起点、BPM 和小节号共用 16 像素高的标尺，给同拍的菱形与圆点留出空间。

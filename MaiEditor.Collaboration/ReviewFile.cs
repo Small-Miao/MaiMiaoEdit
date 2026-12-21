@@ -11,7 +11,10 @@ public sealed record ReviewMark(Guid Id, int Level, double Time, int Lane, strin
 
 public sealed record ReviewData(string Before, string After, ReviewMark[] Marks, int Level, double Position)
 {
-    public void Validate()
+    public void Validate() => Validate(room: false);
+    public static void ValidateBaseline(string text) => PackageChart.Check(text, baseline: true);
+
+    internal void Validate(bool room)
     {
         static bool Time(double t) => double.IsFinite(t) && Math.Abs(t) <= 86400000;
         static bool SingleLine(string? s, int max) => s != null && s.Length <= max && !s.Any(char.IsControl);
@@ -33,11 +36,19 @@ public sealed record ReviewData(string Before, string After, ReviewMark[] Marks,
                     throw new FormatException("审阅回复超限或包含无效内容");
         }
         if (ids.Count > 4000) throw new FormatException("批注和回复总数超过 4000 条");
-        ValidateChart(Before);
-        if (After != Before) ValidateChart(After);
+        if (room)
+        {
+            ValidateRoomChart(Before);
+            if (After != Before) ValidateRoomChart(After);
+        }
+        else
+        {
+            if (Before != After) ValidateBaseline(Before);
+            PackageChart.Check(After);
+        }
     }
 
-    internal static void ValidateChart(string text)
+    static void ValidateRoomChart(string text)
     {
         Sheet.GuardSource(text);
         if (Enumerable.Range(1, 7).Sum(i => Sheet.Read(text, i).Notes.Count) > 60000)

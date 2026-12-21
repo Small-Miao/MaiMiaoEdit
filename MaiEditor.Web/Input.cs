@@ -65,6 +65,12 @@ public partial class Studio : BrowserInput
         var p = new Vector2((float)x, (float)y);
         var b = button == 2 ? MouseButton.Right : button == 1 ? MouseButton.Middle : MouseButton.Left;
         app.mouse = p;
+        if (kind == "cancel")
+        {
+            app.fastMetronome = false;
+            app.tapButton.Reset();
+        }
+        if (kind == "up" && app.tapButton.PointerDown) app.tapButton.PointerRelease();
         if (app.designShelf is { Adjusting: true } shelf)
         {
             if (kind is "move" or "up" or "cancel" || b == MouseButton.Right)
@@ -121,6 +127,7 @@ public partial class Studio : BrowserInput
     [JSExport]
     public static bool Keyboard(string name, int flags, bool down, bool repeat)
     {
+        Instance.fastMetronome = (flags & 1) != 0;
         if (!Enum.TryParse<Key>(name, out var key)) return false;
         var app = Instance;
         app.ShiftDown = (flags & 2) != 0;

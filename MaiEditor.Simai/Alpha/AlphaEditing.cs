@@ -116,7 +116,7 @@ public static class AlphaEditing
         if (map.Alpha?.Continuations.TryGetValue(stream, out var tail) == true)
         {
             var last = map.Cells.LastOrDefault();
-            bool missingComma = last != null && (last.Comma >= source.Length || source[last.Comma] != ',');
+            bool missingComma = last != null && (last.Comma >= source.Length || source[last.Comma] is not (',' or '，'));
             if (when >= tail.Time - .00001)
             {
                 // 绕过原文结尾的 *@、E 或行注释；不要把另一个流的第一个音符当成本流的下一格。

@@ -1,6 +1,7 @@
 import { studio, connect } from './core.js';
+import { FrameMonitor } from './monitor.js';
 import { isToy } from './platform.js';
-import { scene, paint, makeTexture, imageSize } from './canvas.js';
+import { scene, paint, makeTexture, summaryTexture, imageSize } from './canvas.js';
 import { captionWidth } from './fonts.js';
 
 import { noise, prepareNoise } from './noise.js';
@@ -15,6 +16,7 @@ import { shortcuts, credits, changelog } from './dialogs.js';
 
 const canvas = document.querySelector('#studio');
 const app = document.querySelector('#app');
+const monitor = new FrameMonitor(app, () => studio.ManagedBytes());
 const audio = new Playback(notice);
 const projects = new Projects(audio, notice);
 const preferencesKey = isToy ? 'maieditor.preferences:' + new URL('.',location.href).pathname : 'maieditor.preferences';
@@ -86,7 +88,9 @@ function signal(name, value) {
     else if (name === 'cues') audio.setCues(JSON.parse(value));
     else if (name === 'fields') queueMicrotask(() => fields(JSON.parse(value)));
     else if (name === 'preferences') {
-        audio.configure(JSON.parse(value));
+        const preferences = JSON.parse(value);
+        audio.configure(preferences);
+        monitor.configure(preferences.PerformanceMonitor);
         toy?.changed(value);
         try { localStorage.setItem(preferencesKey, value); } catch { notice('设置仅在本次打开期间有效'); }
     }
@@ -107,15 +111,25 @@ function signal(name, value) {
         if (error.name !== 'AbortError') notice(error.message);
     }));
 }
+let paintTime = 0;
+function drawScene(data, names, width, height) {
+    if (monitor.mode !== 2) return paint(data, names, width, height);
+    const start = performance.now();
+    paint(data, names, width, height);
+    paintTime += performance.now() - start;
+}
 function draw() {
     if (!canvas.clientWidth || !canvas.clientHeight) return;
+    const start = monitor.mode ? performance.now() : 0;
+    paintTime = 0;
     audio.tick();
     scene.redraw = false;
     studio.Frame(performance.now(), canvas.clientWidth, canvas.clientHeight, audio.time, audio.running);
+    if (start && monitor.mode) monitor.sample(performance.now() - start, paintTime);
 }
 function refresh() { scene.redraw = true; }
 export async function start() {
-    connect({ paint, imageSize, makeTexture, signal, noise, captionWidth, filters,
+    connect({ paint: drawScene, imageSize, makeTexture, summaryTexture, signal, noise, captionWidth, filters,
         syncMedia: (...args) => audio.alpha.sync(...args) });
     let pref = '';
     try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }
@@ -138,9 +152,13 @@ export async function start() {
         projects.afterSave = pending;
     }
     controls(canvas, audio, refresh, () => { if (form) fields({ ...form, focus: -1 }); });
+    document.addEventListener('visibilitychange', () => {
+        if (monitor.mode && !document.hidden) monitor.reset(performance.now());
+    });
     draw();
     let last = 0;
     function tick(now) {
+        if (monitor.mode) monitor.tick(now);
         if (scene.redraw || audio.running || now - last > 100) {
             draw();
             last = now;

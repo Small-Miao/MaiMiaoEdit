@@ -132,7 +132,32 @@ public partial class Studio
         w.Do(() =>
         {
             w.Check(settingsDrawer!.Search.HasFocus, "搜索框接收输入");
-            settingsDrawer.Search.Text = "流速";
+            settingsDrawer.Search.Text = "FPS";
+        });
+        w.Do(() => w.Click(new(438, 166)));
+        w.Until("设置开启简洁帧统计", () => cfg.PerformanceMonitor == 1 &&
+            FrameStatistics.Value == osu.Framework.Graphics.Performance.FrameStatisticsMode.Minimal);
+        w.Do(() => w.Move(new(310, 225)));
+        w.Shot("monitor-mini");
+        w.Do(() => w.Click(new(534, 166)));
+        w.Until("设置开启详细线程统计", () => cfg.PerformanceMonitor == 2 &&
+            FrameStatistics.Value == osu.Framework.Graphics.Performance.FrameStatisticsMode.Full);
+        w.Do(() => w.Move(new(310, 225)));
+        w.Do(() => w.Check(cfg.PerformanceMonitor == 2, "持续采集详细帧统计"), 2200);
+        w.Shot("monitor-full");
+        w.Do(() =>
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(cfg);
+            w.Check(System.Text.Json.JsonSerializer.Deserialize<Settings>(json)?.PerformanceMonitor == 2,
+                "性能档位可保存和恢复");
+            w.Click(new(342, 166));
+        });
+        w.Until("关闭帧统计后不再显示", () => cfg.PerformanceMonitor == 0 &&
+            FrameStatistics.Value == osu.Framework.Graphics.Performance.FrameStatisticsMode.None);
+        w.Do(() =>
+        {
+            w.Click(new(320, 35));
+            settingsDrawer!.Search.Text = "流速";
             if (Playing) Toggle();
         });
         w.Until("搜索框获得焦点且主音轨暂停", () => settingsDrawer!.Search.HasFocus && !Playing);

@@ -6,7 +6,7 @@ namespace MaiEditor;
 // JS 边界的字段名和大小写属于接口。显式声明类型，避免发布裁剪删掉仅用于存档或 UI 的属性。
 internal sealed record BrowserFile(string name, long size);
 internal sealed record PackageResult(string text, int level, double position, ReviewData? review, ReviewMusic? reference,
-    Dictionary<string, BrowserFile> media);
+    Dictionary<string, BrowserFile> media, string[]? references);
 internal sealed record BrowserRecent(string id, string title, string artist, string opened);
 internal sealed record BrowserSnapshot(int project, string title, string artist, string text, int level, double position,
     bool dirty, ReviewData? review, bool reviewing, bool reviewDirty, bool chartDirty, string? baseline,

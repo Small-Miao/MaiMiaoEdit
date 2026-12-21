@@ -49,12 +49,64 @@ internal static class PackageTests
             new ChartPackage(nearLimit, 5, 0).Write(limitedFile);
             var unchanged = ChartPackage.Import(limitedFile, imports, ChartPackage.Inspect(limitedFile).Digest, false);
             check(File.ReadAllText(unchanged.File) == nearLimit, "展开逗号后会超出包内限制时保留已验证的有效原文");
+            string mixed = "&title=歌，名\r\n&inote_4=(120){4}1，2，E\r\n&inote_5=(120){4}||注释，\r\n" +
+                "@*{8}4，5，*@|*块，*|<TEXT*(\"你，好\",4,0,-0.4,34,fonts/star.ttf,1,Fade,0.1,FFBBEE,Center)>1~[图，片.png]，2，";
+            string clean = mixed.Replace("1，2，E", "1,2,E").Replace("4，5，", "4,5,").Replace("]，2，", "],2,E");
+            var edited = new Document(mixed);
+            var map = edited.Read();
+            check(map.Errors is [{ Message: Codec.MissingEnd }] && map.Cells.Count == 2 &&
+                map.Alpha?.OverlayCells.Count == 2 && map.Notes.Count == 4, "全角分格不被当作音符，缺少 E 仍在编辑器中报告");
+            string repaired = Dir("跨流标点.maiz");
+            new ChartPackage(mixed, 5, 0, new(mixed, mixed, [], 5, 0)).Write(repaired);
+            var restored = ChartPackage.Import(repaired, imports, ChartPackage.Inspect(repaired).Digest, false);
+            check(File.ReadAllText(restored.File) == clean && restored.Review?.After == clean && restored.Review.Before == mixed &&
+                edited.Text == mixed && !edited.Dirty, "仅导出副本补 E 并清理结构逗号，保留文本、路径、注释和原稿");
+            var huge = "&title=大谱\n&inote_5=(120){4}||" + new string('a', 1024 * 1024) +
+                "\n@*{128}1" + new string(',', 100100) + "*@2，";
+            string hugeFile = Dir("多流大谱.maiz");
+            new ChartPackage(huge, 5, 0).Write(hugeFile);
+            var hugeDoc = Document.Open(ChartPackage.Import(hugeFile, imports, ChartPackage.Inspect(hugeFile).Digest, false).File);
+            check(hugeDoc.Read() is { Cells.Count: 1, Notes.Count: 2, Errors.Count: 0, Alpha.OverlayCells.Count: 100100 },
+                "离线包容纳超过 1 MiB 和 10 万逗号的独立流，主谱格数单独计算");
+            ReviewData.ValidateBaseline(huge);
+            Refuse(() => ReviewData.ValidateBaseline("&inote_5=(120){4}Z，"), "原稿只容许补完明确缺失的终止符");
+            Refuse(() => new ReviewData(huge, huge, [], 5, 0).Validate(), "审阅新版不能省略终止符");
+            var offline = new ReviewData(huge, hugeDoc.Text, [], 5, 0);
+            string hugeReview = Dir("大谱审阅.maireview");
+            ReviewFile.Write(hugeReview, offline, null, false);
+            check(ReviewFile.Read(hugeReview).Data is { } data && data.Before == huge && data.After == hugeDoc.Text,
+                "大谱独立审阅包保留原稿和修正后的新版");
+            Refuse(() => Sheet.Create(hugeDoc.Text), "协作房间仍拒绝超出传输上限的大谱");
+            Refuse(() => Sheet.Create("&title=" + new string('，', 100001) + "\n&inote_5=(120){4}1,E"), "全角分格不可绕过房间上限");
+            foreach (string invalid in new[] { "", "\0", "&title=空谱", "&inote_5=(120){4}1", "&inote_5=(120){4}" +
+                new string(',', 60001) + "E", "&inote_5=(120){4}" + new string('1', 30001) + ",E",
+                "&inote_5=(120){4}||" + new string('字', ChartPackage.MaxChartBytes / 3) + "\n1,E" })
+                Refuse(() => new ChartPackage(invalid, 5, 0).Write(Dir("拒绝.maiz")), "拒绝无效内容、未完成的格或超限的曲谱");
+            try
+            {
+                new ChartPackage("&inote_3=(120){4}1,\nZ，\n&inote_5=(120){4}2,E", 5, 0).Write(Dir("错误.maiz"));
+                check(false, "不能忽略其他难度的语法错误");
+            }
+            catch (FormatException error)
+            {
+                check(error.Message.Contains("inote_3 第 2 行第 1 列"), "错误指出真实难度与谱面内行列");
+            }
             // 二进制样本只用于验证归档与传输，不交给解码器。
             byte[] audio = new byte[512 * 1024];
             "RIFF____WAVE"u8.CopyTo(audio);
             File.WriteAllBytes(music, audio);
             File.WriteAllBytes(bg, Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aPmQAAAAASUVORK5CYII="));
             File.WriteAllBytes(pv, "____ftypisom_test"u8.ToArray());
+            string renamed = Dir("原本是 PNG.jpg"), bgPackage = Dir("背景识别.maiz");
+            File.Copy(bg, renamed);
+            new ChartPackage(now, 5, 0, Background: renamed).Write(bgPackage);
+            var corrected = ChartPackage.Import(bgPackage, imports, ChartPackage.Inspect(bgPackage).Digest, true);
+            check(Path.GetFileName(corrected.Background) == "bg.png" &&
+                File.ReadAllBytes(corrected.Background!).SequenceEqual(File.ReadAllBytes(renamed)),
+                "主背景文件名按 PNG 文件头校正，保留原图内容");
+            string fake = Dir("无效图片.jpg");
+            File.Copy(music, fake);
+            Refuse(() => new ChartPackage(now, 5, 0, Background: fake).Write(bgPackage), "背景仍拒绝非图片文件头");
             project.Write(path);
             byte[] original = File.ReadAllBytes(path);
             using (var zip = ZipFile.OpenRead(path))

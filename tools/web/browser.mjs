@@ -39,13 +39,14 @@ export async function withBrowser(directory, prefix, run, testEntry) {
     const pending = new Map();
     let seq = 0, data = '', sessionId, trace = '';
     const errors = [];
-    let confirmReload = false;
+    let confirmReload = false, pageLoads = 0;
     child.stderr.on('data', buf => { trace = (trace + buf).slice(-1200); });
     child.stdio[4].setEncoding('utf8').on('data', part => {
         const packets = (data + part).split('\0');
         data = packets.pop();
         for (const packet of packets) {
             const { id, method, params, result, error } = JSON.parse(packet);
+            if (method === 'Page.loadEventFired') pageLoads++;
             if (method === 'Page.javascriptDialogOpening' && params.type === 'beforeunload' && confirmReload) {
                 confirmReload = false;
                 call('Page.handleJavaScriptDialog', { accept: true }).catch(error => errors.push(error.message));
@@ -96,8 +97,13 @@ export async function withBrowser(directory, prefix, run, testEntry) {
         await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
         const url = 'http://127.0.0.1:' + server.address().port + prefix;
         const reload = async () => {
+            const previous = pageLoads;
             confirmReload = true;
             await call('Page.reload', { ignoreCache: true });
+            // Page.reload 会先于旧文档销毁返回，不能把上一页的 ready 当作新页已加载。
+            for (let i = 0; i < 250 && pageLoads === previous; i++) await delay(80);
+            confirmReload = false;
+            if (pageLoads === previous) throw Error('页面重新加载超时');
         };
         await run({ call, evaluate, waitFor, screenshot, url, errors, misses, reload });
         if (errors.length || misses.length) throw Error([...errors, ...misses].join('\n'));

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Globalization;
 #if !WEB
 using osu.Framework.Configuration;
+using osu.Framework.Graphics.Performance;
 using SixLabors.ImageSharp;
 #endif
 namespace MaiEditor;
@@ -91,6 +92,7 @@ public class Settings
     public Dictionary<string, float> Volumes { get; set; } = [];
     public Dictionary<string, string> Shortcuts { get; set; } = [];
     public int HoverDelay { get; set; } = 300;
+    public int PerformanceMonitor { get; set; }
     public bool InvertWheel { get; set; }
 }
 public partial class Studio
@@ -155,6 +157,14 @@ public partial class Studio
         cfg.ChatHeight = Math.Clamp(cfg.ChatHeight, .28f, .78f);
         cfg.Shortcuts ??= [];
         cfg.HoverDelay = Math.Clamp(cfg.HoverDelay, 0, 2000);
+        cfg.PerformanceMonitor = Math.Clamp(cfg.PerformanceMonitor, 0, 2);
+        FrameStatistics.Value = (FrameStatisticsMode)cfg.PerformanceMonitor;
+        FrameStatistics.BindValueChanged(change =>
+        {
+            // 同时记录框架快捷键切换的档位。
+            cfg.PerformanceMonitor = (int)change.NewValue;
+            saveAt = Clock.CurrentTime + 500;
+        });
         music.Value = cfg.Volume;
 #if !ANDROID
         if (!smoke || args.Contains("--screen"))

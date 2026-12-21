@@ -11,7 +11,7 @@ static class ReviewTransfer
     {
         if (JsonSerializer.SerializeToUtf8Bytes(data, Wire.Json).Length > 4 * 1024 * 1024)
             throw new FormatException("房间内分享上限为 4 MiB，请另存审阅包发送");
-        data.Validate();
+        data.Validate(room: true);
     }
 }
 

@@ -18,6 +18,7 @@ public partial class Studio
         next.Save(source);
         next.Set(next.Key, "\n(120){4},,2/5p1[4:2]/3h[4:2],E4,1b,7,4,,,,E");
         cfg.Master = cfg.Sfx = 0;
+        string eachHold = SkinPath("hold_each");
         const string body = "这一拍把直线改成了 p 形，注意下一拍的接手。";
         Vector2 newCentre = default;
         float newRadius = 0;
@@ -44,8 +45,8 @@ public partial class Studio
             var deleted = review.Previous.Notes.Single(n => n.Raw == "8h[4:1]");
             w.Check(review.BeforeNotes[deleted] == new NoteHighlight(removedColour, true) && review.Removed.Contains(deleted) &&
                 review.AfterNotes.Values.All(v => v == new NoteHighlight(changeColour)), "删除为红色，新增和修改为绿色轮廓");
-            w.Check(holdSlices["hold_each"].All(t => Drawn(t, .28f, .31f) && Drawn(t, .93f, 1)) &&
-                outlinedHolds["hold_each"].All(t => Drawn(t, .93f, 1)), "删除 Hold 三段填充变淡，描边和新版实物保持亮度");
+            w.Check(holdSlices[eachHold].All(t => Drawn(t, .28f, .31f) && Drawn(t, .93f, 1)) &&
+                outlinedHolds[eachHold].All(t => Drawn(t, .93f, 1)), "删除 Hold 三段填充变淡，描边和新版实物保持亮度");
             w.Check(!targets.Any(t => ReferenceEquals(t.n, deleted)) && !markerTargets.Any(t => ReferenceEquals(t.Note, deleted)),
                 "新版删除提示不抢占选择和拖动");
             w.Click(new(ReviewLeft + 87, ReviewListTop + Array.IndexOf(review.Rows, slide) * reviewRowHeight + 22));
@@ -101,7 +102,7 @@ public partial class Studio
         w.Do(() =>
         {
             w.Check(newCentre == centre && R == newRadius, "Tab 对照保持圆盘中心与缩放不变");
-            w.Check(originalHits.Any(t => t.Note.Raw == "8h[4:1]") && Drawn(holdSlices["hold_each"][0], .28f, .31f),
+            w.Check(originalHits.Any(t => t.Note.Raw == "8h[4:1]") && Drawn(holdSlices[eachHold][0], .28f, .31f),
                 "原稿中半透明删除项仍能定位和批注");
             string earlier = doc.Text;
             w.Press(Key.Delete);
@@ -136,7 +137,7 @@ public partial class Studio
         w.Until("展开并排双盘", () => reviewDiscCount == 2 && ReviewEditing);
         w.Do(() => w.Check(markerTargets.Count(x => x.Note == focus) == 1 && targets.Count(x => x.n == focus) > 1,
             "Slide 可点击整条轨迹，选框只出现一次"));
-        w.Do(() => w.Check(pool.Take(used).Where(s => s.Texture == holdSlices["hold_each"][0] && s.Alpha < .4f)
+        w.Do(() => w.Check(pool.Take(used).Where(s => s.Texture == holdSlices[eachHold][0] && s.Alpha < .4f)
             .Select(s => s.X < (originalCentre.X + centre.X) / 2).SequenceEqual([true]), "双盘只在原稿侧绘制删除提示"));
         w.Shot("dual");
         w.Do(() => w.Press(Key.F5));

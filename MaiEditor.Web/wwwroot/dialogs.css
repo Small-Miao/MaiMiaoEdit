@@ -96,6 +96,8 @@
 .prefs .modes { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0; gap: 4px; }
 .prefs .modes span { grid-column: 1/-1; }
 .prefs .modes button { justify-content: center; }
+.prefs .monitor-modes { grid-template-columns: 1.35fr repeat(3,1fr); align-items: center; padding: 6px 0; }
+.prefs .monitor-modes span { grid-column: auto; }
 
 .sheet.browser { width: 1000px; height: 798px; }
 .browser section {

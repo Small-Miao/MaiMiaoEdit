@@ -11,6 +11,7 @@ public static partial class WebEditor
     sealed class Transfer : IDisposable
     {
         public readonly DirectoryInfo Root = Directory.CreateTempSubdirectory("MaiEditor-");
+        public PackagePreview? Preview;
         public readonly Dictionary<string, string> Files = [];
         public readonly Dictionary<string, PackageAsset> Alpha = [];
         public long AlphaBytes;
@@ -88,8 +89,9 @@ public static partial class WebEditor
     [JSExport]
     public static string Inspect(int id)
     {
-        var archive = transfers[id].Files["archive"];
-        return JsonSerializer.Serialize(ChartPackage.Inspect(archive), WebJson.Default.PackagePreview);
+        var transfer = transfers[id];
+        transfer.Preview = ChartPackage.Inspect(transfer.Files["archive"]);
+        return JsonSerializer.Serialize(transfer.Preview, WebJson.Default.PackagePreview);
     }
 
     [JSExport]
@@ -117,7 +119,7 @@ public static partial class WebEditor
         }
         else
         {
-            var song = ChartPackage.Import(archive, transfer.PathFor("projects"), digest, includeMedia);
+            var song = ChartPackage.Import(archive, transfer.PathFor("projects"), digest, includeMedia, inspected: transfer.Preview);
             text = File.ReadAllText(song.File);
             level = song.Level;
             position = song.Position;
@@ -130,7 +132,11 @@ public static partial class WebEditor
         }
         var media = files.Where(x => x.Key != "archive").ToDictionary(x => x.Key,
             x => new BrowserFile(Path.GetFileName(x.Value), new FileInfo(x.Value).Length));
-        return JsonSerializer.Serialize(new PackageResult(text, level, position, review, reference, media), WebJson.Default.PackageResult);
+        var validated = transfer.Preview?.Validation;
+        if (validated?.Text == text && validated.Selected != null && transfer.Preview?.Level == level)
+            Studio.StageImport(level, validated);
+        return JsonSerializer.Serialize(new PackageResult(text, level, position, review, reference, media,
+            validated?.Text == text ? validated.References : null), WebJson.Default.PackageResult);
     }
 
     [JSExport]
@@ -150,7 +156,8 @@ public static partial class WebEditor
         }
         else
             new ChartPackage(text, level, position, review, music, files.GetValueOrDefault("background"),
-                files.GetValueOrDefault("video"), [.. transfer.Alpha.Values]).Write(output);
+                files.GetValueOrDefault("video"), [.. transfer.Alpha.Values])
+                { ImportedSource = Studio.ImportedSource }.Write(output);
         files["archive"] = output;
         return checked((int)new FileInfo(output).Length);
     }

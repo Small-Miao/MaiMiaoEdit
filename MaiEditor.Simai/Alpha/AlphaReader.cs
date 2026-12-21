@@ -31,7 +31,7 @@ public sealed partial class Codec
         return extension.IsMatch(text);
     }
 
-    sealed class AlphaReader(string text, double first)
+    sealed class AlphaReader(string text, double first, ParseLimits? limits)
     {
         readonly AlphaTimeline timeline = new();
         readonly List<SimaiTimingPoint> points = [];
@@ -43,12 +43,13 @@ public sealed partial class Codec
 
         public Chart Read()
         {
-            int slots = text.AsSpan().Count(',');
+            // 叠加流可有数十万空格，主流和音符列表无需按所有逗号预分配。
+            int slots = Math.Min(text.AsSpan().Count(','), 60000);
             chart.Cells.EnsureCapacity(slots);
-            points.EnsureCapacity(slots);
+            points.EnsureCapacity(Math.Min(slots, limits?.Notes ?? int.MaxValue));
             ReadStream(0, text.Length, 0, first, 120);
             if (!ended && !string.IsNullOrWhiteSpace(text))
-                chart.Errors.Add(new(text.Length, "末尾缺少 E"));
+                chart.Errors.Add(new(text.Length, MissingEnd));
             if (chart.Tempos.Count == 0) chart.Tempos.Add(new(first, 120, 0, 0));
             SimaiProcess.MarkSimultaneousNotes(points);
             SimaiProcess.ApplyFakeState(points, timeline.Fakes);
@@ -130,7 +131,7 @@ public sealed partial class Codec
 
         int Boundary(int start, int end)
         {
-            int i = text.IndexOfAny([',', '\r', '\n'], start, end - start);
+            int i = text.IndexOfAny([',', '，', '\r', '\n'], start, end - start);
             return i < 0 ? end : i;
         }
 
@@ -138,6 +139,8 @@ public sealed partial class Codec
         {
             string division = "4";
             decimal clock = (decimal)start;
+            double step = 60000 / bpm;
+            decimal increment = (decimal)step;
             var cells = stream == 0 ? chart.Cells : timeline.OverlayCells;
             var tempos = stream == 0 ? chart.Tempos : timeline.OverlayTempos;
             int append;
@@ -145,6 +148,22 @@ public sealed partial class Codec
             {
                 append = i;
                 SkipTrivia(ref i, end);
+                // 长叠加流常连续留空。格长只随分拍或 BPM 改变，保留每个原文位置和十进制累加。
+                while (i < end && text[i] is ',' or '，')
+                {
+                    if (limits != null) CheckCount(cells.Count, stream == 0 ? limits.MainCells : limits.OverlayCells,
+                        stream == 0 ? "主谱格数" : "叠加流格数");
+                    cells.Add(new((double)clock, step, division, i, 0, "") { Comma = i, Stream = stream });
+                    clock += increment;
+                    append = ++i;
+                    SkipTrivia(ref i, end);
+                }
+                if (limits != null)
+                {
+                    if (timeline.Tokens.Count + chart.Tempos.Count + timeline.OverlayTempos.Count > limits.Events)
+                        throw new InvalidDataException($"事件与变速点超过 {limits.Events} 个");
+                    if (chart.Errors.Count > 100) throw new InvalidDataException("语法错误过多");
+                }
                 if (i >= end) break;
                 int position = i;
                 double ms = (double)clock;
@@ -182,6 +201,8 @@ public sealed partial class Codec
                             Num(value.AsSpan(value.StartsWith('#') ? 1 : 0));
                             division = value;
                         }
+                        step = division.StartsWith('#') ? Num(division.AsSpan(1)) * 1000 : 240000 / bpm / Num(division);
+                        increment = (decimal)step;
                         continue;
                     }
                     if (text[i] == '<')
@@ -207,22 +228,23 @@ public sealed partial class Codec
                     if (position == i) i = Boundary(position, end);
                     continue;
                 }
-                if (text[i] == 'E' && (i + 1 == end || char.IsWhiteSpace(text[i + 1]) || text[i + 1] is ',' or '|'))
+                if (text[i] == 'E' && (i + 1 == end || char.IsWhiteSpace(text[i + 1]) || text[i + 1] is ',' or '，' or '|'))
                 {
                     int after = i + 1;
                     SkipTrivia(ref after, end);
-                    if (after == end || text[after] == ',')
+                    if (after == end || text[after] is ',' or '，')
                     {
                         if (stream == 0) ended = true;
                         break;
                     }
                 }
 
-                double step = division.StartsWith('#') ? Num(division.AsSpan(1)) * 1000 : 240000 / bpm / Num(division);
+                if (limits != null) CheckCount(cells.Count, stream == 0 ? limits.MainCells : limits.OverlayCells,
+                    stream == 0 ? "主谱格数" : "叠加流格数");
                 int last = ReadSlot(ref i, end, ms, bpm, stream);
                 cells.Add(new(ms, step, division, position, last - position, SlotText(text.AsSpan(position, last - position)))
                     { Comma = i, Stream = stream });
-                clock += (decimal)step;
+                clock += increment;
                 if (i >= end)
                 {
                     append = last;
@@ -238,7 +260,8 @@ public sealed partial class Codec
         // 无注释、错位、嵌套括号或跨行文本的常规格，直接使用原文位置。
         int ReadSlot(ref int i, int end, double ms, double bpm, int stream)
         {
-            int comma = text.IndexOf(',', i, Math.Min(end - i, 128));
+            int comma = text.AsSpan(i, Math.Min(end - i, 128)).IndexOfAny(',', '，');
+            if (comma >= 0) comma += i;
             if (comma < 0 || text.AsSpan(i, comma - i).ContainsAnyExcept(simple))
                 return ReadComplexSlot(ref i, end, ms, bpm, stream);
             var slot = text.AsSpan(i, comma - i);
@@ -271,10 +294,10 @@ public sealed partial class Codec
                     SkipTrivia(ref i, end);
                     continue;
                 }
-                if (depth == 0 && ch is '/' or '\u0060' or ',')
+                if (depth == 0 && ch is '/' or '\u0060' or ',' or '，')
                 {
                     Flush();
-                    if (ch == ',') break;
+                    if (ch is ',' or '，') break;
                     if (ch == '\u0060') ms += 1875d / bpm;
                     last = ++i;
                     continue;
@@ -324,6 +347,7 @@ public sealed partial class Codec
 
         void AddNote(string raw, int pos, double ms, double bpm, int stream)
         {
+            if (limits != null) CheckCount(points.Count + legacy.Count, limits.Notes, "音符");
             try
             {
                 // 旧版的 @ 圆头星不是独立流标记。保持它在混合谱中的原始写法。
@@ -401,5 +425,5 @@ public sealed partial class Codec
         extension.IsMatch(raw) ? ToNote(Point(raw, pos, time, 60000 / beat, 0)) : ParseClassic(raw, pos, time, beat);
 
     public Chart ParseAlpha(string text, double first = 0) =>
-        new AlphaReader(text, Math.Clamp(first, -1e10, 1e10)).Read();
+        new AlphaReader(text, Math.Clamp(first, -1e10, 1e10), Limits).Read();
 }

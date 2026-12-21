@@ -142,11 +142,12 @@ public sealed class Document
         Change(source);
     }
 
-    public Chart Read()
+    public Chart Read() => Read(new Codec());
+    public Chart Read(Codec codec)
     {
         var offset = Get("first_" + Level, Get("first", "0"));
         var valid = double.TryParse(offset, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds);
-        var chart = new Codec().Parse(Get(Key), valid ? seconds * 1000 : 0);
+        var chart = codec.Parse(Get(Key), valid ? seconds * 1000 : 0);
         if (!valid)
             chart.Errors.Add(new(0, "起始偏移无效"));
         return chart;

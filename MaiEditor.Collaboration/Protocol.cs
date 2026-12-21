@@ -44,10 +44,13 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
         return Pack(revision, source, levels);
     }
 
+    internal static bool FitsSource(string source) =>
+        source.Length <= 768 * 1024 && Encoding.UTF8.GetByteCount(source) <= 1024 * 1024 &&
+        source.AsSpan().Count(',') + source.AsSpan().Count('，') <= 100000;
+
     internal static void GuardSource(string source)
     {
-        if (string.IsNullOrWhiteSpace(source) || source.Length > 768 * 1024 || source.Contains('\0') ||
-            Encoding.UTF8.GetByteCount(source) > 1024 * 1024 || source.Count(c => c == ',') > 100000)
+        if (string.IsNullOrWhiteSpace(source) || source.Contains('\0') || !FitsSource(source))
             throw new FormatException("谱面为空、过大或包含无效字符");
     }
 
@@ -63,13 +66,16 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
     {
         if (chart.Errors.Count > 0)
             throw new FormatException("谱面有语法错误，请先在本地修复");
-        if (chart.Notes.Count > 30000 || chart.Cells.Count > 60000 ||
-            chart.Cells.Any(c => !double.IsFinite(c.Time) || !double.IsFinite(c.Step) || Math.Abs(c.Time) > 86400000 || c.Step < .01 || c.Step > 86400000) ||
-            chart.Tempos.Any(t => !double.IsFinite(t.Bpm) || !double.IsFinite(t.Time) || Math.Abs(t.Time) > 86400000) ||
-            chart.Notes.Any(n => n.Raw.Length > 2048 || !double.IsFinite(n.Time) || !double.IsFinite(n.Speed) || !double.IsFinite(n.End) || n.End > 86400000 || n.Speed > 1000 ||
-                n.Slides.Count > 64 || n.Slides.Any(s => s.Parts.Count > 256)))
+        if (!InRange(chart))
             throw new FormatException("谱面超出协作模式的容量或时间范围");
     }
+
+    internal static bool InRange(Chart chart) =>
+        chart.Notes.Count <= 30000 && chart.Cells.Count <= 60000 &&
+        !chart.Cells.Any(c => !double.IsFinite(c.Time) || !double.IsFinite(c.Step) || Math.Abs(c.Time) > 86400000 || c.Step < .01 || c.Step > 86400000) &&
+        !chart.Tempos.Any(t => !double.IsFinite(t.Bpm) || !double.IsFinite(t.Time) || Math.Abs(t.Time) > 86400000) &&
+        !chart.Notes.Any(n => n.Raw.Length > 2048 || !double.IsFinite(n.Time) || !double.IsFinite(n.Speed) || !double.IsFinite(n.End) || n.End > 86400000 || n.Speed > 1000 ||
+            n.Slides.Count > 64 || n.Slides.Any(s => s.Parts.Count > 256));
 
     internal static long Identity(int level, long revision, int index) => checked((revision * 8 + level) * 1000000 + index + 1);
 

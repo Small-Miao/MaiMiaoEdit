@@ -38,6 +38,56 @@ async function prepare() {
         centre: scene.w/2-60, right: scene.w-360, span: scene.w-600 });
 }
 
+// 大量同拍标记只投影一次。截取真正交给画布的两行，验证位置和更新条件。
+function installSummaryProbe() {
+    const ctx = canvas.getContext('2d'), draw = ctx.drawImage.bind(ctx);
+    let rows = [], last;
+    ctx.drawImage = (image, ...args) => {
+        if (image.height === 2 && args[2] === image.width && args[3] === 1)
+            rows.push({ image, top:args[1], smooth:ctx.imageSmoothingEnabled });
+        draw(image, ...args);
+    };
+    window.summaryChart = (colour, ms) => {
+        const source = '&inote_5=(120){4}1,,,,\n' + ('@' + colour + '\n').repeat(2000) + '@{4}3,\n2,E';
+        studio.OpenProject(source,5,0,'',null);
+        studio.Media('Starlight.wav',ms,'','','');
+        return editor.Validate(source,5);
+    };
+    window.readSummary = (ms, duration) => {
+        rows = [];
+        frame(ms);
+        const image = rows[0]?.image;
+        if (!image || rows.length !== 2 || rows[1].image !== image || rows[0].top !== 0 ||
+            rows[1].top !== 1 || rows.some(r=>r.smooth)) throw Error('概览应使用同一贴图的两行，禁用插值');
+        const pixels = image.getContext('2d').getImageData(0,0,image.width,2).data;
+        const x = Math.floor(image.width * 2000 / duration);
+        const read = at => Array.from(pixels.slice(4*at,4*at+4));
+        const same = last === image;
+        last = image;
+        return { same, width:image.width, event:read(x), stream:read(image.width+x),
+            visible:pixels.reduce((sum,v,i)=>sum+(i%4===3 && v>0 ? 1 : 0),0) };
+    };
+}
+
+async function summaryTests(call, evaluate) {
+    await evaluate('(' + installSummaryProbe.toString() + ')()');
+    assert.equal(await evaluate('summaryChart("AB01EF",12000)'), '');
+    const first = await evaluate('readSummary(0,12000)');
+    assert.deepEqual(first.event,[171,1,239,255]);
+    assert.deepEqual(first.stream,[102,255,204,255]);
+    assert.equal(first.visible,2);
+    assert.deepEqual(await evaluate('readSummary(5000,12000)'),{...first,same:true},'拖动播放头复用概览');
+    await evaluate('studio.Media("Starlight.wav",6000,"","","")');
+    assert.deepEqual(await evaluate('readSummary(0,6000)'),first,'时长变化重新投影');
+    assert.equal(await evaluate('summaryChart("FFCC00",6000)'), '');
+    const changed = await evaluate('readSummary(0,6000)');
+    assert.deepEqual(changed,{...first,event:[255,204,0,255]},'换曲重新着色');
+    await call('Emulation.setDeviceMetricsOverride', {width:1280,height:800,deviceScaleFactor:2,mobile:false});
+    const resized = await evaluate('readSummary(0,6000)');
+    assert.notEqual(resized.width,first.width);
+    assert.deepEqual(resized,{...changed,width:resized.width},'高分屏改变宽度后仍分行显示');
+}
+
 async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     await evaluate('act(scene.w/2+235,scene.h/2+260)');
     await waitFor('scene.wave?.length > 0 && snapshot().page === 3');
@@ -140,7 +190,8 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
         await evaluate('undo();act(105,557)');
         assert.match(await evaluate('act(' + x + ',' + y + ');text()'), /,A1,/, effects);
     }
-    console.log('Alpha 镜头、字幕、选层、多选、参数校验、搜索、取消与撤销重做通过');
+    await summaryTests(call,evaluate);
+    console.log('Alpha 镜头、字幕、选层、多选、参数校验、搜索、取消、撤销重做与全曲概览通过');
 }
 
 for (const test of ['design','software','media']) {

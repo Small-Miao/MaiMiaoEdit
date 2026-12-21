@@ -16,10 +16,25 @@ public static class AlphaPackage
     public const long MaxBytes = 768L * 1024 * 1024;
 
     // 从各难度的解析结果取引用，注释和普通字幕中的文件名不触发目录读取。
-    public static string[] References(string text)
+    public static string[] References(string text) => References(text, 0, null);
+
+    public static string[] References(string text, int activeLevel, Chart? current)
     {
         var document = new Document(text);
         HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+        for (int i = 1; i <= 7; i++)
+        {
+            var body = document.Get("inote_" + i);
+            if (!body.Contains('<') && !body.Contains('~'))
+                continue;
+            document.Level = i;
+            Collect(i == activeLevel && current != null ? current : document.Read(), names);
+        }
+        return [.. names];
+    }
+
+    internal static void Collect(Chart map, HashSet<string> names)
+    {
         void Include(string? path, params ReadOnlySpan<string> extensions)
         {
             if (string.IsNullOrEmpty(path) || path.Length > 1024 || names.Count > MaxFiles)
@@ -32,37 +47,28 @@ public static class AlphaPackage
                     return;
                 }
         }
-        for (int i = 1; i <= 7; i++)
+        if (map.Alpha is { } timeline)
         {
-            var body = document.Get("inote_" + i);
-            if (!body.Contains('<') && !body.Contains('~'))
-                continue;
-            document.Level = i;
-            var map = document.Read();
-            if (map.Alpha is { } timeline)
-            {
-                foreach (var item in timeline.Media.Where(m => m.enabled))
-                    if (item.kind == "audio")
-                        Include(item.path, ".wav", ".mp3", ".ogg");
-                    else
-                        Include(item.path, ".mp4", ".png", ".jpg", ".jpeg");
-                foreach (var caption in timeline.Captions)
-                    Include(caption.font switch
-                    {
-                        "Allerta" => "Allerta-Regular.ttf",
-                        "NotoSansSC" => "NotoSansSC-VF.ttf",
-                        _ => caption.font
-                    }, ".ttf", ".otf", ".ttc");
-            }
-            foreach (var note in map.Notes)
-            {
-                Include(note.Alpha?.noteSkin, ".png", ".jpg", ".jpeg");
-                foreach (var slide in note.Slides)
-                    foreach (var part in slide.Parts)
-                        Include(part.Alpha?.end.skin, ".png", ".jpg", ".jpeg");
-            }
+            foreach (var item in timeline.Media.Where(m => m.enabled))
+                if (item.kind == "audio")
+                    Include(item.path, ".wav", ".mp3", ".ogg");
+                else
+                    Include(item.path, ".mp4", ".png", ".jpg", ".jpeg");
+            foreach (var caption in timeline.Captions)
+                Include(caption.font switch
+                {
+                    "Allerta" => "Allerta-Regular.ttf",
+                    "NotoSansSC" => "NotoSansSC-VF.ttf",
+                    _ => caption.font
+                }, ".ttf", ".otf", ".ttc");
         }
-        return [.. names];
+        foreach (var note in map.Notes)
+        {
+            Include(note.Alpha?.noteSkin, ".png", ".jpg", ".jpeg");
+            foreach (var slide in note.Slides)
+                foreach (var part in slide.Parts)
+                    Include(part.Alpha?.end.skin, ".png", ".jpg", ".jpeg");
+        }
     }
 
     public static long Limit(string extension) => extension.ToLowerInvariant() switch
@@ -93,8 +99,8 @@ public static class AlphaPackage
         return string.Join('/', parts);
     }
 
-    internal static HashSet<string> Paths(string text) =>
-        References(text).Select(Normalize).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+    internal static HashSet<string> Paths(IEnumerable<string> names) =>
+        names.Select(Normalize).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     internal static string Entry(int index, string path) =>
         "alpha-" + index.ToString("D3", System.Globalization.CultureInfo.InvariantCulture) + Path.GetExtension(path).ToLowerInvariant();

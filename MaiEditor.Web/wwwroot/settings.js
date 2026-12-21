@@ -108,11 +108,17 @@ export function settings(audio, value) {
     }
     function choices(label, key, values) {
         const container = node('div', '', 'modes');
+        if (key === 'PerformanceMonitor') container.classList.add('monitor-modes');
         container.append(node('span', label));
         const buttons = values.map(([id,text]) => button(text, () => { p[key] = id; update(); }));
         container.append(...buttons);
-        row(label + ' ' + values.map(v => v[1]).join(' '), container,
-            () => buttons.forEach((b,i) => b.classList.toggle('active', p[key] === values[i][0])));
+        const terms = key === 'PerformanceMonitor' ? ' 帧率 帧时间 FPS 调试' : '';
+        row(label + ' ' + values.map(v => v[1]).join(' ') + terms, container,
+            () => buttons.forEach((b,i) => {
+                const active = p[key] === values[i][0];
+                b.classList.toggle('active', active);
+                b.setAttribute('aria-pressed', String(active));
+            }));
     }
     section('编辑器', 0xf303);
     toggle('时间轴刻度','Ticks');
@@ -121,6 +127,7 @@ export function settings(audio, value) {
     toggle('放置时自动定位','AutoSeek');
     toggle('调整 BPM 时移动已有物件','Adjust');
     range('波形透明度','Wave',0,100,1,'%',25);
+    choices('性能监视器','PerformanceMonitor',[[0,'关闭'],[1,'简洁'],[2,'详细']]);
     command('全局播放 Offset',0xf017,'offset',() => p.GlobalOffset + ' ms');
     command('拖动提示',0xf017,() => p.DragTimecode = !p.DragTimecode,() => p.DragTimecode ? '时间码' : '拍数');
     command('语言',0xf0ac,() => p.Language = (p.Language+1)%3,() => ['简体中文','English','日本語'][p.Language]);

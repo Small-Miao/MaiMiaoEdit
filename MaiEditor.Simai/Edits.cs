@@ -163,7 +163,7 @@ public static class Edits
                 return new Patch(existing.Position, existing.Length, raw).Apply(src);
             return src.Insert(c.Position, raw + (prefixOnly || directive || c.Length == 0 ? "" : "/"));
         }
-        if (c.Comma >= src.Length || src[c.Comma] != ',')
+        if (c.Comma >= src.Length || src[c.Comma] is not (',' or '，'))
             throw new FormatException("缺少结束逗号");
         double bpm = chart.Tempos.LastOrDefault(t => t.Position <= c.Position)?.Bpm ?? 120;
         if (dt < c.Step - .00001)

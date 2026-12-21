@@ -11,6 +11,16 @@ body { margin: 0; overflow: hidden; }
     inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 #studio { width: 100%; height: 100%; outline: none; touch-action: none; display: block; }
+#frame-monitor {
+    position: absolute; right: 10px; bottom: max(52px, calc(58px * var(--scale, 1)));
+    pointer-events: none; user-select: none; z-index: 1;
+    background: #171820eb; border-radius: 7px; border-left: 3px solid #76ebc3;
+    padding: 7px 11px; box-shadow: 0 2px 9px #0004;
+    white-space: pre; font: 12px/1.65 Consolas, "Microsoft YaHei", monospace;
+    transform-origin: bottom right; transform: scale(clamp(.7, var(--scale, 1), 1.35));
+}
+#frame-monitor strong { color: #9af0d1; font: bold 14px/1.4 Consolas, monospace; }
+#frame-monitor canvas { display: block; width: 240px; height: 54px; margin: 5px 0; }
 #cursor {
     position: absolute; top: 0; left: 0; width: 312px; height: 442px;
     pointer-events: none; transform-origin: 0 0; z-index: 2;

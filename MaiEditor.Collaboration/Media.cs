@@ -47,6 +47,18 @@ public record MediaInfo(Guid Id, MediaSlot Slot, string Extension, long Bytes, s
         CheckHeader(stream, extension, stream.Length);
     }
 
+    static string? ImageType(ReadOnlySpan<byte> data) =>
+        BinaryPrimitives.ReadUInt64BigEndian(data) == 0x89504e470d0a1a0aUL ? ".png" :
+        data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff ? ".jpg" : null;
+
+    internal static string BackgroundExtension(string path)
+    {
+        using var stream = File.OpenRead(path);
+        Span<byte> data = stackalloc byte[12];
+        stream.ReadExactly(data);
+        return ImageType(data) ?? throw new FormatException("背景图片的内容不是 PNG 或 JPEG");
+    }
+
     internal static void CheckHeader(Stream stream, string extension, long size)
     {
         stream.Position = 0;
@@ -61,8 +73,8 @@ public record MediaInfo(Guid Id, MediaSlot Slot, string Extension, long Bytes, s
             ".mp3" => Mp3(stream, data),
             ".mp4" or ".m4v" or ".mov" => data[4..8].SequenceEqual("ftyp"u8) || data[4..8].SequenceEqual("moov"u8),
             ".mkv" or ".webm" => BinaryPrimitives.ReadUInt32BigEndian(data) == 0x1a45dfa3,
-            ".png" => BinaryPrimitives.ReadUInt64BigEndian(data) == 0x89504e470d0a1a0aUL,
-            ".jpg" or ".jpeg" => data[0] == 0xff && data[1] == 0xd8 && data[2] == 0xff,
+            ".png" => ImageType(data) == ".png",
+            ".jpg" or ".jpeg" => ImageType(data) == ".jpg",
             ".mbg" => MediaPixels.Dimensions(data, size).Width > 0,
             _ => false
         };

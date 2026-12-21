@@ -1,0 +1,238 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.JavaScript;
+
+namespace MaiEditor;
+
+public partial class Studio
+{
+    const float comparisonWidth = 344, comparisonHeight = 180;
+    const float waveOffset = 20;
+    double? lockedOffset;
+    double lockStarted;
+    double swing, stoppedAngle, stoppedAt = double.NegativeInfinity;
+    bool swinging;
+    int MetroDivisor => fastMetronome && page == 2 ? divisor % 3 == 0 ? 3 : divisor % 2 == 0 ? 2 : 1 : 1;
+
+    void ResetTiming()
+    {
+        lockedOffset = null;
+        tapButton.Reset();
+        taps.Clear();
+        swinging = false;
+        swing = stoppedAngle = 0;
+        stoppedAt = double.NegativeInfinity;
+        previousPlaybackTime = double.NaN;
+    }
+
+    // 对照桌面 WaveformComparisonDisplay。悬停沿整条音轨浏览，锁定后跟随所选控制点的偏移。
+    double ComparisonOffset(float left, float top)
+    {
+        var p = Point;
+        if (lockedOffset is { } offset) return offset;
+        if (!modal && popup == null && Over(left, top, comparisonWidth, comparisonHeight))
+        {
+            double beats = Math.Truncate((Duration - p.Time) / p.Beat);
+            return Math.Truncate((mouse.X - left) / comparisonWidth * beats) * p.Beat;
+        }
+        return Math.Floor((Time - p.Time) / p.Beat) * p.Beat;
+    }
+
+    void DrawComparison(float x, float y)
+    {
+        var p = Point;
+        int next = chart.TempoAfter(p.Time);
+        double end = next < chart.Tempos.Count ? chart.Tempos[next].Time : Duration;
+        double offset = ComparisonOffset(x, y);
+        const float rowHeight = comparisonHeight / 8;
+        for (int i = 0; i < 8; i++)
+        {
+            float top = y + i * rowHeight;
+            double time = p.Time + offset + (i - 4) * p.Beat;
+            float opacity = time < p.Time || time > end ? .2f : 1;
+            if (i == 4) Box(x, top, comparisonWidth, rowHeight, "45534E", opacity);
+            var row = Add(Primitive.Wave, x, top, comparisonWidth, rowHeight, "63FFCF", opacity);
+            row.Effect = 1;
+            row.Value = (float)time + waveOffset;
+            row.Detail = 300;
+            Label(Math.Round(offset / p.Beat + i - 4).ToString(), x + 5, top + rowHeight / 2, 12, "D7E6E0");
+            pool[used - 1].Alpha = opacity;
+        }
+        Box(x + comparisonWidth / 2 - 1.5f, y, 3, comparisonHeight, "FFFFFF", 1, 1.5f);
+        if (lockedOffset.HasValue)
+        {
+            const string red = "F84161";
+            Box(x, y, comparisonWidth, 3, red);
+            Box(x, y + comparisonHeight - 3, comparisonWidth, 3, red);
+            Box(x, y, 3, comparisonHeight, red);
+            Box(x + comparisonWidth - 3, y, 3, comparisonHeight, red);
+            Box(x + comparisonWidth - 55, y, 55, 22, red, 1, 3);
+            if ((Clock.CurrentTime - lockStarted) % 1200 < 600)
+                Label("Locked", x + comparisonWidth - 27, y + 11, 12, bright, true, true);
+        }
+        Hit(x, y, comparisonWidth, comparisonHeight, () =>
+        {
+            lockedOffset = lockedOffset.HasValue ? null : ComparisonOffset(x, y);
+            lockStarted = Clock.CurrentTime;
+        });
+    }
+
+    void DrawTiming()
+    {
+        float y = extraY / 2;
+        DrawComparison(W - 367, y + 188);
+        double now = Time - cfg.GlobalOffset;
+        var current = chart.At(now);
+        double bpm = current.Bpm * MetroDivisor;
+        if (Playing)
+        {
+            double phase = (now - current.Time) * MetroDivisor / current.Beat + .5;
+            double t = phase - Math.Floor(phase);
+            double eased = t < .5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
+            swing = (eased * 2 - 1) * 27.5 * (((long)Math.Floor(phase) & 1) == 0 ? 1 : -1);
+            swinging = true;
+        }
+        else
+        {
+            if (swinging)
+            {
+                swinging = false;
+                stoppedAngle = swing;
+                stoppedAt = Clock.CurrentTime;
+            }
+            bool near = Math.Abs(stoppedAngle) < 1;
+            var t = Math.Clamp((Clock.CurrentTime - stoppedAt - (near ? 0 : 350)) / (near ? 60 : 1000), 0, 1);
+            swing = stoppedAngle * Math.Pow(1 - t, 5);
+        }
+        var metro = Add(Primitive.Metronome, W - 467, y + 218, 90, 120, cyan, 1, (float)swing);
+        metro.Value = (float)bpm;
+        metro.Detail = (float)Math.Clamp(1 - (Clock.CurrentTime - lastTick) / 170, 0, 1);
+        Label(Number(Math.Round(bpm, 2)), W - 422, y + 327, 15, bright, false, true, 80);
+        DrawTap(new(W - 250, y + 536));
+    }
+
+    // 使用输入发生时刻计时，暂停时浏览器会减少重绘，不能用上一帧的时间代替点击时间。
+    static double TapTime => Stopwatch.GetTimestamp() * 1000d / Stopwatch.Frequency;
+    static double TapBpm(List<double> times) => 60000 * (times.Count - 5) / Math.Max(1, times[^1] - times[4]);
+    readonly List<double> taps = [];
+    void Tap()
+    {
+        var now = TapTime;
+        if (taps.Count > 0 && now - taps[^1] > 2000) taps.Clear();
+        taps.Add(now);
+        if (taps.Count > 132) taps.RemoveAt(0);
+        Sound("clock");
+        if (taps.Count < 8) { Msg($"继续打拍  {taps.Count} / 8"); return; }
+        SetTempo(Math.Round(TapBpm(taps) / (Playing ? rate : 1)), 0);
+    }
+
+    sealed class TapControl
+    {
+        public readonly List<double> Times = [];
+        public int Light;
+        public bool PointerDown, KeyDown;
+        double released;
+        public bool Down => PointerDown || KeyDown;
+        public void Press(KeyDownEvent e) { Expire(); KeyDown = true; Hit(); }
+        public void Release(KeyUpEvent e) { KeyDown = false; released = TapTime; }
+        public void PointerRelease() { PointerDown = false; released = TapTime; }
+        public void Reset()
+        {
+            Times.Clear();
+            Light = 0;
+            PointerDown = KeyDown = false;
+        }
+        public void Expire()
+        {
+            if (!Down && Times.Count > 0 && TapTime - released >= 1000) Reset();
+        }
+        public void Hit()
+        {
+            Times.Add(TapTime);
+            if (Times.Count > 132) Times.RemoveAt(0);
+            Light = (Light + 1) % 8;
+            if (Times.Count >= 8) Instance.SetTempo(Math.Round(TapBpm(Times)), 0);
+        }
+    }
+    readonly TapControl tapButton = new();
+
+    void DrawTap(Vector2 centre)
+    {
+        const float radius = 70;
+        tapButton.Expire();
+        var times = tapButton.Times;
+        bool hover = !modal && popup == null && (mouse - centre).Length <= radius;
+        Dot(centre.X, centre.Y, radius, "2E3834");
+        for (int i = 0; i < 8; i++)
+        {
+            bool lit = times.Count != 0 && (i - tapButton.Light) % 4 == 0;
+            Arc(centre, 67, 16, lit ? cyan : "45534E", 1, (i + 1) * 45 + 1.26f, .118f);
+        }
+        Dot(centre.X, centre.Y, tapButton.Down ? 46 : 48, tapButton.Down ? cyan : "45534E");
+        if (hover) Dot(centre.X, centre.Y, radius, "C3DDCE", .08f);
+        string colour = tapButton.Down ? ink : hover || times.Count != 0 ? "DEEDE5" : "62786F";
+        Label("Tap", centre.X, centre.Y - 11, 29, colour, true, true, 88);
+        var value = times.Count == 0 ? "the beat!" : times.Count < 8 ? new string('.', times.Count) : $"{Math.Round(TapBpm(times))} BPM";
+        Label(value, centre.X, centre.Y + 12, 19, colour, false, true, 88);
+        Hit(centre.X - radius, centre.Y - radius, radius * 2, radius * 2, () =>
+        {
+            if ((mouse - centre).Length > radius) return;
+            tapButton.Expire();
+            tapButton.PointerDown = true;
+            tapButton.Hit();
+        });
+    }
+
+    void AnalyzeBpm() => Signal("bpm", "");
+    [JSExport]
+    public static void Estimate(byte[] audio) =>
+        Instance.ShowEstimate(MemoryMarshal.Cast<byte, BpmAnalyzer.Frame>(audio));
+
+    void ShowEstimate(ReadOnlySpan<BpmAnalyzer.Frame> frames)
+    {
+        bool loop = loopA >= 0 && loopB > loopA;
+        double start = loop ? loopA : 0, end = loop ? Math.Min(loopB, Duration) : Duration;
+        if (end - start < BpmAnalyzer.MinimumMs)
+        {
+            Msg(loop ? "请将循环区间延长到至少 4 秒，或取消循环分析整曲" : "分析 BPM 需要至少 4 秒音频");
+            return;
+        }
+        var source = chart;
+        var target = Point;
+        var trackId = audioRevision;
+        int first = Math.Clamp((int)(start / BpmAnalyzer.FrameMs), 0, frames.Length);
+        int count = Math.Min(frames.Length - first, (int)((end - start) / BpmAnalyzer.FrameMs));
+        var estimate = BpmAnalyzer.Estimate(frames.Slice(first, count));
+        var d = Popup("分析 BPM", 660, 382);
+        d.Caption((loop ? "循环区间" : "整首音频") + $"    {Stamp(start)}  –  {Stamp(end)}", 30, 108);
+        var label = d.Caption("", 30, 161, 28, cyan, true);
+        d.Caption($"目标控制点    {Stamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM", 30, 268, 17, bright);
+        if (estimate is not { } bpm)
+        {
+            label.Text = "未检测到稳定节拍";
+            d.Caption("可在 Timing 菜单设置鼓点清晰的循环区间后重试。", 30, 216);
+            d.Button("关闭", 484, 312, 146, 46, d.Close);
+            return;
+        }
+        double selected = bpm;
+        void Select(double value)
+        {
+            selected = value;
+            label.Text = $"{Number(value)} BPM    ·    每拍 {60000 / value:0.##} ms";
+        }
+        void Option(int index, string title, double value) =>
+            d.Option($"{title}    {Number(value)}", 30 + index * 204, 198, 192, 40, () => Select(value), () => selected == value);
+        Option(0, "半速", bpm / 2);
+        Option(1, "估算", bpm);
+        Option(2, "倍速", bpm * 2);
+        Select(bpm);
+        d.Status.Text = cfg.Adjust ? "已有物件随节拍调整" : "保持已有物件的绝对时间";
+        d.Actions("应用 BPM", () =>
+        {
+            if (source != chart || trackId != audioRevision)
+                throw new InvalidOperationException("音轨或谱面已更换，请重新分析");
+            if (selected != target.Bpm) SetTempo(selected, 0, target);
+            d.Close();
+        });
+    }
+}

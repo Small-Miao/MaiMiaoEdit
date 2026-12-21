@@ -140,7 +140,7 @@ await device(true,{}, async ({press,click,key,menu,evaluate,waitFor,screenshot})
     assert.deepEqual(await evaluate('draftKeys()'),[]);
     console.log('横屏请求等待状态回调，安全区、生效确认、昵称拒绝与主动署名通过');
     await evaluate("window.previousPref = data.me1_preferences");
-    await evaluate('studio.Preferences(JSON.stringify({...prefs(),Language:1,DxSkin:true,GlobalOffset:127,Offset:90,Shortcuts:{Mute:"Ctrl+M"}}))');
+    await evaluate('studio.Preferences(JSON.stringify({...prefs(),Language:1,DxSkin:true,PerformanceMonitor:1,GlobalOffset:127,Offset:90,Shortcuts:{Mute:"Ctrl+M"}}))');
     await menu(false);
     await click('开启项目同步');
     await screenshot('artifacts/web/toy-cloud.png');
@@ -183,6 +183,7 @@ await device(false,saved,async ({press,click,key,menu,evaluate,waitFor,screensho
     await waitFor('prefs().DxSkin && prefs().Language === 1');
     assert.equal(await evaluate('prefs().Shortcuts.Mute'),'Ctrl+M');
     assert.equal(await evaluate('prefs().GlobalOffset'),0);
+    assert.equal(await evaluate('prefs().PerformanceMonitor'),0, '性能档位留在本机');
     assert.equal(await evaluate('prefs().Offset'),0);
     assert.equal(await evaluate('mock.profiles'),0);
     await press(464,18);
@@ -236,6 +237,13 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
             const root = await navigator.storage.getDirectory();
             return window.output = await root.getFileHandle(suggestedName, { create:true });
         };
+        window.checkEdits = async () => {
+            const badNote = text.replace('1,2,E', '1,Z,E');
+            const changed = text.replace('fx/layer.png', 'fx/other.png');
+            const results = await Promise.allSettled([pack({...project, text:badNote}), pack({...project, text:changed})]);
+            const mixed = await unpack(await pack({...project, text:text.replace('1,2,E','1，2，')}));
+            return [results[0].status, results[1].status, mixed.text === text];
+        };
         window.openOutput = async () => {
             const out = await output.getFile();
             const saved = await unpack(out);
@@ -250,6 +258,7 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
     await waitFor('!!buttonByName("包含素材")');
     await click('包含素材');
     await waitFor('snapshot().title === "ToyPack" && !window.packageProjects?.busy');
+    assert.deepEqual(await evaluate('checkEdits()'), ['rejected','rejected',true], '打开后修改谱面必须重新校验语法、附件与分格');
     await key('KeyS');
     await waitFor('snapshot().message.includes("本机副本")');
     await key('KeyS',true);

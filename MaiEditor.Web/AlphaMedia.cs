@@ -5,7 +5,11 @@ namespace MaiEditor;
 public partial class Studio
 {
     [JSExport]
-    public static string[] AlphaAssetNames(string text) => Collaboration.AlphaPackage.References(text);
+    public static string[] AlphaAssetNames(string text)
+    {
+        int level = Instance.doc.Level;
+        return Collaboration.AlphaPackage.References(text, level, CurrentChart(text, level));
+    }
 
     readonly Dictionary<string, Texture> userTextures = new(StringComparer.OrdinalIgnoreCase);
     Texture? LocalImage(string? name)

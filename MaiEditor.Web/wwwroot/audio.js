@@ -89,6 +89,8 @@ export class Playback {
         return this.samples.get(name);
     }
     async sound(name, until = 0, when = 0, audition = false) {
+        const downbeat = name === 'clock-downbeat';
+        if (downbeat) name = 'clock';
         const version = this.generation;
         const buffer = await this.sample(name);
         if (!buffer || version !== this.generation) return;
@@ -98,6 +100,8 @@ export class Playback {
         const voice = { source, name, gain };
         gain.gain.value = this.gain(name);
         source.buffer = buffer;
+        // 重拍只提高音高，继续遵守 clock 分轨音量。
+        if (downbeat) source.playbackRate.value = 1.25;
         source.connect(gain).connect(this.master);
         this.voices.add(voice);
         source.onended = () => { gain.disconnect(); this.voices.delete(voice); };
@@ -227,6 +231,8 @@ export class Playback {
         this.assets = next;
         this.alpha.install(next.alpha);
         scene.wave = next.wave?.peaks;
+        scene.track = next.track;
+        scene.bands = next.wave?.frames;
         scene.duration = this.duration;
         scene.media = null;
     }

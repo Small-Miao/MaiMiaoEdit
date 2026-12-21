@@ -82,6 +82,18 @@ function glyph(g, kind) {
     else g.arc(48, 48, kind === 'star' ? 10 : 25, 0, tau);
     g.fill();
 }
+// 共用桌面端的两行逐像素投影。保留最近一份全曲标记，移动播放头无需重新采样。
+export function summaryTexture(pixels) {
+    const width = pixels.length / 2, tile = surface(width, 2);
+    const ctx = tile.getContext('2d');
+    for (let i = 0; i < pixels.length; i++) {
+        if (!pixels[i]) continue;
+        ctx.fillStyle = '#' + pixels[i];
+        ctx.fillRect(i % width, i < width ? 0 : 1, 1, 1);
+    }
+    images.set('summary-ticks', tile);
+}
+
 export function makeTexture(name, w, h, json) {
     const img = surface(w, h);
     images.set(name, img);
@@ -149,6 +161,94 @@ function drawCombo(ctx, text, x, y, width, size, color, caption) {
     ctx.fillText(text, 0, baseline);
     ctx.restore();
 }
+// 对拍窗口直接从音频样本取两声道峰值，不把时间轴的 5 ms 采样拉伸成色块。
+// 仅缓存相邻的 16 行。替换音轨时，旧缓存随 AudioBuffer 一起释放。
+const comparisonRows = new WeakMap();
+function comparisonWave(ctx, x, y, w, h, ms, span) {
+    const { track, bands } = scene;
+    if (!track || ms + span/2 <= 0 || ms - span/2 >= scene.duration) return;
+    let rows = comparisonRows.get(track);
+    if (!rows) comparisonRows.set(track, rows = new Map());
+    const first = Math.round((ms - span/2) * track.sampleRate / 1000);
+    let row = rows.get(first);
+    if (!row) {
+        row = surface(w * 2, Math.round(h * 2));
+        const target = row.getContext('2d'), middle = row.height / 2;
+        const left = track.getChannelData(0);
+        const right = track.numberOfChannels > 1 ? track.getChannelData(1) : left;
+        // 按毫秒取两声道的峰值并连接包络，避免逐像素柱在缩放后产生梳状空隙。
+        const count = Math.ceil(span), step = span * track.sampleRate / (count * 1000);
+        const bottom = new Float32Array(count);
+        const colour = target.createLinearGradient(0, 0, row.width, 0);
+        let at = first, priorBand = -1;
+        target.beginPath();
+        for (let col = 0; col < count; col++) {
+            const end = first + Math.round((col + 1) * step);
+            const band = Math.floor(200 * at / track.sampleRate) * 3;
+            let l = 0, r = 0;
+            for (; at < end; at++) {
+                if (at < 0 || at >= left.length) continue;
+                l = Math.max(l, Math.abs(left[at]));
+                r = Math.max(r, Math.abs(right[at]));
+            }
+            const u = (col + .5) / count;
+            if (band >= 0 && band !== priorBand && band < bands.length) {
+                const peak = bands[band], low = bands[band+1], high = bands[band+2];
+                colour.addColorStop(u, high > peak * .48 ? '#55b6a8' : low > peak * .48 ? '#62ffcc' : '#8ae9cf');
+                priorBand = band;
+            }
+            target.lineTo(u * row.width, middle * (1 - Math.min(1, l)));
+            bottom[col] = middle * (1 + Math.min(1, r));
+        }
+        for (let col = count - 1; col >= 0; col--)
+            target.lineTo((col + .5) * row.width / count, bottom[col]);
+        target.closePath();
+        target.fillStyle = colour;
+        target.fill();
+        if (rows.size >= 16) rows.delete(rows.keys().next().value);
+        rows.set(first, row);
+    }
+    ctx.drawImage(row, x, y, w, h);
+}
+
+function metronome(ctx, x, y, w, h, angle, bpm, flash) {
+    ctx.save();
+    ctx.translate(x + w/2, y + h);
+    const trapezoid = (top, bottom, height, color) => {
+        ctx.beginPath();
+        ctx.moveTo(-top, -height); ctx.lineTo(top, -height);
+        ctx.lineTo(bottom, 0); ctx.lineTo(-bottom, 0);
+        ctx.closePath();
+        ctx.fillStyle = color;
+        ctx.fill();
+    };
+    const taper = w/2 / (h+25);
+    trapezoid(25*taper, w/2, h, '#394742');
+    ctx.fillStyle = '#232d29';
+    ctx.fillRect(-1,-h+7,2,h*.65);
+    ctx.save();
+    ctx.translate(0, -23);
+    ctx.rotate(angle);
+    ctx.fillStyle = '#45dba8';
+    ctx.fillRect(-2, -h*.8, 4, h*.8);
+    if (flash > 0) {
+        ctx.fillStyle = 'rgba(255,255,255,' + flash + ')';
+        ctx.fillRect(-2, -h*.8, 4, h*.8);
+    }
+    const ratio = 1 - (1 - Math.min(1, Math.max(0, (bpm-30)/480)))**2;
+    ctx.translate(0, -h*.8*(.9-.73*ratio) + 5);
+    trapezoid(7.5, 5, 11, '#62ffcc');
+    ctx.fillStyle = '#b2ffe6';
+    ctx.fillRect(-.5,-10,1,9);
+    ctx.restore();
+    ctx.fillStyle = '#66ffce';
+    ctx.beginPath(); ctx.arc(0, -23, 4, 0, tau); ctx.fill();
+    trapezoid((h+25-32)*taper, w/2, 32, 'rgba(69,83,78,.85)');
+    ctx.fillStyle = '#566a62';
+    ctx.beginPath(); ctx.arc(0,-h,4,0,Math.PI); ctx.fill();
+    ctx.restore();
+}
+
 function waveform(ctx, x, y, w, h, ms, zoom) {
     const { wave, duration } = scene;
     if (!wave?.length) return;
@@ -194,6 +294,7 @@ export function paint(data, names, w, h) {
                 ctx.translate(x, y);
                 ctx.rotate(a);
                 ctx.scale(q[i+8], q[i+9]);
+                if (name === 'summary-ticks') ctx.imageSmoothingEnabled = false;
                 if (!image) ctx.fillRect(-w/2, -h/2, w, h);
                 else {
                     if (effect === 16) {
@@ -237,7 +338,10 @@ export function paint(data, names, w, h) {
                 ctx.fillText(icon ? icons[v] ?? '•' : name, x, y, w);
                 break;
             }
-            case 6: waveform(ctx, x, y, w, h, v, detail); break;
+            case 6:
+                if (effect === 1) comparisonWave(ctx, x, y, w, h, v, detail);
+                else waveform(ctx, x, y, w, h, v, detail);
+                break;
             case 7: {
                 const media = effect ? scene.overlays[effect-1] : scene.media;
                 if (!media) break;
@@ -290,6 +394,7 @@ export function paint(data, names, w, h) {
                 ctx = output;
                 endFilters(output, x,y,w,h, !!capture);
                 break;
+            case 19: metronome(ctx, x, y, w, h, a, v, detail); break;
         }
     }
 }

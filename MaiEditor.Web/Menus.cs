@@ -77,7 +77,7 @@ public partial class Studio
             Hit(left, 0, widths[i], 40, () => SwitchPage(index));
             left += widths[i];
         }
-        Add(Primitive.Wave, trackGutter, 40, trackWidth, NoteTracks.Height, "A7C7D2", cfg.Wave).Value = (float)(Time + 20);
+        Add(Primitive.Wave, trackGutter, 40, trackWidth, NoteTracks.Height, "A7C7D2", cfg.Wave).Value = (float)(Time + waveOffset);
         pool[used - 1].Detail = (float)zoom;
     }
 
@@ -96,13 +96,14 @@ public partial class Studio
         Box(W - 340, H - 50, 220, 50, "2E3834");
         Icon(Playing ? 0xf28b : 0xf144, W - 306, H - 25, 25);
         Hit(W - 340, H - 50, 57, 50, Toggle);
-        Label("Playback Speed", W - 279, H - 32, 14);
+        Label("Playback Speed", W - 279, H - 32, 14, page == 2 ? muted : bright);
         for (int i = 0; i < tempos.Length; i++)
         {
             var value = tempos[i];
             int x = W - 282 + i * 37;
             Label($"{value:0%}", x + 17, H - 16, 10, rate == value ? bright : muted, rate == value, true);
-            Hit(x, H - 28, 37, 28, () => SetRate(value));
+            if (page == 2) pool[used - 1].Alpha = .5f;
+            else Hit(x, H - 28, 37, 28, () => SetRate(value));
         }
         Box(W - 120, H - 50, 120, 50, gold);
         Label("Test", W - 60, H - 25, 22, ink, false, true);
@@ -111,16 +112,15 @@ public partial class Studio
         foreach (double t in new[] { loopA, loopB })
             if (t >= 0) Box(150 + (float)(summaryW * t / Duration), H - 50, 2, 50, gold);
     }
-    void AlphaSummary()
+
+    const int SummaryLimit = 16384;
+    void UploadSummary(AlphaTimeline alpha, double duration, int width)
     {
-        if (chart.Alpha == null) return;
-        foreach (var token in chart.Alpha.Tokens)
-        {
-            if (token.Time < 0 || token.Time > Duration) continue;
-            bool stream = token.Name == "叠加流";
-            Box(150 + (float)(summaryW * token.Time / Duration), H - (stream ? 24 : 48),
-                1 / stage.Scale.X, 21, stream ? cyan : EventColour(token));
-        }
+        var pixels = new string[width * 2];
+        PaintSummaryTicks(alpha.Tokens, duration, pixels.AsSpan(), static value => value);
+        SetSummaryTexture(pixels);
+        eventTicks = new("summary-ticks", width, 1);
+        streamTicks = new("summary-ticks", width, 1, 0, 1);
     }
 
     sealed record Menu(float X, float Y, float Width, float Height);

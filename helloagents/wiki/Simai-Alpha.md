@@ -195,4 +195,6 @@ Alpha 默认按判定圈直径的 1.125 倍设定背景高度，保持图片与�
 
 桌面或 Web 版导出 `.maiz` 时，勾选「Alpha 素材」并查看清单，可携带所有难度引用的附加音轨、叠加媒体、字幕字体与物件贴图。接收者用新版编辑器导入时选择包含素材，即可恢复相对路径。请只分享有权分发的文件。协作房间仍只传选定的主音乐、背景与 PV。
 
+输入法打出的全角逗号 `，` 可以用于分格。导出 `.maiz` 时，分格统一写为英文逗号，字幕、注释和素材名中的中文标点保留。主谱末尾的完整格已经写了逗号但缺少 `E` 时，导出会在副本中补上，编辑原文仍需手动补齐。其他错误请按导出提示检查对应难度的正文行列。大型叠加流的空格与主谱格分别计数，见[离线包限制](协作与审阅.md#用一个文件交接整个项目)。
+
 本版以 [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 为参照。显示分组参考 [DisplayTimelineController](https://github.com/Jian04/MajdataViewAlpha/blob/82573f7d42c1f7162b7204390387b547f6be7915/Assets/Scripts/UI/DisplayTimelineController.cs#L670-L695)，计分和圆心读数参考 [ObjectCounter](https://github.com/Jian04/MajdataViewAlpha/blob/82573f7d42c1f7162b7204390387b547f6be7915/Assets/Scripts/UI/ObjectCounter.cs#L929-L969)。预览使用 osu!framework 与 MaiEditor 皮肤。滤镜、字体和视频帧的视觉效果可能与 Unity 预览有差异。
