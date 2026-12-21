@@ -9,6 +9,19 @@ export const scene = { w: 1440, h: 980, zoom: 1, x: 0, y: 0, media: null, wave: 
 export const imageSize = name => catalog[name] ?? 0;
 
 function load(name) {
+    if (name.startsWith('review-edge/') && !images.has(name)) {
+        const mask = load(name.slice(12));
+        if (!mask) return null;
+        const tile = surface(mask.width+10,mask.height+10);
+        const g = tile.getContext('2d');
+        for (let i = 0; i < 32; i++) {
+            const a = i*tau/32;
+            g.drawImage(mask,5+5*Math.cos(a),5+5*Math.sin(a));
+        }
+        g.globalCompositeOperation = 'destination-out';
+        g.drawImage(mask,5,5);
+        images.set(name, tile);
+    }
     if (!images.has(name)) {
         const img = new Image();
         img.onload = () => { scene.redraw = true; };

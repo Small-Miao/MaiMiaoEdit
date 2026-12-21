@@ -25,6 +25,9 @@ public static partial class WebEditor
     public static string Example() => Document.Demo;
 
     [JSExport]
+    public static string NewSong(string name) => Document.Set(Document.Empty, "title", name.ReplaceLineEndings(" "));
+
+    [JSExport]
     public static byte[] ExampleAudio() => File.ReadAllBytes(DemoTrack.Create(Path.GetTempPath()));
 
     [JSExport]

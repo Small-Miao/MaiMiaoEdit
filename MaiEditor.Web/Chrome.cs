@@ -105,8 +105,8 @@ public partial class Studio
             }
         }
         Btn("打开示例谱面", rx + 29, top + 549, 182, OpenExample, false, 46);
-        if (recent.Length > 4) Btn(recentOffset == 0 ? "下一页" : "上一页", rx + 498, top + 549, 143,
-            () => recentOffset = recentOffset == 0 ? 4 : 0, false, 46);
+        if (recent.Length > 4) Btn(recentOffset + 4 < recent.Length ? "下一页" : "第一页", rx + 498, top + 549, 143,
+            () => recentOffset = recentOffset + 4 < recent.Length ? recentOffset + 4 : 0, false, 46);
         Box(0, H - 75, W, 1, "35514A");
         Label(Caption("打开项目或拖入 .maiz", Cmd.Open), 42, H - 38, 15, muted);
         Label(Caption("静音", Cmd.Mute), 362, H - 38, 15, muted);

@@ -65,6 +65,12 @@ public partial class Studio : BrowserInput
         var p = new Vector2((float)x, (float)y);
         var b = button == 2 ? MouseButton.Right : button == 1 ? MouseButton.Middle : MouseButton.Left;
         app.mouse = p;
+        if (kind == "wheel" && app.popup == null && app.Reviewing && !app.full && !app.modal &&
+            x >= app.ReviewLeft && y > NoteTracks.Bottom && y < app.H - 50)
+        {
+            app.ReviewScroll(Math.Sign(delta));
+            return true;
+        }
         if (kind == "cancel")
         {
             app.CancelGesture();

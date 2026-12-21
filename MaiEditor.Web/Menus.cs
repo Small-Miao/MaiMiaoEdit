@@ -10,7 +10,7 @@ public partial class Studio
         CloseExtensions();
         alphaDesk = null;
         timingIndex = -1;
-        if (target == 5) { EnterReview(); return; }
+        if (target == reviewPage) { EnterReview(); return; }
         page = target;
         compact = false;
         ResetDrawing();
@@ -58,7 +58,7 @@ public partial class Studio
             }
             ShowPopup(toy ? "Bilibili Toy" : "离线审阅", items, new(346, 40));
         });
-        int[] order = [0, 1, 3, 2, 4, 5];
+        int[] order = [0, 1, 3, 2, 4, reviewPage];
         int[] widths = [55, 78, 62, 61, 59, 59];
         float left = W - widths.Sum() - 10;
         for (int i = 0; i < order.Length; i++)
@@ -66,7 +66,7 @@ public partial class Studio
             int index = order[i];
             bool active = page == index;
             if (active || Over(left, 0, widths[i], 40)) Box(left, 0, widths[i], 40, "596F68", active ? 1 : .5f);
-            Label(index == 5 ? "Review" : pages[index], left + widths[i] / 2f, 20, 12, active ? bright : muted, active, true);
+            Label(index == reviewPage ? "Review" : pages[index], left + widths[i] / 2f, 20, 12, active ? bright : muted, active, true);
             Hit(left, 0, widths[i], 40, () => SwitchPage(index));
             left += widths[i];
         }

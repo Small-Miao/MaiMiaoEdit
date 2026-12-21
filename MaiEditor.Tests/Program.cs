@@ -132,6 +132,11 @@ Check(demo.Read().Errors.Count == 0, "演示谱面");
     Check(!browserDoc.Dirty && browserDoc.Path == null, "浏览器确认保存无需本机路径");
     browserDoc.Undo();
     Check(browserDoc.Dirty && browserDoc.Text == snapshot, "保存后仍能撤销");
+    var restored = Document.Recover(snapshot, Document.Demo);
+    restored.Undo();
+    Check(restored.Text == snapshot && restored.Dirty && restored.SavedText == Document.Demo, "恢复草稿后撤销不应跳回空谱");
+    restored.Change(Document.Demo);
+    Check(!restored.Dirty, "恢复后回到上次保存的版本时清除修改标记");
 }
 foreach (var raw in new[] { "1", "1b", "1x", "1bx", "1h[4:1]", "5hb[2:1]", "2h", "Ch", "Ch[2:1]", "B2h[#1.25]", "A1f", "D3", "E8", "C1", "C2", "1$", "2$$", "1@-5[4:1]", "1?-5[4:1]", "1!-5[4:1]", "15", "1/5", "1\u00602", "1-4[4:3]*-6[8:5]", "1-4q7-2[1:2]", "1-4[2:1]q7[2:1]-2[1:1]", "1b-4[4:1]b", "1-4[3##160#8:3]", "1-4[3##1.5]", "1-4[160#2]", "1-4[3##8:3]" })
 {

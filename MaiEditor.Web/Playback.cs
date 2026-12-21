@@ -14,7 +14,7 @@ public partial class Studio
     string? video, moviePath, imagePath;
     bool fastMetronome;
     bool Playing => track.IsRunning;
-    double Duration => audioLength > 0 ? audioLength : Math.Max(30000, chart.End + 5000);
+    double Duration => audioLength > 0 ? audioLength : Math.Max(30000, Math.Max(chart.End, reviewEnd) + 5000);
     string AudioCaption => audioFile.Length > 34 ? audioFile[..20] + "…" + audioFile[^11..] : audioFile;
     double VisualTime => timelineTime - cfg.GlobalOffset + cfg.Offset;
     bool BackgroundEnabled => video != null ? cfg.VideoBackground : cfg.Background;
@@ -47,8 +47,10 @@ public partial class Studio
 
     void BuildSounds()
     {
-        int.TryParse(doc.Get("clock_count"), out var count);
-        var events = SoundSchedule.Build(EditMap, count);
+        reviewSoundMap = Reviewing && ShowingOriginal ? review!.Previous : null;
+        var origin = reviewSoundMap == null ? doc : new Document(review!.Baseline);
+        int.TryParse(origin.Get("clock_count"), out var count);
+        var events = SoundSchedule.Build(reviewSoundMap ?? EditMap, count);
         Signal("cues", JsonSerializer.Serialize(new { events, duration = Duration, offset = cfg.GlobalOffset }));
     }
     void Sound(string name, double until = 0) => Signal("sound", JsonSerializer.Serialize(new { name, until }));
@@ -91,7 +93,7 @@ public partial class Studio
             Seek(alphaStopAt);
             alphaStopAt = -1;
         }
-        if (loopA >= 0 && loopB > loopA && Time >= loopB) Seek(loopA);
+        if (snippetEnd < 0 && loopA >= 0 && loopB > loopA && Time >= loopB) Seek(loopA);
         if (page == 2 && !full)
         {
             double now = Time - cfg.GlobalOffset;

@@ -23,6 +23,8 @@
     <Compile Include="../MaiEditor.Game/DemoTrack.cs" Link="Shared/DemoTrack.cs" />
     <Compile Include="../MaiEditor.Game/DurationDialog.cs;../MaiEditor.Game/StarDialog.cs;../MaiEditor.Game/OffsetDialog.cs;../MaiEditor.Game/Alpha/AlphaNoise.cs" Link="Editor/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/Alpha/AlphaTimelineView.cs;../MaiEditor.Game/Alpha/AlphaLibrary.cs;../MaiEditor.Game/Alpha/AlphaScene.cs;../MaiEditor.Game/Alpha/ExtensionIcons.cs;../MaiEditor.Game/RoomEditing.cs" Link="Editor/%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Game/ReviewSession.cs;../MaiEditor.Game/ReviewDiscussion.cs;../MaiEditor.Game/ReviewPage.cs;../MaiEditor.Game/ReviewTools.cs;../MaiEditor.Game/ReviewOutline.cs"
+             Link="Editor/%(Filename)%(Extension)" />
     <!-- 与桌面共用文件格式、媒体检查和严格 JSON 校验。浏览器不引用 ASP.NET 或房间服务。 -->
     <Compile Include="../MaiEditor.Collaboration/ChartPackage.cs;../MaiEditor.Collaboration/PackageArchive.cs;../MaiEditor.Collaboration/ReviewFile.cs;../MaiEditor.Collaboration/Media.cs;../MaiEditor.Collaboration/Protocol.cs"
              Link="Archive/%(Filename)%(Extension)" />

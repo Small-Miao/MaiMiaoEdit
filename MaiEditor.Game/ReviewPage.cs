@@ -13,6 +13,7 @@ public partial class Studio
     double reviewDisplayTime;
     int reviewDiscCount;
 
+#if !WEB
     void UpdateReviewSounds()
     {
         var map = Reviewing && ShowingOriginal ? review!.Previous : null;
@@ -29,6 +30,7 @@ public partial class Studio
         }
     }
 
+#endif
     void DrawReview()
     {
         var state = review!;

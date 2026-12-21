@@ -184,6 +184,7 @@ public partial class Studio
             Discard(() =>
             {
                 d.Close();
+                if (hasProject && UnsavedWork) Signal("switch", Snapshot(false));
                 StartDocument(text, 5, 0, 0, true);
                 Signal("new", "");
             });

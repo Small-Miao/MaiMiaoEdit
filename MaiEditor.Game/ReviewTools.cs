@@ -1,12 +1,16 @@
 #if !ANDROID
 using MaiEditor.Collaboration;
+#if !WEB
 using osu.Game.Graphics.Sprites;
 using Fill = osu.Framework.Graphics.Shapes.Box;
+#endif
 namespace MaiEditor;
 
 public partial class Studio
 {
+#if !WEB
     ReviewTools? reviewTools;
+#endif
     const int reviewRail = 115, reviewToolbar = 64, reviewFooter = 77;
     double snippetEnd = -1, snippetReturn;
     ChartChange? ActiveChange => review?.Selected?.Change;
@@ -29,7 +33,9 @@ public partial class Studio
         if (!InRoom) options.Add(new("打开审阅包", BrowseReview, ".maireview"));
         if (!ReviewReadOnly)
         {
+#if !WEB
             if (InRoom) options.Add(new("发送审阅到房间", ShareReviewDialog));
+#endif
             options.Add(new("选择原稿", PickBaseline, "maidata.txt"));
         }
         options.Add(new(InRoom ? "房间素材" : "匹配音乐", MatchReviewAudio));
@@ -58,8 +64,10 @@ public partial class Studio
             ChartComparison.Restore(state.Previous, chart, change) is not { } edit)
             throw new InvalidOperationException("这处更改已更新，请重新选择");
         if (Playing) Toggle();
+#if !WEB
         if (InRoom) RoomNotes([edit], edit.Time);
         else
+#endif
         {
             var result = SharedEdits.Apply(body, chart, (double)doc.FirstMilliseconds(doc.Level), [edit]);
             Commit(result.Body);
@@ -103,6 +111,10 @@ public partial class Studio
             else if (Time >= snippetEnd) EndSnippet();
             else if (!Playing) snippetEnd = -1;
         }
+#if WEB
+        if (Reviewing && !full) DrawReviewTools();
+    }
+#else
         if (!Reviewing || full)
         {
             if (reviewTools != null) stage.Remove(reviewTools, true);
@@ -222,5 +234,6 @@ public partial class Studio
             }
         }
     }
+#endif
 }
 #endif

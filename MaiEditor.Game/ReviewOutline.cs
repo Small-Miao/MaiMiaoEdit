@@ -1,6 +1,10 @@
 #if !ANDROID
+#if WEB
+using RectangleF = System.Drawing.RectangleF;
+#else
 using osu.Framework.Graphics.Primitives;
 using SixLabors.ImageSharp.PixelFormats;
+#endif
 namespace MaiEditor;
 
 public partial class Studio
@@ -15,6 +19,10 @@ public partial class Studio
         string skin = SkinPath(name);
         string key = "review-edge/" + skin;
         if (cache.TryGetValue(key, out var found)) return found;
+#if WEB
+        var original = Skin(name);
+        return cache[key] = new(key, original.Width + 2 * borderPixels, original.Height + 2 * borderPixels);
+#else
         using var image = SixLabors.ImageSharp.Image.Load<Rgba32>(skin);
         int w = image.Width + borderPixels * 2, h = image.Height + borderPixels * 2;
         var pixels = new Rgba32[image.Width * image.Height];
@@ -53,6 +61,7 @@ public partial class Studio
         var texture = renderer.CreateTexture(w, h);
         texture.SetData(new TextureUpload(SixLabors.ImageSharp.Image.LoadPixelData<Rgba32>(mask, w, h)));
         return cache[key] = texture;
+#endif
     }
 
     partial void ChangeEdge(string name, Vector2 position, float width, float angle, float opacity, bool mirror, string colour)

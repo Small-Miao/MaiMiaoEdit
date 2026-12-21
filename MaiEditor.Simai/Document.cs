@@ -37,6 +37,8 @@ public sealed class Document
         if (Get(Key) == "")
             Level = Enumerable.Range(1, 7).LastOrDefault(i => Get("inote_" + i) != "", 5);
     }
+    // 恢复副本没有可重放的历史。保留上次保存的原文用于脏状态与审阅对比。
+    public static Document Recover(string source, string savedText) => new(source) { saved = savedText };
     public static Document Open(string path) => new(File.ReadAllText(path, new UTF8Encoding(false, true)), path);
     static IEnumerable<(string Key, int Start, int Length)> Fields(string source)
     {

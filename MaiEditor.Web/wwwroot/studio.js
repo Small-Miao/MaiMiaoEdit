@@ -1,9 +1,10 @@
-import { editor, studio, connect } from './core.js';
+import { studio, connect } from './core.js';
 import { scene, paint, makeTexture, imageSize } from './canvas.js';
 
 import { Playback } from './audio.js';
 import { controls } from './controls.js';
 
+import { Projects, snapshot } from './projects.js';
 import { settings } from './settings.js';
 import { openText } from './simai.js';
 import { shortcuts, credits, changelog } from './dialogs.js';
@@ -11,6 +12,7 @@ import { shortcuts, credits, changelog } from './dialogs.js';
 const canvas = document.querySelector('#studio');
 const app = document.querySelector('#app');
 const audio = new Playback(notice);
+const projects = new Projects(audio, notice);
 let form;
 function notice(msg) {
     queueMicrotask(() => { studio.Notice(msg); refresh(); });
@@ -46,18 +48,15 @@ async function action(name, value) {
             await document.documentElement.requestFullscreen();
             if (navigator.maxTouchPoints) await screen.orientation?.lock?.('landscape').catch(() => {});
         } else notice('当前容器不支持全屏，请旋转设备或使用双指缩放');
-    } else if (name === 'example' || name === 'new') {
-        const files = name === 'example' ? { music: new File([editor.ExampleAudio()], 'Starlight.wav', { type: 'audio/wav' }) } : {};
-        const { project } = JSON.parse(studio.Snapshot(false));
-        const prepared = await audio.prepare(files);
-        if (project !== JSON.parse(studio.Snapshot(false)).project) { audio.dispose(prepared); return; }
-        audio.install(prepared, audio.time);
-        studio.Media(files.music?.name ?? '', audio.duration, '', '', '');
     } else if (name === 'bpm') {
         if (!audio.assets.wave) throw Error('请先加载音乐');
         studio.Estimate(new Uint8Array(audio.assets.wave.frames.buffer));
     } else if (name === 'text') {
-        openText(JSON.parse(value), { save: () => action('save','current') });
+        openText(JSON.parse(value), {
+            restore: projects.raw,
+            recover: raw => projects.rawChanged(raw),
+            save: () => projects.handle('save', snapshot().reviewing ? 'review' : 'current')
+        });
     } else if (name === 'settings') settings(audio, value);
     else if (name === 'shortcuts') shortcuts(JSON.parse(value));
     else if (name === 'credits') await credits();
@@ -65,7 +64,7 @@ async function action(name, value) {
     else if (name === 'exit') {
         if (document.fullscreenElement) await document.exitFullscreen();
         else notice('可以关闭当前标签页退出编辑器');
-    } else if (name !== 'recent' && name !== 'recover') notice('此预览正在接入文件读写');
+    } else await projects.handle(name, value);
     refresh();
 }
 function signal(name, value) {
@@ -78,7 +77,16 @@ function signal(name, value) {
         audio.configure(JSON.parse(value));
         try { localStorage.setItem('maieditor.preferences', value); } catch { notice('设置仅在本次打开期间有效'); }
     }
-    else if (name === 'background') audio.select(value);
+    else if (name === 'background') {
+        audio.select(value);
+        if (projects.item) {
+            projects.item.selected = value;
+            if (!value) {
+                delete projects.media.video;
+                delete projects.media.background;
+            }
+        }
+    }
     else if (name === 'sound') {
         const { name, until } = JSON.parse(value);
         audio.sound(name, until);
@@ -103,6 +111,7 @@ export async function start() {
         app.style.setProperty('--scale', Math.min(canvas.clientWidth/1440, canvas.clientHeight/982));
         refresh();
     }).observe(app);
+    await projects.start();
     controls(canvas, audio, refresh, () => { if (form) fields({ ...form, focus: -1 }); });
     draw();
     let last = 0;

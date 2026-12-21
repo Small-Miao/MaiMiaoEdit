@@ -67,21 +67,23 @@ public partial class Studio
     public static void SetRecent(string json, bool recoveryFound)
     {
         Instance.recent = JsonSerializer.Deserialize<Recent[]>(json) ?? [];
-        Instance.recentOffset = Instance.recent.Length > 4 ? Instance.recentOffset : 0;
+        if (Instance.recentOffset >= Instance.recent.Length) Instance.recentOffset = 0;
         Instance.hasRecovery = recoveryFound;
     }
 
-    void StartDocument(string text, int level, double position, int target, bool dirty)
+    void StartDocument(string text, int level, double position, int target, bool dirty, string? baseline = null)
     {
         if (text.Length > 8 * 1024 * 1024) throw new FormatException("谱面文本超过 8 MiB");
-        var next = new Document(dirty ? Document.Empty : text);
-        if (dirty) next.Change(text);
+        var next = dirty ? Document.Recover(text, baseline ?? Document.Empty) : new Document(text);
         if (level is >= 1 and <= 7) next.Level = level;
         var map = next.Read();
         CancelGesture();
         CloseExtensions();
         ClosePopup();
         ClearReview();
+        reviewEnd = 0;
+        snippetEnd = -1;
+        heldOriginal = false;
         replies.Clear();
         project++;
         tool = 0;
@@ -98,6 +100,7 @@ public partial class Studio
         audioFile = bgPath = "";
         imagePath = moviePath = video = null;
         userTextures.Clear();
+        timers.Clear();
         welcome = null;
         hasProject = true;
         page = target;
@@ -109,13 +112,23 @@ public partial class Studio
     }
 
     [JSExport]
-    public static void OpenProject(string text, int level, double position, string reviewJson, bool dirty)
+    public static void OpenProject(string text, int level, double position, string reviewJson, string? baseline)
     {
         var record = string.IsNullOrEmpty(reviewJson) ? null : JsonSerializer.Deserialize<ReviewData>(reviewJson, Wire.Json);
         record?.Validate();
         if (record != null && record.After != text) throw new FormatException("审阅新版与谱面内容不一致");
-        Instance.StartDocument(text, level, position, 1, dirty);
+        Instance.StartDocument(text, level, position, 1, baseline != null, baseline);
         if (record != null) Instance.EnterReview(record);
+    }
+
+    [JSExport]
+    public static void RestorePage(bool reviewing, bool reviewDirty)
+    {
+        if (Instance.review != null)
+        {
+            Instance.review.Changed = reviewDirty;
+            Instance.page = reviewing ? reviewPage : 1;
+        }
     }
 
     [JSExport]
@@ -128,9 +141,14 @@ public partial class Studio
         {
             a.project, a.title, artist = a.doc.Get("artist"), text = export ? a.doc.ExportText() : a.doc.Text,
             level = a.doc.Level, position = a.Time, dirty = a.UnsavedWork, review = a.CurrentReview(),
-            reviewing = a.Reviewing, home = a.welcome != null, a.hasProject
+            reviewing = a.Reviewing, reviewDirty = a.ReviewDirty, chartDirty = a.doc.Dirty,
+            baseline = !export && a.doc.Dirty ? a.doc.SavedText : null,
+            home = a.welcome != null, a.hasProject, a.page, a.full, a.tool, a.message
         });
     }
+
+    [JSExport]
+    public static bool HasChanges() => Instance.UnsavedWork || Instance.session?.Changed == true;
 
     [JSExport]
     public static void Saved(int project, string text, bool review)
@@ -147,7 +165,7 @@ public partial class Studio
     void Store()
     {
         Signal("preferences", GetPreferences());
-        if (hasProject && UnsavedWork) Signal("recover", Snapshot(false));
+        if (hasProject) Signal("recover", Snapshot(false));
         saveAt = 0;
     }
     void OpenDialog(int type = 0)
@@ -155,7 +173,7 @@ public partial class Studio
         if (type == 0) Discard(() => Signal("open", "project"));
         else Signal("open", type == 1 ? "music" : "background");
     }
-    void SaveDialog(bool copy = false) => Signal("save", Reviewing ? "review" : copy ? "as" : "current");
+    void SaveDialog(bool copy = false) => Signal("save", copy ? "as" : Reviewing ? "review" : "current");
     void ExportPackageDialog() => Signal("save", "package");
     void SaveReviewDialog() => Signal("save", "review");
     void Recover() => Discard(() => Signal("restore", ""));
@@ -180,6 +198,7 @@ public partial class Studio
     void OpenSettings() => Signal("settings", GetPreferences());
     void OpenExample() => Discard(() =>
     {
+        if (hasProject && UnsavedWork) Signal("switch", Snapshot(false));
         StartDocument(Document.Demo, 5, 1120, 1, false);
         audioFile = "Starlight.wav";
         Signal("example", "");
@@ -232,6 +251,8 @@ public partial class Studio
         else
         {
             SyncStreamSurface();
+            if (Reviewing) { RefreshReview(); SyncReviewSelection(review!); }
+            UpdateReviewSounds();
             TickAudio();
             timelineTime = Time;
             SyncScene();
@@ -241,7 +262,7 @@ public partial class Studio
                 Chrome();
                 if (session == null) DrawPlayback();
             }
-            if (Reviewing && !full) DrawReview();
+            if (Reviewing) DrawReview();
             else
             {
                 if (full || page is 1 or 3 || alphaDesk != null) DrawDiscScene();
@@ -255,6 +276,7 @@ public partial class Studio
                 }
             }
             shiftX = shiftY = 0;
+            SyncReviewTools();
         }
         UpdatePopup();
         if (modal) dialogs.Peek().Render();

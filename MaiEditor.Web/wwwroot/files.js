@@ -1,0 +1,220 @@
+import { choose, panel, button, node, field } from './dialogs.js';
+import { unpack } from './archives.js';
+import { editor } from './core.js';
+
+const audio = ['.mp3','.ogg','.wav','.flac'];
+const video = ['.mp4','.m4v','.mov','.avi','.webm','.mkv'];
+const image = ['.png','.jpg','.jpeg'];
+const project = ['.txt','.maiz','.maireview'];
+const extensions = { music: audio, background: [...image,...video], compare: ['.txt','.maiz'],
+    project: [...project,...audio,...image,...video], review: ['.maireview'] };
+const heads = { music: '载入音乐', background: '选择背景图片或视频', compare: '选择旧版 maidata.txt',
+    project: '打开谱面、音乐或谱面包', review: '打开审阅包' };
+const ext = name => name.slice(name.lastIndexOf('.')).toLowerCase();
+export const isUnsupported = e => ['SecurityError','NotSupportedError','TypeError'].includes(e.name);
+const bytes = n => (n/1048576).toFixed(2) + ' MiB';
+
+function readFiles(files) {
+    return Array.from(files, file => ({ file, name: file.name, path: file.webkitRelativePath || file.name }));
+}
+async function handles(list) {
+    const entries = [];
+    for (const h of list) {
+        if (h.kind === 'directory') {
+            for await (const child of h.values()) {
+                if (child.kind === 'file' && extensions.project.includes(ext(child.name)))
+                    entries.push({ name: child.name, path: child.name, handle: child });
+            }
+        } else entries.push({ name: h.name, path: h.name, handle: h });
+    }
+    return entries;
+}
+export async function dropped(transfer) {
+    const fallback = readFiles(transfer.files);
+    const selections = [...transfer.items].filter(i => i.kind === 'file');
+    if (selections.length && selections.every(i => i.getAsFileSystemHandle)) {
+        try {
+            const list = await Promise.all(selections.map(i => i.getAsFileSystemHandle()));
+            if (list.every(Boolean)) return await handles(list);
+        } catch { /* 拖入不提供持久权限时，仍可用 File 打开本机副本。 */ }
+    }
+    return fallback;
+}
+
+async function browse(kind, directory) {
+    const accept = extensions[kind];
+    try {
+        if (directory && window.showDirectoryPicker)
+            return await handles([await window.showDirectoryPicker({ mode: 'read' })]);
+        if (!directory && window.showOpenFilePicker) {
+            const list = await window.showOpenFilePicker({ multiple: kind === 'project',
+                types: [{ description: heads[kind], accept: { 'application/octet-stream': accept } }] });
+            return await handles(list);
+        }
+    } catch (e) { if (!isUnsupported(e)) throw e; }
+    return new Promise(resolve => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = accept.join(',');
+        input.multiple = kind === 'project';
+        if (directory) input.webkitdirectory = true;
+        input.oncancel = () => resolve(null);
+        input.onchange = () => resolve(readFiles(input.files));
+        input.click();
+    });
+}
+
+export async function pick(kind) {
+    if (kind === 'directory') return browse('project',true);
+    const list = extensions[kind];
+    return new Promise(resolve => {
+        const { body, foot, status, dialog } = panel(heads[kind], 'browser');
+        let selected = [], page = 0;
+        const nav = node('nav'), results = node('article'), filter = field('筛选已选择的文件');
+        const caption = node('p'), pager = node('div'), selectedName = node('span');
+        const open = button('打开', () => {
+            if (selected.length) { resolve(selected); dialog.close(); }
+            else load(false);
+        }, 'primary');
+        function render() {
+            const query = filter.value.trim().toLowerCase();
+            const labels = selected.filter(v => v.name.toLowerCase().includes(query));
+            results.replaceChildren();
+            if (!selected.length) {
+                const text = kind === 'project' ? '选择谱面包，或同时选择谱面、音乐和背景。也可把项目拖入编辑器。' : '请从设备上选择文件。';
+                results.append(node('p', text));
+            } else for (const entry of labels.slice(page*10, page*10+10)) {
+                const row = button(entry.name, () => {
+                    if (kind === 'project' && project.includes(ext(entry.name))) {
+                        selected = selected.filter(e => e === entry || !project.includes(ext(e.name)));
+                        page = 0;
+                        render();
+                    }
+                    selectedName.textContent = entry.name;
+                });
+                row.ondblclick = () => open.click();
+                results.append(row);
+            }
+            caption.textContent = labels.length ? (page*10+1) + ' – ' + Math.min(page*10+10,labels.length) + '　 /　 ' + labels.length : '';
+            selectedName.textContent = selected.find(e => project.includes(ext(e.name)))?.name || selected[0]?.name || '请选择文件';
+        }
+        async function load(directory) {
+            try {
+                const next = await browse(kind,directory);
+                if (!next) return;
+                selected = next;
+                page = 0;
+                filter.value = '';
+                render();
+            } catch (e) { if (e.name !== 'AbortError') status.textContent = e.message; }
+        }
+        filter.oninput = () => { page = 0; render(); };
+        nav.append(button('选择文件', () => load(false)));
+        if (kind === 'project') nav.append(button('项目目录', () => load(true)));
+        pager.append(caption, button('上一页', () => { page = Math.max(0,page-1); render(); }),
+            button('下一页', () => { if ((page+1)*10 < selected.filter(e => e.name.toLowerCase().includes(filter.value.toLowerCase())).length) page++; render(); }));
+        const name = node('div');
+        name.append(node('strong','文件名'), selectedName);
+        body.append(filter, nav, results, pager, name, node('small', list.map(x => x.toUpperCase()).join('　')));
+        foot.append(button('取消', () => dialog.close()),open);
+        dialog.onclose = () => resolve(null);
+        render();
+    });
+}
+async function asFile(item) { return item?.file || item?.handle?.getFile(); }
+async function readText(file) {
+    if (file.size > 8*1024*1024) throw Error('谱面文件超过 8 MiB');
+    const raw = await file.arrayBuffer();
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(raw);
+    if (text.includes('\0') || !/^[ \t]*&inote_[1-7][ \t]*=/im.test(text)) throw Error('未找到有效的 &inote_1 至 &inote_7 谱面字段');
+    return { text, stamp: { bytes: file.size, modified: file.lastModified, text } };
+}
+function findMedia(items, types, stem) {
+    const list = items.filter(x => types.includes(ext(x.name)));
+    return types.map(e => list.find(f => f.name.toLowerCase() === stem+e)).find(Boolean) ??
+        (list.length === 1 ? list[0] : undefined);
+}
+export async function readSelection(items, kind = 'project') {
+    if (!items?.length) throw Error('没有选择可用的文件');
+    const charts = items.filter(item => project.includes(ext(item.name)));
+    const chart = charts.find(x => /^maidata\.txt$/i.test(x.name)) || charts.find(x => /^majdata\.txt$/i.test(x.name))
+        || (charts.length === 1 ? charts[0] : undefined);
+    if (!chart && charts.length) throw Error('请选择一个谱面文件或谱面包');
+    const file = await asFile(chart);
+    if (file && ext(file.name) !== '.txt') {
+        return unpack(file, kind === 'compare' ? () => false : preview =>
+            choose('导入谱面包', preview.Title + '　·　难度 ' + preview.Level + '\n' +
+                preview.Items.map(it => it.Name + '　' + bytes(it.Bytes)).join('\n'),
+            [['取消',null],['只导入谱面',false],['包含素材',true,'primary']]));
+    }
+    const result = { media: {} };
+    if (file) {
+        Object.assign(result, await readText(file));
+        result.handle = chart.handle;
+        if (kind === 'compare') return result;
+    }
+    const peers = !chart ? items : items.filter(i => i.path.slice(0,-i.name.length) === chart.path.slice(0,-chart.name.length));
+    for (const [key, types, stem] of [['music',audio,'track'],['background',image,'bg'],['video',video,'pv']]) {
+        const entry = findMedia(peers,types,stem);
+        if (entry) result.media[key] = await asFile(entry);
+    }
+    if (file) return result;
+    if (!result.media.music && !result.media.background && !result.media.video) throw Error('请选择谱面、音乐、图片或视频');
+    if (!result.media.music && kind === 'project') throw Error('请选择 maidata.txt、majdata.txt 或谱面包');
+    if (kind === 'project') result.text = editor.NewSong(result.media.music.name.replace(/\.[^.]+$/,''));
+    return result;
+}
+
+export async function pickSave(name) {
+    if (!window.showSaveFilePicker) return null;
+    try {
+        const suffix = ext(name);
+        return await window.showSaveFilePicker({ suggestedName: name, types: [
+            { description: 'MaiEditor　' + suffix, accept: { 'application/octet-stream': [suffix] } }
+        ] });
+    } catch (e) { if (!isUnsupported(e)) throw e; return null; }
+}
+export async function writeOriginal(handle, blob, expected) {
+    if (handle.requestPermission && await handle.requestPermission({ mode: 'readwrite' }) !== 'granted')
+        throw Error('未获得写入授权，原文件没有改动');
+    if (expected) {
+        const before = await handle.getFile();
+        if (before.size !== expected.bytes || before.lastModified !== expected.modified || await before.text() !== expected.text)
+            return null;
+    }
+    const writer = await handle.createWritable();
+    try { await writer.write(blob); await writer.close(); }
+    catch (error) { await writer.abort?.().catch(() => {}); throw error; }
+    const actual = await handle.getFile();
+    if (actual.size !== blob.size) throw Error('写入后长度校验失败，请另存为');
+    if (ext(handle.name) === '.txt') {
+        const text = await actual.text();
+        if (text !== await blob.text()) throw Error('写入后内容校验失败，请另存为');
+        return { bytes: actual.size, modified: actual.lastModified, text };
+    }
+    return true;
+}
+export function download(blob, name) {
+    const a = document.createElement('a');
+    a.download = name;
+    a.href = URL.createObjectURL(blob);
+    a.hidden = true;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+}
+export async function copy(text) {
+    try { await navigator.clipboard.writeText(text); return true; }
+    catch {
+        const { body, foot, dialog } = panel('复制谱面文本');
+        const area = node('textarea');
+        area.readOnly = true;
+        area.value = text;
+        area.style.cssText = 'width:100%;height:430px;background:#131916';
+        body.append(area);
+        foot.append(button('全选', () => area.select()),button('完成', () => dialog.close(), 'primary'));
+        area.select();
+        return false;
+    }
+}

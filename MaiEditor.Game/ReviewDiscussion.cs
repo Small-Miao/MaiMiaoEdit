@@ -4,7 +4,11 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+#if WEB
+    string DiscussionAuthor => reviewer;
+#else
     string DiscussionAuthor => roomClient?.Self?.Name ?? reviewer;
+#endif
 
     void FinishDiscussion(Action? next = null)
     {
@@ -59,7 +63,9 @@ public partial class Studio
         {
             if (Playing) Toggle();
             heldOriginal = false;
+#if !WEB
             following = default;
+#endif
             state.Old = old;
             state.Conversation = new(Guid.Empty, doc.Level, time, lane, ShortReviewText(subject, 256),
                 DiscussionAuthor, "", Old: old, Occurrence: occurrence);
@@ -75,6 +81,9 @@ public partial class Studio
         else state.Marks[index] = mark;
         state.Conversation = mark;
         state.Changed = true;
+#if WEB
+        saveAt = Clock.CurrentTime + 250;
+#endif
         state.Editing = state.Writing = false;
         state.Draft = "";
         if (state.Filter is ReviewFilter.Changes or ReviewFilter.Deleted || mark.Resolved && state.Filter == ReviewFilter.Unresolved)
@@ -117,6 +126,9 @@ public partial class Studio
             {
                 state.Marks.Remove(current);
                 state.Changed = true;
+#if WEB
+                saveAt = Clock.CurrentTime + 250;
+#endif
                 state.Draft = "";
                 FinishDiscussion();
                 UpdateReviewRows(state);

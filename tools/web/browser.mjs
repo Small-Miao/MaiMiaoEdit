@@ -38,12 +38,17 @@ export async function withBrowser(directory, prefix, run) {
     const pending = new Map();
     let seq = 0, data = '', sessionId, trace = '';
     const errors = [];
+    let confirmReload = false;
     child.stderr.on('data', buf => { trace = (trace + buf).slice(-1200); });
     child.stdio[4].setEncoding('utf8').on('data', part => {
         const packets = (data + part).split('\0');
         data = packets.pop();
         for (const packet of packets) {
             const { id, method, params, result, error } = JSON.parse(packet);
+            if (method === 'Page.javascriptDialogOpening' && params.type === 'beforeunload' && confirmReload) {
+                confirmReload = false;
+                call('Page.handleJavaScriptDialog', { accept: true }).catch(error => errors.push(error.message));
+            }
             if (method === 'Runtime.exceptionThrown') errors.push(params.exceptionDetails.exception?.description || params.exceptionDetails.text);
             if (method === 'Runtime.consoleAPICalled' && params.type === 'error')
                 errors.push(params.args.map(x => x.description ?? x.value).join(' '));
@@ -89,7 +94,11 @@ export async function withBrowser(directory, prefix, run) {
         await call('Runtime.enable');
         await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
         const url = 'http://127.0.0.1:' + server.address().port + prefix;
-        await run({ call, evaluate, waitFor, screenshot, url, errors, misses });
+        const reload = async () => {
+            confirmReload = true;
+            await call('Page.reload', { ignoreCache: true });
+        };
+        await run({ call, evaluate, waitFor, screenshot, url, errors, misses, reload });
         if (errors.length || misses.length) throw Error([...errors, ...misses].join('\n'));
     } finally {
         server.close();

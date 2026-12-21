@@ -11,8 +11,10 @@ public partial class Studio
         public string Baseline = before;
         public string SourceLabel = "本次起点";
         public string Written = current;
+#if !WEB
         public string? File;
         public ReviewMusic? Music;
+#endif
         public bool Changed, Single = true, Old;
         public List<ReviewMark> Marks = [];
         public string? Compared;
@@ -55,14 +57,19 @@ public partial class Studio
 
     readonly record struct ReviewMarker(double Time, int Lane, ReviewRow Row, bool Old);
 
-    ReviewState? review, suspendedReview;
+    ReviewState? review;
+#if !WEB
+    ReviewState? suspendedReview;
+#endif
     string reviewer = "谱师";
     bool heldOriginal;
     bool Reviewing => page == reviewPage && review != null;
     bool ReviewEditing => Reviewing && !ReviewReadOnly && (!review!.Single || !ShowingOriginal);
     bool ShowingOriginal => review!.Old ^ heldOriginal;
     bool ReviewDirty => review != null && (review.Changed || review.HasDraft || !ReviewReadOnly && review.Written != doc.Text);
+#if !WEB
     string reviewAudioCache => Path.Combine(smoke ? Path.GetFullPath("MaiEditor.VisualTests/review") : data, "ReviewAudio");
+#endif
 
     void EnterReview()
     {
@@ -73,13 +80,19 @@ public partial class Studio
         }
         if (review == null)
         {
+#if WEB
+            bool saved = doc.Dirty;
+#else
             bool saved = doc.Path != null && doc.Dirty;
+#endif
             review = new(saved ? doc.SavedText : doc.Text, doc.Text) { SourceLabel = saved ? "上次保存" : "本次起点" };
         }
         page = reviewPage;
         heldOriginal = false;
         tool = 0;
+#if !WEB
         following = default;
+#endif
         ClosePopup();
         RefreshReview();
     }
@@ -178,7 +191,9 @@ public partial class Studio
     {
         if (review is not { } state || pending.Active || ObjectDrag) return;
         if (Playing) Toggle();
+#if !WEB
         following = default;
+#endif
         int index = Array.IndexOf(state.Rows, row);
         if (row.Change != null && index < 0) { Msg("对照已更新，请重新选择"); return; }
         state.Selected = row;

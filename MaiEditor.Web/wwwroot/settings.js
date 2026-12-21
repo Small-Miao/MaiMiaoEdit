@@ -1,5 +1,6 @@
 import { studio } from './core.js';
 import { node, field, button } from './dialogs.js';
+import { scene } from './canvas.js';
 import { names } from './audio.js';
 import { drawLabel } from './fonts.js';
 
@@ -124,7 +125,7 @@ export function settings(audio, value) {
     command('拖动提示',0xf017,() => p.DragTimecode = !p.DragTimecode,() => p.DragTimecode ? '时间码' : '拍数');
     command('语言',0xf0ac,() => p.Language = (p.Language+1)%3,() => ['简体中文','English','日本語'][p.Language]);
     section('圆盘与背景',0xf03e);
-    toggle('显示背景',audio.assets.video && !audio.assets.background ? 'VideoBackground' : 'Background');
+    toggle('显示背景',scene.media instanceof HTMLVideoElement ? 'VideoBackground' : 'Background');
     toggle('PV 铺满画面','FillVideo');
     range('背景暗度','Dim',0,100,1,'%',25);
     toggle('触摸区域','Sensors');

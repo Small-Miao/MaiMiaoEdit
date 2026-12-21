@@ -96,3 +96,24 @@
 .prefs .modes { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0; gap: 4px; }
 .prefs .modes span { grid-column: 1/-1; }
 .prefs .modes button { justify-content: center; }
+
+.sheet.browser { width: 1000px; height: 798px; }
+.browser section {
+    height: 628px; display: grid; grid-template-columns: 143px 1fr; grid-template-rows: 44px 408px 42px 40px 18px;
+    gap: 12px 22px; padding: 22px 30px 0;
+}
+.browser section > input, .browser section > div:last-of-type { grid-column: 1/-1; }
+.browser section > div { display: flex; align-items: center; gap: 14px; }
+.browser section > div:last-of-type strong { min-width: 152px; }
+.browser section > div:last-of-type span { color: var(--muted); }
+.browser article { background: #1a221f; border-radius: 7px; overflow: auto; }
+.browser nav { display: flex; flex-direction: column; gap: 9px; }
+.browser article button { display: block; width: 100%; text-align: left; background: #1d2622; min-height: 40px; overflow-wrap: anywhere; }
+.browser article button:nth-child(odd) { background: #1a221f; }
+.browser article button:hover { background: #35473f; }
+.browser article p { padding: 20px; color: var(--muted); }
+.browser article + div, .browser small { grid-column: 2; color: var(--muted); }
+.browser article + div p { margin-right: auto; }
+.export section label { display: flex; align-items: center; gap: 15px; overflow-wrap: anywhere; }
+.export input { accent-color: var(--accent); width: 21px; }
+.recovery section button { display: block; text-align: left; margin-bottom: 8px; width: 100%; }

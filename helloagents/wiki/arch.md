@@ -10,6 +10,8 @@ MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度�
 
 Web 目标用 `WEB` 条件编译共享 `MaiEditor.Game` 的命令、面板、时间轴和圆盘。宿主将图元按绘制顺序分批发送给 Canvas，按桌面逻辑坐标进行反向命中测试。Web Audio 时钟驱动播放与预览。文本输入和设置使用浏览器原生输入控件，便于接收中文输入法和触摸键盘。
 
+浏览器本机存储按站点与入口目录隔离。IndexedDB 中 `projects` 保存工作副本与可持久化的文件句柄，`media` 保存用户选择的素材，`drafts` 单独记录未保存的谱面和输入，`sync` 预留给云同步关联。文件和审阅操作回传时检查当前项目与内容，避免较早完成的保存清除后来编辑的修改标记。
+
 ## 桌面谱面预览
 
 - [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供解析、轨迹、速度和过渡曲线代码。Core 与 Simai 的 `Alpha/Upstream` 文件保留来源与移植说明。扩展指令与音符流关联，按原始位置局部回写。
