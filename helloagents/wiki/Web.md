@@ -8,13 +8,41 @@
 dotnet publish MaiEditor.Web -c Release
 node tools/web/smoke.mjs
 node tools/web/editor.mjs
+node tools/web/alpha.mjs
+node tools/web/filters.mjs
 node tools/web/storage.mjs
 node --test tools/web/cloud.test.mjs
 node tools/web/toy.mjs
 node tools/web/serve.mjs
 ```
 
+## 调试静音
+
+`tools/web/serve.mjs` 在提供入口页时加上静音标记，发布目录中的原始文件保持不变。Debug 构建同样静音。此时主音轨与 Alpha 附加音轨的混音总线不连接扬声器，跳过音效预载与调度，视频始终静音。空格、F5 和时间轴定位仍然控制画面，F10 无法打开声音。隔离浏览器额外使用 `--mute-audio`。
+
+普通静态站点使用 Release 发布目录，音量取自原有用户设置。调试静音不会保存为个人偏好或同步到 Toy。
+
 ## 同帧对照
+
+### Alpha 示例和滤镜
+
+在仓库根目录发布 Web 后运行以下 PowerShell 命令。桌面端和浏览器都读取内置的 `AlphaDemo.txt`，使用同一组毫秒时间点和 1280 × 800 视口，不需要本机曲包。第二组测试使用与桌面 `AlphaFilterSmoke` 相同的固定色块，检查镜像、抖动、模糊、颜色叠加、残影与碎裂。
+
+```powershell
+$site = "MaiEditor.Web/bin/Release/net10.0/publish/wwwroot"
+$chart = (Resolve-Path -LiteralPath "MaiEditor.Web/AlphaDemo.txt").Path
+$times = "400,1120,2020,2750,3880,5340,6710,7650,7900,8520"
+dotnet run --project "MaiEditor.Desktop" -c Release -- --smoke --window --noise-frames "--times=$times" "$chart"
+node "tools/web/noise.mjs" "$site" "alpha" "$chart" "$times"
+node "tools/web/compare.mjs" "artifacts/alpha" "MaiEditor.VisualTests/noise-chart" "-" "alpha-comparison" "full"
+dotnet run --project "MaiEditor.Desktop" -c Release --no-build -- --smoke --window --alpha-audit --alpha-effects
+node "tools/web/filters.mjs" "$site"
+node "tools/web/compare.mjs" "artifacts/alpha-effects" "MaiEditor.VisualTests/alpha-effects" "-" "filters-comparison" "full"
+```
+
+打开 `artifacts/alpha-comparison/index.html` 或 `artifacts/filters-comparison/index.html` 拖动分隔线对照。两组均统计整幅图像，`metrics.json` 记录 RGB 平均绝对误差和差异像素占比。差异像素指任一通道偏差超过 24 的像素。桌面滤镜卡额外包含左下角的时间标识。WebGL 2 测试需要浏览器可创建相应上下文，`alpha.mjs` 另有主动禁用 WebGL 的回归和浏览器生成的 MP4 短片测试。
+
+### 噪域
 
 在完成 Release 发布后，使用不含用户素材的测试谱检查预警、扩张、合并和收回。
 
@@ -35,6 +63,30 @@ node tools/web/compare.mjs artifacts/noise MaiEditor.VisualTests/noise - compari
 服务默认仅监听 [127.0.0.1:56383](http://127.0.0.1:56383/)，可以通过环境变量 `PORT` 更改。首页选择「打开示例谱面」。按空格播放或暂停，F5 切换预览。点击右侧 Simai 的「编辑」可以高亮、查找替换、撤销重做、按 Ctrl+空格补全，按 F8 定位错误。部分系统会优先处理 Ctrl+T 等快捷键，可从菜单或面板进入对应功能。
 
 桌面与手机使用相同的工作区。两指缩放或移动画面，长按呼出右键操作。选中 Slide 的「触摸区」后依次轻点 A1、B2、C，按「采用预览」可写入 `1z5`。编辑测试在临时浏览器中检查该流程，界面截图写入本地 `artifacts/web/`。
+
+### Alpha 预览与 Design
+
+1. 起始页选「Alpha 示例」，在 1.120 秒的 Design 画面开始。按空格播放或暂停，按 F5 查看完整预览，Esc 返回编辑。
+2. 拖动画面上的字幕修改位置。选中位移事件后拖动十字手柄移动镜头。拖动中按 Esc 或右键取消，松开后 Ctrl+Z 撤销、Ctrl+Y 重做。字幕位置相对可见画面计算，独立于物件和背景的镜头。
+3. 左侧可按分类或搜索添加事件。选中时间轴片段后，右侧显示模板、指令原文和参数。点参数名可展开滑杆、颜色或时值预设，点数值可精确输入。字段较多时用翻页键或滚轮。错误输入会保留原谱。
+4. 按住 Shift 可多选片段或字幕。通过右侧列表复制、移动或删除选中事件。移动或删除带结束点的附加媒体时，结束点也会一起处理。
+
+WebGL 2 可绘制噪域、屏幕滤镜和玻璃碎裂。浏览器缺少 WebGL 2 或图形上下文丢失时，Canvas 保留编辑、镜头、字幕、噪域简化图形、镜像、抖动、闪光、染色和暗角。基础调色与模糊依赖浏览器的 Canvas 滤镜支持，残影、碎裂等效果需要 WebGL 2。
+
+### 本机 Alpha 素材
+
+打开含子目录的谱面时，选择「项目目录」或拖入整个曲目文件夹，确保 `maidata.txt` 或 `majdata.txt` 位于所选目录下。素材与谱面同级时也可一起多选。编辑单个事件时，点资源路径或字体旁的「…」选择文件。单物件贴图在 Compose 的「扩展物件」中选择。单独选择会把文件名写入谱面，在其他设备使用时需要把同名文件放到曲目目录。
+
+| 用途 | 可选格式 | 单文件上限 |
+| --- | --- | --- |
+| 附加音轨 `AUDIO` | WAV、MP3、OGG | 128 MiB |
+| 叠加视频 `PVOVERLAY` | MP4 | 512 MiB |
+| 叠加图片和物件贴图 | PNG、JPG、JPEG | 32 MiB，最长边 4096 像素 |
+| 字幕字体 | TTF、OTF、TTC | 64 MiB |
+
+同一项目最多 256 个附加文件，合计最多 768 MiB，图片合计不超过 48 × 1024 × 1024 像素。音视频和字体能否解码取决于浏览器。视频静音，附加音轨随音乐音量和播放速度变化。叠加媒体缺失、解码失败或结束时保留仍可用的画面。主背景的显示开关由设置控制。
+
+只在已选文件或目录中按各难度的实际引用查找，忽略外部网址、绝对路径和越界引用。路径最多 32 段、1024 个字符。附加文件随浏览器本机副本保存，**不写入谱面包、审阅包或 Toy 云草稿**。请保留原曲目目录，分享或换设备时一并提供附件。预览图会显示当前可见的背景和字幕，分享前请核对画面。
 
 ## 打开与保存
 

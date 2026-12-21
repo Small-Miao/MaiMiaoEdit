@@ -103,7 +103,9 @@ public partial class Studio
     {
         centre = new(W / 2f - (full || compact && page == 1 ? 0 : 60), H / 2f + (full ? 0 : (NoteTracks.Bottom - 50) / 2f));
         R = (full ? Math.Min(W, H) * .404f : Math.Min(workHeight * .385f, (W - (compact && page == 1 ? 0 : 600)) * .40f)) * cfg.Scale;
-#if !WEB
+#if WEB
+        BeginDiscLayers();
+#else
         video?.Layout(R, backgroundArea.Size, cfg.FillVideo, onAlphaSurface);
         if (onAlphaSurface)
         {
@@ -128,13 +130,14 @@ public partial class Studio
         if (ui == alphaDisc) warningDepth = .5f - used;
 #endif
         DrawJudgeLine();
+        var pointer = DiscPointer;
         for (int lane = 1; lane <= 8; lane++)
         {
             var p = KeyAt(lane);
             var label = KeyAt(lane, "", 1.09f);
             if (cfg.Numbers && !full && !cfg.Sensors && !PickingZones)
                 Label(lane.ToString(), label.X, label.Y, 18, bright, true, true);
-            if (Over(p.X - 26, p.Y - 26, 52, 52) && page == 1 && !full && !PickingZones && tool < 4)
+            if (Math.Abs(pointer.X - p.X) < 26 && Math.Abs(pointer.Y - p.Y) < 26 && page == 1 && !full && !PickingZones && tool < 4)
                 Ring(p.X, p.Y, 28, pink, 20);
         }
         double now = VisualTime;
@@ -183,9 +186,9 @@ public partial class Studio
         DrawStroke();
         DrawNodes();
         DrawDiscGhosts(now);
-        if (drag != "brush" && !PickingZones && !full && page == 1 && tool > 0 && PlacementSnap(mouse) == null && Math.Abs((mouse - centre).Length - R) < 36 && tool < 4)
+        if (drag != "brush" && !PickingZones && !full && page == 1 && tool > 0 && PlacementSnap(pointer) == null && Math.Abs((pointer - centre).Length - R) < 36 && tool < 4)
         {
-            var p = KeyAt(Lane(mouse));
+            var p = KeyAt(Lane(pointer));
             Pic(tool == 3 ? "star" : tool == 2 ? "hold" : "tap", p.X, p.Y, 50, 0, .48f);
         }
     }

@@ -97,6 +97,18 @@ public partial class Studio
 {
     readonly string[] args;
     public Studio(string[] args) => this.args = args;
+    // 调试静音只在当前进程生效，不写入 Settings 或云端偏好。
+    bool debugMuted;
+    void ConfigureDebugAudio(bool preview)
+    {
+#if DEBUG
+        debugMuted = true;
+#elif WEB
+        debugMuted = preview;
+#else
+        debugMuted = preview || System.Diagnostics.Debugger.IsAttached;
+#endif
+    }
     Document doc = new();
     Chart chart = new();
     double[] timingChanges = [];
@@ -136,6 +148,8 @@ public partial class Studio
     protected override void LoadComplete()
     {
         base.LoadComplete();
+        ConfigureDebugAudio(smoke);
+        InitialiseMaster();
         Directory.CreateDirectory(data);
         if (!smoke && File.Exists(config))
             try

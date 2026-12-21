@@ -16,7 +16,7 @@ public partial class Studio
     bool CanPick(Sensor cell) => !pending.Active ? cell.Zone == "A" : !FanComplete && touchRoute?.At(cell) != null;
     Sensor? HoverZone()
     {
-        var point = (mouse - centre) / R;
+        var point = (DiscPointer - centre) / R;
         float distance = point.Length;
         if (modal || distance > 1.1f)
             return null;

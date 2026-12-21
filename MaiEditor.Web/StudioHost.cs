@@ -32,19 +32,28 @@ public partial class Studio
     }
 
     [JSExport]
-    public static void Reply(int id, string? result)
+    public static bool Reply(int id, string? result)
     {
-        if (Instance.replies.Remove(id, out var action) && result != null) Instance.Safe(() => action(result));
+        if (!Instance.replies.Remove(id, out var action) || result == null) return false;
+        bool applied = false;
+        Instance.Safe(() =>
+        {
+            action(result);
+            applied = true;
+        });
+        return applied;
     }
     [JSExport]
     public static void Notice(string text) => Instance.Msg(text);
     [JSExport]
-    public static void Initialise(string preferences, bool hasToy)
+    public static bool Initialise(string preferences, bool hasToy, bool preview)
     {
         var app = Instance;
+        app.ConfigureDebugAudio(preview);
         app.toy = hasToy;
         app.Reload();
         Preferences(preferences);
+        return app.debugMuted;
     }
     [JSExport]
     public static void Preferences(string value)
@@ -97,7 +106,7 @@ public partial class Studio
         timingIndex = -1;
         session = null;
         alphaDesk = designShelf = null;
-        designSelection.Clear();
+        ClearEffects();
         pointScroll = 0;
         browsingPoints = eventsTab = compact = full = false;
         loopA = loopB = -1;
@@ -106,6 +115,7 @@ public partial class Studio
         audioLength = 0;
         audioFile = bgPath = "";
         imagePath = moviePath = video = null;
+        extensionSkin = "";
         userTextures.Clear();
         timers.Clear();
         welcome = null;
@@ -199,10 +209,11 @@ public partial class Studio
     void ShortcutDialog() => Signal("shortcuts", JsonSerializer.Serialize(commands.Where(c => c.Id != Cmd.Chat)
         .Select(c => new ShortcutItem(c.Id.ToString(), c.Name, c.Default)).ToArray(), WebJson.Default.ShortcutItemArray));
     void OpenSettings() => Signal("settings", GetPreferences());
-    void OpenExample() => Discard(() =>
+    void OpenExample() => OpenExample(false);
+    void OpenExample(bool alpha) => Discard(() =>
     {
         if (hasProject && UnsavedWork) Signal("switch", Snapshot(false));
-        StartDocument(Document.Demo, 5, 1120, 1, false);
+        StartDocument(alpha ? ReadResource("AlphaDemo.txt") : Document.Demo, 5, 1120, alpha ? 3 : 1, false);
         audioFile = "Starlight.wav";
         Signal("example", "");
     });
@@ -229,9 +240,12 @@ public partial class Studio
     public static void RenderPreview()
     {
         var app = Instance;
-        if (!app.hasProject || app.welcome != null || app.pending.Active || app.DrawingExtension || app.session != null)
+        if (!app.hasProject || app.welcome != null || app.pending.Active || app.DrawingExtension || app.session != null
+            || app.designDrag != null || app.designShelf?.Adjusting == true)
             throw new InvalidOperationException("请先完成当前编辑，再生成预览");
-        var state = (app.full, app.page, app.shiftX, app.shiftY, app.designShelf, app.centre, app.R);
+        var state = (app.full, app.page, app.shiftX, app.shiftY, app.designShelf, app.centre, app.R, app.localMatrix, app.movePivot);
+        var view = (app.discMatrix, app.hitMatrix, app.filtering, app.filterEpoch);
+        var captions = app.captionHits.ToArray();
         var hits = app.targets.ToArray();
         try
         {
@@ -247,7 +261,10 @@ public partial class Studio
         }
         finally
         {
-            (app.full, app.page, app.shiftX, app.shiftY, app.designShelf, app.centre, app.R) = state;
+            (app.full, app.page, app.shiftX, app.shiftY, app.designShelf, app.centre, app.R, app.localMatrix, app.movePivot) = state;
+            (app.discMatrix, app.hitMatrix, app.filtering, app.filterEpoch) = view;
+            app.captionHits.Clear();
+            app.captionHits.AddRange(captions);
             app.targets.Clear();
             app.targets.AddRange(hits);
             app.SyncScene();
@@ -281,7 +298,11 @@ public partial class Studio
         shiftX = shiftY = 0;
         clicks.Clear();
         Box(0, 0, W, H, "000000");
-        if (welcome != null) DrawHome();
+        if (welcome != null)
+        {
+            SyncAlphaMedia(true);
+            DrawHome();
+        }
         else
         {
             SyncStreamSurface();

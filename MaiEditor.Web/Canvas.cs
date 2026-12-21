@@ -16,7 +16,11 @@ public partial class Studio
     [JSImport("imageSize", "studio")]
     private static partial int ImageSize(string path);
 
-    enum Primitive { Image, Rect, Line, Dot, Arc, Text, Wave, Media, Gradient, Icon, Clip, EndClip, NoiseWarning, NoiseActive }
+    enum Primitive
+    {
+        Image, Rect, Line, Dot, Arc, Text, Wave, Media, Gradient, Icon, Clip, EndClip, NoiseWarning, NoiseActive,
+        Transform, Dim, Subtitle, BeginFilters, EndFilters
+    }
     enum Axes { None }
     sealed record Texture(string Name, float Width, float Height, float Left = 0, float Top = 0)
     {
@@ -35,7 +39,7 @@ public partial class Studio
     {
         public Primitive Kind;
         public Texture? Texture;
-        public string Name = "";
+        public string Name = "", Font = "";
         public Vector2 Position, Size, Scale;
         public float Rotation, Alpha, Value, Detail, TintWeight;
         public Color4 Colour;
@@ -47,7 +51,12 @@ public partial class Studio
             Effect = 64 | (grayscale ? 1 : 0) | (isBreak ? 2 : 0) | (arrow ? 4 : 0);
         }
         public void Repeat(int count) => Detail = count;
-        public void Firework(float opacity, double now) { Alpha *= opacity; Rotation += (float)(now % 360); Effect = 8; }
+        public void Firework(float opacity, double now)
+        {
+            Alpha *= opacity;
+            Value = (float)(Math.Ceiling(now / 400) % 5);
+            Effect = 8;
+        }
         public void TouchProgress(float elapsed) { Value = elapsed; Effect = 16; }
     }
     readonly List<AlphaSprite> pool = [];
@@ -112,7 +121,7 @@ public partial class Studio
         if (pool.Count == used) pool.Add(new());
         var item = pool[used++];
         item.Kind = kind;
-        item.Name = "";
+        item.Name = item.Font = "";
         item.Texture = null;
         item.Position = new(x, y);
         item.Size = new(w, h);
@@ -200,6 +209,8 @@ public partial class Studio
             q[7] = s.Rotation; q[8] = s.Scale.X; q[9] = s.Scale.Y;
             q[10] = s.Value; q[11] = s.Detail; q[12] = name; q[13] = s.Effect; q[14] = s.TintWeight;
             q[15] = t?.Left ?? 0; q[16] = t?.Top ?? 0; q[17] = t?.Width ?? 0; q[18] = t?.Height ?? 0;
+            q[19] = -1;
+            if (s.Font.Length != 0) { q[19] = names.Count; names.Add(s.Font); }
             i += stride;
         }
         SendFrame(System.Runtime.InteropServices.MemoryMarshal.AsBytes(commandsBuffer.AsSpan(0, i)), names.ToArray(), W, H);

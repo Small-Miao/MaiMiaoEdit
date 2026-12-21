@@ -1,6 +1,6 @@
 # MaiEditor
 
-Simai 谱面编辑器，版本 0.14.0。Windows 和 Linux 桌面项目使用 MaiEditor.sln 与 .NET 10 SDK。框架依赖版需要 .NET 和 ASP.NET Core 运行时，Windows 另需桌面运行时。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
+Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.props)。Windows 和 Linux 桌面项目使用 MaiEditor.sln 与 .NET 10 SDK。框架依赖版需要 .NET 和 ASP.NET Core 运行时，Windows 另需桌面运行时。自包含版本随附运行时。发布目录须连同 Skin、SFX、字体资源和运行库一起保留。此次暂缓 Android，已有测试版详见 [Android 使用与构建](wiki/Android.md)。
 
 ## 源码管理
 
@@ -8,6 +8,7 @@ Simai 谱面编辑器，版本 0.14.0。Windows 和 Linux 桌面项目使用 Mai
 
 ## 使用
 
+- [网页版](wiki/Web.md) 在本机运行 WebAssembly。起始页的「Alpha 示例」可试听并直接编辑 Design 事件。附加素材随浏览器工作副本恢复，交接项目时另行提供素材文件。
 - 桌面版支持 [Simai Alpha](wiki/Simai-Alpha.md)。Compose 编辑物件，Design 编排字幕、滤镜与显示状态，Timing 管理谱面事件。按 Shift 多选事件，拖动片段或右键操作。拖动提示可在设置中选择拍数或时间码。
 - Windows 版可用 Ctrl+Shift+E 导出 .maiz，拖入窗口打开。可携带自选 BGM、背景、PV 与审阅。Review 提供逐项对照、单处还原、侧栏讨论与 .maireview 交接。
 - 从协作面板创建 Windows 局域网房间，起始页可申请加入。F8 展开底部聊天。参见[协作与审阅](wiki/协作与审阅.md)。

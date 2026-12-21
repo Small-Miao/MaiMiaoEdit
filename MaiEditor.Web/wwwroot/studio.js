@@ -1,7 +1,9 @@
 import { studio, connect } from './core.js';
 import { scene, paint, makeTexture, imageSize } from './canvas.js';
+import { captionWidth } from './fonts.js';
 
 import { noise, prepareNoise } from './noise.js';
+import { filters, prepareFilters } from './filters.js';
 import { Playback } from './audio.js';
 import { controls } from './controls.js';
 
@@ -80,6 +82,7 @@ function signal(name, value) {
     else if (name === 'seek') audio.update(audio.running, Number(value));
     else if (name === 'rate') audio.update(audio.running, audio.time, Number(value));
     else if (name === 'noise-init') queueMicrotask(() => { prepareNoise(studio); refresh(); });
+    else if (name === 'filters-init') queueMicrotask(() => { prepareFilters(studio, value === 'glass'); refresh(); });
     else if (name === 'cues') audio.setCues(JSON.parse(value));
     else if (name === 'fields') queueMicrotask(() => fields(JSON.parse(value)));
     else if (name === 'preferences') {
@@ -112,11 +115,13 @@ function draw() {
 }
 function refresh() { scene.redraw = true; }
 export async function start() {
-    connect({ paint, imageSize, makeTexture, signal, noise });
+    connect({ paint, imageSize, makeTexture, signal, noise, captionWidth, filters,
+        syncMedia: (...args) => audio.alpha.sync(...args) });
     let pref = '';
     try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }
-    try { studio.Initialise(pref, isToy); }
-    catch { studio.Initialise('', isToy); notice('设置读取失败，已载入默认设置'); }
+    const initialise = value => { audio.silent = studio.Initialise(value, isToy, audio.silent); };
+    try { initialise(pref); }
+    catch { initialise(''); notice('设置读取失败，已载入默认设置'); }
     new ResizeObserver(() => {
         app.style.setProperty('--scale', Math.min(canvas.clientWidth/1440, canvas.clientHeight/982));
         refresh();

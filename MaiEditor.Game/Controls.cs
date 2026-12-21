@@ -394,7 +394,9 @@ public partial class Studio
                 Safe(BeginExtension);
             return true;
         }
-        if (!ComposeSurface || Vector2.Distance(centre, mouse) > R * 1.18f)
+        if (!ComposeSurface || Vector2.Distance(centre, DiscPointer) > R * 1.18f)
+            return true;
+        if (onAlphaSurface && !Over(backgroundArea.X, backgroundArea.Y, backgroundArea.Width, backgroundArea.Height))
             return true;
 #if !ANDROID && !WEB
         if (tool == 3 && !pending.Active && sentEdit != default)
@@ -439,7 +441,7 @@ public partial class Studio
         else if (tool is 2 or 5)
             BeginHold();
         else
-            Safe(() => Place(mouse));
+            Safe(() => Place(DiscPointer));
         return true;
     }
     protected override void OnMouseUp(MouseUpEvent e)
@@ -544,7 +546,7 @@ public partial class Studio
         }
         if (e.ControlPressed)
             SetZoom(targetZoom * (e.ScrollDelta.Y > 0 ? .8 : 1.25));
-        else if (brushMode && tool == 3 && ComposeSurface && pending.Complete && choices.Length > 1 && (mouse - centre).Length < R * 1.18f)
+        else if (brushMode && tool == 3 && ComposeSurface && pending.Complete && choices.Length > 1 && (DiscPointer - centre).Length < R * 1.18f)
             CycleStroke(e.ScrollDelta.Y > 0 ? -1 : 1);
         else if (page == 2 && alphaDesk == null && Over(0, 178 + extraY / 2, W - 512, 592))
             ScrollTiming(-Math.Sign(e.ScrollDelta.Y));

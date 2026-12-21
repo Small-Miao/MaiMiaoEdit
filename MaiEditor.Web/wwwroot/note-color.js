@@ -12,6 +12,13 @@ export function shadePixels(data, effect, rgb, weight) {
     const detail = .35 * (1 - dst);
     for (let i = 0; i < data.length; i += 4) {
         if (!data[i + 3]) continue;
+        if (!(effect & 64)) {
+            // 普通精灵颜色与纹理相乘，保留判定线和命中特效内部的明暗。
+            data[i] *= tr;
+            data[i+1] *= tg;
+            data[i+2] *= tb;
+            continue;
+        }
         const r = data[i] / 255, g = data[i + 1] / 255, b = data[i + 2] / 255;
         const lum = .299 * r + .587 * g + .114 * b;
         if (effect & 1) {
@@ -34,4 +41,40 @@ export function shadePixels(data, effect, rgb, weight) {
         data[i + 1] = keep * data[i + 1] + common + scale * tg;
         data[i + 2] = keep * data[i + 2] + common + scale * tb;
     }
+}
+
+// sh_AlphaNote.fs 的 Hanabi 分支。条纹随谱面时钟切色，半径按强度平方根变化。
+let burst;
+export function firework(img, intensity, phase) {
+    if (!burst || burst.canvas.width !== img.width || burst.canvas.height !== img.height) {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.width;
+        canvas.height = img.height;
+        burst = canvas.getContext('2d');
+    }
+    const g = burst, w = img.width, h = img.height;
+    if (!g.createConicGradient || !(intensity > 0)) return img;
+    g.globalCompositeOperation = 'copy';
+    g.drawImage(img,0,0);
+    const sectors = g.createConicGradient(0,w/2,h/2);
+    for (let i=0;i<15;i++) {
+        const hue = ((phase-i+15)%5)/5;
+        const rgb = [0,4,2].map(bias => Math.round(255*(.455+.545*smooth(1,2,Math.abs((hue*6+bias)%6-3)))));
+        const color = 'rgb('+rgb.join(',')+')';
+        sectors.addColorStop(i/15,color);
+        sectors.addColorStop((i+1)/15,color);
+    }
+    g.globalCompositeOperation = 'source-atop';
+    g.fillStyle = sectors;
+    g.fillRect(0,0,w,h);
+    const mask = g.createRadialGradient(w/2,h/2,0,w/2,h/2,w/2);
+    for (const r of [0,.018,.054,.36,.429,intensity]) {
+        if (r > intensity) continue;
+        const opacity = Math.max(0,Math.min(1,(r-.018)/.036,(.429-r)/.069));
+        mask.addColorStop(Math.sqrt(r/intensity),'rgba(0,0,0,'+opacity+')');
+    }
+    g.globalCompositeOperation = 'destination-in';
+    g.fillStyle = mask;
+    g.fillRect(0,0,w,h);
+    return g.canvas;
 }

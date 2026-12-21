@@ -8,10 +8,12 @@ namespace MaiEditor;
 public partial class Studio
 {
     readonly ProjectHistory history = new();
-    readonly BindableDouble master = new(1) { MinValue = 0, MaxValue = 1 };
+    readonly BindableDouble master = new(0) { MinValue = 0, MaxValue = 1 };
     static string recentFile => Path.Combine(data, "recent.json");
     Welcome? welcome;
     internal Texture Logo { get; private set; } = null!;
+
+    void InitialiseMaster() => Audio.AddAdjustment(AdjustableProperty.Volume, master);
 
     void InitialiseWelcome()
     {
@@ -21,24 +23,25 @@ public partial class Studio
         using (var stream = File.OpenRead(Path.Combine(AssetRoot, "MaiEditor.ico")))
             Window.SetIconFromStream(stream);
 #endif
-        Audio.AddAdjustment(AdjustableProperty.Volume, master);
         UpdateMaster();
         if (!smoke)
             Safe(() => history.Read(recentFile));
     }
     void UpdateMaster()
     {
-        master.Value = cfg.Muted ? 0 : cfg.Master;
+        master.Value = debugMuted || cfg.Muted ? 0 : cfg.Master;
         saveAt = Clock.CurrentTime + 500;
     }
     void SetMaster(float volume)
     {
+        if (debugMuted) return;
         cfg.Master = Math.Clamp(volume, 0, 1);
         cfg.Muted = false;
         UpdateMaster();
     }
     void ToggleMute()
     {
+        if (debugMuted) { Msg("调试期间已静音"); return; }
         cfg.Muted = !cfg.Muted;
         UpdateMaster();
     }

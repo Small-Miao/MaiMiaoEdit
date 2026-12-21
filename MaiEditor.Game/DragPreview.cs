@@ -50,8 +50,9 @@ public partial class Studio
     {
         if (pending.Active || activeNode != null || tool is not (0 or 3))
             return false;
-        var star = guideStars.Where(s => Vector2.Distance(s.Position, down) < Math.Max(20, s.Width / 2))
-            .OrderBy(s => Vector2.Distance(s.Position, down)).FirstOrDefault();
+        var cursor = AlphaLocal(down);
+        var star = guideStars.Where(s => Vector2.Distance(s.Position, cursor) < Math.Max(20, s.Width / 2))
+            .OrderBy(s => Vector2.Distance(s.Position, cursor)).FirstOrDefault();
         if (star.Note != null)
         {
             BeginObjectDrag(star.Note, "slide-tail", star.Note.Slides.IndexOf(star.Slide));

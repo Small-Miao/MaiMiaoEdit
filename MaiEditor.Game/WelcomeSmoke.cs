@@ -22,13 +22,13 @@ public partial class Studio
         {
             if (welcome == null || !welcome.IsPresent || modal)
                 throw new InvalidOperationException("起始页缺失");
+            var originalVolume = (cfg.Master, cfg.Muted);
+            if (Audio.AggregateVolume.Value != 0)
+                throw new InvalidOperationException("调试启动未静音");
             SetMaster(.36f);
             ToggleMute();
-            if (Audio.AggregateVolume.Value != 0)
-                throw new InvalidOperationException("静音未应用");
-            ToggleMute();
-            if (Math.Abs(Audio.AggregateVolume.Value - .36) > .001)
-                throw new InvalidOperationException("总音量未恢复");
+            if (Audio.AggregateVolume.Value != 0 || (cfg.Master, cfg.Muted) != originalVolume)
+                throw new InvalidOperationException("调试期间不能解除静音或覆盖正式偏好");
             if (song != null)
                 Open(song);
             else

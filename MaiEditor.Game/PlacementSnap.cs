@@ -4,6 +4,7 @@ public partial class Studio
 {
     readonly List<RingSnap> visibleRings = [];
     RingSnap? holdStart;
+    Vector2 holdPoint;
     RingSnap? PlacementSnap(Vector2 point)
     {
         if (!cfg.RhythmLines || cfg.RingBrightness <= 0 || full || !ComposeSurface || tool is not (1 or 2) || modal || welcome != null)
@@ -12,7 +13,8 @@ public partial class Studio
     }
     void BeginHold()
     {
-        holdStart = PlacementSnap(down);
+        holdPoint = AlphaLocal(down);
+        holdStart = PlacementSnap(holdPoint);
         if (holdStart != null && Playing)
             Toggle();
         drag = "hold";
@@ -22,8 +24,8 @@ public partial class Studio
         var start = holdStart;
         holdStart = null;
         double time = start?.Time ?? Snap(Time);
-        var (from, duration) = HoldSpanAt(time, mouse, dx);
-        Place(down, duration, from);
+        var (from, duration) = HoldSpanAt(time, DiscPointer, dx);
+        Place(holdPoint, duration, from);
     }
 
     (double Start, string? Span) HoldSpanAt(double time, Vector2 point, float dx)
@@ -38,10 +40,10 @@ public partial class Studio
     }
     void DrawPlacementSnap()
     {
-        if (PlacementSnap(mouse) is not { } hit)
+        if (PlacementSnap(DiscPointer) is not { } hit)
             return;
         bool holding = drag == "hold" && tool == 2;
-        int lane = Lane(holding ? down : mouse);
+        int lane = Lane(holding ? holdPoint : DiscPointer);
         var point = KeyAt(lane, "", hit.Radius / R);
         if (holding && holdStart is { } start && start.Time != hit.Time)
         {

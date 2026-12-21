@@ -3,10 +3,11 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createReadStream, existsSync } from 'node:fs';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve, sep, extname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
+import { debugEntry } from './entry.mjs';
 
 const types = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
     '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav', '.ttf': 'font/ttf' };
@@ -21,7 +22,7 @@ export async function withBrowser(directory, prefix, run, testEntry) {
             const file = resolve(base, path.substring(prefix.length) || 'index.html');
             if (!file.startsWith(base + sep) || !(await stat(file)).isFile()) throw new Error();
             res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
-            if (testEntry && file === join(base, 'index.html')) res.end(testEntry);
+            if (file === join(base, 'index.html')) res.end(debugEntry(testEntry ?? await readFile(file, 'utf8')));
             else createReadStream(file).pipe(res);
         } catch {
             misses.push(req.url);
@@ -33,7 +34,7 @@ export async function withBrowser(directory, prefix, run, testEntry) {
         '/usr/bin/chromium', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'].find(p => p && existsSync(p));
     if (!browser) throw Error('请设置 CHROME_PATH 指向本机 Chromium 浏览器');
     const profile = await mkdtemp(join(tmpdir(), 'maieditor-web-'));
-    const child = spawn(browser, ['--headless=new', '--remote-debugging-pipe', '--disable-extensions',
+    const child = spawn(browser, ['--headless=new', '--mute-audio', '--remote-debugging-pipe', '--disable-extensions',
         '--disable-background-networking', '--no-first-run', '--no-default-browser-check', '--user-data-dir=' + profile],
         { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'], windowsHide: true });
     const pending = new Map();

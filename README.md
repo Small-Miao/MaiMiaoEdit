@@ -26,9 +26,13 @@
 
 ## 网页版
 
-网页版使用 WebGL 2 绘制噪域的预警、位移、闪点与光晕，缺少 WebGL 2 时用 Canvas 显示简化效果。桌面和网页的同帧对照方法见[渲染测试](helloagents/wiki/Web.md#同帧对照)。
+[`MaiEditor.Web`](helloagents/wiki/Web.md) 在浏览器里运行桌面版的谱面核心、时间轴和圆盘编辑逻辑。发布后执行 `node tools/web/serve.mjs`，在本机打开[测试页](http://127.0.0.1:56383/)。选「打开示例谱面」试画音符，或选「Alpha 示例」直接进入 Design。
 
-[`MaiEditor.Web`](helloagents/wiki/Web.md) 在浏览器里运行桌面版的谱面核心、时间轴和圆盘编辑逻辑。发布后执行 `node tools/web/serve.mjs`，在本机打开 [测试页](http://127.0.0.1:56383/)，选择「打开示例谱面」。构建方法、静态部署和浏览器测试见[网页版说明](helloagents/wiki/Web.md)。
+**试着移动一条字幕。** 在 Design 拖动上方的 STARLIGHT，再从右侧调整字号、动画和颜色。选中位移事件后，拖动圆盘上的十字手柄调整镜头。按空格播放，按 F5 查看演出。WebGL 2 用于噪域和屏幕滤镜，缺少支持时使用简化的 Canvas 效果。见[同帧对照](helloagents/wiki/Web.md#同帧对照)。
+
+本机开发服务器、Debug 构建和自动化回归全程静音。正常部署的 Release 版沿用个人音量设置。
+
+使用附加音轨、叠加图片或视频、字体和物件贴图时，选择[项目目录或相应的本机文件](helloagents/wiki/Web.md#本机-alpha-素材)。附加素材仅保留在本机，交接谱面时请一并提供对应的相对路径和文件。
 
 打开 `maidata.txt` 时可以同时选择音轨与背景，也可以拖入项目目录、`.maiz` 或 `.maireview`。按 Ctrl+S 优先写回已授权的谱面文件。浏览器不支持写回时会保存本机副本。Review 内按 Ctrl+S 单独保存审阅包。
 

@@ -10,6 +10,7 @@ public partial class Studio
         if (full || !ComposeSurface)
             return;
         Vector2 at = mouse;
+        Vector2 local = DiscPointer;
         bool onTrack = Over(NoteTracks.Gutter, 40, trackWidth, NoteTracks.Height);
         if (session is { } edit)
         {
@@ -19,7 +20,7 @@ public partial class Studio
                 if (row < edit.Path.Parts.Count)
                     SelectPart(edit.Branch, row);
             }
-            else if (HitPart(at) is { } part)
+            else if (HitPart(local) is { } part)
                 SelectPart(part.Branch, part.Part);
             PartMenu(at);
             return;
@@ -40,21 +41,21 @@ public partial class Studio
             ObjectMenu(at, new(note, "move"), []);
             return;
         }
-        else if (focus is { Slides.Count: > 0 } slide && nodeHits.Any(h => Vector2.Distance(h.Position, at) < 20))
+        else if (focus is { Slides.Count: > 0 } slide && nodeHits.Any(h => Vector2.Distance(h.Position, local) < 20))
         {
-            var node = nodeHits.OrderBy(h => Vector2.Distance(h.Position, at)).First().Node;
+            var node = nodeHits.OrderBy(h => Vector2.Distance(h.Position, local)).First().Node;
             StartSlideEdit(slide, node.Branch, node.Part);
             PartMenu(at);
             return;
         }
-        var time = onTrack ? Snap(Ms(at.X)) : PlacementSnap(at)?.Time ?? Snap(Time);
-        int lane = onTrack ? NoteTracks.At(at.Y) : Lane(at);
+        var time = onTrack ? Snap(Ms(at.X)) : PlacementSnap(local)?.Time ?? Snap(Time);
+        int lane = onTrack ? NoteTracks.At(at.Y) : Lane(local);
         if (lane is < 1 or > 8)
             lane = 1;
         string touch = "A" + lane;
-        if (!onTrack && (at - centre).Length <= R)
+        if (!onTrack && (local - centre).Length <= R)
         {
-            var sensor = SensorAt(at);
+            var sensor = SensorAt(local);
             touch = sensor.Zone + (sensor.Lane == 0 ? "" : sensor.Lane);
         }
         void PlaceMenu()

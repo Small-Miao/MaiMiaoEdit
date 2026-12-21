@@ -97,7 +97,7 @@ public partial class Studio
         Draw(SensorPlate(cfg.Numbers, (video != null || onAlphaSurface) && BackgroundEnabled), centre.X, centre.Y, size, size, bright, 1);
         if (session != null)
             return;
-        var hover = page == 1 && (mouse - centre).Length <= R && !pending.Active && activeNode == null && !modal ? SensorAt(mouse) : null;
+        var hover = page == 1 && (DiscPointer - centre).Length <= R && !pending.Active && activeNode == null && !modal ? SensorAt(DiscPointer) : null;
         foreach (var cell in Sensor.All)
         {
             if (cell == hover)

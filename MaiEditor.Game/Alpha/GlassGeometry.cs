@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // 移植自 Jian04/MajdataViewAlpha 82573f7 的 Assets/Scripts/UI/AlphaGlassMesh.cs。
 using System.Runtime.InteropServices;
+#if !WEB
 using osu.Framework.Graphics.Rendering.Vertices;
 using osuTK.Graphics.ES30;
+#endif
 using Point = System.Numerics.Vector2;
 using Data = System.Numerics.Vector4;
 
@@ -10,10 +12,14 @@ namespace MaiEditor;
 
 // 把正面、背面和侧面的法线压成平面法线与面朝向，顶点着色器恢复三维法线。
 [StructLayout(LayoutKind.Sequential, Pack = 1)]
+#if WEB
+internal readonly record struct GlassVertex(Data Point, Data Shard, Data Surface);
+#else
 internal readonly record struct GlassVertex(
     [field: VertexMember(4, VertexAttribPointerType.Float)] Data Point,
     [field: VertexMember(4, VertexAttribPointerType.Float)] Data Shard,
     [field: VertexMember(4, VertexAttribPointerType.Float)] Data Surface) : IVertex;
+#endif
 
 internal static class GlassGeometry
 {

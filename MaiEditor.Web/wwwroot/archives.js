@@ -41,7 +41,9 @@ export async function unpack(file, chooseMedia) {
 export async function pack({ text, level, position, review, reference, media }, reviewOnly = false) {
     const id = editor.BeginTransfer();
     try {
-        for (const [slot, file] of Object.entries(media || {})) {
+        // 本机 Alpha 附件不属于谱面包格式，只有标准槽位允许进入归档。
+        for (const slot of ['music', 'background', 'video']) {
+            const file = media?.[slot];
             if (file && (!reviewOnly || slot === 'music')) await put(id, slot, file);
         }
         const record = review && { ...review, After: text, Level: level, Position: position };

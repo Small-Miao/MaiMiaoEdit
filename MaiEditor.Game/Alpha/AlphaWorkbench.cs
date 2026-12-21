@@ -381,9 +381,4 @@ public partial class Studio
         }
     }
 
-    Vector2 AlphaLocal(Vector2 point)
-    {
-        if (!onAlphaSurface) return point;
-        return alphaDisc.ToLocalSpace(stage.ToScreenSpace(point));
-    }
 }

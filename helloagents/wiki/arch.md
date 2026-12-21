@@ -1,6 +1,6 @@
 # 架构和来源
 
-Web 发布使用源生成的 JSON 元数据保留浏览器通信和曲包字段。噪域与桌面共用 NoiseField、NoiseMask、NoisePattern、预警三角网格及两份着色器。浏览器只在遇到噪域时初始化 WebGL 2，缺少支持时以 Canvas 降级绘制。
+Web 发布使用源生成的 JSON 元数据保留浏览器通信和曲包字段。噪域与桌面共用 NoiseField、NoiseMask、NoisePattern、预警三角网格及两份着色器。浏览器按需为噪域和屏幕滤镜初始化 WebGL 2，缺少支持时以 Canvas 降级绘制。
 
 Windows 和 Linux 由 MaiEditor.Desktop 启动 osu!framework。Android 由 MaiEditor.Android 的 AndroidGameActivity 启动，复用编辑器与谱面工程，使用 Android 图形接口与系统文档选择器。MaiEditor.Game 组合 Osu_Miao 控件与自绘时间轴、属性栏及圆盘。编辑器对话框由框架内的 OverlayContainer 绘制。文件列表在后台读取，编辑命令和界面更新由框架更新线程处理。多行谱面编辑通过 TextInputSource 接收文本和输入法结果。仅 Windows 目标引用 Windows Desktop 并使用 GDI+。
 
@@ -12,7 +12,11 @@ MaiEditor.Core 提供毫秒时钟模型、音效事件、节拍和预览速度�
 
 Web 目标用 `WEB` 条件编译共享 `MaiEditor.Game` 的命令、面板、时间轴和圆盘。宿主将图元按绘制顺序分批发送给 Canvas，按桌面逻辑坐标进行反向命中测试。Web Audio 时钟驱动播放与预览。文本输入和设置使用浏览器原生输入控件，便于接收中文输入法和触摸键盘。
 
+两个宿主共用 `AlphaScene`、`AlphaCaptions` 和 `AlphaFilters`。物件与背景独立变换，命中表投影到屏幕，圆盘工具通过逆矩阵读取指针。Web 在独立画布内依次绘制背景、明暗遮罩、物件和噪域。屏幕合成使用桌面的九组参数、片元着色器和碎裂网格，字幕、选框与统计在合成后绘制。残影保留三帧，反向定位、长跳转、换谱或视口尺寸改变时重置。分享截图单独绘制，保留编辑状态。
+
 浏览器本机存储按站点与入口目录隔离。IndexedDB 中 `projects` 保存工作副本与可持久化的文件句柄，`media` 保存用户选择的素材，`drafts` 单独记录未保存的谱面和输入，`sync` 保存云同步关联和设置版本。文件和审阅操作回传时检查当前项目与内容，避免较早完成的保存清除后来编辑的修改标记。
+
+`AlphaAssetNames` 按各难度解析结果收集引用。`alpha-files.js` 在已选文件或目录句柄内解析相对路径，`media.alpha` 只保留相对路径和文件副本。画布使用内部贴图编号和字体族名。附加音轨按播放时间同步，两层画面按视觉时间从 `AlphaMediaFrame` 读取局部时间和过渡透明度。换项目时停止播放、释放视频地址、移除字体并清空自定义贴图缓存。曲包导出仅接受标准音乐、背景和视频槽位。
 
 仅 Toy 入口加载 `toy/index.js`。该模块适配 SDK 能力、容器状态、用户主动署名和分享。`toy/cloud.js` 仅在本机保存之后检查项目关联，`toy/preferences.js` 按白名单合并设置。`toy/vault.js` 用存档内随机标记识别账号空间切换，无需用户资料。每个云稿有独立索引，批量提交新版本分段并回读，更新索引后核对摘要，再清理旧分段。SDK 没有条件写，最终检查到写入之间仍存在竞争。
 

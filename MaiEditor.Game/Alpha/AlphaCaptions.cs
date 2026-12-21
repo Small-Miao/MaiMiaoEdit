@@ -1,16 +1,28 @@
+// 使用相同的字幕锚点、行距和选框，字形交给各宿主测量并绘制。
+#if WEB
+using System.Runtime.InteropServices.JavaScript;
+#else
 using osu.Game.Graphics;
 using osu.Game.Graphics.Sprites;
+#endif
 
 namespace MaiEditor;
 
 public partial class Studio
 {
+#if WEB
+    [JSImport("captionWidth", "studio")]
+    private static partial double CaptionWidth(string font, string text, double size);
+#else
     readonly List<(OsuSpriteText Text, Sprite Image)> captionText = [];
+#endif
 
     void DrawCaptions(AlphaScreen screen)
     {
+#if !WEB
         activeCaptions.Clear();
         int count = 0;
+#endif
         captionHits.Clear();
         movePivot = null;
         bool editing = page == 3 && !full;
@@ -38,6 +50,19 @@ public partial class Studio
             {
                 if (text.Length != 0)
                 {
+#if WEB
+                    var at = captionLayer.Position + pos;
+                    var extent = new Vector2((float)CaptionWidth(e.font, text, size), size) * pixel;
+                    var start = at - (center ? extent / 2 : Vector2.Zero);
+                    var item = Add(Primitive.Subtitle, start.X, start.Y, extent.X, extent.Y, bright, line.Opacity);
+                    item.Name = text;
+                    item.Font = e.font;
+                    item.Colour = new Color4(color.X, color.Y, color.Z, 1);
+                    item.Value = color.W;
+                    item.Detail = pixel;
+                    min = Vector2.ComponentMin(min, start);
+                    max = Vector2.ComponentMax(max, start + extent);
+#else
                     var stamp = CaptionImage(e.font, text, size);
                     for (int pass = 0; pass < 2; pass++)
                     {
@@ -78,6 +103,7 @@ public partial class Studio
                             max = Vector2.ComponentMax(max, a + extent);
                         }
                     }
+#endif
                 }
                 pos.Y += size * 1.1f * pixel;
             }
@@ -85,6 +111,8 @@ public partial class Studio
                 CaptionBounds(clip, min, max);
         }
         if (editing) DrawMoveHandle();
+#if !WEB
         for (int i = count; i < captionText.Count; i++) captionText[i].Text.Alpha = captionText[i].Image.Alpha = 0;
+#endif
     }
 }

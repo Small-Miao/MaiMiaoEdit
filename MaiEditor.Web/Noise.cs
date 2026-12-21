@@ -12,17 +12,16 @@ public partial class Studio
     private static partial void SendNoise(int width, int height, double seconds,
         [JSMarshalAs<JSType.MemoryView>] Span<byte> mask, [JSMarshalAs<JSType.MemoryView>] Span<byte> vertices);
 
-    [JSExport]
-    public static string[] NoiseShaders()
+    static string ReadResource(string name)
     {
-        static string Read(string name)
-        {
-            using var file = typeof(Studio).Assembly.GetManifestResourceStream(name)!;
-            using var reader = new StreamReader(file);
-            return reader.ReadToEnd();
-        }
-        return [Read("noise.fs"), Read("warning.fs"), string.Join(",", NoisePattern.GlowWeights().Select(f => Number(f)))];
+        using var file = typeof(Studio).Assembly.GetManifestResourceStream(name)!;
+        using var reader = new StreamReader(file);
+        return reader.ReadToEnd();
     }
+
+    [JSExport]
+    public static string[] NoiseShaders() =>
+        [ReadResource("noise.fs"), ReadResource("warning.fs"), string.Join(",", NoisePattern.GlowWeights().Select(f => Number(f)))];
 
     [JSExport]
     public static byte[] NoisePixels() => NoisePattern.Create();

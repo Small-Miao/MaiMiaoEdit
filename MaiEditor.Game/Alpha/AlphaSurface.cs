@@ -51,25 +51,13 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
         double delta = screen.Time - time;
         time = screen.Time;
         if (delta < 0 || delta > .15) ResetHistory();
-        float t = (float)time;
-        float Get(string name) => screen.Value(name);
-        float Unit(string name) => Math.Clamp(Get(name), 0, 1);
-        float Since(string name) => t - (float)(screen[name].Event?.time ?? time);
-        var tint = AlphaStyle.ParseColor(screen["Tint"].Event?.color);
-        trail = Unit("Trail") > .001f;
+        var frame = AlphaFilters.Sample(screen, Width / Math.Max(1, Height));
+        trail = frame.Optics.Z > 0;
         prepareTrail = !trail && screen.PrepareTrail;
         parameters = new()
         {
-            Clock = new Vector4(t, Width / Math.Max(1, Height), Since("Ripple"), Since("Shatter")),
-            Optics = new Vector4(Get("Gaussian"), Get("Neon"), trail ? Unit("Trail") : 0, Math.Clamp(Get("Flash"), -1, 1)),
-            Tone = new Vector4(Get("Brightness"), Unit("Saturation"), Get("Contrast"), Unit("Rainbow")),
-            Shift = new Vector4(screen.ShakeOffset.X, screen.ShakeOffset.Y, Unit("Glitch"), Unit("TVNoise")),
-            Extra = new Vector4(Unit("RadialBlur"), Unit("Ripple"), Unit("Pixelate"), Math.Clamp(Get("LensDistort"), -1, 1)),
-            Glass = new Vector4(Unit("Shatter"), Unit("Split"), Unit("KaleidoscopeBlend"), float.DegreesToRadians(Get("Kaleidoscope"))),
-            Tint = new Vector4(tint.X, tint.Y, tint.Z, tint == default ? 0 : Unit("Tint")),
-            Palette = new Vector4(Math.Clamp(Get("Bloom"), 0, 4), Unit("Invert"), Unit("Posterize"), float.DegreesToRadians(Get("Hue"))),
-            Display = new Vector4(Unit("Vignette"), screen["Vignette"].Event?.gradient == true ? 1 : 0,
-                screen.ScreenMirrorAxis.X, screen.ScreenMirrorAxis.Y)
+            Clock = frame.Clock, Optics = frame.Optics, Tone = frame.Tone, Shift = frame.Shift,
+            Extra = frame.Extra, Glass = frame.Glass, Tint = frame.Tint, Palette = frame.Palette, Display = frame.Display
         };
         Invalidate(Invalidation.DrawNode);
     }

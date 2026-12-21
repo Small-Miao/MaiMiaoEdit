@@ -76,17 +76,25 @@ public partial class Studio
         {
             if (Selected != null) app.Ring(app.centre.X, app.centre.Y, app.R, gold, 4);
         }
-        public void ChooseSkin() => app.Input("单物件贴图", app.extensionSkin, v => app.extensionSkin = v);
-        int group = 1, offset;
-        public void SelectEffect(bool reveal)
+        public void ChooseSkin() => PickAsset("image", SetSkin);
+        void SetSkin(string name)
         {
-            Active = app.designSelection.LastOrDefault();
-            if (reveal && Active != null) group = GroupOf(Active.Name);
+            if (!MajdataCore.SlidePathParser.IsSkinPathUsable(name, out var usable))
+                throw new FormatException("贴图路径包含不支持的字符");
+            app.extensionSkin = usable;
         }
         public void ChooseEvent(double when, int category, string? name)
         {
             var list = items.Where(x => name == null ? x.Group == (category < 0 ? group : category) : x.Name == name).ToArray();
-            void Choose(Entry entry) => app.Input(entry.Label, entry.Variants[0], value => app.AddEffect(entry.Name, value, when));
+            void Choose(Entry entry)
+            {
+                if (app.page == 3 && entry.Group is >= 1 and <= 4) app.AddEffect(entry.Name, entry.Variants[0], when);
+                else app.Input(entry.Label, entry.Variants[0], value =>
+                {
+                    var text = AlphaEditing.Write(app.body, app.chart, when, 0, value.Trim());
+                    app.Commit(text);
+                });
+            }
             if (list.Length == 1) Choose(list[0]);
             else app.ShowPopup("添加事件", list.Select(e => new Option(e.Label, () => Choose(e), e.Name)), app.mouse);
         }
@@ -113,35 +121,11 @@ public partial class Studio
             app.Btn("采用", 182, 380, 160, () => app.FinishExtension(), true);
             app.Btn("取消", 18, 428, 324, app.ClearExtensionStroke);
             app.Btn("编辑 Simai", 18, 485, 324, app.ShowEditor);
-        }
-        public void Design()
-        {
-            app.Panel(0, 240, "谱面事件");
-            for (int i = 1; i < groups.Length; i++)
+            if (app.extensionTool == AlphaTool.Skin)
             {
-                int k = i;
-                app.Btn(groups[i], 12 + (i - 1) % 3 * 73, 176 + (i - 1) / 3 * 38, 69,
-                    () => { group = k; offset = 0; }, group == k, 32);
+                app.Btn(app.extensionSkin == "" ? "选择单物件贴图" : app.extensionSkin, 18, 543, 238, ChooseSkin, true);
+                app.Btn("路径", 262, 543, 80, () => app.Input("曲包内贴图路径", app.extensionSkin, SetSkin));
             }
-            var choices = items.Where(x => x.Group == group).ToArray();
-            foreach (var entry in choices.Skip(offset).Take(11).Select((item, index) => (item, index)))
-            {
-                int y = 270 + entry.index * 43;
-                app.Btn(entry.item.Label, 14, y, 212, () => ChooseEvent(app.Snap(app.Time), group, entry.item.Name),
-                    Active?.Name == entry.item.Name, 35, EventTint(entry.item.Name), 14);
-            }
-            app.Btn("‹", 14, 762, 64, () => offset = Math.Max(0, offset - 11));
-            app.Btn("›", 162, 762, 64, () => { if (offset + 11 < choices.Length) offset += 11; });
-            app.Panel(app.W - 360, 360, "事件属性");
-            app.Label(Active == null ? "选择或添加事件" : NameOf(Active.Name), 18, 210, 21, cyan, true);
-            if (Active is { } token)
-            {
-                app.Label(Stamp(token.Time), 18, 255, 17, muted);
-                app.Btn(token.Raw, 18, 290, 324, () => app.ShowAlpha(token));
-                app.Btn("复制一份", 18, 350, 156, () => app.RunCommand(Cmd.Duplicate));
-                app.Btn("删除", 188, 350, 154, app.DeleteEffects);
-            }
-            app.Btn("编辑 Simai", 18, 764, 324, app.ShowEditor);
         }
     }
 }

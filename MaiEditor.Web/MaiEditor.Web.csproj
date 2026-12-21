@@ -24,6 +24,7 @@
              Link="Editor/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/Alpha/ComposeStreams.cs;../MaiEditor.Game/Alpha/AlphaArt.cs;../MaiEditor.Game/Alpha/AlphaEventPanel.cs;../MaiEditor.Game/Alpha/ExtensionPlacement.cs;../MaiEditor.Game/Alpha/Design*.cs"
              Exclude="../MaiEditor.Game/Alpha/DesignDrawers.cs" Link="Editor/Alpha/%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Game/Alpha/AlphaCaptions.cs;../MaiEditor.Game/Alpha/AlphaFilters.cs;../MaiEditor.Game/Alpha/GlassGeometry.cs" Link="Editor/Alpha/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/DemoTrack.cs" Link="Shared/DemoTrack.cs" />
     <Compile Include="../MaiEditor.Game/DurationDialog.cs;../MaiEditor.Game/StarDialog.cs;../MaiEditor.Game/OffsetDialog.cs;../MaiEditor.Game/Alpha/AlphaNoise.cs" Link="Editor/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/Alpha/AlphaTimelineView.cs;../MaiEditor.Game/Alpha/AlphaLibrary.cs;../MaiEditor.Game/Alpha/AlphaScene.cs;../MaiEditor.Game/Alpha/ExtensionIcons.cs;../MaiEditor.Game/RoomEditing.cs" Link="Editor/%(Filename)%(Extension)" />
@@ -37,8 +38,12 @@
     <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="AlphaDemo.txt" LogicalName="AlphaDemo.txt" />
     <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaNoiseComposite.fs" LogicalName="noise.fs" />
     <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaNoiseZone.fs" LogicalName="warning.fs" />
+    <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaScreen.fs" LogicalName="screen.fs" />
+    <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaGlass.vs" LogicalName="glass.vs" />
+    <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaGlass.fs" LogicalName="glass.fs" />
     <Content Include="../Skin/**/*.png" Link="wwwroot/Skin/%(RecursiveDir)%(Filename)%(Extension)" />
     <Content Include="../Fonts/Minimoon.ttf" Link="wwwroot/Fonts/Minimoon.ttf" />
     <Content Include="../SFX/*.wav" Link="wwwroot/SFX/%(Filename)%(Extension)" />

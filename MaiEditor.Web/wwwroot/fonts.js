@@ -112,3 +112,47 @@ export function drawLabel(ctx, text, style, icon, color, x, y, size, center, max
     ctx.drawImage(img, left, y - img.height * unit / 2, img.width * unit * factor, img.height * unit);
     return true;
 }
+
+// 只允许显式映射的字体族或已加载的本机字库，谱面中的文本不会用作 CSS 或 URL。
+const families = new Map(Object.entries({
+    CascadiaMono: 'Cascadia Mono', CascadiaCode: 'Cascadia Code', MicrosoftYaHei: 'Microsoft YaHei',
+    NotoSansSC: 'Noto Sans SC', NotoSerifSC: 'Noto Serif SC', GlobalMonospace: 'monospace',
+    SimSun: 'SimSun', DengXian: 'DengXian', Aileron: 'Aileron', Allerta: 'Allerta'
+}));
+export const captionFonts = new Map();
+const measure = document.createElement('canvas').getContext('2d');
+function face(font) {
+    const key = font?.replaceAll('\\','/').split('/').filter(part => part !== '.').join('/').toLowerCase();
+    return captionFonts.get(key) ?? families.get(font);
+}
+function setFont(ctx, family, size) {
+    const name = family === 'monospace' ? family : family ? '"' + family + '"' : '"Segoe UI"';
+    ctx.font = (family ? '' : 'bold ') + size + 'px ' + name + ', "Microsoft YaHei", sans-serif';
+}
+export function captionWidth(font, text, size) {
+    const family = face(font);
+    if (!family) {
+        const row = layout(text, 1, false);
+        if (row) return row.advance * size;
+    }
+    setFont(measure, family, size);
+    return measure.measureText(text).width;
+}
+
+export function drawCaption(ctx, font, text, x, y, w, h, color, alpha, unit, density) {
+    const family = face(font);
+    const opacity = ctx.globalAlpha;
+    ctx.save();
+    function line(offset, tint, weight) {
+        ctx.globalAlpha = opacity * weight;
+        if (!family && drawLabel(ctx, text, 1, false, tint, x+offset, y+h/2+offset, h, false, w, density)) return;
+        setFont(ctx, family, h);
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = tint;
+        ctx.fillText(text, x+offset, y+h/2+offset);
+    }
+    line(unit * 2, '#000000', .85);
+    line(0, color, alpha);
+    ctx.restore();
+}

@@ -226,21 +226,21 @@ public partial class Studio
             return true;
         if (splitting)
         {
-            if ((mouse - centre).Length > R * .72f)
+            if ((DiscPointer - centre).Length > R * .72f)
             {
-                edit.Split(Lane(mouse));
+                edit.Split(Lane(DiscPointer));
                 SelectPart(edit.Branch, edit.Part);
             }
             else
                 Msg("请点击外圈键位作为新的连接点");
             return true;
         }
-        if (Vector2.Distance(plusPoint, mouse) < 19 && activeNode == null)
+        if (Vector2.Distance(plusPoint, DiscPointer) < 19 && activeNode == null)
         {
             BeginInsert(edit.Path.Parts.Count);
             return true;
         }
-        if (!SelectNode() && HitPart(mouse) is { } hit)
+        if (!SelectNode() && HitPart(DiscPointer) is { } hit)
             SelectPart(hit.Branch, hit.Part);
         return true;
     }
@@ -256,9 +256,9 @@ public partial class Studio
         UpdateMouse(e);
         if (session != null)
         {
-            if (connection != null || splitting || (mouse - centre).Length > R * 1.18f)
+            if (connection != null || splitting || (DiscPointer - centre).Length > R * 1.18f)
                 return false;
-            if (HitPart(mouse) is { } part)
+            if (HitPart(DiscPointer) is { } part)
             {
                 SelectPart(part.Branch, part.Part);
                 Safe(StartSplit);
@@ -309,9 +309,9 @@ public partial class Studio
             return;
         if (splitting)
         {
-            int via = Lane(mouse);
+            int via = Lane(DiscPointer);
             var s = edit.Section;
-            if (via != s.From && via != s.To && (mouse - centre).Length > R * .72f)
+            if (via != s.From && via != s.To && (DiscPointer - centre).Length > R * .72f)
             {
                 var preview = edit.SplitPreview(via);
                 DrawSegment(preview.First, .68f);
@@ -326,7 +326,7 @@ public partial class Studio
             }
             return;
         }
-        Dot(plusPoint.X, plusPoint.Y, 17, Vector2.Distance(plusPoint, mouse) < 19 ? bright : cyan);
+        Dot(plusPoint.X, plusPoint.Y, 17, Vector2.Distance(plusPoint, DiscPointer) < 19 ? bright : cyan);
         Label("+", plusPoint.X, plusPoint.Y, 24, ink, true, true);
     }
 }

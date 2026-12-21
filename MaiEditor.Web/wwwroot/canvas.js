@@ -1,6 +1,7 @@
 import { drawNoise } from './noise.js';
-import { shadePixels } from './note-color.js';
-import { drawLabel } from './fonts.js';
+import { beginFilters, endFilters } from './filters.js';
+import { firework, shadePixels } from './note-color.js';
+import { drawCaption, drawLabel } from './fonts.js';
 
 const canvas = document.querySelector('#studio');
 const mainContext = canvas.getContext('2d', { alpha: false });
@@ -20,7 +21,17 @@ const tau = Math.PI * 2;
 export const scene = { w: 1440, h: 980, zoom: 1, x: 0, y: 0, media: null, wave: null, duration: 1, redraw: true };
 export const imageSize = name => catalog[name] ?? 0;
 
+let localImages = [];
+export function setAlphaImages(next) {
+    localImages = next;
+    for (const [key, item] of shades) if (key.startsWith('alpha:')) {
+        cachedPixels -= item.width * item.height;
+        shades.delete(key);
+    }
+    for (const key of images.keys()) if (key.startsWith('review-edge/alpha:')) images.delete(key);
+}
 function load(name) {
+    if (name.startsWith('alpha:')) return localImages[Number(name.slice(6))];
     if (name.startsWith('review-edge/') && !images.has(name)) {
         const mask = load(name.slice(12));
         if (!mask) return null;
@@ -106,15 +117,9 @@ function tinted(img, name, color, effect, weight) {
     const s = surface(img.width, img.height);
     const g = s.getContext('2d');
     g.drawImage(img, 0, 0);
-    if (material) {
-        const pixels = g.getImageData(0, 0, s.width, s.height);
-        shadePixels(pixels.data, effect, parseInt(color.slice(1), 16), weight);
-        g.putImageData(pixels, 0, 0);
-    } else {
-        g.globalCompositeOperation = 'source-atop';
-        g.fillStyle = color;
-        g.fillRect(0, 0, img.width, img.height);
-    }
+    const pixels = g.getImageData(0, 0, s.width, s.height);
+    shadePixels(pixels.data, effect, parseInt(color.slice(1), 16), weight);
+    g.putImageData(pixels, 0, 0);
     cachedPixels += img.width * img.height;
     while (shades.size && (shades.size >= 160 || cachedPixels > 8 * 1024 * 1024)) {
         const [oldKey, old] = shades.entries().next().value;
@@ -159,7 +164,8 @@ function waveform(ctx, x, y, w, h, ms, zoom) {
 export function paint(data, names, w, h) {
     const q = new Float32Array(data.slice().buffer);
     const target = capture || canvas;
-    const ctx = capture ? capture.getContext('2d',{alpha:false}) : mainContext;
+    const output = capture ? capture.getContext('2d',{alpha:false}) : mainContext;
+    let ctx = output;
     if (!capture) { scene.w = w; scene.h = h; }
     const density = Math.min(2, window.devicePixelRatio || 1);
     const size = capture ? Math.min(1,1920/Math.max(w,h)) : 1;
@@ -173,6 +179,7 @@ export function paint(data, names, w, h) {
     const icons = { 0xf001: '♫', 0xf1da: '◴', 0xf067: '+', 0xf07c: '▱', 0xf013: '⚙', 0xf11c: '⌨',
         0xf245: '➤', 0xf144: '▶', 0xf28b: 'Ⅱ', 0xf004: '♥', 0xf086: '◌', 0xf028: '◖', 0xf6a9: '×',
         0xf00e: '⊕', 0xf010: '⊖', 0xf0c2: '☁' };
+    let layer;
     for (let i = 0; i < q.length; i += 20) {
         const x = q[i+1], y = q[i+2], w = q[i+3], h = q[i+4];
         const color = '#' + q[i+5].toString(16).padStart(6, '0');
@@ -194,7 +201,7 @@ export function paint(data, names, w, h) {
                         ctx.moveTo(0, 0);
                         ctx.arc(0, 0, w + h, -tau/4, tau * (v - .25)); ctx.clip();
                     }
-                    image = tinted(image, name, color, effect, q[i+14]);
+                    image = effect === 8 ? firework(image,ctx.globalAlpha,v) : tinted(image, name, color, effect, q[i+14]);
                     if (detail > 1) ctx.globalAlpha = 1 - Math.pow(1 - ctx.globalAlpha, detail);
                     ctx.drawImage(image, q[i+15], q[i+16], q[i+17], q[i+18], -w/2, -h/2, w, h);
                 }
@@ -214,7 +221,13 @@ export function paint(data, names, w, h) {
             case 5:
             case 9: {
                 const icon = q[i] === 9;
-                if (effect === 32) { drawCombo(ctx, name, x, y, w, h, color, v); break; }
+                if (effect === 32) {
+                    ctx.save();
+                    if (layer) ctx.setTransform(layer);
+                    drawCombo(ctx, name, x, y, w, h, color, v);
+                    ctx.restore();
+                    break;
+                }
                 if (drawLabel(ctx, name, v, icon, color, x, y, h, detail, w,
                     Math.min(3, Math.max(1.5, Math.ceil(factor * 1.5))))) break;
                 const font = '"Segoe UI", "Microsoft YaHei", sans-serif';
@@ -226,11 +239,11 @@ export function paint(data, names, w, h) {
             }
             case 6: waveform(ctx, x, y, w, h, v, detail); break;
             case 7: {
-                const media = scene.media;
+                const media = effect ? scene.overlays[effect-1] : scene.media;
                 if (!media) break;
                 const sw = media.videoWidth || media.naturalWidth, sh = media.videoHeight || media.naturalHeight;
                 if (!sw || !sh) break;
-                const ratio = v ? Math.max(w/sw,h/sh) : Math.min(w/sw,h/sh);
+                const ratio = v ? Math.max(w/sw,h/sh) : detail ? detail/sh : Math.min(w/sw,h/sh);
                 ctx.drawImage(media, x+(w-sw*ratio)/2, y+(h-sh*ratio)/2, sw*ratio, sh*ratio);
                 break;
             }
@@ -241,9 +254,42 @@ export function paint(data, names, w, h) {
                 ctx.fillStyle = gradient; ctx.fillRect(x, y, w, h); break;
             }
             case 10: ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); break;
-            case 11: ctx.restore(); break;
-            case 12:
-            case 13: drawNoise(ctx, q[i] === 12, x, y, w, h); break;
+            case 11: ctx.restore(); layer = null; break;
+            case 12: {
+                // 预警网格已经在 C# 中投影，避免再次套用物件镜头。
+                ctx.save();
+                if (layer) ctx.setTransform(layer);
+                drawNoise(ctx, true, x, y, w, h);
+                ctx.restore();
+                break;
+            }
+            case 13: drawNoise(ctx, false, x, y, w, h); break;
+            case 14:
+                layer = ctx.getTransform();
+                ctx.save();
+                ctx.transform(x, y, w, h, v, detail);
+                break;
+            case 15: {
+                const cx = q[i+8], cy = q[i+9], outer = q[i+14];
+                const edge = 1 / Math.max(.01, factor);
+                if (outer === detail) ctx.fillStyle = 'rgba(0,0,0,' + detail + ')';
+                else {
+                    const shade = ctx.createRadialGradient(cx,cy,Math.max(0,v-edge),cx,cy,v+edge);
+                    shade.addColorStop(0, 'rgba(0,0,0,' + detail + ')');
+                    shade.addColorStop(1, 'rgba(0,0,0,' + outer + ')');
+                    ctx.fillStyle = shade;
+                }
+                ctx.fillRect(x, y, w, h);
+                break;
+            }
+            case 16:
+                drawCaption(ctx, names[q[i+19]], name, x, y, w, h, color, v, detail, Math.min(3,Math.max(1,factor)));
+                break;
+            case 17: ctx = beginFilters(output, x,y,w,h); break;
+            case 18:
+                ctx = output;
+                endFilters(output, x,y,w,h, !!capture);
+                break;
         }
     }
 }

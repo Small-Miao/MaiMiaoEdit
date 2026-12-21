@@ -3,6 +3,8 @@ import { pack } from './archives.js';
 import { button, choose, confirmAction, node, panel } from './dialogs.js';
 import { pick, dropped, readSelection, pickSave, writeOriginal, download, copy } from './files.js';
 import { records, retrieve, remember, read, write, randomId, storageMessage } from './local.js';
+import { appendAsset, assetKey, selectedAsset } from './alpha-files.js';
+import { checkClip, prepareAlpha } from './alpha-media.js';
 
 export const snapshot = (exported = false) => JSON.parse(studio.Snapshot(exported));
 function normalise(s) {
@@ -19,7 +21,7 @@ function selectMedia(files, review) {
         body.append(node('p', review ? '包含原稿、新版和批注。选择是否附带音乐。' : '保留全部难度与审阅记录。请选择要随包导出的素材。'));
         const options = [];
         for (const [slot, file] of Object.entries(files)) {
-            if (!file || review && slot !== 'music') continue;
+            if (!file || slot === 'alpha' || review && slot !== 'music') continue;
             const label = node('label');
             const input = node('input');
             input.type = 'checkbox';
@@ -188,6 +190,7 @@ export class Projects {
         else if (record.reference && !record.reference.Included && !record.media?.music)
             this.notice('审阅包未附带音乐，可在 Setup 中选择本机音轨');
         else if (editor.Validate(record.text,s.level)) this.notice('谱面包含语法错误，请打开 Simai 文本修正');
+        else if (record.skipped) this.notice('有 ' + record.skipped + ' 个 Alpha 素材缺失或超限，可在 Design 中另选文件');
         return true;
     }
     async open(files, kind = 'project') {
@@ -208,7 +211,27 @@ export class Projects {
             try { await write([['media',this.id,files]]); } catch (e) { this.problem(e); }
         } else await this.load(record);
     }
+    async attach(kind, request) {
+        const target = this.item;
+        try {
+            await this.run(async () => {
+                const choice = await pick(kind);
+                if (!choice || !target || target !== this.item) return;
+                const file = await selectedAsset(kind, choice[0]);
+                const entries = appendAsset(this.media.alpha || [], file.name, file);
+                await checkClip(kind, file);
+                const prepared = await prepareAlpha(entries, this.audio.alpha.assets);
+                if (prepared.failed.has(assetKey(file.name))) throw Error('无法解码所选素材或尺寸超限');
+                if (target !== this.item || !studio.Reply(request.id, file.name)) return;
+                this.media.alpha = entries;
+                this.audio.assets.alpha = prepared;
+                this.audio.alpha.install(prepared);
+                try { await write([['media',this.id,this.media]]); } catch (e) { this.problem(e); }
+            });
+        } finally { studio.Reply(request.id, null); }
+    }
     async handle(name, value) {
+        if (name.startsWith('asset-')) return this.attach(name.slice(6), JSON.parse(value));
         if (name === 'recent') return this.recent();
         if (name === 'recover' || name === 'switch') return this.recover(JSON.parse(value), name === 'switch');
         if (name === 'example' || name === 'new') return this.example(name === 'example');

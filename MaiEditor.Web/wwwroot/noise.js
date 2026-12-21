@@ -52,7 +52,7 @@ export function drawNoise(ctx, warning, x, y, w, h) {
 }
 
 // Vulkan 的分离采样器、统一缓冲区改为 WebGL 2 的纹理单元和 uniform，保留原着色算法。
-function fragment(text) {
+export function adaptShader(text) {
     return text.replace(/#include "sh_Utils.h"/g, '')
         .replace(/layout\(location = \d+\) /g,'')
         .replace(/layout\(std140,[^{}]+\{([^}]+)\};/g, (_, body) => body.replace(/vec4 /g,'uniform vec4 '))
@@ -60,7 +60,7 @@ function fragment(text) {
         .replace(/layout\(set = \d+, binding = \d+\) uniform sampler \w+;/g,'')
         .replace(/sampler2D\((\w+), \w+\)/g,'$1');
 }
-function program(gl, vertex, frag) {
+export function program(gl, vertex, frag) {
     const program = gl.createProgram();
     for (const [kind, code] of [[gl.VERTEX_SHADER, vertex], [gl.FRAGMENT_SHADER, frag]]) {
         const shader = gl.createShader(kind);
@@ -96,7 +96,7 @@ function gpu(gl) {
         '  v_TexCoord = flash < 0.0 ? vec2(0.0) : vec2(.75,flash);',
         '  gl_Position = vec4(point * vec2(2.,-2.) + vec2(-1.,1.),0.,1.);',
         '}'
-    ].join('\n'), fragment(source.warning));
+    ].join('\n'), adaptShader(source.warning));
     gl.uniform1i(warning.pattern, 3);
     gl.uniform4f(warning.viewport,0,0,1,1);
     const vao = gl.createVertexArray(), vertices = gl.createBuffer();
@@ -116,7 +116,7 @@ function gpu(gl) {
         '  gl_Position = vec4(pos * 2.0 - 1.0, 0., 1.);',
         '  if (stageInfo.y > 2.5) gl_Position.y *= -1.0;',
         '}'
-    ].join('\n'), 'uniform vec4 sourceRect;\n' + fragment(source.active)
+    ].join('\n'), 'uniform vec4 sourceRect;\n' + adaptShader(source.active)
         .replace('texture(sourceFrame, clamp(p, 0.0, 1.0))',
             'texture(sourceFrame, sourceRect.xy + sourceRect.zw * clamp(p, 0.0, 1.0))'));
     gl.uniform1i(composite.sourceFrame, 0);

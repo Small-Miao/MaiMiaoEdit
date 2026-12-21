@@ -1,4 +1,5 @@
 import { scene } from './canvas.js';
+import { AlphaMedia, prepareAlpha } from './alpha-media.js';
 
 export const names = ['answer', 'break_slide_start', 'break_slide', 'break', 'clock', 'hanabi', 'judge_break_slide',
     'judge_break', 'judge_ex', 'judge', 'slide', 'touch', 'touchHold_riser', 'track_start', 'all_perfect'];
@@ -34,6 +35,7 @@ function analyse(buffer) {
 
 export class Playback {
     context;
+    silent = document.querySelector('meta[name="maieditor-debug"]')?.content === 'silent';
     position = 0;
     started = 0;
     rate = 1;
@@ -47,6 +49,7 @@ export class Playback {
     index = 0;
     constructor(notice) {
         this.notice = notice;
+        this.alpha = new AlphaMedia(this);
     }
     get time() {
         const delta = this.running ? (this.context.currentTime - this.started) * this.rate * 1000 : 0;
@@ -59,7 +62,9 @@ export class Playback {
         this.context = context;
         this.master = context.createGain();
         this.music = context.createGain();
-        this.music.connect(this.master).connect(context.destination);
+        this.music.connect(this.master);
+        // 调试时保留播放时钟、波形和音轨同步，整个混音图不接扬声器。
+        if (!this.silent) this.master.connect(context.destination);
         this.configure(this.settings);
         return context;
     }
@@ -71,7 +76,7 @@ export class Playback {
     configure(settings) {
         this.settings = settings;
         if (!this.context) return;
-        this.master.gain.value = settings.Muted ? 0 : clamp(settings.Master);
+        this.master.gain.value = this.silent || settings.Muted ? 0 : clamp(settings.Master);
         this.music.gain.value = clamp(settings.Volume);
         for (const { name, gain } of this.voices) gain.gain.value = this.gain(name);
     }
@@ -87,6 +92,7 @@ export class Playback {
         return this.samples.get(name);
     }
     async sound(name, until = 0, when = 0, audition = false) {
+        if (this.silent) return;
         const version = this.generation;
         const buffer = await this.sample(name);
         if (!buffer || version !== this.generation) return;
@@ -115,6 +121,7 @@ export class Playback {
     resetCues() {
         this.stopVoices();
         const { events, offset } = this.schedule;
+        if (this.silent) { this.index = events.length; return; }
         const start = this.time - offset - .1;
         this.index = 0;
         while (this.index < events.length && events[this.index].Time < start) {
@@ -125,6 +132,7 @@ export class Playback {
         this.tick();
     }
     update(running, position = this.time, rate = this.rate) {
+        this.alpha.stop();
         this.source?.stop();
         this.source = null;
         this.stopVoices();
@@ -210,6 +218,7 @@ export class Playback {
                     v.src = URL.createObjectURL(files.video);
                 });
             }
+            if (files.alpha?.length) next.alpha = await prepareAlpha(files.alpha, this.alpha.assets);
             return next;
         } catch (error) { this.dispose(next); throw error; }
     }
@@ -221,6 +230,7 @@ export class Playback {
         this.update(false, position);
         this.dispose(this.assets);
         this.assets = next;
+        this.alpha.install(next.alpha);
         scene.wave = next.wave?.peaks;
         scene.duration = this.duration;
         scene.media = null;

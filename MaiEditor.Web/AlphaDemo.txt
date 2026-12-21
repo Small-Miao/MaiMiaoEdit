@@ -1,0 +1,22 @@
+&title=Starlight · Simai Alpha
+&artist=MaiEditor
+&des=Studio
+&first=0
+&lv_5=13+
+&inote_5=
+(150){8}
+<TEXT*("STARLIGHT",3.2,0,-0.45,38,Default,0,Typewriter,0.8,77FFD9,Center)>
+<TEXT*("Simai Alpha",3.2,0,0.45,24,Default,1,Fade,0.4,FFD966,Center)>
+<JLINE*77FFD9><COMBODISPLAY*(Combo)>
+1/5,2,3b,4x,
+<MOVE*(True,0.08,0,0.6,False)><ROTATE*(True,32,0.8,False)>
+5h[4:1],,7$$,8,
+<BLOOM*(True,0.8,0.5)><ZOOM*(True,1.09,0.6)>1p5[4:3]*-6[4:3],,A2/B4,,Cfh[4:1],,E3/D5,,
+<MOVE*(False,0.6)><ROTATE*(False,0.6)><ZOOM*(False,0.6)><BLOOM*(False,0.5)>
+<TEXT*("REFLECTION",1.6,0.06,0.09,26,Default,0,Fade,0.2,ACB8FF,TopLeft)>
+<FLIP*(True,90,True)>2w6[4:2],,7/8,,3V51[4:2],,B3f,,
+(180){4}<FLIP*(False)><HUE*(True,110,0.6)>1-4q7[2:1],2x,3b,4h[2:1],
+<HUE*(False,0.4)><RIPPLE*(True,0.85)><TEXT*("ECHO",1.4,0,-0.37,30,Default,0,Fade,0.3,FFFFFF,Center)>
+5/1,6/2,7/3,8/4,
+<RIPPLE*(False)><SHATTER*(True,0.42)>XC[4:3]/XE1[4:2],,,
+<SHATTER*(False)><TEXT*("STARLIGHT",1.8,0,0.38,34,Default,0,Fade,0.4,77FFD9,Center)>1/5,,,,,,E

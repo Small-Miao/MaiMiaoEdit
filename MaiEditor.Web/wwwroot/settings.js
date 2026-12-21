@@ -58,6 +58,7 @@ export function settings(audio, value) {
         const box = button(label, () => { change(); update(); }, 'switch');
         box.role = 'switch';
         row(label, box, () => { box.ariaChecked = String(get()); });
+        return box;
     }
     function range(label, key, min = 0, max = 100, step = 1, suffix = '%', initial = 100, object = p) {
         const container = node('label', '', 'range');
@@ -86,6 +87,7 @@ export function settings(audio, value) {
                 audio.sound(key, 0, 0, true);
             });
             preview.ariaLabel = '试听 ' + label;
+            preview.disabled = audio.silent;
             container.append(preview);
         }
         row(label, container, () => {
@@ -152,8 +154,11 @@ export function settings(audio, value) {
     toggle('EACH 连线','Each');
     command('恢复默认流速',0xf0e2,() => { p.Speed = p.TouchSpeed = 7.5; p.HoldSpeed = 0; });
     section('音频',0xf028);
-    toggle('静音　' + (p.Shortcuts.Mute ?? 'F10'),'Muted');
-    range('总音量','Master');
+    if (audio.silent) toggle('调试期间已静音','Muted',() => true).disabled = true;
+    else {
+        toggle('静音　' + (p.Shortcuts.Mute ?? 'F10'),'Muted');
+        range('总音量','Master');
+    }
     range('音乐','Volume',0,100,1,'%',70);
     range('音效总音量','Sfx',0,100,1,'%',65);
     section('分轨音量',0xf1de);

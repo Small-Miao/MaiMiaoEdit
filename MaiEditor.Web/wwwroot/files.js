@@ -1,15 +1,17 @@
 import { choose, panel, button, node, field } from './dialogs.js';
 import { unpack } from './archives.js';
-import { editor } from './core.js';
+import { editor, studio } from './core.js';
+import { alphaTypes, assetKey, collectAssets } from './alpha-files.js';
 
 const audio = ['.mp3','.ogg','.wav','.flac'];
 const video = ['.mp4','.m4v','.mov','.avi','.webm','.mkv'];
 const image = ['.png','.jpg','.jpeg'];
 const project = ['.txt','.maiz','.maireview'];
-const extensions = { music: audio, background: [...image,...video], compare: ['.txt','.maiz'],
-    project: [...project,...audio,...image,...video], review: ['.maireview'] };
+const extensions = { ...alphaTypes, music: audio, background: [...image,...video], compare: ['.txt','.maiz'],
+    project: [...project,...audio,...image,...video,...alphaTypes.font], review: ['.maireview'] };
 const heads = { music: '载入音乐', background: '选择背景图片或视频', compare: '选择旧版 maidata.txt',
-    project: '打开谱面、音乐或谱面包', review: '打开审阅包' };
+    project: '打开谱面、音乐或谱面包', review: '打开审阅包', font: '选择字幕字体',
+    overlay: '选择叠加图片或视频', audio: '选择附加音轨', image: '选择单物件贴图' };
 const ext = name => name.slice(name.lastIndexOf('.')).toLowerCase();
 export const isUnsupported = e => ['SecurityError','NotSupportedError','TypeError'].includes(e.name);
 const bytes = n => (n/1048576).toFixed(2) + ' MiB';
@@ -23,7 +25,7 @@ async function handles(list) {
         if (h.kind === 'directory') {
             for await (const child of h.values()) {
                 if (child.kind === 'file' && extensions.project.includes(ext(child.name)))
-                    entries.push({ name: child.name, path: child.name, handle: child });
+                    entries.push({ name: child.name, path: child.name, handle: child, directory: h });
             }
         } else entries.push({ name: h.name, path: h.name, handle: h });
     }
@@ -81,7 +83,7 @@ export async function pick(kind) {
             const labels = selected.filter(v => v.name.toLowerCase().includes(query));
             results.replaceChildren();
             if (!selected.length) {
-                const text = kind === 'project' ? '选择谱面包，或同时选择谱面、音乐和背景。也可把项目拖入编辑器。' : '请从设备上选择文件。';
+                const text = kind === 'project' ? '选择谱面包，或同时选择谱面、音乐和背景。含 Alpha 素材时可选择项目目录。' : '请从设备上选择文件。';
                 results.append(node('p', text));
             } else for (const entry of labels.slice(page*10, page*10+10)) {
                 const row = button(entry.name, () => {
@@ -116,6 +118,7 @@ export async function pick(kind) {
         const name = node('div');
         name.append(node('strong','文件名'), selectedName);
         body.append(filter, nav, results, pager, name, node('small', list.map(x => x.toUpperCase()).join('　')));
+        if (alphaTypes[kind]) body.append(node('small', '谱面中写入文件名。素材保存在此浏览器，不会随谱面包导出。'));
         foot.append(button('取消', () => dialog.close()),open);
         dialog.onclose = () => resolve(null);
         render();
@@ -129,10 +132,11 @@ async function readText(file) {
     if (text.includes('\0') || !/^[ \t]*&inote_[1-7][ \t]*=/im.test(text)) throw Error('未找到有效的 &inote_1 至 &inote_7 谱面字段');
     return { text, stamp: { bytes: file.size, modified: file.lastModified, text } };
 }
-function findMedia(items, types, stem) {
+function findMedia(items, types, stem, referenced) {
     const list = items.filter(x => types.includes(ext(x.name)));
+    const remaining = referenced ? list.filter(x => !referenced.has(assetKey(x.name))) : list;
     return types.map(e => list.find(f => f.name.toLowerCase() === stem+e)).find(Boolean) ??
-        (list.length === 1 ? list[0] : undefined);
+        (remaining.length === 1 ? remaining[0] : undefined);
 }
 export async function readSelection(items, kind = 'project') {
     if (!items?.length) throw Error('没有选择可用的文件');
@@ -153,9 +157,17 @@ export async function readSelection(items, kind = 'project') {
         result.handle = chart.handle;
         if (kind === 'compare') return result;
     }
-    const peers = !chart ? items : items.filter(i => i.path.slice(0,-i.name.length) === chart.path.slice(0,-chart.name.length));
+    const peers = !chart ? items : items.filter(i => i.directory === chart.directory &&
+        i.path.slice(0,-i.name.length) === chart.path.slice(0,-chart.name.length));
+    let referenced;
+    if (file) {
+        const assets = await collectAssets(studio.AlphaAssetNames(result.text), items, chart);
+        referenced = assets.referenced;
+        if (assets.entries.length) result.media.alpha = assets.entries;
+        if (assets.skipped) result.skipped = assets.skipped;
+    }
     for (const [key, types, stem] of [['music',audio,'track'],['background',image,'bg'],['video',video,'pv']]) {
-        const entry = findMedia(peers,types,stem);
+        const entry = findMedia(peers,types,stem,referenced);
         if (entry) result.media[key] = await asFile(entry);
     }
     if (file) return result;

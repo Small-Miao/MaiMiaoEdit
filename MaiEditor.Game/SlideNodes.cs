@@ -20,7 +20,7 @@ public partial class Studio
     }
     void DrawBends(int from, string current)
     {
-        var hover = BendAt(from, mouse);
+        var hover = BendAt(from, DiscPointer);
         foreach (var b in bends)
         {
             var point = BendPoint(from, b.Angle, b.Radius);
@@ -53,12 +53,12 @@ public partial class Studio
         if (activeNode is { } editing)
         {
             var part = n.Slides[editing.Branch].Parts[editing.Part];
-            string? shape = editing.Kind == NodeKind.Curve ? BendAt(part.From, mouse) : null;
-            if (shape != null || editing.Kind != NodeKind.Curve && Vector2.Distance(centre, mouse) > .7f * R)
+            string? shape = editing.Kind == NodeKind.Curve ? BendAt(part.From, DiscPointer) : null;
+            if (shape != null || editing.Kind != NodeKind.Curve && Vector2.Distance(centre, DiscPointer) > .7f * R)
             {
                 try
                 {
-                    var raw = Codec.EditNode(n, editing, Lane(mouse), shape);
+                    var raw = Codec.EditNode(n, editing, Lane(DiscPointer), shape);
                     var next = Codec.ParseNote(raw, 0, n.Time, 500);
                     foreach (var segment in next.Slides[editing.Branch].Parts)
                         DrawSegment(segment with
@@ -68,7 +68,7 @@ public partial class Studio
                 }
                 catch (FormatException)
                 {
-                    var point = KeyAt(Lane(mouse));
+                    var point = KeyAt(Lane(DiscPointer));
                     Ring(point.X, point.Y, 30, blockedZone, 28);
                 }
             }
@@ -76,7 +76,7 @@ public partial class Studio
                 DrawBends(part.From, part.Shape);
             else
             {
-                var p = KeyAt(Lane(mouse));
+                var p = KeyAt(Lane(DiscPointer));
                 Ring(p.X, p.Y, 24, gold, 28);
             }
             return;
@@ -84,7 +84,7 @@ public partial class Studio
         void Handle(Vector2 point, string text, SlideNode id, bool curve = false)
         {
             nodeHits.Add((point, id));
-            Dot(point.X, point.Y, 16, Vector2.Distance(mouse, point) < 21 ? bright : curve ? gold : cyan);
+            Dot(point.X, point.Y, 16, Vector2.Distance(DiscPointer, point) < 21 ? bright : curve ? gold : cyan);
             Dot(point.X, point.Y, 14, ink);
             Label(text, point.X, point.Y, 14, curve ? gold : cyan, true, true);
         }
@@ -120,14 +120,14 @@ public partial class Studio
             return;
         var n = nodeOwner;
         var part = n.Slides[id.Branch].Parts[id.Part];
-        var bend = BendAt(part.From, mouse);
+        var bend = BendAt(part.From, DiscPointer);
         activeNode = null;
-        if (id.Kind == NodeKind.Curve ? bend == null : Vector2.Distance(centre, mouse) < .7f * R)
+        if (id.Kind == NodeKind.Curve ? bend == null : Vector2.Distance(centre, DiscPointer) < .7f * R)
             return;
         if (session != null)
-            session.EditNode(id, Lane(mouse), bend);
+            session.EditNode(id, Lane(DiscPointer), bend);
         else
-            ReplaceOne(n, Codec.EditNode(n, id, Lane(mouse), bend));
+            ReplaceOne(n, Codec.EditNode(n, id, Lane(DiscPointer), bend));
     }
     bool SelectNode()
     {
@@ -138,7 +138,7 @@ public partial class Studio
         }
         foreach (var (point, id) in nodeHits)
         {
-            if (Vector2.Distance(point, mouse) > 20)
+            if (Vector2.Distance(point, DiscPointer) > 20)
                 continue;
             if (session != null && id.Kind != NodeKind.Start)
                 SelectPart(id.Branch, id.Part);

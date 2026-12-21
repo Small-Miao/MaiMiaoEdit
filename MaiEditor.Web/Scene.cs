@@ -1,3 +1,6 @@
+// 浏览器端按背景、物件、屏幕滤镜、字幕的顺序合成，裁剪和命中使用同一逻辑视口。
+using Matrix = System.Numerics.Matrix3x2;
+
 namespace MaiEditor;
 
 public partial class Studio
@@ -11,15 +14,13 @@ public partial class Studio
         public float Height => Size.Y;
     }
     readonly ViewArea backgroundArea = new(), captionLayer = new();
-    readonly Dictionary<string, Texture> userTextures = new(StringComparer.OrdinalIgnoreCase);
-    Texture? LocalImage(string? name) => name == null ? null : userTextures.GetValueOrDefault(name);
     static readonly WebRenderer renderer = new();
     sealed class WebRenderer { public readonly Texture WhitePixel = new("pixel", 1, 1); }
     DiscDisplay display = DiscDisplay.Normal;
     AlphaTimeline? shownAlpha;
     AlphaScreen? screen;
     bool onAlphaSurface;
-    Vector2 AlphaLocal(Vector2 point) => point;
+    Matrix discMatrix = Matrix.Identity, hitMatrix = Matrix.Identity;
     void SyncScene()
     {
         bool wide = full || page == 1 && compact;
@@ -29,40 +30,83 @@ public partial class Studio
         {
             shownAlpha = chart.Alpha;
             screen = shownAlpha == null ? null : new AlphaScreen(shownAlpha);
+            filterEpoch++;
+            if (screen?.HasEffects == true)
+                Signal("filters-init", shownAlpha!.Effects.Any(e => e.effect == "Shatter") ? "glass" : "");
         }
-        onAlphaSurface = screen != null && !Reviewing;
+        onAlphaSurface = screen != null && !Reviewing && (full || page is 1 or 3 || alphaDesk != null);
         display = DiscDisplay.Normal with { JudgeInfo = cfg.ShowJudgeInfo ? 1 : 0, ComboInfo = cfg.ShowComboInfo ? 1 : 0,
             JudgeText = cfg.ShowJudgeText ? 1 : 0, Combo = cfg.ComboDisplay };
-        if (screen != null)
+        if (onAlphaSurface && screen != null)
         {
             screen.InitialDisplay = display;
             screen.BackgroundDim = cfg.Dim;
             screen.Seek(VisualTime);
             display = screen.Display;
         }
-        if (page == 3) designShelf ??= new(this);
-        else designShelf = null;
+        SyncAlphaMedia();
+        if (page == 3) (designShelf ??= new(this)).SyncDesign();
+        else if (!full && designShelf != null)
+        {
+            designShelf = null;
+            ClearEffects();
+        }
     }
+
+    void PushTransform(Matrix matrix)
+    {
+        var item = Add(Primitive.Transform, matrix.M11, matrix.M12, matrix.M21, matrix.M22, bright, 1);
+        item.Value = matrix.M31;
+        item.Detail = matrix.M32;
+    }
+
+    // 圆盘中心和半径由共用 Disc 在这里之前计算，背景和物件分别绕同一个中心变换。
+    void BeginDiscLayers()
+    {
+        if (!onAlphaSurface || screen == null)
+        {
+            if (BackgroundEnabled && bgPath.Length > 0)
+                Plane(Primitive.Media, 1 - cfg.Dim).Value = cfg.FillVideo ? 1 : 0;
+            return;
+        }
+        var camera = SceneCamera(screen, false);
+        discMatrix = camera.Transform(centre);
+        hitMatrix = UpdateTargetTransform(discMatrix, screen.ScreenMirrorAxis);
+        PushTransform(SceneCamera(screen, true).Transform(centre));
+        DrawAlphaMedia();
+        Plane(Primitive.EndClip);
+        if (display.Inner > 0 || display.Outer > 0)
+        {
+            var shade = Plane(Primitive.Dim);
+            shade.Scale = camera.Position;
+            shade.Value = R * camera.Scale.X;
+            shade.Detail = display.Inner;
+            shade.TintWeight = display.Outer;
+        }
+        PushTransform(discMatrix);
+    }
+
     void DrawDiscScene()
     {
-        var area = backgroundArea;
-        Add(Primitive.Clip, area.Position.X, area.Position.Y, area.Size.X, area.Size.Y, bright, 1);
-        if (BackgroundEnabled && bgPath != "")
-            Add(Primitive.Media, area.Position.X, area.Position.Y, area.Size.X, area.Size.Y, bright, 1 - cfg.Dim).Value = cfg.FillVideo ? 1 : 0;
+        Plane(Primitive.Clip);
+        bool effects = BeginFilters();
         noiseFrame = NoiseFrame.Empty;
         warningPlane = null;
         Disc();
-        PresentNoise(System.Numerics.Matrix3x2.Identity);
         captionHits.Clear();
-        if (screen != null)
+        movePivot = null;
+        if (onAlphaSurface && screen != null)
         {
-            foreach (var text in screen.Text)
+            Plane(Primitive.EndClip);
+            PresentNoise(discMatrix);
+            if (effects) Plane(Primitive.EndFilters);
+            if (!hitMatrix.IsIdentity)
             {
-                Label(text.Text, centre.X, centre.Y + R * .7f, 25, bright, true, true, area.Size.X);
-                if (text.Text.Length != 0) pool[used - 1].Alpha = text.Opacity;
+                for (int i = 0; i < targets.Count; i++)
+                    targets[i] = (ProjectPoint(targets[i].p, hitMatrix), targets[i].n);
             }
-            if (page == 3) DrawMoveHandle();
+            DrawCaptions(screen);
         }
-        Add(Primitive.EndClip, 0, 0, 0, 0, bright, 1);
+        Plane(Primitive.EndClip);
     }
 }

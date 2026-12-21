@@ -67,13 +67,13 @@ public partial class Studio
         }
         foreach (var s in pending.Segments)
             DrawSegment(s, PickingZones ? .78f : .9f);
-        if (slideMode == SlideMode.Points && Vector2.Distance(mouse, centre) < R * 1.18f && Vector2.Distance(mouse, centre) > R * .26f)
+        if (slideMode == SlideMode.Points && Vector2.Distance(DiscPointer, centre) < R * 1.18f && Vector2.Distance(DiscPointer, centre) > R * .26f)
         {
-            int next = Lane(mouse);
+            int next = Lane(DiscPointer);
             try
             {
-                string shape = BendAt(pending.Last, mouse) ?? routes[route];
-                if ((mouse - centre).Length < .74f * R)
+                string shape = BendAt(pending.Last, DiscPointer) ?? routes[route];
+                if ((DiscPointer - centre).Length < .74f * R)
                     next = (pending.Last + 3) % 8 + 1;
                 DrawSegment(pending.Next(next, shape), .48f);
             }

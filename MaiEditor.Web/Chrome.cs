@@ -41,13 +41,17 @@ public partial class Studio
         Link("打开审阅", 663, 119, 0xf086, () => Discard(() => Signal("open", "review")), cyan);
         Link("", 792, 44, 0xf013, OpenSettings);
         int audioX = W - 439;
-        Icon(cfg.Muted ? 0xf6a9 : 0xf028, audioX + 18, 43, 19, muted);
+        Icon(debugMuted || cfg.Muted ? 0xf6a9 : 0xf028, audioX + 18, 43, 19, muted);
         Hit(audioX - 2, 18, 41, 50, ToggleMute);
-        Box(audioX + 43, 40, 138, 6, "3C524A", 1, 3);
-        Box(audioX + 43, 40, 138 * cfg.Master, 6, cyan, 1, 3);
-        Dot(audioX + 43 + 138 * cfg.Master, 43, 7, bright);
-        Label($"{cfg.Master:0%}", audioX + 193, 43, 13, muted);
-        Hit(audioX + 42, 18, 141, 50, () => { cfg.Master = Math.Clamp((mouse.X - audioX - 43) / 138, 0, 1); cfg.Muted = false; Store(); });
+        if (debugMuted) Label("调试期间已静音", audioX + 45, 43, 15, muted);
+        else
+        {
+            Box(audioX + 43, 40, 138, 6, "3C524A", 1, 3);
+            Box(audioX + 43, 40, 138 * cfg.Master, 6, cyan, 1, 3);
+            Dot(audioX + 43 + 138 * cfg.Master, 43, 7, bright);
+            Label($"{cfg.Master:0%}", audioX + 193, 43, 13, muted);
+            Hit(audioX + 42, 18, 141, 50, () => { cfg.Master = Math.Clamp((mouse.X - audioX - 43) / 138, 0, 1); cfg.Muted = false; Store(); });
+        }
         Btn("全屏", W - 195, 22, 86, WindowModeToggle, false, 42);
         Btn("退出", W - 97, 22, 72, () => Signal("exit", ""), false, 42);
         if (hasProject) Btn("继续编辑", W - 587, 22, 132, () => welcome = null, true, 42);
@@ -105,11 +109,12 @@ public partial class Studio
             }
         }
         Btn("打开示例谱面", rx + 29, top + 549, 182, OpenExample, false, 46);
+        Btn("Alpha 示例", rx + 223, top + 549, 160, () => OpenExample(true), false, 46);
         if (recent.Length > 4) Btn(recentOffset + 4 < recent.Length ? "下一页" : "第一页", rx + 498, top + 549, 143,
             () => recentOffset = recentOffset + 4 < recent.Length ? recentOffset + 4 : 0, false, 46);
         Box(0, H - 75, W, 1, "35514A");
         Label(Caption("打开项目或拖入 .maiz", Cmd.Open), 42, H - 38, 15, muted);
-        Label(Caption("静音", Cmd.Mute), 362, H - 38, 15, muted);
+        if (!debugMuted) Label(Caption("静音", Cmd.Mute), 362, H - 38, 15, muted);
         Label(Caption("切换全屏", Cmd.Window), 590, H - 38, 15, muted);
         Link("第三方致谢", 846, 162, 0xf004, () => Signal("credits", ""), muted, H - 60);
         if (hasRecovery) Btn("恢复上次编辑", W - 230, H - 60, 192, Recover, false, 44);

@@ -1,7 +1,57 @@
+// 两个宿主使用相同的镜头原点、旋转方向、镜像轴和物件命中坐标。
+using Matrix = System.Numerics.Matrix3x2;
+using ScenePoint = System.Numerics.Vector2;
+
 namespace MaiEditor;
 
 public partial class Studio
 {
+    readonly record struct Camera(Vector2 Position, Vector2 Scale, float Rotation)
+    {
+        public Matrix Transform(Vector2 pivot) => Matrix.CreateTranslation(-pivot.X, -pivot.Y)
+            * Matrix.CreateScale(Scale.X, Scale.Y)
+            * Matrix.CreateRotation(float.DegreesToRadians(Rotation))
+            * Matrix.CreateTranslation(Position.X, Position.Y);
+    }
+
+    Camera SceneCamera(AlphaScreen state, bool background)
+    {
+        var flip = state["Flip"].Event;
+        bool reflected = !background && flip?.flipNotesOnly == true;
+        float scale = Math.Clamp(1 + state.Value("Zoom"), .1f, 8);
+        float rotation = state.Value(background ? "RotatePV" : "Rotate");
+        var move = background ? state.VideoOffset : state.Offset;
+        var offset = new ScenePoint(move.X * backgroundArea.Width, -move.Y * backgroundArea.Height);
+        if (reflected) offset = AlphaScreen.MirrorPoint(offset, AlphaScreen.MirrorAxis(flip!.paramA));
+        return new(centre + new Vector2(offset.X, offset.Y), new(scale, reflected ? -scale : scale),
+            reflected ? -2 * flip!.paramA + rotation : -rotation);
+    }
+
+    // 物件命中表存放屏幕位置，放置、吸附与滑轨编辑则要回到圆盘坐标。
+    Matrix localMatrix = Matrix.Identity;
+    Vector2 AlphaLocal(Vector2 point) => onAlphaSurface ? ProjectPoint(point, localMatrix) : point;
+    Vector2 DiscPointer => AlphaLocal(mouse);
+
+    Matrix UpdateTargetTransform(Matrix disc, ScenePoint axis)
+    {
+        if (axis != default)
+        {
+            var middle = backgroundArea.Position + backgroundArea.Size * .5f;
+            var x = AlphaScreen.MirrorPoint(ScenePoint.UnitX, axis);
+            var y = AlphaScreen.MirrorPoint(ScenePoint.UnitY, axis);
+            disc *= Matrix.CreateTranslation(-middle.X, -middle.Y)
+                * new Matrix(x.X, x.Y, y.X, y.Y, 0, 0) * Matrix.CreateTranslation(middle.X, middle.Y);
+        }
+        if (!Matrix.Invert(disc, out localMatrix)) localMatrix = Matrix.Identity;
+        return disc;
+    }
+
+    static Vector2 ProjectPoint(Vector2 position, Matrix transform)
+    {
+        var point = ScenePoint.Transform(new ScenePoint(position.X, position.Y), transform);
+        return new(point.X, point.Y);
+    }
+
 #if !WEB
     readonly Container backgroundSlot = new() { RelativeSizeAxes = Axes.Both };
     readonly Container alphaWorld = new(), alphaBackground = new();
@@ -101,32 +151,28 @@ public partial class Studio
 
         centre = alphaDisc.Centre;
         R = alphaDisc.Radius;
-        var flip = screen["Flip"].Event;
-        bool notesOnly = flip?.flipNotesOnly == true;
-        float scale = Math.Clamp(1 + screen.Value("Zoom"), .1f, 8);
-        void Transform(Container layer, System.Numerics.Vector2 move, float rotation, bool reflected)
+        var disc = SceneCamera(screen, false);
+        void Transform(Container layer, Camera camera)
         {
             layer.OriginPosition = centre;
-            var offset = new System.Numerics.Vector2(move.X * backgroundArea.Width, -move.Y * backgroundArea.Height);
-            if (reflected) offset = AlphaScreen.MirrorPoint(offset, AlphaScreen.MirrorAxis(flip!.paramA));
-            layer.Position = centre + new Vector2(offset.X, offset.Y);
-            layer.Rotation = reflected ? -2 * flip!.paramA + rotation : -rotation;
-            layer.Scale = new Vector2(scale, reflected ? -scale : scale);
+            layer.Position = camera.Position;
+            layer.Rotation = camera.Rotation;
+            layer.Scale = camera.Scale;
         }
-        Transform(alphaDisc, screen.Offset, screen.Value("Rotate"), notesOnly);
+        Transform(alphaDisc, disc);
         if (comboLayer.Alpha > 0)
         {
             // 抵消物件层的移动、缩放和反射，保持圆心文字与相机对齐。
             comboLayer.Position = alphaDisc.ToLocalSpace(stage.ToScreenSpace(centre));
-            comboLayer.Rotation = notesOnly ? alphaDisc.Rotation : -alphaDisc.Rotation;
+            comboLayer.Rotation = disc.Scale.Y < 0 ? alphaDisc.Rotation : -alphaDisc.Rotation;
             comboLayer.Scale = new(1 / alphaDisc.Scale.X, 1 / alphaDisc.Scale.Y);
         }
-        Transform(alphaBackground, screen.VideoOffset, screen.Value("RotatePV"), false);
+        Transform(alphaBackground, SceneCamera(screen, true));
         alphaCover.Texture = renderer.WhitePixel;
         alphaCover.Position = backgroundArea.Position;
         alphaCover.Size = backgroundArea.Size;
         var coverCentre = stage.ToScreenSpace(alphaDisc.Position);
-        float coverRadius = (stage.ToScreenSpace(alphaDisc.Position + new Vector2(R * scale, 0)) - coverCentre).Length;
+        float coverRadius = (stage.ToScreenSpace(alphaDisc.Position + new Vector2(R * disc.Scale.X, 0)) - coverCentre).Length;
         alphaCover.Cover(display.Inner, display.Outer, coverRadius, coverCentre);
         var warningLayer = alphaSurface.Warnings;
         if (noiseFrame.Warnings.Length > 0 && warningLayer.Depth != warningDepth)
@@ -144,19 +190,9 @@ public partial class Studio
         }
         alphaSurface.Present(screen, noiseFrame.Active, projection);
         targets.Clear();
-        var (sin, cos) = MathF.SinCos(float.DegreesToRadians(alphaDisc.Rotation));
+        var transform = UpdateTargetTransform(disc.Transform(centre), screen.ScreenMirrorAxis);
         foreach (var (position, note) in alphaDisc.Targets)
-        {
-            Vector2 v = (position - centre) * alphaDisc.Scale;
-            var at = alphaDisc.Position + new Vector2(v.X * cos - v.Y * sin, v.X * sin + v.Y * cos);
-            if (screen.ScreenMirrorAxis != default)
-            {
-                var origin = backgroundArea.Position + backgroundArea.Size * .5f;
-                var reflected = AlphaScreen.MirrorPoint(new(at.X - origin.X, at.Y - origin.Y), screen.ScreenMirrorAxis);
-                at = origin + new Vector2(reflected.X, reflected.Y);
-            }
-            targets.Add((at, note));
-        }
+            targets.Add((ProjectPoint(position, transform), note));
         DrawCaptions(screen);
     }
 

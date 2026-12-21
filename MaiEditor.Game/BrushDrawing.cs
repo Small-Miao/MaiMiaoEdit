@@ -36,8 +36,8 @@ public partial class Studio
     }
     void BeginStroke()
     {
-        strokeStart = Lane(mouse);
-        if ((mouse - centre).Length < .74f * R)
+        strokeStart = Lane(DiscPointer);
+        if ((DiscPointer - centre).Length < .74f * R)
         {
             Msg("请从外圈按住左键起笔");
             return;
@@ -63,7 +63,7 @@ public partial class Studio
     }
     void SampleStroke()
     {
-        var p = (mouse - centre) / R;
+        var p = (DiscPointer - centre) / R;
         var v = new Point2(p.X, p.Y);
         if (stroke.Count < 2048 && (stroke.Count == 0 || Point2.DistanceSquared(stroke[^1], v) >= .000225f))
             stroke.Add(v);
@@ -72,13 +72,13 @@ public partial class Studio
     {
         drag = "";
         SampleStroke();
-        var radius = (mouse - centre).Length / R;
+        var radius = (DiscPointer - centre).Length / R;
         if (radius is < .7f or > 1.3f)
         {
             Msg("请在外圈松开鼠标，已保留之前的段落");
             return;
         }
-        var result = SlideBrush.Recognize(stroke, strokeStart, Lane(mouse), !pending.Active || session != null && insertAt < 0 && !pending.Complete);
+        var result = SlideBrush.Recognize(stroke, strokeStart, Lane(DiscPointer), !pending.Active || session != null && insertAt < 0 && !pending.Complete);
         if (result.Length == 0 || result[0].Error > .56)
         {
             Msg("未识别出滑型，请重画或分段绘制");
@@ -113,12 +113,12 @@ public partial class Studio
             Line(OnDisc(stroke[i - 1]), OnDisc(stroke[i]), 3.5f, cyan, .96f);
         var start = KeyAt(strokeStart);
         Ring(start.X, start.Y, 16, cyan, 32);
-        if ((mouse - centre).Length >= R * .7f)
+        if ((DiscPointer - centre).Length >= R * .7f)
         {
-            var to = KeyAt(Lane(mouse));
+            var to = KeyAt(Lane(DiscPointer));
             Ring(to.X, to.Y, 19, gold, 32);
         }
-        Dot(mouse.X, mouse.Y, 5, bright);
+        Dot(DiscPointer.X, DiscPointer.Y, 5, bright);
     }
     void SlideTools()
     {

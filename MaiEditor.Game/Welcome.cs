@@ -348,11 +348,12 @@ public partial class Studio
             }
             public void Refresh()
             {
-                float v = app.cfg.Muted ? 0 : app.cfg.Master;
+                bool silent = app.debugMuted || app.cfg.Muted;
+                float v = silent ? 0 : app.cfg.Master;
                 icon.Icon = v == 0 ? FontAwesome.Solid.VolumeMute : FontAwesome.Solid.VolumeUp;
-                icon.Colour = Col(app.cfg.Muted ? gold : bright);
+                icon.Colour = Col(silent ? gold : bright);
                 level.Sync(v * 100);
-                caption.Text = app.cfg.Muted ? "静音" : $"{v:0%}";
+                caption.Text = silent ? "静音" : $"{v:0%}";
             }
             protected override bool OnMouseDown(MouseDownEvent e)
             {

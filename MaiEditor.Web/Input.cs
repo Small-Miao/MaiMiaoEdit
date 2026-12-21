@@ -65,6 +65,19 @@ public partial class Studio : BrowserInput
         var p = new Vector2((float)x, (float)y);
         var b = button == 2 ? MouseButton.Right : button == 1 ? MouseButton.Middle : MouseButton.Left;
         app.mouse = p;
+        if (app.designShelf is { Adjusting: true } shelf)
+        {
+            if (kind is "move" or "up" or "cancel" || b == MouseButton.Right)
+                app.Safe(() => shelf.Adjust(p.X, kind == "up", kind == "cancel" || b == MouseButton.Right));
+            return true;
+        }
+        if (kind == "wheel" && app.designShelf != null && app.designDrag == null && app.page == 3 &&
+            app.welcome == null && app.popup == null && !app.full && !app.modal &&
+            y >= NoteTracks.Bottom && y < app.H - 50 && (x < 240 || x >= app.W - 360))
+        {
+            app.designShelf.ScrollShelf(x < 240, Math.Sign(delta) * 3);
+            return true;
+        }
         if (kind == "wheel" && app.popup == null && app.Reviewing && !app.full && !app.modal &&
             x >= app.ReviewLeft && y > NoteTracks.Bottom && y < app.H - 50)
         {
@@ -76,7 +89,7 @@ public partial class Studio : BrowserInput
             app.CancelGesture();
             return true;
         }
-        if (kind == "down" && b == MouseButton.Left && app.popup == null)
+        if (kind == "down" && b == MouseButton.Left && app.popup == null && app.designDrag == null)
         {
             var action = app.clicks.LastOrDefault(c => c.bounds.Contains(p.X, p.Y)).action;
             if (action != null)
@@ -98,6 +111,7 @@ public partial class Studio : BrowserInput
 
     void CancelGesture()
     {
+        if (designShelf is { Adjusting: true } shelf) shelf.Adjust(0, true, true);
         if (ObjectDrag) ClearObjectDrag();
         if (designDrag != null) EndDesignDrag(true);
         drag = "";
@@ -112,6 +126,11 @@ public partial class Studio : BrowserInput
         app.ShiftDown = (flags & 2) != 0;
         if (!down) { app.OnKeyUp(new(key, flags)); return true; }
         var e = new KeyDownEvent(key, flags, repeat);
+        if (app.designShelf is { Adjusting: true } shelf)
+        {
+            if (key == Key.Escape) shelf.Adjust(0, true, true);
+            return true;
+        }
         if (app.modal)
         {
             if (key == Key.Escape) app.dialogs.Peek().Close();
