@@ -21,7 +21,7 @@ export function prepareNoise(studio) {
         source = { active, warning, weights: weights.split(',').map(Number), pixels: studio.NoisePixels() };
     }
     const canvas = document.createElement('canvas');
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, stencil: false });
+    const gl = canvas.getContext('webgl2', { alpha: true, antialias: false, depth: false, stencil: false });
     if (gl) {
         try {
             backend = gpu(gl);
@@ -84,17 +84,20 @@ export function program(gl, vertex, frag) {
 }
 function gpu(gl) {
     const canvas = gl.canvas, target = gl.TEXTURE_2D;
+    gl.disable(gl.DITHER);
     const warning = program(gl, [
         'layout(location=0) in vec2 point;',
         'layout(location=1) in vec4 color;',
         'layout(location=2) in float flash;',
+        'uniform vec4 visibleRect;',
         'out highp vec2 v_MaskingPosition;',
         'out highp vec2 v_TexCoord;',
         'out lowp vec4 v_Colour;',
         'void main(){',
         '  v_MaskingPosition = point; v_Colour = color;',
         '  v_TexCoord = flash < 0.0 ? vec2(0.0) : vec2(.75,flash);',
-        '  gl_Position = vec4(point * vec2(2.,-2.) + vec2(-1.,1.),0.,1.);',
+        '  vec2 local = (point - visibleRect.xy) / visibleRect.zw;',
+        '  gl_Position = vec4(local * vec2(2.,-2.) + vec2(-1.,1.),0.,1.);',
         '}'
     ].join('\n'), adaptShader(source.warning));
     gl.uniform1i(warning.pattern, 3);
@@ -110,15 +113,21 @@ function gpu(gl) {
     const composite = program(gl, [
         'out highp vec2 v_TexCoord;',
         'uniform vec4 stageInfo;',
+        'uniform vec4 visibleRect;',
         'void main(){',
         '  vec2 pos = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);',
         '  v_TexCoord = pos;',
         '  gl_Position = vec4(pos * 2.0 - 1.0, 0., 1.);',
-        '  if (stageInfo.y > 2.5) gl_Position.y *= -1.0;',
+        '  if (stageInfo.y > 2.5) {',
+        '    gl_Position.y *= -1.0;',
+        '    v_TexCoord = visibleRect.xy + pos * visibleRect.zw;',
+        '  }',
         '}'
     ].join('\n'), 'uniform vec4 sourceRect;\n' + adaptShader(source.active)
         .replace('texture(sourceFrame, clamp(p, 0.0, 1.0))',
-            'texture(sourceFrame, sourceRect.xy + sourceRect.zw * clamp(p, 0.0, 1.0))'));
+            'texture(sourceFrame, sourceRect.xy + sourceRect.zw * clamp(p, 0.0, 1.0))')
+        // 桌面端替换整帧，Web 在原图上叠加。没有填充、描边和光晕的像素直接透出原图。
+        .replace('return scene;', 'return vec4(0.0);'));
     gl.uniform1i(composite.sourceFrame, 0);
     gl.uniform1i(composite.fields, 1);
     gl.uniform1i(composite.masks, 2);
@@ -153,15 +162,28 @@ function gpu(gl) {
     set(256,256,source.pixels);
     let lastRevision = -1, mw=0, mh=0;
     function draw(ctx, border, x,y,w,h) {
-        if (canvas.width !== width) canvas.width = width;
-        if (canvas.height !== height) canvas.height = height;
+        // 遮罩沿用谱面网格。合成按当前目标的实际像素对齐，兼容高分屏、滤镜缓冲和分享图。
+        const t = ctx.getTransform(), cw = ctx.canvas.width, ch = ctx.canvas.height;
+        const left = Math.round(t.a*x+t.e), top = Math.round(t.d*y+t.f);
+        const right = Math.round(t.a*(x+w)+t.e), bottom = Math.round(t.d*(y+h)+t.f);
+        const fullW = right-left, fullH = bottom-top;
+        const dx = Math.max(0,left), dy = Math.max(0,top);
+        const outW = Math.min(cw,right)-dx, outH = Math.min(ch,bottom)-dy;
+        if (outW <= 0 || outH <= 0) return;
+        // 双指放大时只分配可见区域，纹理和噪声坐标仍以完整预览为基准。
+        const u = (dx-left)/fullW, v = (dy-top)/fullH;
+        if (canvas.width !== outW) canvas.width = outW;
+        if (canvas.height !== outH) canvas.height = outH;
         gl.bindFramebuffer(gl.FRAMEBUFFER,null);
-        gl.viewport(0,0,width,height);
+        gl.viewport(0,0,outW,outH);
         if (border) {
+            // 预警使用加法混合，着色器只写 RGB。保留不透明黑底供 Canvas lighter 叠加。
+            gl.clearColor(0,0,0,1);
             gl.clear(gl.COLOR_BUFFER_BIT);
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE,gl.ONE);
             gl.useProgram(warning.program);
+            gl.uniform4f(warning.visibleRect,u,v,outW/fullW,outH/fullH);
             gl.uniform4f(warning.clockInfo,seconds,0,0,0);
             gl.bindVertexArray(vao);
             gl.bufferData(gl.ARRAY_BUFFER,mesh,gl.STREAM_DRAW);
@@ -181,6 +203,7 @@ function gpu(gl) {
                 lastRevision = revision;
             }
             gl.useProgram(composite.program);
+            gl.uniform4f(composite.visibleRect,u,v,outW/fullW,outH/fullH);
             gl.uniform4f(composite.dimensions,width,height,mw,mh);
             function pass(n, input, output, sx, sy, first=0, weight=0) {
                 bind(0,input);
@@ -196,15 +219,14 @@ function gpu(gl) {
                 pass(2,ping.tex,pong.fbo,mw*2,mh*2,i===0?1:0,source.weights[i]);
                 [ping,pong] = [pong,ping];
             }
-            // 输入画布的原点及缩放可能随移动端平移、双指缩放和分享截图改变。
-            const t = ctx.getTransform(), cw = ctx.canvas.width, ch = ctx.canvas.height;
-            gl.uniform4f(composite.sourceRect,(t.a*x+t.e)/cw,(t.d*y+t.f)/ch,t.a*w/cw,t.d*h/ch);
+            gl.uniform4f(composite.sourceRect,left/cw,top/ch,fullW/cw,fullH/ch);
             bind(0,frame);
             gl.texImage2D(target,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,ctx.canvas);
             bind(2,ping.tex);
-            pass(3,frame,null,width,height);
+            pass(3,frame,null,outW,outH);
         }
-        ctx.drawImage(canvas,x,y,w,h);
+        ctx.resetTransform();
+        ctx.drawImage(canvas,dx,dy);
     }
     return { name:'webgl2', draw };
 }

@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612211733_web_noise_clarity](2026-12/202612211733_web_noise_clarity/task.md) · Web 噪域按画布像素叠加，保留噪域外原图。
+
 - [202612211528_web_alpha](2026-12/202612211528_web_alpha/task.md) · 网页版补齐镜头、字幕拖动、Design 属性、滤镜与本机附加媒体，调试启动静音。
 
 - [202612202000_readme_credits](2026-12/202612202000_readme_credits/task.md) · README 增加交流反馈群，Simai Alpha 标注语法作者 Jian04。
