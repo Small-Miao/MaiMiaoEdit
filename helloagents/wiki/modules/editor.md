@@ -1,5 +1,19 @@
 # 编辑、预览与验证
 
+## 密集谱面性能测试
+
+在仓库根目录运行 Release 构建。将路径换成本地谱面的 `maidata.txt`，时间以毫秒计。连续播放测试从同目录加载 `track.mp3` 和背景，静音运行，依次采样 Compose 和 F5 各四秒。
+
+```powershell
+dotnet run --project MaiEditor.Tests -c Release -- --perf "D:/chart/maidata.txt"
+dotnet run --project MaiEditor.Desktop -c Release -- --smoke --window --perf-audit "D:/chart/maidata.txt" 137000
+dotnet run --project MaiEditor.Desktop -c Release -- --smoke --window --perf-audit "D:/chart/maidata.txt" 135000 --live
+```
+
+桌面报告写入 `MaiEditor.VisualTests/performance/result.txt`。固定时间步测试预热 24 帧，再按 17 毫秒步长采样 90 帧，统计更新线程耗时和分配量。加上 `--live` 后，报告绘制线程帧间隔、平均帧率和超过 16.67 毫秒的次数。比较两次结果时保持窗口尺寸、刷新率和播放位置一致。
+
+`NoteWindow` 按物件出现时间与结束时间分块，切换谱面或预览流速后重建。对于可能多次进出圆盘的动画，交给 Alpha 采样器逐帧判断。时间轴保留各分支的拾取序号，`SlideRuns` 只合并连续且轨迹、时序和样式一致的大组分支。验证时同时检查反向跳转、长按尾部、重合分支选择和总判定数。
+
 ## 物件皮肤
 
 设置抽屉的两项互斥选择写入 `Settings.DxSkin`，旧配置默认为经典。DX 使用本项目的几何绘制与现有皮肤，不附带街机原版素材。入口在 `Canvas.Skin`，位置、判定和播放时钟共用。内置贴图、Hold 三片和 Review 轮廓分别按风格缓存。谱面给出的自定义贴图直接走曲包缓存。

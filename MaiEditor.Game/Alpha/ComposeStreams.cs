@@ -88,6 +88,12 @@ public partial class Studio
         guideStars.Clear();
         timingChanges = NoteTracks.TimingChanges(active);
         trackLayout = NoteTracks.Layout(active.Notes);
+        breaks.Clear();
+        for (int i = 1; i < active.Notes.Count; i++)
+        {
+            double start = active.Notes[i - 1].End, end = active.Notes[i].Time;
+            if (end - start >= 2000) breaks.Add((start, end));
+        }
         BuildSounds();
     }
 

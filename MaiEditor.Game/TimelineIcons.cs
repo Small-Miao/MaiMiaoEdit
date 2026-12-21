@@ -3,9 +3,12 @@ namespace MaiEditor;
 public partial class Studio
 {
     readonly List<(Note Note, float X, float Y, float Size)> timelineHits = [];
-    Texture Glyph(Note n)
+    Texture? tapGlyph, holdGlyph, starGlyph;
+    Texture Glyph(Note n) => n.Star ? starGlyph ??= MakeGlyph("star")
+        : n.IsHold ? holdGlyph ??= MakeGlyph("hold") : tapGlyph ??= MakeGlyph("tap");
+
+    Texture MakeGlyph(string kind)
     {
-        string kind = n.Star ? "star" : n.IsHold ? "hold" : "tap";
         return Paint("timeline/" + kind, 96, 96, g =>
         {
 #if ANDROID || LINUX
@@ -48,9 +51,52 @@ public partial class Studio
 
     static readonly string[] touchBar = ["008CFE", "02A559", "FFF100", "FF4B00"];
     NoteTracks.Entry[] trackLayout = [];
+    NoteTracks.Entry[]? preparedLayout;
+    readonly record struct Head(float Size, AlphaTool? Tool, string Colour, Texture? Glyph, Color4 Tint);
+    Head[] heads = [];
+    double[] latestEnds = [];
+
+    Head PrepareHead(Note n, float row)
+    {
+        var tool = AlphaStroke.ToolFor(n);
+        float size = Math.Min(tool != null ? 16 : n.Star ? 17 : 14, row * .94f);
+        string colour = TrackColour(n, tool);
+        Texture? glyph = tool == null && !n.Touch && !n.DoubleStar && !n.Flags.Contains('x') ? Glyph(n) : null;
+        var tint = Col(colour);
+        if (n.Hidden && !n.Carrier) tint.A = .35f;
+        return new(size, tool, colour, glyph, tint);
+    }
+
+    int FirstTrackNote()
+    {
+        if (preparedLayout != trackLayout)
+        {
+            heads = new Head[trackLayout.Length];
+            latestEnds = new double[trackLayout.Length];
+            double end = double.NegativeInfinity;
+            for (int i = 0; i < trackLayout.Length; i++)
+            {
+                ref readonly var e = ref trackLayout[i];
+                latestEnds[i] = end = Math.Max(end, e.End);
+                heads[i] = PrepareHead(e.Note, e.RowHeight);
+            }
+            preparedLayout = trackLayout;
+        }
+        // 正在拖长的草稿可能从左侧重新进入视野。
+        if (session != null) return 0;
+        int lo = 0, hi = latestEnds.Length;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (Tx(latestEnds[mid]) < NoteTracks.Gutter) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
 
     void TimelineNotes()
     {
+        ui.Batch = trackLayout.Length > 256 || referenceTracks.Length > 256;
         timelineHits.Clear();
         timelineTails.Clear();
         if (ShowReferences)
@@ -59,24 +105,44 @@ public partial class Studio
                 if (Tx(item.Note.Time) > timelineW) break;
                 if (Tx(item.End) >= NoteTracks.Gutter) DrawTrackNote(item, false, true);
             }
-        foreach (var entry in trackLayout)
+        int first = FirstTrackNote(), last = first;
+        // 先画所有长条和虚线，同拍头部保持原来的覆盖关系。
+        for (; last < trackLayout.Length; last++)
         {
-            if (Tx(entry.Note.Time) > timelineW)
-                break;
-            if (session != null && session.Original == entry.Note)
-                DrawTrackNote(entry with { Note = session.Current, End = session.Current.End }, false);
-            else if (Tx(entry.End) >= NoteTracks.Gutter)
-                DrawTrackNote(entry, false);
+            ref readonly var e = ref trackLayout[last];
+            if (Tx(e.Note.Time) > timelineW) break;
+            if (session != null && session.Original == e.Note)
+                DrawTrackNote(e with { Note = session.Current, End = session.Current.End }, false);
+            else if ((e.Note.Hold > 0 || e.Note.Slides.Count > 0) && Tx(e.End) >= NoteTracks.Gutter)
+                DrawTrackNote(e, false);
         }
-        foreach (var (n, x, y, size) in timelineHits)
+        bool plain = ui.Batch && dragGhosts.Count == 0 && selected.Count == 0 && session == null;
+        var dark = Col(ink);
+        for (int i = first; i < last; i++)
         {
+            ref readonly var e = ref trackLayout[i];
+            var n = e.Note;
+            var head = heads[i];
+            if (session != null && session.Original == n)
+            {
+                n = session.Current;
+                head = PrepareHead(n, e.RowHeight);
+            }
+            float x = Tx(n.Time), y = e.Y, size = head.Size;
+            if (x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2) continue;
+            timelineHits.Add((n, x, y, size));
+            if (plain && head.Glyph != null)
+            {
+                var images = CurrentBatch().Images;
+                images.Add(new(Circle, new(x, y), new(size * 1.02f), 0, dark, false));
+                images.Add(new(head.Glyph, new(x, y), new(size), 0, head.Tint, false));
+                continue;
+            }
             bool moving = HasDragPreview(n);
-            if (selected.Contains(n) || session?.Current == n)
+            if (selected.Count != 0 && selected.Contains(n) || session?.Current == n)
                 Dot(x, y, size * .61f, cyan, moving ? .35f : 1);
             Dot(x, y, size * .51f, ink);
-            float opacity = moving ? .45f : n.Hidden && !n.Carrier ? .35f : 1;
-            var tool = AlphaStroke.ToolFor(n);
-            DrawTrackHead(n, tool, x, y, size, TrackColour(n, tool), opacity);
+            DrawTrackHead(n, head.Tool, x, y, size, head.Colour, moving ? .45f : head.Tint.A);
             if (n.Flags.Contains('x'))
                 Dot(x, y, 1.6f, bright);
         }
@@ -90,12 +156,33 @@ public partial class Studio
         }
         foreach (var t in timelineTails)
         {
-            bool hot = hover == TailTarget(t);
-            if (!hot && (!selected.Contains(t.Note) || hover is { Head: true }) &&
-                timelineHits.Any(h => Math.Abs(h.X - t.X) < h.Size * .55f && Math.Abs(h.Y - t.Y) < h.Size * .55f))
+            bool hot = hover == TailTarget(t) || t.Copies > 1 && hover is { } h &&
+                h.Branch >= t.Branch && h.Branch < t.Branch + t.Copies && h == TailTarget(t with { Branch = h.Branch });
+            if (!hot && (!selected.Contains(t.Note) || hover is { Head: true }) && Covered(t))
                 continue;
             DrawTail(t, hot, false);
         }
+        ui.Batch = false;
+    }
+
+    bool Covered(TailHit tail)
+    {
+        // 最大头部宽度为 17，遮挡检测半径不超过 10。草稿移动时列表可能临时失序。
+        int lo = 0, hi = timelineHits.Count;
+        if (session == null)
+            while (lo < hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (timelineHits[mid].X < tail.X - 10) lo = mid + 1;
+                else hi = mid;
+            }
+        for (int i = lo; i < timelineHits.Count; i++)
+        {
+            var h = timelineHits[i];
+            if (session == null && h.X > tail.X + 10) break;
+            if (Math.Abs(h.X - tail.X) < h.Size * .55f && Math.Abs(h.Y - tail.Y) < h.Size * .55f) return true;
+        }
+        return false;
     }
 
     string DragDuration(double ms, double beat) => cfg.DragTimecode ? Stamp(ms) : $"{ms / beat:0.###} 拍";
@@ -201,11 +288,11 @@ public partial class Studio
         if (tool is { } kind)
         {
             var glyph = ExtensionGlyph(kind);
-            Draw(glyph, x, y, size, size, colour, opacity);
+            Flat(glyph, x, y, size, size, colour, opacity);
             if (kind == AlphaTool.DSlide && note.DoubleStar)
-                Draw(glyph, x, y, size, size, colour, opacity, 45);
+                Flat(glyph, x, y, size, size, colour, opacity, 45);
             if (kind == AlphaTool.DTap && note.Star)
-                Draw(ExtensionGlyph(AlphaTool.DSlide), x, y, size * .52f, size * .52f, colour, opacity);
+                Flat(ExtensionGlyph(AlphaTool.DSlide), x, y, size * .52f, size * .52f, colour, opacity);
         }
         else if (note.Touch)
         {
@@ -215,9 +302,9 @@ public partial class Studio
         }
         else
         {
-            Draw(Glyph(note), x, y, size, size, colour, opacity);
+            Flat(Glyph(note), x, y, size, size, colour, opacity);
             if (note.DoubleStar)
-                Draw(Glyph(note), x, y, size, size, colour, opacity, 36);
+                Flat(Glyph(note), x, y, size, size, colour, opacity, 36);
         }
     }
 
@@ -237,11 +324,12 @@ public partial class Studio
             if (length > 0)
                 Box(left, centreY - height / 2, length, height, ghost ? cyan : tint, opacity);
         }
-        void Tail(float end, float centreY, float radius, string tint, int branch, bool startGrip = false)
+        void Tail(float end, float centreY, float radius, string tint, int branch, bool startGrip = false, int copies = 1)
         {
             if (reference || end < NoteTracks.Gutter + radius || end >= timelineW - radius)
                 return;
-            var tail = new TailHit(n, branch, end, centreY, radius, tint, startGrip);
+            var tail = new TailHit(n, branch, end, centreY, radius, tint, startGrip, copies,
+                copies > 1 ? row / n.Slides.Count : 0);
             if (ghost)
                 DrawTail(tail, false, true);
             else
@@ -260,32 +348,35 @@ public partial class Studio
                 Span(x, right, y, thickness, color);
             Tail(right, y, 3.6f, rainbow ? touchBar[3] : color, -1);
         }
+        // 同一条轨上小于一像素的相同分支合并绘制，点选时仍按原分支间距定位。
+        var groups = ghost && SlideDrag || n.Slides.Count <= row ? null : Runs(n.Slides);
         for (int b = 0; b < n.Slides.Count; b++)
         {
             if (ghost && SlideDrag && b != dragBranch)
                 continue;
             var slide = n.Slides[b];
-            float height = row / n.Slides.Count;
-            float cy = y + (b + .5f) * height - row / 2;
+            int copies = groups?.At(b) ?? 1;
+            float spacing = row / n.Slides.Count;
+            float height = spacing * copies;
+            float cy = y + (b + .5f * copies) * spacing - row / 2;
             float start = Tx(n.Time + slide.Delay);
             float end = Tx(n.Time + slide.Delay + slide.Duration);
             string tint = slide.Mine ? mineTint : slide.Break ? "FF6032" : slide.Each ? gold : n.Carrier ? color : "87CEEB";
             if (ghost || selected.Contains(n) || session?.Current == n)
                 Span(x + size / 2, start, cy, 1, tint);
-            Tail(start, cy, Math.Min(6, height * .44f), tint, b, true);
+            Tail(start, cy, Math.Min(6, height * .44f), tint, b, true, copies);
             if (start < NoteTracks.Gutter)
                 start += 6 * MathF.Ceiling((NoteTracks.Gutter - start) / 6);
             float limit = Math.Min(timelineW, end);
             for (float xx = start; xx < limit; xx += 6)
                 Span(xx, Math.Min(xx + 3, limit), cy, Math.Min(thickness, height * .52f), tint);
-            Tail(end, cy, Math.Min(4.5f, height * .42f), tint, b);
+            Tail(end, cy, Math.Min(4.5f, height * .42f), tint, b, false, copies);
+            b += copies - 1;
         }
-        if (x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2)
+        if (!ghost && !reference || x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2)
             return;
         if (reference)
             DrawTrackHead(n, tool, x, y, size, color, opacity);
-        else if (!ghost)
-            timelineHits.Add((n, x, y, size));
         else if (drag is "move" or "lane" or "track" || ReferenceEquals(n, extensionPreview))
         {
             Dot(x, y, size * .68f, cyan, .24f);

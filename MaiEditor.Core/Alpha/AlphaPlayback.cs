@@ -16,6 +16,7 @@ public sealed partial class AlphaPlayback
     readonly SvController sv = new();
     readonly Dictionary<object, MotionData> motions = new(ReferenceEqualityComparer.Instance);
     readonly Dictionary<Note, double> carrierBirths = new(ReferenceEqualityComparer.Instance);
+    readonly bool fixedPath, defaultStyle, defaultOpacity;
     readonly float ringSpeed, holdSpeed, touchSpeed;
     public NoiseZoneTimeline Noise { get; } = new();
     public IReadOnlyList<Note> NoiseNotes { get; } = [];
@@ -28,6 +29,10 @@ public sealed partial class AlphaPlayback
         holdSpeed = hold > 0 ? AlphaVisualTiming.ToViewNoteSpeed(hold) : ringSpeed;
         touchSpeed = touch;
         sv.Load(a.Scroll, (chart.Tempos.FirstOrDefault()?.Time ?? 0) / 1000);
+        fixedPath = a.Scroll.Count == 0 && a.Spawns.Count == 0 && a.Destinations.Count == 0 &&
+            a.Bounces.Count == 0 && !a.Speeds.Any(s => s.transition != null);
+        defaultOpacity = a.Opacities.Count == 0;
+        defaultStyle = defaultOpacity && a.Colors.Count == 0 && a.Sizes.Count == 0 && a.Angles.Count == 0;
         speeds = new(a.Speeds, x => x.streamIndex, x => x.noteType, x => x.time, x => x.reset);
         spawns = new(a.Spawns, x => x.streamIndex, x => x.noteType, x => x.time, x => x.reset);
         destroys = new(a.Destinations, x => x.streamIndex, x => x.noteType, x => x.time, x => x.reset);
@@ -43,6 +48,28 @@ public sealed partial class AlphaPlayback
             n.Time / 1000 - Motion(n).Birth)));
     }
 
+    // 匀速时可以直接反推最早入画时间。SV 往返、弹跳或半径动画可能多次入画，
+    // 这些物件仍由 Position 实时判断。负 HS 只排除超出圆盘八倍半径的部分。
+    public double VisibleFrom(Note n)
+    {
+        if (n.Carrier) return n.Time;
+        if (!fixedPath) return double.NegativeInfinity;
+        var target = Target.For(n);
+        float unit = n.Touch ? touchSpeed : n.IsHold ? holdSpeed : ringSpeed;
+        float speed = unit * (speeds.At(target)?.multiplier ?? 1);
+        if (Math.Abs(speed) <= AlphaVisualTiming.Epsilon) return double.NegativeInfinity;
+        double lead = n.Touch ? AlphaVisualTiming.GetTouchMotionDuration(speed)
+            : speed > 0 ? (AlphaVisualTiming.DefaultDestroyRadius - AlphaVisualTiming.DefaultSpawnRadius +
+                AlphaVisualTiming.SpawnScaleDistance + .001) / speed
+            : (8 * 4.8 + AlphaVisualTiming.DefaultDestroyRadius + .001) / -speed;
+        if (n.Slides.Count > 0)
+        {
+            float rate = speeds.Find(n.Stream, "slide", target.Time)?.multiplier ?? 1;
+            lead = Math.Max(lead, 3.926913 / Math.Max(.001, Math.Abs(ringSpeed)) / Math.Max(.001, Math.Abs(rate)));
+        }
+        return n.Time - lead * 1000 - .001;
+    }
+
     sealed class MotionData
     {
         public required string Key;
@@ -51,6 +78,8 @@ public sealed partial class AlphaPlayback
         public bool Once;
         public NoteValueTransition? SpawnCurve, DestroyCurve;
         public SpawnCrossingMemo HeadMemo, TailMemo;
+        public double LastFrame = double.NaN;
+        public AlphaPosition Position;
     }
 
     string ScrollKey(Target target)
@@ -156,6 +185,16 @@ public sealed partial class AlphaPlayback
     public AlphaPosition Position(Note n, double ms)
     {
         var m = Motion(n);
+        if (ms != m.LastFrame)
+        {
+            m.Position = Sample(n, ms, m);
+            m.LastFrame = ms;
+        }
+        return m.Position;
+    }
+
+    AlphaPosition Sample(Note n, double ms, MotionData m)
+    {
         double now = ms / 1000, at = n.Time / 1000;
         double current = sv.GetCumulativeScroll(now, m.Key);
         if (n.Touch)

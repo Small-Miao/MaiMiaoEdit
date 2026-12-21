@@ -33,8 +33,8 @@ public partial class Studio
         }
 #endif
         bool preserve = true;
-        var src = body;
-        foreach (var (n, _) in indices.OrderByDescending(p => p.n.Position))
+        var changes = new List<(Note, string)>(indices.Length);
+        foreach (var (n, _) in indices)
         {
             string raw = edit(n);
             if (raw == n.Raw)
@@ -43,8 +43,9 @@ public partial class Studio
                 preserve = false;
             else
                 Codec.ParseNote(raw, n.Position, n.Time, GridFor(n).At(n.Time).Beat);
-            src = Edits.Replace(src, n, raw);
+            changes.Add((n, raw));
         }
+        string src = Edits.ReplaceGroup(body, changes);
         if (src == body)
             return;
         Commit(src);
@@ -94,8 +95,7 @@ public partial class Studio
         else
         {
             if (move)
-                foreach (var n in group.OrderByDescending(n => n.Position))
-                    src = Edits.Replace(src, n, "");
+                src = Edits.ReplaceGroup(src, group.Select(n => (n, "")));
             src = Edits.InsertGroup(src, move ? new Codec().Parse(src, start) : chart, when, group, EditStream);
         }
         Commit(src);
@@ -124,10 +124,7 @@ public partial class Studio
             return;
         }
 #endif
-        string src = body;
-        foreach (var (note, _) in indices.OrderByDescending(x => x.note.Position))
-            src = Edits.Replace(src, note, note.Raw + "/" + note.Raw);
-        Commit(src);
+        Commit(Edits.ReplaceGroup(body, indices.Select(x => (x.note, x.note.Raw + "/" + x.note.Raw))));
         for (int i = 0; i < indices.Count; i++)
             selected.Add(chart.Notes[indices[i].index + i + 1]);
     }

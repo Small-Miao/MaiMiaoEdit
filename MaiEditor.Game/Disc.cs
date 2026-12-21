@@ -4,6 +4,11 @@ namespace MaiEditor;
 public partial class Studio
 {
     readonly Dictionary<(Slide, int), Geometry> shapes = [];
+    static readonly string[] eachLines = ["Guide_EachLine1", "Guide_EachLine2", "Guide_EachLine3", "Guide_EachLine4"];
+
+    readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyList<Slide>, SlideRuns> runs = new();
+    SlideRuns? Runs(IReadOnlyList<Slide> slides) =>
+        slides.Count < 16 ? null : runs.GetValue(slides, static list => new SlideRuns(list));
 
     List<(Vector2 p, Note n)> targets => ui.Targets;
     float R { get => ui.Radius; set => ui.Radius = value; }
@@ -170,20 +175,19 @@ public partial class Studio
     int DrawMapNotes(Chart map, double now, int arcCount, Dictionary<Note, NoteHighlight>? differences,
         List<Note>? ghosts = null)
     {
-        var notes = ghosts ?? map.Notes;
+        var notes = ghosts == null ? VisibleNotes(map, now) : System.Runtime.InteropServices.CollectionsMarshal.AsSpan(ghosts);
         var alpha = PlaybackFor(map == streamMap ? chart : map);
         if (alpha != null && ghosts == null) DrawNoise(map, alpha, now);
         float arcDepth = .5f - used;
         if (arcCount == 0 && eachLayer.Depth != arcDepth)
             ui.ChangeChildDepth(eachLayer, arcDepth);
+        bool dense = notes.Length > 64;
         Note? previous = null;
         double afterSlide = Math.Max(320, Math.Max(cfg.StarTrail, cfg.StarLinger));
         foreach (var n in notes)
         {
-            if (n.End < now - afterSlide)
-                continue;
-            var wait = Lead(n, cfg);
-            if (alpha == null && n.Time - now > wait)
+            if (ghosts != null && n.End < now - afterSlide) continue;
+            if (alpha == null && n.Time - now > Lead(n, cfg))
                 continue;
             if (ghosts == null && n.Each && cfg.Each && !n.Touch && !n.Hidden && n.Time >= now)
             {
@@ -206,16 +210,29 @@ public partial class Studio
                     if (sweep > 0 && opacity > 0 && f is > .001f and < 8)
                     {
                         if (PreviewIndicatorsVisible && Math.Abs(sweep * 8 - Math.Round(sweep * 8)) < .001)
-                            Pic("Guide_EachLine" + (int)Math.Round(sweep * 8), centre.X, centre.Y, R * f * (980f / 480), angle - 22.5f, opacity);
+                        {
+                            string line = eachLines[(int)Math.Round(sweep * 8) - 1];
+                            var texture = Skin(line);
+                            float width = R * f * (980f / 480);
+                            ui.Batch = dense;
+                            Flat(texture, centre.X, centre.Y, width, width * texture.Height / texture.Width, bright,
+                                opacity, angle - 22.5f, ringGuides.Contains(texture));
+                            ui.Batch = false;
+                        }
                         else
                             EachArc(arcCount++, angle, sweep, R * f, opacity);
                     }
                 }
                 previous = n;
             }
-            if (!n.Carrier)
-                foreach (var s in n.Slides)
-                    Trace(n, s, now, differences?.GetValueOrDefault(n) ?? default, alpha);
+            if (n.Carrier || n.Slides.Count == 0) continue;
+            var groups = Runs(n.Slides);
+            for (int i = 0; i < n.Slides.Count;)
+            {
+                int copies = groups?.At(i) ?? 1;
+                Trace(n, n.Slides[i], now, differences?.GetValueOrDefault(n) ?? default, alpha, copies);
+                i += copies;
+            }
         }
 #if !ANDROID
         int headStart = targets.Count;
@@ -230,32 +247,31 @@ public partial class Studio
             if (alpha != null)
                 StyleSprites(begin, star.Position, alpha.Style(star.Note, now, star.Slide, true),
                     star.Slide.Break && !star.Slide.Mine);
+            if (star.Copies > 1) ((AlphaSprite)pool[used - 1]).Repeat(star.Copies);
             if (used > begin && pool[used - 1].Alpha > 0) targets.Add((star.Position, star.Note));
         }
         eachLayer.Alpha = arcCount > 0 ? 1 : 0;
         for (int i = arcCount; i < eachLayer.Count; i++)
             eachLayer[i].Alpha = 0;
-        for (int i = notes.Count - 1; i >= 0; i--)
+        float headOpacity = track.IsRunning || full ? 1 : .96f;
+        for (int i = notes.Length - 1; i >= 0; i--)
         {
             var n = notes[i];
-            if (n.End < now - 320)
-                continue;
-            var wait = Lead(n, cfg);
             if (n.Carrier && alpha != null)
             {
                 foreach (var s in n.Slides)
                     Carrier(n, s, alpha, now, differences?.GetValueOrDefault(n) ?? default);
                 continue;
             }
-            if (n.Hidden || n.Noise || alpha == null && n.Time - now > wait)
-                continue;
+            if (n.Hidden || n.Noise || now > n.Time + n.Hold) continue;
+            double wait = alpha == null || n.Touch ? Lead(n, cfg) : 0;
+            if (alpha == null && n.Time - now > wait) continue;
             var position = alpha?.Position(n, now);
             if (position is { Visible: false }) continue;
-            double dist = 4.8 + (now - n.Time) * Speed(n, cfg) / 1000;
+            double dist = alpha == null ? 4.8 + (now - n.Time) * Speed(n, cfg) / 1000 : 4.8;
             float f = (float)Math.Clamp(dist / 4.8, 1.225 / 4.8, 1);
-            float a = track.IsRunning || full ? 1 : .96f;
+            float a = headOpacity;
             var highlight = differences?.GetValueOrDefault(n) ?? default;
-            if (now > n.Time + n.Hold) continue;
             var p = position is { } frame ? AlphaPoint(n, frame.Radius) : KeyAt(n.Lane, n.Zone, n.Touch ? 1 : f);
             if ((p - centre).LengthSquared > R * R * 64) continue;
             var style = alpha?.Style(n, now) ?? AlphaStyle.Normal;
@@ -264,7 +280,7 @@ public partial class Studio
             bool mineArt = n.Mine && alpha == null;
             var variant = SkinVariant(n.Flags.Contains('b'), n.Each && !n.Mine, mineArt);
             float w = R * (1.22f / 4.8f) * (position?.Scale ?? (float)Math.Clamp(dist * .4 + .51, .001, 1));
-            if (differences == null && selected.Contains(n))
+            if (differences == null && selected.Count != 0 && selected.Contains(n))
                 Ring(p.X, p.Y, w * .8f, bright, 16);
             if (PreviewIndicatorsVisible && cfg.Markers && differences == null && n.PlayableHead && n.IsHold &&
                 now >= n.Time && now < n.Time + n.Hold)
@@ -305,7 +321,14 @@ public partial class Studio
                 if (highlight.Edge is { } edge) ChangeEdge(head, p, w, angle, a, false, edge);
                 a *= highlight.Fill;
                 var custom = LocalImage(n.Alpha?.noteSkin);
-                Pic(head, p.X, p.Y, w, angle, a, custom: custom);
+                if (dense && style == AlphaStyle.Normal)
+                {
+                    var texture = custom ?? Skin(head);
+                    ui.Batch = true;
+                    Flat(texture, p.X, p.Y, w, w * texture.Height / texture.Width, bright, a, angle);
+                    ui.Batch = false;
+                }
+                else Pic(head, p.X, p.Y, w, angle, a, custom: custom);
                 if (n.Flags.Contains('x'))
                     Pic(type + "_ex" + duo, p.X, p.Y, w * Skin(type + "_ex" + duo).Width / Skin(head).Width, angle, a);
             }
@@ -330,7 +353,7 @@ public partial class Studio
     }
 
     // 先完成各分支箭头，再绘制引导星，避免后画的轨迹遮住正在滑动的星星。
-    List<(string Skin, Vector2 Position, float Width, float Angle, float Opacity, Note Note, Slide Slide)> guideStars => ui.Stars;
+    List<(string Skin, Vector2 Position, float Width, float Angle, float Opacity, Note Note, Slide Slide, int Copies)> guideStars => ui.Stars;
     const string mineTint = "AD92D8";
     Geometry PathFor(Slide s, int branch)
     {
@@ -344,22 +367,26 @@ public partial class Studio
         if (n.StarPaths.Count > 0)
         {
             double length = 0, duration = 0;
-            foreach (var path in n.StarPaths)
+            var groups = Runs(n.StarPaths);
+            for (int i = 0; i < n.StarPaths.Count;)
             {
-                length += PathFor(path, 0).Length * 4.8;
-                duration += path.Duration / 1000;
+                var path = n.StarPaths[i];
+                int copies = groups?.At(i) ?? 1;
+                length += PathFor(path, 0).Length * 4.8 * copies;
+                duration += path.Duration / 1000 * copies;
+                i += copies;
             }
             rate = Math.Min(6, length / (duration * Math.Tau));
         }
         return (float)((now - n.Time) * .18 * rate);
     }
-    void Trace(Note n, Slide s, double now, NoteHighlight highlight, AlphaPlayback? alpha)
+    void Trace(Note n, Slide s, double now, NoteHighlight highlight, AlphaPlayback? alpha, int copies)
     {
         var frame = alpha?.SlideAt(n, s, now, cfg.StarTrail, cfg.StarLinger) ?? new SlideFrame(now - n.Time - s.Delay, s.Duration, cfg.StarTrail, cfg.StarLinger);
         if (frame.Finished)
             return;
         double progress = frame.Progress;
-        double lead = 3926.913 / Speed(n, cfg);
+        double lead = alpha == null ? 3926.913 / Speed(n, cfg) : 0;
         float appear = alpha?.SlideFade(n, s, now) ?? (float)Math.Clamp((now - n.Time + lead) / Math.Min(lead, 200), 0, 1);
         if (appear == 0)
             return;
@@ -393,6 +420,7 @@ public partial class Studio
                         sprite.Scale = new(-1, 1);
                     if (alpha != null) StyleSprites(begin, p, style, s.Break && !s.Mine,
                         baseArrow: !wifi && texture == original);
+                    if (copies > 1) ((AlphaSprite)sprite).Repeat(copies);
                     if (style.Opacity > 0) targets.Add((p, n));
                 }
             }
@@ -407,7 +435,7 @@ public partial class Studio
                 }
                 var tangent = g.Tangent(progress);
                 float angle = Angle(new(tangent.X, tangent.Y)) + g.StarRotationOffset;
-                guideStars.Add(("star" + variant, p, R * .2625f * cfg.StarScale * (.5f + growth), angle, appear * growth * frame.StarOpacity, n, s));
+                guideStars.Add(("star" + variant, p, R * .2625f * cfg.StarScale * (.5f + growth), angle, appear * growth * frame.StarOpacity, n, s, copies));
             }
         }
     }

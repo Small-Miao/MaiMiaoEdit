@@ -10,8 +10,13 @@ public static class SharedEdits
     // 只允许贴图属性内的空格和目录分隔符，不能通过一次修改注入第二个音符。
     static bool SingleNote(string raw)
     {
-        if (raw.Any(c => char.IsControl(c) || c is ',' or '\u0060' or '&' or '|' or '{' or '}')) return false;
-        if (!raw.Any(c => c == '/' || char.IsWhiteSpace(c))) return true;
+        bool checkSkin = false;
+        foreach (char c in raw)
+        {
+            if (char.IsControl(c) || c is ',' or '\u0060' or '&' or '|' or '{' or '}') return false;
+            checkSkin |= c == '/' || char.IsWhiteSpace(c);
+        }
+        if (!checkSkin) return true;
         if (NoteSlotParser.SplitTopLevel(raw).Count != 1) return false;
         var skins = AlphaNodes.Read(raw).Where(p => p.Kind == AlphaPart.Skin &&
             SlidePathParser.IsSkinPathUsable(p.Value, out _)).ToArray();
@@ -26,7 +31,7 @@ public static class SharedEdits
         if (chart.Errors.Count != 0 || edits.Count is < 1 or > 4096)
             throw new FormatException("无效的编辑批次");
         var changedGrids = new Dictionary<int, Chart> { [0] = chart };
-        var changes = new Dictionary<int, int>();
+        var changes = new Dictionary<int, int>(edits.Count);
         var additions = new List<(int Origin, Note Note)>();
         for (int i = 0; i < edits.Count; i++)
         {
@@ -46,13 +51,13 @@ public static class SharedEdits
             int stream = e.Index >= 0 ? chart.Notes[e.Index].Stream : e.Stream;
             if (!changedGrids.TryGetValue(stream, out var local))
                 changedGrids[stream] = local = AlphaEditing.Stream(chart, stream);
-            var parsed = Codec.ParseNote(e.Raw, 0, e.Time, local.At(e.Time).Beat) with { Stream = stream };
+            var parsed = Codec.ParseNote(e.Raw, 0, e.Time, local.At(e.Time).Beat);
             if (e.Duplicate && (e.Index < 0 || chart.Notes[e.Index].Raw != e.Raw || chart.Notes[e.Index].Time != e.Time))
                 throw new FormatException("原位复制目标已改变");
             if (e.Index == -1 || Math.Abs(chart.Notes[e.Index].Time - e.Time) > .00001)
-                additions.Add((~i, parsed));
+                additions.Add((~i, stream == parsed.Stream ? parsed : parsed with { Stream = stream }));
         }
-        var kept = new List<(int Origin, Note Note)>();
+        var kept = new List<(int Origin, Note Note)>(chart.Notes.Count + edits.Count);
         var remove = new HashSet<int>(additions.Select(a => ~a.Origin));
         for (int i = 0; i < chart.Notes.Count; i++)
         {
@@ -68,13 +73,13 @@ public static class SharedEdits
                 kept.Add((i, old with { Raw = edits[edit].Raw }));
         }
 
-        string next = body;
-        foreach (var (index, edit) in changes.OrderByDescending(p => chart.Notes[p.Key].Position))
+        string next = Edits.ReplaceGroup(body, changes.Select(pair =>
         {
-            var note = chart.Notes[index];
-            string raw = remove.Contains(edit) ? "" : edits[edit].Raw;
-            next = Edits.Replace(next, note, edits[edit].Duplicate ? raw + "/" + raw : raw);
-        }
+            var note = chart.Notes[pair.Key];
+            var edit = edits[pair.Value];
+            string raw = remove.Contains(pair.Value) ? "" : edit.Raw;
+            return (note, edit.Duplicate ? raw + "/" + raw : raw);
+        }));
 
         var codec = new Codec();
         if (additions.Count > 0)
@@ -96,18 +101,20 @@ public static class SharedEdits
         if (result.Errors.Count > 0)
             throw new FormatException(result.Errors[0].Message);
         // 同拍新增写在原词元之前。不能根据内容猜测重复音符的身份。
-        var expected = additions.Count == 0 ? kept.ToArray() :
-            additions.Concat(kept).OrderBy(x => Math.Round(x.Note.Time, 5)).ToArray();
-        if (result.Notes.Count != expected.Length)
+        var expected = additions.Count == 0 ? kept :
+            additions.Concat(kept).OrderBy(x => Math.Round(x.Note.Time, 5)).ToList();
+        if (result.Notes.Count != expected.Count)
             throw new FormatException("物件数量不一致，请改用 Simai 文本编辑");
         // 同拍的流在原文中可以交错。流内新增物件排最前，流间顺序以回读位置为准。
-        var byStream = expected.GroupBy(x => x.Note.Stream).ToDictionary(g => g.Key, g => new Queue<(int Origin, Note Note)>(g));
-        var origins = new int[expected.Length];
-        for (int i = 0; i < expected.Length; i++)
+        var byStream = chart.Alpha?.Streams.Length is not > 0 ? null :
+            expected.GroupBy(x => x.Note.Stream).ToDictionary(g => g.Key, g => new Queue<(int Origin, Note Note)>(g));
+        var origins = new int[expected.Count];
+        for (int i = 0; i < expected.Count; i++)
         {
             var n = result.Notes[i];
-            if (!byStream.TryGetValue(n.Stream, out var queue) || !queue.TryDequeue(out var item) ||
-                n.Raw != item.Note.Raw || Math.Abs(n.Time - item.Note.Time) > .0001)
+            var item = expected[i];
+            if (byStream != null && (!byStream.TryGetValue(n.Stream, out var queue) || !queue.TryDequeue(out item)) ||
+                n.Stream != item.Note.Stream || n.Raw != item.Note.Raw || Math.Abs(n.Time - item.Note.Time) > .0001)
                 throw new FormatException("这次操作会影响相邻物件，请改用 Simai 文本编辑");
             origins[i] = item.Origin;
         }

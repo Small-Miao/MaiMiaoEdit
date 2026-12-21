@@ -26,8 +26,9 @@ public static class BeatPreview
         if (mode != BeatDisplay.Adaptive)
             return (hit - now) / travel;
         double distance = 0;
-        foreach (var point in chart.Tempos)
+        for (int i = chart.TempoAfter(now); i < chart.Tempos.Count; i++)
         {
+            var point = chart.Tempos[i];
             if (point.Time <= now)
                 continue;
             if (point.Time >= hit)

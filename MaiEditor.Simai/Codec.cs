@@ -9,28 +9,30 @@ public sealed partial class Codec : ISimaiCodec
     static readonly Regex head = new(@"\G(?:\((?<b>[^)]*)\)|\{(?<d>[^}]*)\}|<H(?:S\*)?(?<v>[^>]*)>|\s+)");
     static readonly Regex note = new(@"^(?<zone>[ABDE](?=[1-8])|C(?=[12])|C(?!\d))?(?<lane>[1-8]?)(?<flags>[bxhfm$@!?]*)(?<tail>.*)$");
     static readonly Regex segment = new(@"\G(?<shape>pp|qq|V[1-8]|[-<>^vpqszw])(?<to>[1-8])(?<mods>[bm]*)(?:\[(?<dur>[^\]]+)\])?");
-    static double Num(string s, bool zero = false)
+    static double Num(ReadOnlySpan<char> s, bool zero = false)
     {
         if (!double.TryParse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double v) || !double.IsFinite(v) || v > 1e9 || v < (zero ? 0 : 1e-9))
-            throw new FormatException("数值无效 " + s);
+            throw new FormatException("数值无效 " + s.ToString());
         return v;
     }
-    static double Duration(string s, double beat, out double delay, bool zeroHold = false)
+    static double Duration(ReadOnlySpan<char> s, double beat, out double delay, bool zeroHold = false)
     {
-        var split = s.Split("##");
-        if (split.Length > 2)
+        int wait = s.IndexOf("##");
+        var value = wait < 0 ? s : s[(wait + 2)..];
+        if (wait >= 0 && value.Contains("##", StringComparison.Ordinal))
             throw new FormatException("等待时间格式错误");
-        var values = split[^1].Split('#');
-        if (values.Length > 2)
+        int hash = value.IndexOf('#');
+        var span = value[(hash + 1)..];
+        if (span.Contains('#'))
             throw new FormatException("时长格式错误");
-        if (values.Length == 2 && values[0] != "")
-            beat = 60000 / Num(values[0]);
-        delay = split.Length == 2 ? 1000 * Num(split[0], true) : beat;
-        var ratio = values[^1].Split(':');
-        if (ratio.Length == 2)
-            return 4 * beat * Num(ratio[1], zeroHold) / Num(ratio[0]);
-        if (ratio.Length == 1 && (values.Length > 1 || split.Length > 1))
-            return 1000 * Num(ratio[0], zeroHold);
+        if (hash > 0)
+            beat = 60000 / Num(value[..hash]);
+        delay = wait < 0 ? beat : 1000 * Num(s[..wait], true);
+        int colon = span.IndexOf(':');
+        if (colon >= 0 && !span[(colon + 1)..].Contains(':'))
+            return 4 * beat * Num(span[(colon + 1)..], zeroHold) / Num(span[..colon]);
+        if (colon < 0 && (hash >= 0 || wait >= 0))
+            return 1000 * Num(span, zeroHold);
         throw new FormatException("时长缺少分母");
     }
     static Slide Path(string path, int from, double beat)
@@ -76,8 +78,9 @@ public sealed partial class Codec : ISimaiCodec
         if (parts.Count == 0 || parts[^1].Duration == 0)
             throw new FormatException("轨迹缺少时长");
         bool shared = parts[0].Duration == 0;
-        if (parts.SkipLast(1).Any(p => (p.Duration == 0) != shared))
-            throw new FormatException("分段时长不完整");
+        for (int i = 0; i < parts.Count - 1; i++)
+            if ((parts[i].Duration == 0) != shared)
+                throw new FormatException("分段时长不完整");
         return new(delay, parts, br, shared)
         {
             Mine = mine
@@ -85,20 +88,29 @@ public sealed partial class Codec : ISimaiCodec
     }
     static Note ParseClassic(string raw, int pos, double time, double beat)
     {
-        var m = note.Match(raw);
-        string zone = m.Groups["zone"].Value, flags = m.Groups["flags"].Value, tail = m.Groups["tail"].Value;
-        int lane = m.Groups["lane"].Success && m.Groups["lane"].Length > 0 ? m.Groups["lane"].Value[0] - 48 : 0;
-        if (zone == "C")
-            lane = 0;
+        // 热路径只读头部，避免每个 Tap 创建正则分组和多个临时字符串。
+        string zone = "";
+        if (raw.Length >= 2 && raw[0] is 'A' or 'B' or 'D' or 'E' && raw[1] is >= '1' and <= '8')
+            zone = raw[..1];
+        else if (raw.StartsWith('C') && (raw.Length == 1 || raw[1] is '1' or '2' || !char.IsDigit(raw[1])))
+            zone = "C";
+        int cursor = zone.Length;
+        int lane = cursor < raw.Length && raw[cursor] is >= '1' and <= '8' ? raw[cursor++] - '0' : 0;
+        if (zone == "C") lane = 0;
         else if (lane == 0)
             throw new FormatException("无效物件 " + raw);
+        int start = cursor;
+        while (cursor < raw.Length && "bxhfm$@!?".Contains(raw[cursor]))
+            cursor++;
+        string flags = raw[start..cursor];
+        var tail = raw.AsSpan(cursor);
         double hold = 0;
         List<Slide> slides = [];
         if (flags.Contains('h'))
         {
             if (tail.Length == 0)
                 hold = beat / 320;
-            else if (tail.StartsWith('[') && tail.EndsWith(']'))
+            else if (tail[0] == '[' && tail[^1] == ']')
                 hold = Duration(tail[1..^1], beat, out _, true);
             else
                 throw new FormatException("长按时长错误 " + raw);
@@ -108,11 +120,11 @@ public sealed partial class Codec : ISimaiCodec
             if (zone != "")
                 throw new FormatException("Touch 不支持滑动轨迹");
             foreach (var part in tail.Split('*'))
-                slides.Add(Path(part, lane, beat));
+                slides.Add(Path(tail[part].ToString(), lane, beat));
         }
-        if (flags.Any(c => "!?@".Contains(c)) && slides.Count == 0 || zone == "" && flags.Contains('f') || flags.Contains('!') && flags.Contains('?'))
+        if (slides.Count == 0 && flags.AsSpan().IndexOfAny('!', '?', '@') >= 0 || zone == "" && flags.Contains('f') || flags.Contains('!') && flags.Contains('?'))
             throw new FormatException("修饰符无效 " + raw);
-        if (slides.Count(s => !s.Mine && !s.VisualOnly) > 1)
+        if (slides.Count > 1 && slides.Count(s => !s.Mine && !s.VisualOnly) > 1)
             foreach (var slide in slides)
                 slide.Each = !slide.Mine;
         return new(time, raw, pos, zone, lane, flags, hold, slides);
@@ -122,6 +134,10 @@ public sealed partial class Codec : ISimaiCodec
         var chart = new Chart();
         var src = comment.Replace(text, m => new string(' ', m.Length));
         if (UsesAlpha(src)) return ParseAlpha(text, first);
+        int slots = src.AsSpan().Count(',');
+        chart.Cells.EnsureCapacity(slots);
+        chart.Notes.EnsureCapacity(Math.Min(slots, text.Length - slots));
+        bool updateStep = false;
         double bpm = 120, speed = 1, step = 500;
         string div = "4";
         decimal t = (decimal)Math.Clamp(first, -1e10, 1e10);
@@ -135,59 +151,43 @@ public sealed partial class Codec : ISimaiCodec
             {
                 while (i < end)
                 {
+                    if (char.IsWhiteSpace(src[i])) { i++; continue; }
+                    if (src[i] is not ('(' or '{' or '<')) break;
                     var m = head.Match(src, i);
                     if (!m.Success || i + m.Length > end)
                         break;
                     if (m.Groups["b"].Success)
                     {
                         bpm = Num(m.Groups["b"].Value);
+                        updateStep = true;
                         if (bpm < 1 || bpm > 10000)
                             throw new FormatException("BPM 超出范围");
                         chart.Tempos.Add(new((double)t, bpm, i, m.Length));
                     }
                     if (m.Groups["d"].Success)
+                    {
                         div = m.Groups["d"].Value;
+                        updateStep = true;
+                    }
                     if (m.Groups["v"].Success)
                         speed = Num(m.Groups["v"].Value, true);
                     i += m.Length;
                 }
-                step = div.StartsWith('#') ? Num(div[1..]) * 1000 : 240000 / bpm / Num(div);
-                string raw = src[i..end].TrimEnd();
-                if (raw == "E" && end == src.Length)
+                if (updateStep)
+                {
+                    step = div.StartsWith('#') ? Num(div.AsSpan(1)) * 1000 : 240000 / bpm / Num(div);
+                    updateStep = false;
+                }
+                var raw = src.AsSpan(i, end - i).TrimEnd();
+                if (end == src.Length && raw.SequenceEqual("E"))
                 {
                     ended = true;
                     break;
                 }
-                chart.Cells.Add(new((double)t, step, div, i, raw.Length, text.Substring(i, raw.Length)) { Comma = end });
                 double at = (double)t;
-                foreach (Match token in Regex.Matches(raw, @"[^/\x60]+|\x60"))
-                {
-                    if (token.Value == "\u0060")
-                    {
-                        at += 1;
-                        continue;
-                    }
-                    var value = Regex.Replace(token.Value, @"\s+", "");
-                    int start = i + token.Index + token.Value.Length - token.Value.TrimStart().Length;
-                    if (value == "")
-                        continue;
-                    if (value.Length > 1 && value.All(c => c is >= '1' and <= '8'))
-                    {
-                        foreach (char c in value)
-                        {
-                            start = src.IndexOf(c, start);
-                            chart.Notes.Add(ParseNote(c.ToString(), start++, at, 60000 / bpm) with
-                            {
-                                Speed = speed
-                            });
-                        }
-                    }
-                    else
-                        chart.Notes.Add(ParseNote(value, start, at, 60000 / bpm) with
-                        {
-                            Speed = speed
-                        });
-                }
+                string value = SlotText(text.AsSpan(i, raw.Length));
+                chart.Cells.Add(new(at, step, div, i, raw.Length, value) { Comma = end });
+                ReadClassicSlot(chart.Notes, raw, value, i, at, 60000 / bpm, speed);
             }
             catch (FormatException ex) { chart.Errors.Add(new(i, ex.Message)); }
             t += (decimal)step;
@@ -201,19 +201,85 @@ public sealed partial class Codec : ISimaiCodec
         return chart;
     }
 
+    static readonly string[] keys = ["", "1", "2", "3", "4", "5", "6", "7", "8"];
+    static string SlotText(ReadOnlySpan<char> value) =>
+        value.Length == 1 && value[0] is >= '1' and <= '8' ? keys[value[0] - '0'] : value.ToString();
+
+    static void ReadClassicSlot(List<Note> notes, ReadOnlySpan<char> raw, string original, int position,
+        double time, double beat, double speed)
+    {
+        for (int i = 0; i < raw.Length;)
+        {
+            if (raw[i] is '/' or '\u0060')
+            {
+                if (raw[i++] == '\u0060') time++;
+                continue;
+            }
+            if (char.IsWhiteSpace(raw[i])) { i++; continue; }
+            int start = i;
+            bool digits = true, whitespace = false;
+            while (i < raw.Length && raw[i] is not ('/' or '\u0060'))
+            {
+                char c = raw[i++];
+                if (c is >= '1' and <= '8') continue;
+                if (char.IsWhiteSpace(c)) whitespace = true;
+                else digits = false;
+            }
+            if (digits)
+            {
+                for (int j = start; j < i; j++)
+                    if (raw[j] is >= '1' and <= '8')
+                    {
+                        int lane = raw[j] - '0';
+                        notes.Add(new(time, keys[lane], position + j, "", lane, "", 0, []) { Speed = speed });
+                    }
+                continue;
+            }
+            // 整谱已检查过扩展语法。去掉空白时仍需检查拼接后才形成的扩展写法。
+            var token = raw[start..i];
+            var note = whitespace
+                ? ParseNote(Regex.Replace(token.ToString(), @"\s+", ""), position + start, time, beat)
+                : ParseClassic(token.Length == original.Length ? original : SlotText(token), position + start, time, beat);
+            note.Speed = speed;
+            notes.Add(note);
+        }
+    }
+
     static void MarkEach(Chart chart)
     {
-        // 同一拍上，可击打的头与独立滑轨分开统计。
-        foreach (var group in chart.Notes.GroupBy(n => Math.Round(n.Time, 4)))
-        {
-            bool heads = group.Count(n => n.PlayableHead) > 1;
-            bool tracks = group.Sum(n => n.Slides.Count(s => !s.Mine && !s.VisualOnly)) > 1;
-            foreach (var n in group)
+        // 通常已经按时间排序。极短拍格内的错位音可能越过下一格，按原顺序稳定分组。
+        var notes = chart.Notes;
+        for (int i = 1; i < notes.Count; i++)
+            if (notes[i].Time < notes[i - 1].Time)
             {
-                n.Each = heads && n.PlayableHead;
-                foreach (var slide in n.Slides)
-                    slide.Each = tracks && !slide.Mine && !slide.VisualOnly;
+                notes = notes.OrderBy(n => Math.Round(n.Time, 4)).ToList();
+                break;
             }
+        for (int i = 0; i < notes.Count;)
+        {
+            int first = i++;
+            double time = Math.Round(notes[first].Time, 4);
+            while (i < notes.Count && Math.Round(notes[i].Time, 4) == time) i++;
+            if (i == first + 1 && notes[first].Slides.Count < 2) continue;
+            int heads = 0, tracks = 0;
+            bool star = false;
+            for (int k = first; k < i; k++)
+            {
+                var n = notes[k];
+                if (n.PlayableHead) heads++;
+                if (n.Star) star = true;
+                foreach (var slide in n.Slides)
+                    if (!slide.Mine && !slide.VisualOnly) tracks++;
+            }
+            for (int k = first; k < i; k++)
+            {
+                var n = notes[k];
+                n.Each = heads > 1 && n.PlayableHead;
+                foreach (var slide in n.Slides)
+                    slide.Each = tracks > 1 && !slide.Mine && !slide.VisualOnly;
+            }
+            if (!star || i == first + 1) continue;
+            var group = notes.GetRange(first, i - first);
             foreach (var lane in group.Where(n => !n.Touch && !n.Carrier).GroupBy(n => (n.Lane, n.DKey)).Where(g => g.Count() > 1))
             {
                 var paths = lane.SelectMany(n => n.Slides).ToArray();

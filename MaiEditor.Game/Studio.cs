@@ -185,6 +185,11 @@ public partial class Studio
         InitialisePointer();
         dropWindow = Window;
         dropWindow.DragDrop += QueueFileDrop;
+        if (smoke && args.Contains("--perf-audit"))
+        {
+            PerformanceSmoke();
+            return;
+        }
         if (smoke && args.Contains("--alpha-audit"))
         {
             AlphaSmoke();
@@ -743,7 +748,9 @@ public partial class Studio
     {
         if (chart.Errors.Count > 0)
             throw new FormatException("请先在 Simai 文本中修复错误");
-        var parsed = new Codec().Parse(newBody);
+        string next = Document.Set(source ?? doc.Text, doc.Key, newBody);
+        var draft = new Document(next) { Level = doc.Level };
+        var parsed = draft.Read();
         if (parsed.Errors.Count > 0)
             throw new FormatException(parsed.Errors[0].Message);
 #if !ANDROID
@@ -754,7 +761,7 @@ public partial class Studio
             return;
         }
 #endif
-        ApplySource(Document.Set(source ?? doc.Text, doc.Key, newBody));
+        ApplySource(next, parsed: parsed);
     }
     void SetTempo(double bpm, double delta, Tempo? target = null)
     {
@@ -800,6 +807,22 @@ public partial class Studio
     protected override void Update()
     {
         base.Update();
+#if !ANDROID
+        if (measureFrame != null)
+        {
+            long bytes = GC.GetAllocatedBytesForCurrentThread();
+            long start = System.Diagnostics.Stopwatch.GetTimestamp();
+            UpdateEditor();
+            measureFrame(System.Diagnostics.Stopwatch.GetElapsedTime(start).TotalMicroseconds,
+                GC.GetAllocatedBytesForCurrentThread() - bytes);
+            return;
+        }
+#endif
+        UpdateEditor();
+    }
+
+    void UpdateEditor()
+    {
         if (track == null)
             return;
         FlushSeek();

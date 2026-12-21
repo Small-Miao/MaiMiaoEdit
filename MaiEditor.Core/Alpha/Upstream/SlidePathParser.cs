@@ -27,6 +27,8 @@ namespace MajdataCore
         // recognised image extension.
         public string skin = string.Empty;
 
+        internal SlidePositionData Copy() => (SlidePositionData)MemberwiseClone();
+
         public bool IsKey => area == 'K';
         public bool IsTouch => area != 'K';
         public bool HasCustomRadius => radius > 0f;
@@ -75,6 +77,16 @@ namespace MajdataCore
         public string modifiers = string.Empty;
         public string duration = string.Empty;
         public string slideCode = string.Empty;
+
+        // MaiEditor 复用已校验的分支时，路径端点及中继点仍由每条分支独立持有。
+        internal SlidePathSegmentData Copy()
+        {
+            var copy = (SlidePathSegmentData)MemberwiseClone();
+            copy.start = start.Copy();
+            copy.middle = middle.Copy();
+            copy.end = end.Copy();
+            return copy;
+        }
 
         public string ToExpression(bool includeDZone)
         {

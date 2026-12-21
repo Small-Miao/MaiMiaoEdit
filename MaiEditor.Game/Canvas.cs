@@ -43,7 +43,7 @@ public partial class Studio : osu.Framework.Game
         public readonly List<Sprite> Sprites = [];
         public readonly Container<osu.Framework.Graphics.UserInterface.CircularProgress> Arcs = new() { RelativeSizeAxes = Axes.Both };
         public readonly List<(Vector2 p, Note n)> Targets = [];
-        public readonly List<(string Skin, Vector2 Position, float Width, float Angle, float Opacity, Note Note, Slide Slide)> Stars = [];
+        public readonly List<(string Skin, Vector2 Position, float Width, float Angle, float Opacity, Note Note, Slide Slide, int Copies)> Stars = [];
         public int Used;
         public float Radius = 232;
         public Vector2 Centre;
@@ -57,20 +57,40 @@ public partial class Studio : osu.Framework.Game
     [Resolved] private IRenderer renderer { get; set; } = null!;
     static Color4 Col(string c)
     {
-        var v = Convert.ToInt32(c, 16);
+        if (c == bright) return Color4.White;
+        if (c == ink) return new Color4((byte)0x17, (byte)0x1c, (byte)0x1a, (byte)255);
+        var v = int.Parse(c, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
         return new Color4((byte)(v >> 16), (byte)(v >> 8), (byte)v, (byte)255);
     }
-    Texture Load(Stream stream)
+    TextureAtlas? symbols, guides, eachGuides;
+    Texture ImageTexture(int width, int height, bool atlas)
+    {
+        if (atlas && width <= 256 && height <= 256)
+        {
+            symbols ??= new(renderer, 1024, 1024);
+            if (symbols.Add(width, height) is { } region) return region;
+        }
+        return renderer.CreateTexture(width, height);
+    }
+
+    readonly HashSet<Texture> ringGuides = [];
+
+    Texture Load(Stream stream, bool atlas = false, bool guide = false)
     {
         var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(stream);
-        return UploadSkin(image);
-    }
-    Texture UploadSkin(SixLabors.ImageSharp.Image<SixLabors.ImageSharp.PixelFormats.Rgba32> image)
-    {
-        var data = new TextureUpload(image);
-        var t = renderer.CreateTexture(image.Width, image.Height);
-        t.SetData(data);
-        return t;
+        bool ring = guide && SpriteBatch.IsRing(image);
+        Texture? shared = null;
+        if (ring && renderer.MaxTextureSize >= 2304)
+        {
+            var atlasForGuide = image.Width == 980
+                ? eachGuides ??= new(renderer, 2112, 2112)
+                : guides ??= new(renderer, 2304, 2304);
+            shared = atlasForGuide.Add(image.Width, image.Height);
+        }
+        var texture = shared ?? ImageTexture(image.Width, image.Height, atlas);
+        texture.SetData(new TextureUpload(image));
+        if (ring) ringGuides.Add(texture);
+        return texture;
     }
     // 同名资源优先使用所选套装。以实际路径缓存，Mine 和 Hit 等共用补图只需上传一次。
     readonly Dictionary<(string Name, bool Dx), string> skinPaths = [];
@@ -99,12 +119,17 @@ public partial class Studio : osu.Framework.Game
         return skinPaths[key] = File.Exists(path) ? path : Path.Combine(root, file);
     }
 
+    readonly Dictionary<(string Name, bool Dx), Texture> skinTextures = [];
     Texture Skin(string name)
     {
+        var key = (name, cfg.DxSkin);
+        if (skinTextures.TryGetValue(key, out var texture)) return texture;
         string path = SkinPath(name);
-        if (cache.TryGetValue(path, out var found)) return found;
+        if (cache.TryGetValue(path, out var found)) return skinTextures[key] = found;
         using var stream = File.OpenRead(path);
-        return cache[path] = Load(stream);
+        return skinTextures[key] = cache[path] = Load(stream, true,
+            name is "Guide_Normal" or "Guide_Slide" or "Guide_Break" or "Guide_Each" or "Guide_Mine" ||
+            name.StartsWith("Guide_EachLine", StringComparison.Ordinal));
     }
 #if WINDOWS
     Texture Paint(string key, int w, int h, Action<D.Graphics> draw)
@@ -121,7 +146,7 @@ public partial class Studio : osu.Framework.Game
         using var ms = new MemoryStream();
         bmp.Save(ms, D.Imaging.ImageFormat.Png);
         ms.Position = 0;
-        return cache[key] = Load(ms);
+        return cache[key] = Load(ms, key == "dot" || key.StartsWith("timeline/", StringComparison.Ordinal));
     }
 #endif
     Sprite Draw(Texture tex, float x, float y, float w, float h, string color = bright, float alpha = 1, float angle = 0)
@@ -156,7 +181,7 @@ public partial class Studio : osu.Framework.Game
             return;
         if (r <= 0)
         {
-            Draw(renderer.WhitePixel, x + w / 2, y + h / 2, w, h, color, opacity);
+            Flat(renderer.WhitePixel, x + w / 2, y + h / 2, w, h, color, opacity);
             return;
         }
         int a = (int)Math.Ceiling(w), b = (int)Math.Ceiling(h);
@@ -194,14 +219,13 @@ public partial class Studio : osu.Framework.Game
             g.DrawEllipse(pen, thickness, thickness, n - 2 * thickness - 1, n - 2 * thickness - 1);
 #endif
         });
-        Draw(tex, x, y, 2 * radius, 2 * radius, colour, opacity);
+        Flat(tex, x, y, 2 * radius, 2 * radius, colour, opacity);
     }
-    void Dot(float x, float y, float r, string colour, float opacity = 1) => Draw(Paint("dot", 100, 100, g => g.FillEllipse(Raster.Brushes.White, 1, 1, 98, 98)), x, y, r * 2, r * 2, colour, opacity);
+    Texture? circle;
+    Texture Circle => circle ??= Paint("dot", 100, 100, g => g.FillEllipse(Raster.Brushes.White, 1, 1, 98, 98));
+    void Dot(float x, float y, float r, string colour, float opacity = 1) =>
+        Flat(Circle, x, y, r * 2, r * 2, colour, opacity);
     void Hit(float x, float y, float w, float h, Action a) => clicks.Add((new(x + shiftX, y + shiftY, w, h), a));
     bool Over(float x, float y, float w, float h) => mouse.X >= x && mouse.X < x + w && mouse.Y >= y && mouse.Y < y + h;
-    void Finish()
-    {
-        for (int i = used; i < pool.Count; i++)
-            pool[i].Alpha = 0;
-    }
+    void Finish() => ui.FinishFrame();
 }

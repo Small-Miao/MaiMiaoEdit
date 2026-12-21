@@ -86,7 +86,7 @@ public partial class Studio
         {
             var p = centre + piece.Direction * (touchIconGap * unit);
             var texture = Skin(piece.Name);
-            Draw(texture, p.X, p.Y, texture.Width * unit, texture.Height * unit, bright, opacity, piece.Angle);
+            Flat(texture, p.X, p.Y, texture.Width * unit, texture.Height * unit, bright, opacity, piece.Angle);
         }
     }
 }

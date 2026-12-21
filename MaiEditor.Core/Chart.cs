@@ -20,7 +20,16 @@ public record Slide(double Delay, List<Segment> Parts, bool Break, bool Shared)
     {
         get; init;
     }
-    public double Duration => Parts.Sum(s => s.Duration);
+    public double Duration
+    {
+        get
+        {
+            double total = 0;
+            foreach (var part in Parts)
+                total += part.Duration;
+            return total;
+        }
+    }
 }
 public record Note(double Time, string Raw, int Position, string Zone, int Lane, string Flags, double Hold, List<Slide> Slides)
 {
@@ -37,12 +46,21 @@ public record Note(double Time, string Raw, int Position, string Zone, int Lane,
     public IReadOnlyList<Slide> StarPaths { get; set; } = Slides;
     public bool DoubleStar => Star && StarPaths.Count > 1;
     public bool Star => Flags.Contains('$') || Slides.Count > 0 && !Flags.Contains('@');
-    public bool Hidden => Flags.IndexOfAny(['!', '?']) >= 0;
+    public bool Hidden => Flags.AsSpan().IndexOfAny('!', '?') >= 0;
     public bool Each
     {
         get; set;
     }
-    public double End => Time + Math.Max(Hold, Slides.Select(s => s.Delay + s.Duration).DefaultIfEmpty().Max());
+    public double End
+    {
+        get
+        {
+            double length = Hold;
+            foreach (var slide in Slides)
+                length = Math.Max(length, slide.Delay + slide.Duration);
+            return Time + length;
+        }
+    }
     public bool IsHold => Flags.Contains('h');
     public string Kind => Noise ? "噪域" : Carrier ? "轨迹继承" : Alpha?.isTouchSlide == true ? "Touch Slide" : Touch ? IsHold ? "Touch Hold" : "Touch" : Slides.Count > 0 ? "Slide" : IsHold ? "Hold" : Star ? "Star" : "Tap";
     public double Speed { get; set; } = 1;
@@ -87,7 +105,41 @@ public class Chart : ITimingMap
     public List<Cell> Cells { get; } = [];
     public List<Issue> Errors { get; } = [];
     public List<Tempo> Tempos { get; } = [];
-    public Tempo At(double ms) => Tempos.LastOrDefault(p => p.Time <= ms + .00001) ?? Tempos.FirstOrDefault() ?? new(0, 120, 0, 0);
-    public double End => Math.Max(Math.Max(Alpha?.End ?? 0, Cells.LastOrDefault()?.Time ?? 0), Notes.Select(n => n.End).DefaultIfEmpty().Max());
+    // 主谱和各独立流内部按时间递增，同拍最后一条 BPM 生效。
+    public int TempoAfter(double time)
+    {
+        int lo = 0, hi = Tempos.Count;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (Tempos[mid].Time <= time) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    public int CellAt(double time)
+    {
+        int lo = 0, hi = Cells.Count;
+        while (lo < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (Cells[mid].Time <= time) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo - 1;
+    }
+
+    public Tempo At(double ms) => Tempos.Count == 0 ? new(0, 120, 0, 0) : Tempos[Math.Max(0, TempoAfter(ms + .00001) - 1)];
+    public double End
+    {
+        get
+        {
+            double end = Notes.Count == 0 ? 0 : double.NegativeInfinity;
+            foreach (var note in Notes)
+                end = Math.Max(end, note.End);
+            return Math.Max(Math.Max(Alpha?.End ?? 0, Cells.LastOrDefault()?.Time ?? 0), end);
+        }
+    }
     public static string Number(double n) => n.ToString("0.############", CultureInfo.InvariantCulture);
 }

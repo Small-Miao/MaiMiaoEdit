@@ -37,7 +37,7 @@ public partial class Studio
         if (InRoom) throw new InvalidOperationException("请先从协作菜单离开房间，再切换项目");
     }
 
-    void ApplySource(string source, int switchTo = 0)
+    void ApplySource(string source, int switchTo = 0, Chart? parsed = null)
     {
 #if !ANDROID
         if (InRoom)
@@ -54,7 +54,7 @@ public partial class Studio
 #endif
             doc.Change(source);
         if (switchTo > 0) Switch(switchTo);
-        else Reload();
+        else ReloadChart(parsed);
     }
 
     void UndoEdit(bool redo)

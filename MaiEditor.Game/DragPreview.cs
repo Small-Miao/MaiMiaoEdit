@@ -3,7 +3,8 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    readonly record struct TailHit(Note Note, int Branch, float X, float Y, float Radius, string Tint, bool Start);
+    readonly record struct TailHit(Note Note, int Branch, float X, float Y, float Radius, string Tint, bool Start,
+        int Copies = 1, float Spacing = 0);
     readonly List<TailHit> timelineTails = [];
     readonly List<Note> dragGhosts = [];
     readonly Dictionary<(Slide, int), Geometry> ghostPaths = [];

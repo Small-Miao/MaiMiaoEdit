@@ -140,12 +140,12 @@ public partial class Studio
         using var rgba = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         if (!surface.ReadPixels(rgba.Info, rgba.GetPixels(), rgba.RowBytes, 0, 0))
             throw new InvalidOperationException("无法读取绘制结果");
-        return cache[key] = UploadPixels(rgba);
+        return cache[key] = UploadPixels(rgba, key == "dot" || key.StartsWith("timeline/", StringComparison.Ordinal));
     }
 
-    Texture UploadPixels(SKBitmap rgba)
+    Texture UploadPixels(SKBitmap rgba, bool atlas = false)
     {
-        var texture = renderer.CreateTexture(rgba.Width, rgba.Height);
+        var texture = ImageTexture(rgba.Width, rgba.Height, atlas);
         texture.SetData(new TextureUpload(Image.LoadPixelData<Rgba32>(rgba.GetPixelSpan(), rgba.Width, rgba.Height)));
         return texture;
     }

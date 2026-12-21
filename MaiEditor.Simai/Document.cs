@@ -6,7 +6,7 @@ namespace MaiEditor;
 
 public record Patch(int Start, int Count, string Text) : IEditCommand
 {
-    public string Apply(string source) => source.Remove(Start, Count).Insert(Start, Text);
+    public string Apply(string source) => string.Concat(source.AsSpan(0, Start), Text, source.AsSpan(Start + Count));
 }
 public sealed class Document
 {

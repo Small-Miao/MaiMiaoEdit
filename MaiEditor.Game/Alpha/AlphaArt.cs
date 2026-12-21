@@ -9,6 +9,8 @@ public partial class Studio
     {
         public (float Speed, float Touch, float Hold) Rates;
         public AlphaPlayback? Playback;
+        public (float Speed, float Touch, float Hold) WindowRates;
+        public NoteWindow? Window;
         public AlphaPlayback? FieldSource;
         public NoiseField? Field;
     }
@@ -29,6 +31,19 @@ public partial class Studio
             view.Playback = new(map, cfg.Speed, cfg.TouchSpeed, cfg.HoldSpeed);
         }
         return view.Playback;
+    }
+
+    ReadOnlySpan<Note> VisibleNotes(Chart map, double now)
+    {
+        var view = alphaViews.GetOrCreateValue(map);
+        var rates = (cfg.Speed, cfg.TouchSpeed, cfg.HoldSpeed);
+        if (view.Window == null || rates != view.WindowRates)
+        {
+            var alpha = PlaybackFor(map == streamMap ? chart : map);
+            view.WindowRates = rates;
+            view.Window = new(map.Notes, alpha != null ? alpha.VisibleFrom : n => n.Time - Lead(n, cfg) - .001);
+        }
+        return view.Window.At(now, Math.Max(320, Math.Max(cfg.StarTrail, cfg.StarLinger)));
     }
 
     string? SongRoot => doc.Path is { } file ? Path.GetDirectoryName(Path.GetFullPath(file)) :

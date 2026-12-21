@@ -40,6 +40,15 @@ internal sealed partial class AlphaSprite : Sprite
         Apply(new(colour.X, colour.Y, colour.Z, colour.W),
             new(grayscale ? -2 : isBreak ? 1 : 0, baseArrow ? -1 : 0, 0, progress));
 
+    public void Repeat(int count)
+    {
+        if (!active) Apply(Vector4.Zero, Vector4.Zero);
+        var options = (Vector4)parameters.Options;
+        options.Z = -count;
+        parameters.Options = options;
+        Invalidate(Invalidation.DrawNode);
+    }
+
     public void Cover(float inner, float outer, float radius, Vector2 centre) =>
         Apply(new(inner, outer, centre.X, centre.Y), new(radius, 1, 0, 0));
 

@@ -102,10 +102,10 @@ public partial class Studio
         {
             if (cell == hover)
                 HighlightSensor(cell, cyan, .92f);
-            if (page == 1 && selected.Any(n => n.Zone == cell.Zone && n.Lane == cell.Lane))
+            if (page == 1 && selected.Count > 0 && selected.Any(n => n.Zone == cell.Zone && n.Lane == cell.Lane))
                 HighlightSensor(cell, gold, .98f);
         }
-        foreach (var note in EditMap.Notes)
+        foreach (var note in VisibleNotes(EditMap, VisualTime))
         {
             if (note.VisualOnly || note.Mine || !note.Touch || note.Time > VisualTime || note.End < VisualTime - 135)
                 continue;

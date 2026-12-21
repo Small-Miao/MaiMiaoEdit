@@ -18,6 +18,16 @@ public enum SimaiNoteType
 
 public sealed class SimaiNote
 {
+    // MaiEditor 只在相同解析上下文中复用词元，FAKE、同头属性和可变路径不能串到其它物件。
+    public SimaiNote Copy()
+    {
+        var copy = (SimaiNote)MemberwiseClone();
+        copy.slidePath = new(slidePath.Count);
+        foreach (var part in slidePath)
+            copy.slidePath.Add(part.Copy());
+        return copy;
+    }
+
     public double holdTime;
     public bool isBreak;
     public bool isEx;

@@ -80,7 +80,9 @@ internal sealed class SimaiTimingPoint
                     var entry = entries[index++];
                     try
                     {
-                        var note = getSingleNote(entry.text);
+                        // 同一拍内相邻的重复轨迹共享语法与 BPM，仍生成独立的分支和路径对象。
+                        var note = entry.fromSameHead && parsed.Count > 0 && parsed[^1].pathExpression == entry.text
+                            ? parsed[^1].Copy() : getSingleNote(entry.text);
                         if (entry.fromSameHead)
                         {
                             if (note.noteType != SimaiNoteType.Slide)

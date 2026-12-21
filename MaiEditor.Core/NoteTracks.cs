@@ -8,16 +8,50 @@ public static class NoteTracks
     // 同拍同轨的分行只依赖谱面内容，滚动和缩放时无需按可见时间重新配对。
     public static Entry[] Layout(IEnumerable<Note> notes)
     {
-        var result = new List<Entry>();
-        foreach (var group in notes.OrderBy(n => n.Time).GroupBy(n => (n.Time, Lane: Lane(n))))
+        var source = notes as IReadOnlyList<Note> ?? notes.ToArray();
+        for (int i = 1; i < source.Count; i++)
+            if (source[i].Time < source[i - 1].Time)
+            {
+                source = source.OrderBy(n => n.Time).ToArray();
+                break;
+            }
+
+        var result = new Entry[source.Count];
+        Span<int> counts = stackalloc int[Count + 1];
+        Span<int> starts = stackalloc int[Count + 1];
+        Span<int> slots = stackalloc int[Count + 1];
+        for (int first = 0; first < source.Count;)
         {
-            float height = LaneHeight / (float)group.Count();
-            float top = Centre(group.Key.Lane) - LaneHeight / 2f;
-            int slot = 0;
-            foreach (var note in group)
-                result.Add(new(note, note.End, top + (slot++ + .5f) * height, height));
+            var head = source[first];
+            int end = first + 1;
+            while (end < source.Count && source[end].Time == head.Time) end++;
+            if (end == first + 1)
+                result[first] = new(head, head.End, Y(head), LaneHeight);
+            else
+            {
+                // 同拍各轨按首次出现的顺序输出，轨内保持原始顺序。
+                counts.Clear();
+                slots.Clear();
+                for (int i = first; i < end; i++)
+                    counts[Lane(source[i])]++;
+                int next = first;
+                for (int i = first; i < end; i++)
+                {
+                    var n = source[i];
+                    int lane = Lane(n), slot = slots[lane]++;
+                    if (slot == 0)
+                    {
+                        starts[lane] = next;
+                        next += counts[lane];
+                    }
+                    float height = LaneHeight / (float)counts[lane];
+                    float top = Centre(lane) - LaneHeight / 2f;
+                    result[starts[lane] + slot] = new(n, n.End, top + (slot + .5f) * height, height);
+                }
+            }
+            first = end;
         }
-        return result.ToArray();
+        return result;
     }
 
     public static double[] TimingChanges(Chart chart)

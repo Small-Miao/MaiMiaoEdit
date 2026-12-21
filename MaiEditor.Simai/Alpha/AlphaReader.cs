@@ -36,12 +36,16 @@ public sealed partial class Codec
         readonly AlphaTimeline timeline = new();
         readonly List<SimaiTimingPoint> points = [];
         readonly List<Note> legacy = [];
+        readonly Dictionary<string, SimaiNote> taps = new(StringComparer.Ordinal);
         readonly Chart chart = new();
         int streams;
         bool ended;
 
         public Chart Read()
         {
+            int slots = text.AsSpan().Count(',');
+            chart.Cells.EnsureCapacity(slots);
+            points.EnsureCapacity(slots);
             ReadStream(0, text.Length, 0, first, 120);
             if (!ended && !string.IsNullOrWhiteSpace(text))
                 chart.Errors.Add(new(text.Length, "末尾缺少 E"));
@@ -50,13 +54,20 @@ public sealed partial class Codec
             SimaiProcess.ApplyFakeState(points, timeline.Fakes);
             timeline.Finish(first);
             chart.Alpha = timeline;
+            chart.Notes.EnsureCapacity(points.Count + legacy.Count);
             foreach (var point in points)
             {
                 try { chart.Notes.Add(ToNote(point)); }
                 catch (FormatException ex) { Error(point.sourcePosition, ex.Message); }
             }
             chart.Notes.AddRange(legacy);
-            chart.Notes.Sort((x, y) => x.Time == y.Time ? x.Position.CompareTo(y.Position) : x.Time.CompareTo(y.Time));
+            static int Compare(Note x, Note y) => x.Time == y.Time ? x.Position.CompareTo(y.Position) : x.Time.CompareTo(y.Time);
+            for (int i = 1; i < chart.Notes.Count; i++)
+                if (Compare(chart.Notes[i - 1], chart.Notes[i]) > 0)
+                {
+                    chart.Notes.Sort(Compare);
+                    break;
+                }
             // 保留旧版物件属性中的全局 HS 值；实时绘制另按类型和过渡曲线采样。
             var globalSpeed = new Dictionary<int, double>();
             int index = 0;
@@ -168,7 +179,7 @@ public sealed partial class Codec
                         }
                         else
                         {
-                            Num(value.StartsWith('#') ? value[1..] : value);
+                            Num(value.AsSpan(value.StartsWith('#') ? 1 : 0));
                             division = value;
                         }
                         continue;
@@ -181,7 +192,7 @@ public sealed partial class Codec
                         string raw = text[position..i];
                         if (raw.StartsWith("<H", StringComparison.Ordinal) && !raw.Contains('*'))
                         {
-                            double speed = Num(raw[2..^1], true);
+                            double speed = Num(raw.AsSpan(2, raw.Length - 3), true);
                             timeline.Speeds.Add(new() { time = ms / 1000, streamIndex = stream,
                                 sourcePosition = position, multiplier = (float)speed });
                             timeline.Tokens.Add(new(position, raw, ms, stream, "HS"));
@@ -207,9 +218,9 @@ public sealed partial class Codec
                     }
                 }
 
-                double step = division.StartsWith('#') ? Num(division[1..]) * 1000 : 240000 / bpm / Num(division);
+                double step = division.StartsWith('#') ? Num(division.AsSpan(1)) * 1000 : 240000 / bpm / Num(division);
                 int last = ReadSlot(ref i, end, ms, bpm, stream);
-                cells.Add(new(ms, step, division, position, last - position, text[position..last])
+                cells.Add(new(ms, step, division, position, last - position, SlotText(text.AsSpan(position, last - position)))
                     { Comma = i, Stream = stream });
                 clock += (decimal)step;
                 if (i >= end)
@@ -222,7 +233,32 @@ public sealed partial class Codec
             timeline.Continuations[stream] = new((double)clock, 0, division, append, 0, "") { Stream = stream };
         }
 
+        static readonly System.Buffers.SearchValues<char> simple = System.Buffers.SearchValues.Create("12345678ABCDExbhfm$/");
+
+        // 无注释、错位、嵌套括号或跨行文本的常规格，直接使用原文位置。
         int ReadSlot(ref int i, int end, double ms, double bpm, int stream)
+        {
+            int comma = text.IndexOf(',', i, Math.Min(end - i, 128));
+            if (comma < 0 || text.AsSpan(i, comma - i).ContainsAnyExcept(simple))
+                return ReadComplexSlot(ref i, end, ms, bpm, stream);
+            var slot = text.AsSpan(i, comma - i);
+            foreach (var range in slot.Split('/'))
+            {
+                var token = slot[range];
+                if (token.Length == 0) continue;
+                int pos = i + range.Start.Value;
+                if (token.Length > 1 && !token.ContainsAnyExceptInRange('1', '8'))
+                {
+                    for (int j = 0; j < token.Length; j++)
+                        AddNote(keys[token[j] - '0'], pos + j, ms, bpm, stream);
+                }
+                else AddNote(SlotText(token), pos, ms, bpm, stream);
+            }
+            i = comma;
+            return comma;
+        }
+
+        int ReadComplexSlot(ref int i, int end, double ms, double bpm, int stream)
         {
             int last = i, start = i, depth = 0;
             var raw = new StringBuilder();
@@ -293,7 +329,18 @@ public sealed partial class Codec
                 // 旧版的 @ 圆头星不是独立流标记。保持它在混合谱中的原始写法。
                 if (raw.Contains('@') && !raw.Contains("~["))
                     legacy.Add(ParseClassic(raw, pos, ms, 60000 / bpm) with { Stream = stream });
-                else points.Add(Point(raw, pos, ms, bpm, stream));
+                else if (taps.TryGetValue(raw, out var tap))
+                    points.Add(new SimaiTimingPoint(ms / 1000, _content: raw, bpm: (float)bpm,
+                        _sourcePosition: pos, _streamIndex: stream) { noteList = { tap.Copy() } });
+                else
+                {
+                    var point = Point(raw, pos, ms, bpm, stream);
+                    // Tap 和 Touch 不含依赖当前 BPM 的时长。缓存只存活于一次解析。
+                    if (point.noteList.Count == 1 && raw.Length <= 32 &&
+                        point.noteList[0].noteType is SimaiNoteType.Tap or SimaiNoteType.Touch)
+                        taps[raw] = point.noteList[0];
+                    points.Add(point);
+                }
             }
             catch (FormatException ex) { Error(pos, ex.Message); }
         }
@@ -318,13 +365,15 @@ public sealed partial class Codec
             (head.isSlideNoHead ? head.suppressSlideGuideStarFade ? "!" : "?" : "");
         string zone = head.touchArea is ' ' or 'K' ? "" : head.touchArea.ToString();
         var slides = new List<Slide>();
-        foreach (var branch in point.noteList.Where(n => n.noteType == SimaiNoteType.Slide))
+        foreach (var branch in point.noteList)
         {
-            var segments = new List<Segment>();
+            if (branch.noteType != SimaiNoteType.Slide) continue;
+            var segments = new List<Segment>(branch.slidePath.Count);
             foreach (var part in branch.slidePath)
             {
                 double duration = 0;
-                if (part.duration.Length != 0)
+                if (branch.slidePath.Count == 1) duration = branch.slideTime * 1000;
+                else if (part.duration.Length != 0)
                 {
                     if (!SlideSyntaxValidator.TryGetLengthSeconds(part.duration, point.currentBpm, out var seconds))
                         throw new FormatException("无效的轨迹时长 " + part.duration);

@@ -1,4 +1,5 @@
 // 修改格内文本或拆分时间格，保留周边注释和节拍细分。
+using System.Buffers;
 using System.Text;
 using System.Text.RegularExpressions;
 using static MaiEditor.Chart;
@@ -26,6 +27,51 @@ public static class Edits
         }
         return new Patch(a, b - a, raw).Apply(src);
     }
+
+    // 从右向左写一次，右邻取已修改的内容，保留连续数字、斜杠和反引号原有的逐个替换语义。
+    public static string ReplaceGroup(string src, IEnumerable<(Note Note, string Raw)> edits)
+    {
+        var ordered = edits.OrderByDescending(e => e.Note.Position).ToArray();
+        if (ordered.Length == 0) return src;
+        if (ordered.Length == 1) return Replace(src, ordered[0].Note, ordered[0].Raw);
+
+        int capacity = checked(src.Length + ordered.Sum(e => e.Raw.Length + 2));
+        var buffer = ArrayPool<char>.Shared.Rent(capacity);
+        try
+        {
+            int from = src.Length, write = capacity;
+            foreach (var (note, raw) in ordered)
+            {
+                int a = note.Position, b = NoteEnd(src, note);
+                if (b > from) throw new FormatException("物件位置重叠，请重新选择");
+                write -= from - b;
+                src.AsSpan(b, from - b).CopyTo(buffer.AsSpan(write));
+                char right = write < capacity ? buffer[write] : '\0';
+                char left = a > 0 ? src[a - 1] : '\0';
+                if (raw.Length == 0)
+                {
+                    if (right is '/' or '\u0060') write++;
+                    else if (left is '/' or '\u0060') a--;
+                }
+                else
+                {
+                    if (note.Raw.Length == 1 && right is >= '1' and <= '8') buffer[--write] = '/';
+                    write -= raw.Length;
+                    raw.AsSpan().CopyTo(buffer.AsSpan(write));
+                    if (note.Raw.Length == 1 && left is >= '1' and <= '8') buffer[--write] = '/';
+                }
+                from = a;
+            }
+            write -= from;
+            src.AsSpan(0, from).CopyTo(buffer.AsSpan(write));
+            return new string(buffer, write, capacity - write);
+        }
+        finally
+        {
+            ArrayPool<char>.Shared.Return(buffer);
+        }
+    }
+
     internal static int NoteEnd(string src, Note n)
     {
         int b = n.Position;

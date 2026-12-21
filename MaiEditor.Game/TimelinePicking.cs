@@ -17,6 +17,7 @@ public partial class Studio
     }
     static Target TailTarget(TailHit t) => new(t.Note, t.Branch < 0 ? "tail" : t.Start ? "slide-start" : "slide-tail", t.Branch);
     readonly List<Target> pickGroup = [];
+    readonly HashSet<(int Position, int Branch, string Mode)> pickKeys = [];
     readonly List<(Target Hit, float Distance)> nearby = [];
     Target? picked, onClick;
     Vector2 pickOrigin;
@@ -27,6 +28,7 @@ public partial class Studio
         if (chooser)
             ClosePopup();
         pickGroup.Clear();
+        pickKeys.Clear();
         picked = null;
     }
 
@@ -43,14 +45,18 @@ public partial class Studio
         }
         foreach (var tail in timelineTails)
         {
-            float dx = Math.Abs(tail.X - p.X), dy = Math.Abs(tail.Y - p.Y);
-            if (NoteTracks.Lane(tail.Note) == lane && dx <= 8)
-                nearby.Add((TailTarget(tail), dx * dx + dy * dy));
+            float dx = Math.Abs(tail.X - p.X);
+            if (NoteTracks.Lane(tail.Note) != lane || dx > 8) continue;
+            for (int i = 0; i < tail.Copies; i++)
+            {
+                float dy = tail.Y - p.Y + (i - (tail.Copies - 1) * .5f) * tail.Spacing;
+                nearby.Add((TailTarget(tail with { Branch = tail.Branch + i }), dx * dx + dy * dy));
+            }
         }
         if (nearby.Count == 0 && pickGroup.Count == 0)
             return;
         if (Vector2.Distance(p, pickOrigin) < 4 && nearby.Count == pickGroup.Count &&
-            nearby.All(x => pickGroup.Contains(x.Hit)))
+            nearby.All(x => pickKeys.Contains((x.Hit.Note.Position, x.Hit.Branch, x.Hit.Mode))))
             return;
         ResetPicks();
         pickOrigin = p;
@@ -58,8 +64,10 @@ public partial class Studio
         // 同距优先物件头；时间和源码位置区分同一拍的不同词元。
         pickGroup.AddRange(nearby.OrderBy(x => MathF.Round(x.Distance, 2)).ThenByDescending(x => x.Hit.Head)
             .ThenBy(x => x.Hit.Note.Position).ThenBy(x => x.Hit.Branch).Select(x => x.Hit));
+        foreach (var hit in pickGroup)
+            pickKeys.Add((hit.Note.Position, hit.Branch, hit.Mode));
     }
-    Target CurrentPick() => picked is { } current && selected.Contains(current.Note) && pickGroup.Contains(current)
+    Target CurrentPick() => selected.Count == 0 ? pickGroup[0] : picked is { } current && selected.Contains(current.Note) && pickGroup.Contains(current)
         ? current : pickGroup.FirstOrDefault(t => selected.Contains(t.Note), pickGroup[0]);
 
     bool BeginTimelineDrag(bool extend, bool preferTail)

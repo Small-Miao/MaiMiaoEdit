@@ -27,7 +27,14 @@ public partial class Studio : IPreviewClock
     double prevTime, loopA = -1, loopB = -1;
     internal double TrackLength => Duration;
     internal Tempo CurrentTempo => Point;
-    internal double NextTempo => chart.Tempos.FirstOrDefault(q => q.Time > Point.Time)?.Time ?? Duration;
+    internal double NextTempo
+    {
+        get
+        {
+            int i = chart.TempoAfter(Point.Time);
+            return i < chart.Tempos.Count ? chart.Tempos[i].Time : Duration;
+        }
+    }
     internal bool Ready => track.IsLoaded;
     internal Waveform? GraphWave => wave;
     internal event Action? TrackChanged;
@@ -215,9 +222,16 @@ public partial class Studio : IPreviewClock
             if (c.Until != 0 && (now >= c.Until || !Playing))
                 c.Channel.Stop();
             if (!c.Channel.Playing)
-                channels.RemoveAt(i);
+            {
+                // 通道列表没有播放顺序语义。逆序遍历时，末项已经处理过。
+                channels[i] = channels[^1];
+                channels.RemoveAt(channels.Count - 1);
+            }
             else
-                c.Channel.Volume.Value = Gain(c.Name);
+            {
+                double gain = Gain(c.Name);
+                if (c.Channel.Volume.Value != gain) c.Channel.Volume.Value = gain;
+            }
         }
         if (!Playing)
         {

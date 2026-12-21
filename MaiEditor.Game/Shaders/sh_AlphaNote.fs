@@ -74,4 +74,7 @@ void main(void)
         tex.a *= 1.0 - smoothstep(options.w - edge, options.w + edge, turn);
     }
     o_Colour = getRoundedColor(tex, uv);
+    // 相同分支叠加 n 次的剩余透光率为 (1 - alpha)^n。用一次采样保留淡入和半透明边缘。
+    if (options.z < -1.0)
+        o_Colour.a = 1.0 - pow(clamp(1.0 - o_Colour.a, 0.0, 1.0), -options.z);
 }

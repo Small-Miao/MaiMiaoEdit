@@ -24,6 +24,10 @@
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
 
+## 网页版
+
+[`MaiEditor.Web`](helloagents/wiki/Web.md) 与桌面版共用 .NET 10 谱面核心，在浏览器中运行。构建方法、静态部署和浏览器测试见[网页版说明](helloagents/wiki/Web.md)。
+
 ## Simai Alpha 与叠加流
 
 **Simai Alpha 语法作者**　[Jian04](https://github.com/Jian04)
@@ -40,6 +44,7 @@
 - **下方进度条**　分界线上方显示事件和 BPM 变化，下方显示叠加流起点。点击或拖动只移动播放头。
 - **设置 → 物件与流速 → 物件皮肤**　选择「经典」或「maimai DX」。桌面版分别使用 [Skin/sd](Skin/sd) 和 [Skin/dx](Skin/dx) 中的原图，右侧圆盘即时预览，选择保存在本机。
 - **Design 和 F5**　预览判定贴图、Hit 特效、连击和达成率。四组显示可通过 Alpha 分别控制，物件编辑区始终隐藏判定。
+- **密集谱面**　时间轴和圆盘按可见范围绘制，重合的 Slide 分支仍可分别点选。可用[性能测试](helloagents/wiki/modules/editor.md#密集谱面性能测试)复测指定片段的编辑和预览帧耗时。
 
 [打开操作指南与可粘贴谱例](helloagents/wiki/Simai-Alpha.md) · [查看 Alpha 支持范围](helloagents/wiki/Alpha-audit.md) · [查看参考版本](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915)
 

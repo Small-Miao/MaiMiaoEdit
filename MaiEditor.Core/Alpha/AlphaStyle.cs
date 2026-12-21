@@ -99,6 +99,9 @@ public sealed partial class AlphaPlayback
 
     public AlphaStyle Style(Note note, double ms, Slide? slide = null, bool guide = false)
     {
+        if (defaultStyle)
+            return (note.Carrier ? note.Mine : slide?.Mine ?? note.Mine)
+                ? AlphaStyle.Normal with { Grayscale = true } : AlphaStyle.Normal;
         // 借轨只改变运动，外观按被承载的物件和头部修饰符查找。
         var target = Target.For(note, note.Carrier ? null : slide);
         if (guide && !note.Carrier) target = target with { Type = "slidestar" };
@@ -143,6 +146,7 @@ public sealed partial class AlphaPlayback
 
     public float LineOpacity(Note note, double ms)
     {
+        if (defaultOpacity) return 1;
         double now = ms / 1000;
         var value = opacities.Find(note.Stream, "tapline", now, true) ??
             opacities.Find(note.Stream, "tapline", note.Time / 1000) ?? opacities.At(Target.For(note), now);

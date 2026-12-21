@@ -36,11 +36,13 @@ public static class BeatGrid
 
     public static IEnumerable<BeatMark> Between(Chart chart, double start, double end, int divisor, int meter)
     {
-        for (int i = 0; i < chart.Tempos.Count; i++)
+        for (int i = Math.Max(0, chart.TempoAfter(start) - 1); i < chart.Tempos.Count; i++)
         {
             var p = chart.Tempos[i];
+            if (p.Time >= end)
+                yield break;
             double limit = i + 1 == chart.Tempos.Count ? end : Math.Min(end, chart.Tempos[i + 1].Time);
-            if (limit <= start || p.Time >= end)
+            if (limit <= start)
                 continue;
             double step = p.Beat / divisor;
             // 在极高细分下保留整拍，避免节奏线完全重合。

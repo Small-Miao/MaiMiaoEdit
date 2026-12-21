@@ -40,16 +40,19 @@ public partial class Studio
     {
         var t = Skin(texture);
         float ratio = scale * R / 480;
-        Draw(t, p.X, p.Y, t.Width * ratio, t.Height * ratio, tint, opacity, angle);
+        Flat(t, p.X, p.Y, t.Width * ratio, t.Height * ratio, tint, opacity, angle,
+            ui.Batch && ringGuides.Contains(t));
     }
 
     // 引导贴图以圆心为轴，只在 Design 和 F5 出现，独立于编辑器的节拍线与同押线。
     void DrawNoteGuides(double now)
     {
         var alpha = PlaybackFor(chart);
-        for (int i = chart.Notes.Count - 1; i >= 0; i--)
+        var notes = VisibleNotes(chart, now);
+        ui.Batch = notes.Length > 64;
+        for (int i = notes.Length - 1; i >= 0; i--)
         {
-            var n = chart.Notes[i];
+            var n = notes[i];
             if (n.Carrier && alpha != null)
             {
                 if (n.Alpha!.trajectoryCarrierType is MajdataEdit.SimaiNoteType.Touch or MajdataEdit.SimaiNoteType.TouchHold)
@@ -88,6 +91,7 @@ public partial class Studio
             float angle = (n.Lane - (n.DKey ? 1 : .5f)) * 45 + (radius < 0 ? 180 : 0);
             HitSprite(texture, centre, Math.Abs(radius) / 4.8f, opacity, angle);
         }
+        ui.Batch = false;
     }
 
     void DrawHoldLight(Vector2 p, double elapsed)
@@ -160,6 +164,9 @@ public partial class Studio
         {
             var hit = hits[i];
             bool slide = hit.Branch != null;
+            // 判定表按分支稳定排序，完整的一组具有同一结束时刻。
+            int copies = hit.Branch == null ? 1 : Runs(hit.Note.Slides)?.EndingAt(hit.Branch) ?? 1;
+            i -= copies - 1;
             double elapsed = now - hit.Time;
             var (scale, opacity) = Judgement.Animate(elapsed, slide);
             if (opacity <= 0) continue;
@@ -182,6 +189,7 @@ public partial class Studio
                 Pic(pose.Texture, p.X, p.Y, width, pose.Angle, a);
             if (flash)
                 Pic(pose.Texture + "_break", p.X, p.Y, width, pose.Angle, a);
+            if (copies > 1) ((AlphaSprite)pool[used - 1]).Repeat(copies);
         }
     }
 

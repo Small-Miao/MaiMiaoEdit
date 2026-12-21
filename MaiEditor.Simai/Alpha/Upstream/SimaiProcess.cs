@@ -54,7 +54,36 @@ internal static partial class SimaiProcess
 
     internal static void MarkSimultaneousNotes(IEnumerable<SimaiTimingPoint> notes)
     {
-        var materialized = notes.ToList();
+        var materialized = notes as List<SimaiTimingPoint> ?? notes.ToList();
+        // 单流且无跨拍错位时，按相邻时间分组即可同时得到全谱和流内的 Each。
+        bool ordered = true;
+        for (int i = 1; i < materialized.Count; i++)
+            if (materialized[i].streamIndex != materialized[0].streamIndex || materialized[i].time < materialized[i - 1].time)
+            {
+                ordered = false;
+                break;
+            }
+        if (ordered)
+        {
+            for (int i = 0; i < materialized.Count;)
+            {
+                int first = i, heads = 0;
+                double time = Math.Round(materialized[i].time, 7);
+                do
+                {
+                    foreach (var n in materialized[i++].getNotes())
+                        if (n.noteType != SimaiNoteType.NoiseZone && !n.isMineHead && !n.isMineSlide &&
+                            EachRule.CountsTowardEach(n.isSlideNoHead)) heads++;
+                } while (i < materialized.Count && Math.Round(materialized[i].time, 7) == time);
+                bool each = EachRule.IsEach(false, heads);
+                for (int j = first; j < i; j++)
+                {
+                    materialized[j].isEach = each;
+                    materialized[j].isEachInStream = each;
+                }
+            }
+            return;
+        }
         static int CountHeads(IEnumerable<SimaiTimingPoint> points) =>
             points.Sum(point => point.getNotes().Count(note =>
                 note.noteType != SimaiNoteType.NoiseZone && !note.isMineHead && !note.isMineSlide &&

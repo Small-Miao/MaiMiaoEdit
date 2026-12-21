@@ -150,9 +150,11 @@ public partial class Studio
         Box(18, 509, 324, 1, line);
         Label("Simai", 18, 544, 18, bright, true);
         Btn(Caption(T("编辑", "Edit", "編集"), Cmd.Text), 210, 527, 132, ShowEditor, false, 32, cyan, 14);
-        int pos = focus?.Position ?? EditMap.Cells.LastOrDefault(c => c.Time <= Time)?.Position ??
-            (EditStream > 0 ? chart.Alpha!.Streams[EditStream - 1].Position : 0);
-        int row = Math.Max(0, Array.FindLastIndex(offsets, k => k <= pos));
+        int cell = EditMap.CellAt(Time);
+        int pos = focus?.Position ?? (cell >= 0 ? EditMap.Cells[cell].Position :
+            EditStream > 0 ? chart.Alpha!.Streams[EditStream - 1].Position : 0);
+        int row = Array.BinarySearch(offsets, pos);
+        if (row < 0) row = Math.Max(0, ~row - 1);
         int start = Math.Max(0, row - 2);
         for (int i = start; i < Math.Min(lines.Length, start + 6); i++)
         {
@@ -332,10 +334,19 @@ public partial class Studio
         Label("节拍器  ·  自动", 23, 762, 16, cyan, true);
         CheckSetting("调整已有物件", 260, 745, 217, () => cfg.Adjust = !cfg.Adjust, cfg.Adjust);
     }
-    void Verify()
+    Chart? verified;
+    readonly List<Issue> issues = [];
+    readonly Dictionary<string, int> distribution = [];
+    double verifiedEnd;
+
+    void VerifyChart()
     {
-        Panel(0, W - 466, T("谱面校验", "Verify", "検証"));
-        var issues = chart.Errors.ToList();
+        if (ReferenceEquals(verified, chart)) return;
+        verified = chart;
+        verifiedEnd = chart.End;
+        issues.Clear();
+        issues.AddRange(chart.Errors);
+        distribution.Clear();
         foreach (var group in chart.Notes.GroupBy(n => (n.Zone, n.Lane)))
         {
             Note? last = null;
@@ -346,6 +357,21 @@ public partial class Studio
                 last = n;
             }
         }
+        if (issues.Count > 0) return;
+        foreach (var n in chart.Notes)
+        {
+            distribution[n.Kind] = distribution.GetValueOrDefault(n.Kind) + 1;
+            if (n.Flags.Contains('b') || n.Slides.Any(s => s.Break))
+                distribution["Break"] = distribution.GetValueOrDefault("Break") + 1;
+            if (n.Flags.Contains('x'))
+                distribution["EX"] = distribution.GetValueOrDefault("EX") + 1;
+        }
+    }
+
+    void Verify()
+    {
+        Panel(0, W - 466, T("谱面校验", "Verify", "検証"));
+        VerifyChart();
         Label(issues.Count == 0 ? "✓   未发现语法错误或同位置重叠" : $"{issues.Count} 个问题", 25, 216, 20, issues.Count == 0 ? cyan : "FF847F", true);
         Label(title + "    /    " + levels[doc.Level] + "   " + level, 25, 259, 17, muted, true, false, W - 530);
         Box(25, 294, W - 516, 1, line);
@@ -361,7 +387,7 @@ public partial class Studio
             int i = 0;
             foreach (string kind in new[] { "Tap", "Hold", "Slide", "Star", "Touch", "Touch Hold", "Break", "EX" })
             {
-                int count = chart.Notes.Count(n => kind switch { "Break" => n.Flags.Contains('b') || n.Slides.Any(s => s.Break), "EX" => n.Flags.Contains('x'), _ => n.Kind == kind });
+                int count = distribution.GetValueOrDefault(kind);
                 int y = 391 + i++ * 52;
                 Label(kind, 25, y, 16, bright, true);
                 Box(160, y - 4, W - 756, 8, line);
@@ -382,7 +408,7 @@ public partial class Studio
         Summary("控制点", chart.Tempos.Count.ToString());
         Summary("音轨", AudioCaption);
         Summary("音轨时长", Stamp(Duration));
-        Summary("谱面结束", Stamp(chart.End));
+        Summary("谱面结束", Stamp(verifiedEnd));
         Summary("Simai 行数", lines.Length.ToString());
         Btn(Caption("编辑 Simai", Cmd.Text), 22, 726, 410, ShowEditor);
         Btn("返回编排", 22, 773, 410, () => page = 1, true, 39);

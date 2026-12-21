@@ -216,8 +216,7 @@ public static class AlphaEditing
     public static string MoveGroup(string source, Chart chart, double first, double when, IReadOnlyList<Note> group)
     {
         if (group.Count == 0) return source;
-        foreach (var n in group.OrderByDescending(x => x.Position))
-            source = Edits.Replace(source, n, "");
+        source = Edits.ReplaceGroup(source, group.Select(n => (n, "")));
         double delta = when - group.Min(n => n.Time);
         foreach (var batch in group.GroupBy(n => n.Stream))
         {

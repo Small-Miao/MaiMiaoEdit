@@ -10,6 +10,7 @@ public partial class Studio
     static readonly double[] tempos = [.25, .5, .75, 1];
     static readonly int[] snaps = BeatDivisorPresetCollection.COMMON.Presets.Concat(BeatDivisorPresetCollection.TRIPLETS.Presets).Distinct().Order().ToArray();
     static string Stamp(double t) => TimeSpan.FromMilliseconds(Math.Clamp(t, 0, 3.6e8)).ToString(@"mm\:ss\.fff");
+    readonly List<(double Start, double End)> breaks = [];
     double timelineTime;
     float Tx(double t) => playheadX + (float)((t - timelineTime) / zoom * trackWidth);
     double Ms(float x) => timelineTime + (x - playheadX) * zoom / trackWidth;
@@ -31,9 +32,11 @@ public partial class Studio
         if (chart.Alpha != null) rulerMarks.AddRange(GroupMarkers());
         if (cfg.Ticks)
         {
-            for (int i = 0; i < EditMap.Tempos.Count; i++)
+            int first = Math.Max(0, EditMap.TempoAfter(timelineTime - zoom / 2) - 1);
+            for (int i = first; i < EditMap.Tempos.Count; i++)
             {
                 var p = EditMap.Tempos[i];
+                if (p.Time > timelineTime + zoom / 2) break;
                 double from = timelineTime - zoom / 2, to = Math.Min(timelineTime + zoom / 2, i + 1 < EditMap.Tempos.Count ? EditMap.Tempos[i + 1].Time : double.MaxValue);
                 double step = p.Beat / divisor;
                 int stride = Math.Max(1, (int)Math.Ceiling(zoom / 400 / step));
@@ -63,14 +66,10 @@ public partial class Studio
                     Label(Number(p.Bpm), RulerTextX(x), 48, 12, pink, true);
             }
         if (cfg.Breaks && page != 3)
-            for (int i = 1; i < EditMap.Notes.Count; i++)
+            foreach (var gap in breaks)
             {
-                var prev = EditMap.Notes[i - 1];
-                var cur = EditMap.Notes[i];
-                if (cur.Time - prev.End < 2000)
-                    continue;
-                var a = Math.Max(NoteTracks.Gutter, Tx(prev.End));
-                var b = Math.Min(timelineW, Tx(cur.Time));
+                var a = Math.Max(NoteTracks.Gutter, Tx(gap.Start));
+                var b = Math.Min(timelineW, Tx(gap.End));
                 if (b > a)
                     Box(a, 40, b - a, NoteTracks.Height, cyan, .07f);
             }
