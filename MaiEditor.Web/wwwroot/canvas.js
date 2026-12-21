@@ -1,7 +1,17 @@
 import { drawLabel } from './fonts.js';
 
 const canvas = document.querySelector('#studio');
-const ctx = canvas.getContext('2d', { alpha: false });
+const mainContext = canvas.getContext('2d', { alpha: false });
+let capture;
+export function previewSurface(render) {
+    const target = surface(1,1);
+    capture = target;
+    try {
+        render();
+        if (target.width < 2) throw Error('无法生成预览');
+        return target;
+    } finally { capture = null; scene.redraw = true; }
+}
 const images = new Map(), shades = new Map();
 const catalog = await fetch('./skins.json').then(r => r.json());
 const tau = Math.PI * 2;
@@ -99,7 +109,7 @@ function tinted(img, name, color, opacity) {
     shades.set(key, s);
     return s;
 }
-function waveform(x, y, w, h, ms, zoom) {
+function waveform(ctx, x, y, w, h, ms, zoom) {
     const { wave, duration } = scene;
     if (!wave?.length) return;
     const step = zoom * wave.length / (w * duration);
@@ -113,13 +123,18 @@ function waveform(x, y, w, h, ms, zoom) {
 }
 export function paint(data, names, w, h) {
     const q = new Float32Array(data.slice().buffer);
-    scene.w = w; scene.h = h;
+    const target = capture || canvas;
+    const ctx = capture ? capture.getContext('2d',{alpha:false}) : mainContext;
+    if (!capture) { scene.w = w; scene.h = h; }
     const density = Math.min(2, window.devicePixelRatio || 1);
-    const width = Math.round(canvas.clientWidth * density), height = Math.round(canvas.clientHeight * density);
-    if (canvas.width !== width) canvas.width = width;
-    if (canvas.height !== height) canvas.height = height;
-    const factor = width / w * scene.zoom;
-    ctx.setTransform(factor, 0, 0, height / h * scene.zoom, scene.x * density, scene.y * density);
+    const size = capture ? Math.min(1,1920/Math.max(w,h)) : 1;
+    const width = Math.round(capture ? w*size : canvas.clientWidth * density);
+    const height = Math.round(capture ? h*size : canvas.clientHeight * density);
+    if (target.width !== width) target.width = width;
+    if (target.height !== height) target.height = height;
+    const zoom = capture ? 1 : scene.zoom;
+    const factor = width / w * zoom;
+    ctx.setTransform(factor, 0, 0, height / h * zoom, capture ? 0 : scene.x * density, capture ? 0 : scene.y * density);
     const icons = { 0xf001: '♫', 0xf1da: '◴', 0xf067: '+', 0xf07c: '▱', 0xf013: '⚙', 0xf11c: '⌨',
         0xf245: '➤', 0xf144: '▶', 0xf28b: 'Ⅱ', 0xf004: '♥', 0xf086: '◌', 0xf028: '◖', 0xf6a9: '×',
         0xf00e: '⊕', 0xf010: '⊖', 0xf0c2: '☁' };
@@ -174,7 +189,7 @@ export function paint(data, names, w, h) {
                 ctx.fillText(icon ? icons[v] ?? '•' : name, x, y, w);
                 break;
             }
-            case 6: waveform(x, y, w, h, v, detail); break;
+            case 6: waveform(ctx, x, y, w, h, v, detail); break;
             case 7: {
                 const media = scene.media;
                 if (!media) break;

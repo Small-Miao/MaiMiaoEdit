@@ -1,0 +1,206 @@
+import { mkdir, readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+import { withBrowser } from './browser.mjs';
+import { sdk, toyEntry } from './entry.mjs';
+
+const dir = process.argv[2] || 'MaiEditor.Web/bin/Release/net10.0/publish/wwwroot';
+const index = await readFile(join(dir,'index.html'),'utf8');
+const production = process.argv[2] ? index : toyEntry(index);
+assert.ok(production.includes('<script data-mai-toy src="' + sdk + '"></script>'));
+const testEntry = production.replace(' src="' + sdk + '"','');
+assert.ok(!testEntry.includes(sdk));
+await mkdir('artifacts/web',{recursive:true});
+
+function fixture(seed,app) {
+    const data = window.data = {...seed};
+    const mock = window.mock = {profiles:0, denied:true, modes:[], qr:[], shares:[], pictures:[], supported:[], unexpected:[]};
+    const onApp = ['share','sharePicture','onContainerChange','getContainerState','setContainerMode','onPageClose','closeBrowser'];
+    const state = { deviceType:'phone',orientation:'portrait',immersive:false,viewport:{width:1280,height:800},safeArea:{} };
+    function check(method) {
+        if (!mock.supported.includes(method)) mock.unexpected.push(method);
+    }
+    const store = () => {
+        if (mock.logout) throw {type:'not_logged_in'};
+        if (mock.offline) throw {type:'network_error'};
+    };
+    const api = {
+        async isSupport(name) {
+            if (onApp.includes(name) && !app) return false;
+            mock.supported.push(name);
+            return true;
+        },
+        async getCloudStorage() { store(); return {...data}; },
+        async setCloudStorage(items) {
+            store();
+            for (const value of Object.values(items))
+                if (typeof value !== 'string' || new TextEncoder().encode(value).length > 1024) throw {type:'invalid_param'};
+            Object.assign(data,items);
+        },
+        async removeCloudStorage(keys) { store(); for (const key of keys) delete data[key]; },
+        onContainerChange(fn) { mock.state = fn; fn(state); return () => mock.state = null; },
+        onPageClose(fn) { mock.close = fn; return () => mock.close = null; },
+        async getContainerState() { return state; },
+        async setContainerMode(req) { mock.modes.push(req); },
+        async getUserProfile() {
+            mock.profiles++;
+            if (mock.denied) throw {type:'user_denied'};
+            return {nickname:'署名测试',avatar:'仅模拟头像',toyOpenId:'禁止写入存档的模拟标识'};
+        },
+        async getQrCode(params) {
+            mock.qr.push(params);
+            const image = document.createElement('canvas');
+            image.width = image.height = params.size;
+            return {base64:image.toDataURL(),url:'index.html'};
+        },
+        async share(params) { mock.shares.push(params); },
+        async sharePicture(params) { mock.pictures.push(params); },
+        async closeBrowser() { mock.exited = true; }
+    };
+    window.toy = Object.fromEntries(Object.entries(api).map(([key,fn]) => [key,(...args) => {
+        if (key !== 'isSupport') check(key);
+        return fn(...args);
+    }]));
+    window.draftKeys = () => Object.keys(data).filter(k => k.startsWith('me1_d_'));
+    window.buttonByName = label => [...document.querySelectorAll('dialog[open] button')].find(b => b.textContent === label);
+}
+
+async function device(app,seed,test) {
+    return withBrowser(dir,'/toy/maieditor/',async ({call,evaluate,waitFor,screenshot,url}) => {
+        await call('Page.addScriptToEvaluateOnNewDocument',{source:'(' + fixture + ')(' + JSON.stringify(seed) + ',' + app + ')'});
+        await call('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+        await call('Page.navigate',{url:url + '?private=不应分享'});
+        await waitFor('document.documentElement.dataset.ready === "true"');
+        await evaluate(asyncCode(async () => {
+            const {studio} = await import('./core.js');
+            const {snapshot} = await import('./projects.js');
+            window.studio = studio;
+            window.snapshot = snapshot;
+            window.prefs = () => JSON.parse(studio.GetPreferences());
+        }));
+        const press = async (x,y) => {
+            for (const type of ['mousePressed','mouseReleased'])
+                await call('Input.dispatchMouseEvent',{type,x,y,button:'left',clickCount:1});
+            await delay(130);
+        };
+        const click = async name => {
+            const get = 'buttonByName(' + JSON.stringify(name) + ')';
+            await waitFor('!!' + get + ' && !document.querySelector("dialog[aria-busy]")');
+            await evaluate(get + '.click()');
+            await delay(135);
+        };
+        const key = async code => {
+            for (const type of ['rawKeyDown','keyUp'])
+                await call('Input.dispatchKeyEvent',{type,code,key:code.slice(-1),modifiers:2});
+            await delay(125);
+        };
+        const menu = async share => {
+            await waitFor('!document.querySelector("dialog[open]")');
+            await evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))');
+            await press(306,16);
+            if (!app) await screenshot('artifacts/web/toy-second-menu.png');
+            await press(375,share ? 103 : 76);
+            if (!app) await screenshot('artifacts/web/toy-second-share.png');
+            await waitFor(share ? '!!document.querySelector("dialog.share[open]")' : '!!document.querySelector("dialog.cloud[open]:not([aria-busy])")');
+        };
+        await waitFor('!!data.me1_owner');
+        await test({press,click,key,menu,evaluate,waitFor,screenshot});
+        assert.deepEqual(await evaluate('mock.unexpected'),[]);
+    },testEntry);
+}
+function asyncCode(fn) { return '('+fn.toString()+')()'; }
+let saved, original;
+await device(true,{}, async ({press,click,key,menu,evaluate,waitFor,screenshot}) => {
+    await waitFor('mock.modes.length === 1');
+    assert.deepEqual(await evaluate('mock.modes'),[{orientation:'landscape',immersive:true}]);
+    assert.equal(await evaluate("document.querySelector('#app').dataset.immersive"),'false');
+    await evaluate("mock.state({deviceType:'phone',orientation:'landscape',immersive:true,safeArea:{left:23,top:7}})");
+    await waitFor("getComputedStyle(document.querySelector('#app')).left === '23px'");
+    await evaluate("mock.state({deviceType:'phone',orientation:'landscape',immersive:true,safeArea:{}})");
+    await delay(200);
+    await press(668,613);
+    await waitFor("snapshot().title === 'Starlight'");
+    assert.equal(await evaluate('mock.profiles'),0);
+    await press(990,16);
+    await press(365,410);
+    await waitFor('!!document.querySelector("#inputs input")');
+    await screenshot('artifacts/web/toy-author.png');
+    await press(490,468);
+    assert.equal(await evaluate('mock.profiles'),1);
+    assert.equal(await evaluate("document.querySelector('#inputs input').value"),'Studio');
+    await evaluate('mock.denied = false');
+    await press(490,468);
+    await waitFor("document.querySelector('#inputs input')?.value === '署名测试'");
+    await press(752,468);
+    await waitFor("snapshot().text.includes('&des=署名测试')");
+    await press(1044,16);
+    await key('KeyS');
+    await waitFor('!snapshot().dirty');
+    assert.deepEqual(await evaluate('draftKeys()'),[]);
+    console.log('横屏请求等待状态回调，安全区、生效确认、昵称拒绝与主动署名通过');
+    await evaluate("window.previousPref = data.me1_preferences");
+    await evaluate('studio.Preferences(JSON.stringify({...prefs(),Language:1,DxSkin:true,GlobalOffset:127,Offset:90,Shortcuts:{Mute:"Ctrl+M"}}))');
+    await menu(false);
+    await click('开启项目同步');
+    await screenshot('artifacts/web/toy-cloud.png');
+    await click('保存并同步');
+    await waitFor("draftKeys().length === 1 && snapshot().message.includes('已同步')");
+    original = await evaluate('snapshot().text');
+    await menu(true);
+    await click('入口二维码');
+    assert.deepEqual(await evaluate('mock.qr'),[{path:'index.html',size:320}]);
+    await click('分享编辑器');
+    assert.deepEqual(await evaluate('mock.shares'),[{path:'index.html'}]);
+    await click('生成预览');
+    assert.equal(await evaluate('mock.pictures.length'),0);
+    await waitFor("document.querySelector('figure img')?.naturalWidth > 800");
+    await screenshot('artifacts/web/toy-share.png');
+    await click('分享这张预览');
+    assert.ok(await evaluate("mock.pictures.length === 1 && Object.keys(mock.pictures[0]).length === 1 && mock.pictures[0].base64Data.length < 2000001 && mock.pictures[0].base64Data === document.querySelector('figure img').src"));
+    await click('返回');
+    assert.equal(await evaluate('snapshot().text'),original);
+    await waitFor('!!data.me1_preferences && data.me1_preferences !== previousPref');
+    await delay(200);
+    console.log('二维码与分享仅含入口，截图独立确认并限制图片大小通过');
+    saved = await evaluate('({...data})');
+    await evaluate('mock.offline = true');
+    await key('KeyS');
+    await waitFor("snapshot().message.includes('云同步未确认')");
+    assert.ok(await evaluate('!snapshot().dirty'));
+    await evaluate('mock.offline = false');
+    await press(40,16);
+    await press(668,613);
+    await waitFor("!snapshot().home && snapshot().text.includes('&des=Studio')");
+    await key('KeyS');
+    assert.deepEqual(await evaluate('draftKeys()'),Object.keys(saved).filter(k => k.startsWith('me1_d_')));
+    assert.deepEqual(await evaluate('Object.keys(data).sort()'),Object.keys(saved).sort());
+    assert.equal(await evaluate('data[draftKeys()[0]]'),saved[Object.keys(saved).find(k => k.startsWith('me1_d_'))]);
+    assert.ok(await evaluate("!JSON.stringify(localStorage).includes('禁止写入存档的模拟标识')"));
+    console.log('项目 A 随保存上传，断网保留本机状态，项目 B 未启用同步通过');
+});
+await device(false,saved,async ({press,click,key,menu,evaluate,waitFor,screenshot}) => {
+    await waitFor('prefs().DxSkin && prefs().Language === 1');
+    assert.equal(await evaluate('prefs().Shortcuts.Mute'),'Ctrl+M');
+    assert.equal(await evaluate('prefs().GlobalOffset'),0);
+    assert.equal(await evaluate('prefs().Offset'),0);
+    assert.equal(await evaluate('mock.profiles'),0);
+    await press(464,18);
+    await waitFor('!!buttonByName("接续编辑")');
+    await screenshot('artifacts/web/toy-restore.png');
+    await click('接续编辑');
+    await waitFor('!snapshot().home');
+    assert.equal(await evaluate('snapshot().text'),original);
+    assert.equal(await evaluate("import('./canvas.js').then(({scene}) => !!scene.wave)"),false);
+    await menu(true);
+    assert.equal(await evaluate("!!buttonByName('分享编辑器') || !!buttonByName('生成预览')"),false);
+    await click('入口二维码');
+    assert.deepEqual(await evaluate('mock.qr'),[{path:'index.html',size:320}]);
+    await click('返回');
+    await evaluate("data.me1_owner = '11111111111111111111111111111111'");
+    await key('KeyS');
+    await waitFor("snapshot().message.includes('账号')");
+    assert.equal(await evaluate('draftKeys().length'),1);
+    assert.equal(await evaluate("data[draftKeys()[0]]"),saved[Object.keys(saved).find(k => k.startsWith('me1_d_'))]);
+    console.log('第二个浏览器接续草稿、设置与设备偏移隔离、网页版分享降级及账号切换保护通过');
+});

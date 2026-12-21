@@ -13,7 +13,9 @@ const canvas = document.querySelector('#studio');
 const app = document.querySelector('#app');
 const audio = new Playback(notice);
 const projects = new Projects(audio, notice);
-let form;
+const isToy = !!document.querySelector('script[data-mai-toy]');
+const preferencesKey = isToy ? 'maieditor.preferences:' + new URL('.',location.href).pathname : 'maieditor.preferences';
+let form, toy;
 function notice(msg) {
     queueMicrotask(() => { studio.Notice(msg); refresh(); });
 }
@@ -42,7 +44,11 @@ function fields(state) {
     });
 }
 async function action(name, value) {
-    if (name === 'fullscreen') {
+    if (name === 'profile' && toy) await toy.profile(value);
+    else if (name === 'cloud' && toy) await toy.showCloud();
+    else if (name === 'share' && toy) toy.share();
+    else if (name === 'fullscreen' && toy?.abilities.has('setContainerMode')) await toy.mode();
+    else if (name === 'fullscreen') {
         if (document.fullscreenElement) await document.exitFullscreen();
         else if (document.documentElement.requestFullscreen) {
             await document.documentElement.requestFullscreen();
@@ -62,7 +68,8 @@ async function action(name, value) {
     else if (name === 'credits') await credits();
     else if (name === 'changelog') changelog(JSON.parse(value));
     else if (name === 'exit') {
-        if (document.fullscreenElement) await document.exitFullscreen();
+        if (toy?.abilities.has('closeBrowser')) await toy.sdk.closeBrowser();
+        else if (document.fullscreenElement) await document.exitFullscreen();
         else notice('可以关闭当前标签页退出编辑器');
     } else await projects.handle(name, value);
     refresh();
@@ -75,7 +82,8 @@ function signal(name, value) {
     else if (name === 'fields') queueMicrotask(() => fields(JSON.parse(value)));
     else if (name === 'preferences') {
         audio.configure(JSON.parse(value));
-        try { localStorage.setItem('maieditor.preferences', value); } catch { notice('设置仅在本次打开期间有效'); }
+        toy?.changed(value);
+        try { localStorage.setItem(preferencesKey, value); } catch { notice('设置仅在本次打开期间有效'); }
     }
     else if (name === 'background') {
         audio.select(value);
@@ -104,14 +112,25 @@ function refresh() { scene.redraw = true; }
 export async function start() {
     connect({ paint, imageSize, makeTexture, signal });
     let pref = '';
-    try { pref = localStorage.getItem('maieditor.preferences') || ''; } catch { }
-    try { studio.Initialise(pref, false); }
-    catch { studio.Initialise('', false); notice('设置读取失败，已载入默认设置'); }
+    try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }
+    try { studio.Initialise(pref, isToy); }
+    catch { studio.Initialise('', isToy); notice('设置读取失败，已载入默认设置'); }
     new ResizeObserver(() => {
         app.style.setProperty('--scale', Math.min(canvas.clientWidth/1440, canvas.clientHeight/982));
         refresh();
     }).observe(app);
+    app.addEventListener('close', refresh, true);
     await projects.start();
+    if (isToy) {
+        const { Toy } = await import('./toy/index.js');
+        toy = new Toy(window.toy, projects, notice);
+        const startup = toy.start().catch(() => notice('Toy 初始化失败，可继续在本机编辑'));
+        // 首次能力探测较慢时，已开启同步的本机项目也不能漏掉保存。
+        const pending = (...args) => {
+            startup.then(() => { if (projects.afterSave !== pending) projects.afterSave(...args); });
+        };
+        projects.afterSave = pending;
+    }
     controls(canvas, audio, refresh, () => { if (form) fields({ ...form, focus: -1 }); });
     draw();
     let last = 0;

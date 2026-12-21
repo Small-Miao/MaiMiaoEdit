@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const types = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
     '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav', '.ttf': 'font/ttf' };
 
-export async function withBrowser(directory, prefix, run) {
+export async function withBrowser(directory, prefix, run, testEntry) {
     const base = resolve(directory);
     const misses = [];
     const server = createServer(async (req, res) => {
@@ -21,7 +21,8 @@ export async function withBrowser(directory, prefix, run) {
             const file = resolve(base, path.substring(prefix.length) || 'index.html');
             if (!file.startsWith(base + sep) || !(await stat(file)).isFile()) throw new Error();
             res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
-            createReadStream(file).pipe(res);
+            if (testEntry && file === join(base, 'index.html')) res.end(testEntry);
+            else createReadStream(file).pipe(res);
         } catch {
             misses.push(req.url);
             res.writeHead(404).end();

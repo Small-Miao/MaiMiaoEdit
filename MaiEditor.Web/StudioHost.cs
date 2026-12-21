@@ -11,7 +11,13 @@ public partial class Studio
     private static partial void Signal(string name, string value);
 
     int serial, project;
-    bool toy, hasRecovery, hasProject;
+    bool toy, canProfile, canShare, hasRecovery, hasProject;
+    [JSExport]
+    public static void ToyCapabilities(bool profile, bool share)
+    {
+        Instance.canProfile = profile;
+        Instance.canShare = share;
+    }
     int recentOffset;
     bool? welcome = true;
     readonly Dictionary<int, Action<string>> replies = [];
@@ -61,6 +67,8 @@ public partial class Studio
         app.BuildSounds();
         Signal("preferences", JsonSerializer.Serialize(next));
     }
+    [JSExport]
+    public static string DefaultPreferences() => JsonSerializer.Serialize(new Settings());
     [JSExport]
     public static string GetPreferences() => JsonSerializer.Serialize(Instance.cfg);
     [JSExport]
@@ -219,6 +227,35 @@ public partial class Studio
         PrepareStream();
     }
     void Schedule(Action action, int delay) => timers.Add((Clock.CurrentTime + delay, action));
+
+    [JSExport]
+    public static void RenderPreview()
+    {
+        var app = Instance;
+        if (!app.hasProject || app.welcome != null || app.pending.Active || app.DrawingExtension || app.session != null)
+            throw new InvalidOperationException("请先完成当前编辑，再生成预览");
+        var state = (app.full, app.page, app.shiftX, app.shiftY, app.designShelf, app.centre, app.R);
+        var hits = app.targets.ToArray();
+        try
+        {
+            // 单独绘制预览。编辑工具、标题、文件路径、通知与审阅讨论均不进入分享画布。
+            app.full = true;
+            app.page = 1;
+            app.shiftX = app.shiftY = app.used = 0;
+            app.SyncScene();
+            app.Box(0, 0, app.W, app.H, "000000");
+            app.DrawDiscScene();
+            app.DrawPreviewStats();
+            app.Finish();
+        }
+        finally
+        {
+            (app.full, app.page, app.shiftX, app.shiftY, app.designShelf, app.centre, app.R) = state;
+            app.targets.Clear();
+            app.targets.AddRange(hits);
+            app.SyncScene();
+        }
+    }
 
     [JSExport]
     public static void Frame(double elapsed, double width, double height, double time, bool running)

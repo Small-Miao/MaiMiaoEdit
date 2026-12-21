@@ -130,8 +130,16 @@ public partial class Studio
         DialogField field = null!;
         void Apply() { accept(field.Text); d.Close(); }
         d.InitialFocus = field = d.Field(current, 30, 101, 560, Apply);
-        if (toy && (name == "des" || name == "des_" + doc.Level))
-            d.Button("使用 B 站昵称", 30, 188, 192, 44, () => Request("profile", new { }, result => field.Text = result));
+        if (canProfile && (name == "des" || name == "des_" + doc.Level))
+            d.Button("使用 B 站昵称", 30, 188, 192, 44, () =>
+            {
+                var prior = field.Text;
+                Request("profile", new { }, result =>
+                {
+                    if (dialogs.TryPeek(out var currentDialog) && currentDialog == d && field.Text == prior)
+                        field.Text = result;
+                });
+            });
         d.Actions("确定", Apply);
     }
 

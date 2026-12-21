@@ -1,12 +1,12 @@
 // 工作副本、恢复草稿与媒体分表。光标移动、逐字输入只会更新小记录。
 const stores = ['projects','drafts','media','sync'];
-const databaseName = 'maieditor:' + new URL('.', location.href).pathname;
 let connection;
 export function randomId() {
     return Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
 }
 function open() {
     if (!connection) connection = new Promise((resolve, reject) => {
+        const databaseName = 'maieditor:' + new URL('.', location.href).pathname;
         const request = indexedDB.open(databaseName, 1);
         request.onupgradeneeded = () => {
             for (const name of stores) request.result.createObjectStore(name);

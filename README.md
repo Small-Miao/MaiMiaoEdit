@@ -30,6 +30,8 @@
 
 打开 `maidata.txt` 时可以同时选择音轨与背景，也可以拖入项目目录、`.maiz` 或 `.maireview`。按 Ctrl+S 优先写回已授权的谱面文件。浏览器不支持写回时会保存本机副本。Review 内按 Ctrl+S 单独保存审阅包。
 
+Bilibili Toy 版在「Toy」菜单提供云存档与分享。设置自动同步，谱面需按项目开启。可使用 B 站昵称署名，或分享编辑器入口和预览图片。云草稿不包含媒体与审阅讨论。独立站无需 B 站账号。
+
 ## Simai Alpha 与叠加流
 
 **Simai Alpha 语法作者**　[Jian04](https://github.com/Jian04)

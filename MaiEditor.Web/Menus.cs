@@ -54,7 +54,7 @@ public partial class Studio
             if (toy)
             {
                 items.Insert(0, new("云存档与项目同步", () => Signal("cloud", "")));
-                items.Insert(1, new("分享编辑器或预览", () => Signal("share", "")));
+                if (canShare) items.Insert(1, new("分享编辑器或预览", () => Signal("share", "")));
             }
             ShowPopup(toy ? "Bilibili Toy" : "离线审阅", items, new(346, 40));
         });
