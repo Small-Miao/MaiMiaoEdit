@@ -3,6 +3,7 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../MaiEditor.Game/Updates/ReleaseClient.cs;../MaiEditor.Game/Updates/UpdateArchive.cs;../MaiEditor.Game/Updates/UpdateInstaller.cs;../MaiEditor.Game/Updates/DesktopUpdate.cs" Link="Updates/%(Filename)%(Extension)" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />
     <ProjectReference Include="../MaiEditor.Collaboration/MaiEditor.Collaboration.csproj" />
     <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />

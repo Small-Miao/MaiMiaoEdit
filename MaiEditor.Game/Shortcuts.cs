@@ -12,7 +12,7 @@ public partial class Studio
         Mirror, Flip, Left45, Right45, MoveHere, EditSlide, Append, Split, NewBranch,
         Select, Tap, Hold, Slide, Touch, TouchHold, Break, Ex, Star, Firework, Mine, Hidden, HeadTap, Ghost, SpinStar, PathBreak, PathMine,
         Play, Previous, Next, Home, End, TapBpm, Mute, Preview, Window, Panels, Setup, Compose, Design, Timing,
-        Lines, LoopStart, LoopEnd, LoopClear, Keys,
+        Lines, LoopStart, LoopEnd, LoopClear, Keys, Simai,
 #if !ANDROID
         Chat, Annotate, PreviousChange, NextChange, ExportPackage,
 #endif
@@ -50,6 +50,7 @@ public partial class Studio
         new(Cmd.Lines, "节奏线模式", ""),
         new(Cmd.LoopStart, "设置循环起点", ""), new(Cmd.LoopEnd, "设置循环终点", ""),
         new(Cmd.LoopClear, "清除循环", ""), new(Cmd.Keys, "快捷键设置", "Ctrl+K"),
+        new(Cmd.Simai, "切换编辑模式", "F6"),
 #if !ANDROID
         new(Cmd.Chat, "房间聊天", "F8"), new(Cmd.Annotate, "添加批注", "Ctrl+Alt+M"),
         new(Cmd.PreviousChange, "上一处审阅", "PageUp"), new(Cmd.NextChange, "下一处审阅", "PageDown"),
@@ -193,6 +194,9 @@ public partial class Studio
 
     void RunCommand(Cmd cmd, KeyDownEvent? e = null)
     {
+#if !WEB
+        scriptFlush?.Invoke();
+#endif
 #if !ANDROID
         if (cmd == Cmd.ExportPackage && !full) { ExportPackageDialog(); return; }
 #if !WEB
@@ -225,6 +229,11 @@ public partial class Studio
             }
         }
 #endif
+        if (page == simaiPage && !full && (cmd is Cmd.Setup or Cmd.Compose or Cmd.Design or Cmd.Timing))
+        {
+            ChooseEditorMode(false);
+            if (page == simaiPage) return;
+        }
         if (DesignCommand(cmd)) return;
         if (cmd is Cmd.PathBreak or Cmd.PathMine or Cmd.SpinStar)
         {
@@ -292,6 +301,7 @@ public partial class Studio
             case Cmd.Compose: page = 1; break;
             case Cmd.Design: page = 3; break;
             case Cmd.Timing: page = 2; break;
+            case Cmd.Simai: ChooseEditorMode(page != simaiPage); break;
             case Cmd.Lines: CycleBeatMode(); break;
             case Cmd.LoopStart: loopA = Time; break;
             case Cmd.LoopEnd: loopB = Time; break;

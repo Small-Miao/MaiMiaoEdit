@@ -23,9 +23,8 @@ public partial class Studio
     Matrix discMatrix = Matrix.Identity, hitMatrix = Matrix.Identity;
     void SyncScene()
     {
-        bool wide = full || page == 1 && compact;
-        captionLayer.Position = backgroundArea.Position = new(wide ? 0 : 240, full ? 0 : NoteTracks.Bottom);
-        captionLayer.Size = backgroundArea.Size = new(wide ? W : W - 600, full ? H : workHeight);
+        captionLayer.Position = backgroundArea.Position = new(DiscLeft, full ? 0 : NoteTracks.Bottom);
+        captionLayer.Size = backgroundArea.Size = new(DiscWidth, full ? H : workHeight);
         if (shownAlpha != chart.Alpha)
         {
             shownAlpha = chart.Alpha;
@@ -34,7 +33,7 @@ public partial class Studio
             if (screen?.HasEffects == true)
                 Signal("filters-init", shownAlpha!.Effects.Any(e => e.effect == "Shatter") ? "glass" : "");
         }
-        onAlphaSurface = screen != null && !Reviewing && (full || page is 1 or 3 || alphaDesk != null);
+        onAlphaSurface = screen != null && !Reviewing && ShowingDisc;
         display = DiscDisplay.Normal with { JudgeInfo = cfg.ShowJudgeInfo ? 1 : 0, ComboInfo = cfg.ShowComboInfo ? 1 : 0,
             JudgeText = cfg.ShowJudgeText ? 1 : 0, Combo = cfg.ComboDisplay };
         if (onAlphaSurface && screen != null)

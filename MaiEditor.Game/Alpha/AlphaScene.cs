@@ -81,7 +81,7 @@ public partial class Studio
 
     void SyncAlpha()
     {
-        bool active = chart.Alpha != null && (full || page is 1 or 3 || alphaDesk != null) && welcome == null;
+        bool active = chart.Alpha != null && ShowingDisc && welcome == null;
 #if !ANDROID
         active &= !Reviewing;
 #endif

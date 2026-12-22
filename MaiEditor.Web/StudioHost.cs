@@ -53,6 +53,7 @@ public partial class Studio
         app.toy = hasToy;
         app.Reload();
         Preferences(preferences);
+        if (app.cfg.EditorMode is not (1 or 2)) app.ModeWizard();
     }
     [JSExport]
     public static void Preferences(string value)
@@ -150,7 +151,7 @@ public partial class Studio
         timers.Clear();
         welcome = null;
         hasProject = true;
-        page = target;
+        page = PreferredPage(target);
         doc = next;
         chart = new();
         ReloadChart(map);
@@ -203,6 +204,7 @@ public partial class Studio
         var original = a.doc.Text;
         a.doc.AcceptExport(text);
         if (original != text) a.Reload();
+        if (a.page == simaiPage) Signal("script-saved", "");
     }
 
     void Store()
@@ -361,7 +363,7 @@ public partial class Studio
             if (Reviewing) DrawReview();
             else
             {
-                if (full || page is 1 or 3 || alphaDesk != null) DrawDiscScene();
+                if (ShowingDisc) DrawDiscScene();
                 if (PreviewIndicatorsVisible) DrawPreviewStats();
                 if (!full)
                 {
@@ -374,10 +376,11 @@ public partial class Studio
             shiftX = shiftY = 0;
             SyncReviewTools();
         }
+        SyncSimaiPage();
         DrawOverlays();
         if (messageUntil > Clock.CurrentTime)
         {
-            float x = W / 2f;
+            float x = scriptWidth > 0 ? centre.X : W / 2f;
             float y = pending.Active ? NoteTracks.Bottom + 31 : H - 86;
             Box(x - 318, y - 18, 636, 36, ink, .96f, 8);
             Label(message, x, y, 15, gold, true, true, 613);

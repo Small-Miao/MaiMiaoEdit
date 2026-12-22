@@ -46,6 +46,9 @@ public partial class Studio
         public readonly CaptionText Status = new("");
         public DialogField? InitialFocus;
         Action? accept;
+        public Action? Back;
+        public Action? Accept { set => accept = value; }
+        public void Decorate(Action render) => draw.Add(render);
         int focus = -2;
         string lastState = "";
         public CaptionText Caption(string value, float x, float y, int size = 17, string colour = muted, bool bold = false)
@@ -95,7 +98,7 @@ public partial class Studio
             app.Box(0, 0, width, height, "21312C", 1, 16);
             app.Box(0, 0, width, 76, "2C4039", 1, 16);
             app.Label(title, 30, 38, 24, bright, true, false, width - 98);
-            app.Btn("×", width - 60, 17, 42, Close, false, 42, cyan, 23);
+            if (Back == null) app.Btn("×", width - 60, 17, 42, Close, false, 42, cyan, 23);
             app.Box(0, height - 84, width, 1, line);
             app.Label(Status.Text, 30, height - 40, 14, gold, false, false, width - 380);
             foreach (var element in draw) element();

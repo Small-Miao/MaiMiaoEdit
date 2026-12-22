@@ -78,6 +78,8 @@ public partial class Studio
             roomSaved = !doc.Dirty && doc.Path != null ? client.Current.Revision : -1;
             if (roomSaved >= 0) host.MarkSaved(roomSaved);
         }
+        // 加入房间时先浏览，主动切到文本模式才申请当前难度独占。
+        if (page == simaiPage) page = 1;
         roomJournal = journal;
         roomHost = host;
         roomClient = client;

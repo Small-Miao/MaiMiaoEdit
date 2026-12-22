@@ -24,6 +24,20 @@
 
 **试试图里的轨迹。** 打开 **Compose → Slide → 触摸区**，依次点选 `A1 → B2 → C`。圆盘会预览通往 A5 的 `1z5`。浅绿色表示可选，浅红色表示不可选，黄色标记已选区域。按 <kbd>Enter</kbd> 采用预览，按 <kbd>Backspace</kbd> 回退一步。
 
+## 选择编辑模式
+
+当前开发版首次启动时会引导你选择编辑方式。之后点击顶部的 **VM 可视化** 或 **Simai**，也可以按 `F6` 切换。本机记住上次选择，两种模式共用同一份谱面和撤销记录。
+
+- **VM 可视化**　在圆盘和八轨时间轴上放置、拖动和调整物件。按 `Ctrl + T` 仍可打开原有的文本窗口。
+- **Simai**　在左侧输入当前难度的正文，右侧实时预览。单击正文定位，按 `Ctrl + Enter` 从光标试听或暂停，按 `F8` 跳转到错误。用 `F5` 全屏预览，按 `Esc` 返回。
+
+<details>
+<summary>查看 Simai 分屏编辑和圆盘预览</summary>
+
+![Web 端 Simai 模式，左侧编辑 Starlight，右侧同步显示圆盘、判定和连击](helloagents/wiki/images/simai-split.png)
+
+</details>
+
 ## 网页版
 
 **[打开 MaiEditor 网页版（B 站 Toy）](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html)**　无需安装。选「打开示例谱面」试画音符，或选「Alpha 示例」直接进入 Design。
@@ -153,6 +167,12 @@
 - **Android**　ARM64 测试签名 APK 由 [Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 单独生成。导入、备份、导出和兼容性限制见 [Android 说明](helloagents/wiki/Android.md)。
 
 需要体验开发中的功能时，可登录 GitHub，从 [Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 的成功构建中下载 **Artifacts**。Linux 构建的外层 ZIP 包含 tar.gz 和单独的校验文件。
+
+### 检查桌面更新
+
+包含更新器的 Windows 和 Linux 免安装版可在起始页或 **文件 → 检查更新** 查看 GitHub 正式版。首次引导和更新面板都可关闭启动时的自动检查与下载。下载后请先保存工作，再点击「重启并更新」。更新器会核对包大小与 SHA-256，替换前备份原文件，安装或启动失败时尝试恢复。详见[更新与故障处理](helloagents/wiki/MaiEditor-功能介绍.md#检查桌面更新)。
+
+以上编辑模式和更新器随当前源码提供。已发布的 v0.15.0 不含这些功能，首次使用需下载后续版本或自行构建。
 
 ## 从源码运行
 

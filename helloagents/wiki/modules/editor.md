@@ -2,6 +2,18 @@
 
 网页版按换谱和重载更新时长，时间轴绘制不再按事件扫描全部物件。预览统计共用 PreviewStats，灰度星星和箭头按皮肤亮度绘制。噪域只复用几何、颜色和投影均未变化的遮罩，扰动按谱面时钟逐帧计算。见[同帧对照](../Web.md#同帧对照)。
 
+## 编辑模式与引导
+
+桌面与 Web 共用 `EditorModes.cs`。本机设置 `EditorMode` 为 0 时显示引导，1 和 2 分别代表 VM 和 Simai。分屏沿用顶部时间轴和底部播放栏，圆盘、背景与 Alpha 画面统一按右侧区域定位。正文编辑经过 `Document` 的同一套历史，拒绝引入其他字段。大谱面在桌面后台解析，切页或保存前提交待处理输入。Web 端通过 `ScriptChanged`、`ScriptHistory` 和 `ScriptLocate` 同步当前文档、难度和光标。
+
+桌面运行 `MaiEditor.exe --smoke --window --mode-audit`，可检查向导、分屏、输入、试听、跨模式撤销、长谱面切换及更新面板。Web 发布后运行 `node tools/web/modes.mjs`，使用全新浏览器配置验证引导和重载。其余浏览器测试预置 VM 模式。
+
+## 桌面更新
+
+`MaiEditor.Game/Updates` 仅供桌面使用。启动器在创建图形宿主前分流更新进程。`ReleaseClient` 查询固定项目最新正式版，按三段版本、平台与架构选择 ZIP，下载到本机应用数据目录的 `MaiEditor/Updates`。先校验大小和 SHA-256，再从临时文件改名。`UpdateArchive` 兼容 Windows 平铺包和 Linux 单层目录包，限制解压大小和条目数，拒绝路径越界、重复文件和链接。
+
+用户明确重启后，`DesktopUpdate` 从校验后的暂存区启动新版辅助进程。两端通过仅当前用户可访问的命名管道核对清单。辅助进程等原程序退出，`UpdateInstaller` 再逐文件备份和替换。新版完成初始化后写入启动标记。替换或启动失败时按相反顺序恢复，恢复不完整时保留备份。运行 `dotnet run --project MaiEditor.Tests -c Release -- --updates` 可用模拟发布信息和临时目录验证下载、解压、文件占用和回滚。
+
 ## 调试音量
 
 桌面和 Web 调试及预览沿用用户设置。F10、总音量、分轨音量和试听在调试与发布构建中行为一致。浏览器测试进程单独关闭扬声器输出。

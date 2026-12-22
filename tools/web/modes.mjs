@@ -1,0 +1,116 @@
+import { withBrowser } from './browser.mjs';
+import { mkdir } from 'node:fs/promises';
+import { setTimeout as delay } from 'node:timers/promises';
+import assert from 'node:assert/strict';
+
+const dir = process.argv[2] || 'MaiEditor.Web/bin/Release/net10.0/publish/wwwroot';
+await mkdir('artifacts/web', { recursive:true });
+await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, reload }) => {
+    const snapshot = () => evaluate("import('./core.js').then(({studio}) => JSON.parse(studio.Snapshot(false)))");
+    const pref = () => evaluate("JSON.parse(localStorage.getItem('maieditor.preferences')).EditorMode");
+    const textPane = 'document.querySelector(".simai-pane textarea")';
+    const capture = async name => { await delay(400); await screenshot('artifacts/web/mode-' + name + '.png'); };
+    async function click(x, y) {
+        for (const type of ['mousePressed','mouseReleased'])
+            await call('Input.dispatchMouseEvent', { type, x, y, button:'left', clickCount:1 });
+        await delay(420);
+    }
+    async function key(code, modifiers = 0) {
+        for (const type of ['rawKeyDown','keyUp']) await call('Input.dispatchKeyEvent', { type, code,
+            key: code.replace(/^Key/, ''), modifiers });
+        await delay(220);
+    }
+    await call('Emulation.setDeviceMetricsOverride', { width:1280, height:800, deviceScaleFactor:1, mobile:false });
+    await call('Page.navigate',{ url });
+    const ready = 'document.documentElement.dataset.ready === "true"';
+    await waitFor(ready);
+    await capture('wizard');
+    assert.equal(await pref(), 0);
+    await key('Escape');
+    assert.equal(await pref(), 0, '初次引导不能误跳过');
+    await click(826,523);
+    await capture('welcome');
+    await click(911,605);
+    assert.equal(await pref(), 2);
+    await click(668,613);
+    await waitFor('!!' + textPane);
+    const original = await snapshot();
+    assert.equal(original.page, 5);
+    await call('Input.dispatchMouseEvent', { type:'mouseMoved', x:981, y:194 });
+    await capture('split');
+    assert.ok(await evaluate(`(() => {
+        const text = ${textPane}, parent = text.closest('.simai-pane');
+        const box = parent.getBoundingClientRect(), area = text.getBoundingClientRect();
+        return getComputedStyle(parent).opacity === '1' && area.height > 280 &&
+            document.elementFromPoint(area.left + 80, area.top + 35) === text &&
+            Math.abs(box.width - innerWidth / 2) < 2 && box.left === 0 &&
+            box.top > 140 && box.bottom < innerHeight - 30;
+    })()`), '左侧文本必须可见、可点击，且不覆盖右侧预览或播放栏');
+    const edit = value => evaluate(`(() => {
+        const t = ${textPane};
+        t.value = ${JSON.stringify(value)};
+        t.dispatchEvent(new InputEvent('input',{bubbles:true}));
+    })()`);
+    await evaluate(textPane + '.focus()');
+    await edit('(150){8}1z9[4:1],E');
+    await waitFor('!!document.querySelector(".simai-pane .error")');
+    await edit('(150){8}1z5[4:1],2,3,E');
+    assert.match((await snapshot()).text, /1z5/);
+    await evaluate(textPane + '.setSelectionRange(8,8)');
+    await key('Enter',2);
+    const before = (await snapshot()).position;
+    await delay(290);
+    await key('Enter',2);
+    const paused = (await snapshot()).position;
+    assert.ok(paused > before + 160, '从光标开始播放');
+    await delay(130);
+    assert.equal((await snapshot()).position, paused, '再次按 Ctrl+Enter 暂停');
+    await capture('valid');
+    await key('F5');
+    assert.ok((await snapshot()).full && await evaluate('document.querySelector(".simai-pane").hidden'));
+    await key('Escape');
+    await waitFor('document.activeElement === ' + textPane);
+    await key('Enter',2);
+    const resumed = await snapshot();
+    await delay(180);
+    assert.equal((await snapshot()).position, resumed.position, '退出预览后可以从文本区暂停');
+    const valid = await snapshot();
+    await edit('(150){8}1,E\n&inote_2=unexpected');
+    assert.equal((await snapshot()).text, valid.text);
+    assert.equal(await evaluate(textPane + '.value'), '(150){8}1z5[4:1],2,3,E');
+    await key('KeyZ',2);
+    assert.match((await snapshot()).text,/1z9/);
+    await key('KeyY',2);
+    assert.equal((await snapshot()).text, valid.text);
+    await key('KeyZ',2);
+    await key('F6');
+    assert.equal((await snapshot()).page, 1);
+    assert.equal(await pref(), 1);
+    await key('KeyY',2);
+    assert.equal((await snapshot()).text, valid.text, '从 VM 重做刚在 Simai 撤销的修改');
+    await key('KeyZ',2);
+    assert.match((await snapshot()).text,/1z9/);
+    await key('KeyZ',2);
+    assert.equal((await snapshot()).text, original.text);
+    await click(905, 17);
+    await waitFor('!!' + textPane);
+    assert.equal(await pref(), 2);
+    await reload();
+    await waitFor(ready);
+    await delay(450);
+    await click(668,613);
+    await waitFor('!!' + textPane);
+    await click(841, 16);
+    assert.equal((await snapshot()).page, 1);
+    await evaluate("localStorage.setItem('maieditor.preferences', JSON.stringify({Volume:0.42}))");
+    await reload();
+    await waitFor(ready);
+    await key('Enter');
+    await key('Enter');
+    assert.equal(await pref(), 1, '旧配置完成 VM 引导');
+    const volume = await evaluate("JSON.parse(localStorage.getItem('maieditor.preferences')).Volume");
+    assert.ok(Math.abs(volume - .42) < .001, '向导保留已有设置');
+    await click(668,613);
+    assert.equal((await snapshot()).page, 1, '已选择 VM 的用户直接进入可视化');
+    console.log('Web 两种首次引导、旧配置、分屏输入、试听与全屏、错误校验、跨模式撤销重做和偏好重载通过');
+}, undefined, { firstRun:true });

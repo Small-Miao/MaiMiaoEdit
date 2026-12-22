@@ -11,6 +11,7 @@
 ```sh
 dotnet publish MaiEditor.Web -c Release
 node tools/web/smoke.mjs
+node tools/web/modes.mjs
 node tools/web/editor.mjs
 node tools/web/waveform.mjs
 node tools/web/motion.mjs
@@ -87,6 +88,8 @@ node tools/web/compare.mjs artifacts/noise MaiEditor.VisualTests/noise - compari
 测试使用 Node.js 22 或更高版本及 Chrome 或 Edge，浏览器不在标准位置时设置 `CHROME_PATH`。测试分别挂载在 `/` 与 `/toy/test/`，检查运行时、示例谱面、原版字体和音频。子目录测试用于验证资源路径，B 站网页和 App 的实际容器需要另外验证。
 
 ## 编辑与试听
+
+首次启动先选择 VM 可视化或 Simai，之后可从顶部按钮或 `F6` 切换，通过 **编辑 → 编辑模式向导** 重看引导。浏览器在本机保存模式偏好。Simai 模式左侧输入当前难度正文，右侧实时预览，点击正文定位后按 `Ctrl + Enter` 试听或暂停。两个模式共用撤销历史。当前输入有语法错误时保留上一次有效预览，可用 `F8` 和 `Shift + F8` 定位。
 
 服务默认仅监听 [127.0.0.1:56383](http://127.0.0.1:56383/)，可以通过环境变量 `PORT` 更改。首页选择「打开示例谱面」。按空格播放或暂停，F5 切换预览。点击右侧 Simai 的「编辑」可以高亮、查找替换、撤销重做、按 Ctrl+空格补全，按 F8 定位错误。部分系统会优先处理 Ctrl+T 等快捷键，可从菜单或面板进入对应功能。
 

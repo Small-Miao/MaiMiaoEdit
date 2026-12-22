@@ -11,7 +11,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 const types = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
     '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav', '.ttf': 'font/ttf' };
 
-export async function withBrowser(directory, prefix, run, testEntry) {
+export async function withBrowser(directory, prefix, run, testEntry, { firstRun = false } = {}) {
     const base = resolve(directory);
     const misses = [];
     const server = createServer(async (req, res) => {
@@ -77,7 +77,8 @@ export async function withBrowser(directory, prefix, run, testEntry) {
     }
     async function waitFor(expression) {
         for (let i = 0; i < 250; i++) {
-            if (await evaluate(expression)) return;
+            // Page.navigate 可能先于根节点创建返回，等到新文档有根节点再执行页面断言。
+            if (await evaluate('!!document.documentElement && (' + expression + ')')) return;
             if (errors.length) break;
             await delay(80);
         }
@@ -94,6 +95,12 @@ export async function withBrowser(directory, prefix, run, testEntry) {
         ({ sessionId } = await call('Target.attachToTarget', { ...target, flatten: true }));
         await call('Page.enable');
         await call('Runtime.enable');
+        // 既有流程从已选择 VM 的本机配置开始。首次引导由 modes.mjs 用全新资料验证。
+        if (!firstRun) await call('Page.addScriptToEvaluateOnNewDocument', { source: `{
+            const keys = ['maieditor.preferences', 'maieditor.preferences:' + new URL('.',location.href).pathname];
+            for (const key of keys) if (localStorage.getItem(key) == null)
+                localStorage.setItem(key, JSON.stringify({ EditorMode: 1 }));
+        }` });
         await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
         const url = 'http://127.0.0.1:' + server.address().port + prefix;
         const reload = async () => {

@@ -101,8 +101,8 @@ public partial class Studio
 #endif
     void Disc()
     {
-        centre = new(W / 2f - (full || compact && page == 1 ? 0 : 60), H / 2f + (full ? 0 : (NoteTracks.Bottom - 50) / 2f));
-        R = (full ? Math.Min(W, H) * .404f : Math.Min(workHeight * .385f, (W - (compact && page == 1 ? 0 : 600)) * .40f)) * cfg.Scale;
+        centre = backgroundArea.Position + backgroundArea.Size * .5f;
+        R = (full ? Math.Min(W, H) * .404f : Math.Min(workHeight * .385f, backgroundArea.Width * .40f)) * cfg.Scale;
 #if WEB
         BeginDiscLayers();
 #else
@@ -114,7 +114,7 @@ public partial class Studio
             incoming.Layout(R, backgroundArea.Size, cfg.FillVideo);
         }
 #endif
-        if ((cfg.Sensors || extensionShelf != null || alphaDesk?.Picking == true) && !full && !PickingZones)
+        if ((cfg.Sensors || extensionShelf != null || alphaDesk?.Picking == true) && !full && page != simaiPage && !PickingZones)
             DrawSensors();
         else if (BackgroundEnabled && !onAlphaSurface)
             Dot(centre.X, centre.Y, R * 1.14f, "000000", .55f);
@@ -135,7 +135,7 @@ public partial class Studio
         {
             var p = KeyAt(lane);
             var label = KeyAt(lane, "", 1.09f);
-            if (cfg.Numbers && !full && !cfg.Sensors && !PickingZones)
+            if (cfg.Numbers && !full && page != simaiPage && !cfg.Sensors && !PickingZones)
                 Label(lane.ToString(), label.X, label.Y, 18, bright, true, true);
             if (Math.Abs(pointer.X - p.X) < 26 && Math.Abs(pointer.Y - p.Y) < 26 && page == 1 && !full && !PickingZones && tool < 4)
                 Ring(p.X, p.Y, 28, pink, 20);

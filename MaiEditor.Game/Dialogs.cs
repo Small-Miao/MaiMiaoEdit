@@ -77,8 +77,9 @@ public partial class Studio
         protected override bool BlockPositionalInput => !Docked;
         protected override bool BlockNonPositionalInput => !Docked;
         protected override bool BlockScrollInput => !Docked;
+        public bool ScriptPane;
         bool InDrawer => owner.mouse.Y >= NoteTracks.Bottom && owner.mouse.Y < owner.H - 50 &&
-                         (owner.mouse.X < 240 || owner.mouse.X >= owner.W - 360);
+                         (ScriptPane ? owner.mouse.X < owner.scriptWidth : owner.mouse.X < 240 || owner.mouse.X >= owner.W - 360);
 
         public EditorDialog(Studio studio, string? heading, int width, int height, IconUsage? symbol = null)
         {
@@ -236,6 +237,7 @@ public partial class Studio
 
     EditorDialog Popup(string? title, int width, int height, IconUsage? symbol = null)
     {
+        scriptFlush?.Invoke();
         drag = "";
         fastMetronome = false;
         GetContainingFocusManager()?.ChangeFocus(null);
@@ -343,6 +345,7 @@ public partial class Studio
     bool exitConfirmed, exitPrompt;
     protected override bool OnExiting()
     {
+        scriptFlush?.Invoke();
 #if !ANDROID
         if (InRoom && !smoke && !exitConfirmed)
         {
@@ -408,6 +411,7 @@ public partial class Studio
     }
     void Switch(int id)
     {
+        scriptFlush?.Invoke();
         if (doc.Get("inote_" + id) == "")
         {
             ApplySource(Document.Set(doc.Text, "inote_" + id, "\n(120){4},,,,E"), id);

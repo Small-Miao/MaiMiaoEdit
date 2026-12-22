@@ -14,8 +14,84 @@ public partial class Studio
     void ShowEditor() => ShowEditorAt((page == 3 ? designSelection.FirstOrDefault()?.Position : focus?.Position)
         ?? EditMap.Notes.LastOrDefault(n => n.Time <= Time)?.Position
         ?? (EditStream > 0 ? chart.Alpha!.Streams[EditStream - 1].Position : 0));
-    void ShowEditorAt(int position)
+    EditorDialog? simaiPane;
+    Document? scriptDoc;
+    int scriptLevel;
+    string scriptSnapshot = "";
+    int scriptCaret;
+    bool scriptRoom;
+    string? scriptDraft;
+    Action? scriptFlush;
+
+    void SyncSimaiPage()
     {
+        bool visible = page == simaiPage && !full && welcome == null;
+        if (modal) return;
+        // 协作时其他难度的提交也会更换 Document，不能因此关闭本地正文草稿。
+        bool same = scriptLevel == doc.Level && scriptRoom == InRoom &&
+            (scriptDoc == doc && scriptSnapshot == doc.Text || InRoom && scriptDoc?.Get(doc.Key) == body);
+        if (simaiPane != null && (!visible || !same || simaiPane.Card.Width != scriptWidth || simaiPane.Card.Height != workHeight))
+            simaiPane.Close();
+        if (!visible)
+        {
+            if (!same)
+            {
+                scriptDoc = null;
+                scriptDraft = null;
+                scriptSnapshot = "";
+            }
+            return;
+        }
+        if (simaiPane != null)
+        {
+            simaiPane.RefreshPanel?.Invoke();
+            return;
+        }
+        if (!same)
+        {
+            scriptCaret = chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0;
+            scriptDraft = null;
+        }
+        scriptDoc = doc;
+        scriptLevel = doc.Level;
+        scriptSnapshot = doc.Text;
+        scriptRoom = InRoom;
+        try { ShowEditorAt(scriptCaret, true); }
+        catch (InvalidOperationException error) when (InRoom)
+        {
+            page = lastVmPage;
+            Msg(error.Message);
+        }
+    }
+
+    EditorDialog OpenScriptPane()
+    {
+        var pane = new EditorDialog(this, null, scriptWidth, workHeight)
+            { Docked = true, ScriptPane = true, Depth = -4 };
+        pane.Dim.Alpha = 0;
+        pane.Drawers = opening => pane.Alpha = opening ? 1 : 0;
+        var card = pane.Card;
+        card.Anchor = card.Origin = Anchor.TopLeft;
+        card.Position = new(0, NoteTracks.Bottom);
+        card.CornerRadius = 0;
+        card.Add(Block(0, 0, scriptWidth, workHeight, panel));
+        card.Add(Block(0, 0, scriptWidth, 61, "2C3935"));
+        card.Add(Block(scriptWidth - 2, 0, 2, workHeight, "435A51"));
+        card.ChangeChildDepth(pane.Status, -1);
+        pane.Caption("Simai", 21, 30, 24, cyan, true);
+        pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = scriptWidth - 505;
+        stage.Add(pane);
+        pane.Show();
+        return simaiPane = pane;
+    }
+
+    void ShowEditorAt(int position, bool side = false)
+    {
+        if (!side && InRoom && simaiPane != null)
+        {
+            simaiPane.Focus(simaiPane.InitialFocus);
+            return;
+        }
         var editing = InRoom ? new Document(doc.Text) { Level = doc.Level } : doc;
         Chart? draftChart = null;
         Chart Displayed() => draftChart ?? chart;
@@ -23,7 +99,7 @@ public partial class Studio
 #if !ANDROID
         if (InRoom) Reserve(null);
 #endif
-        var d = Popup($"Simai    /    {levels[doc.Level]}    {level}", 1160, 864);
+        var d = side ? OpenScriptPane() : Popup($"Simai    /    {levels[doc.Level]}    {level}", 1160, 864);
         var newline = doc.Text.Contains("\r\n") ? "\r\n" : "\n";
         // 文档的换行符可能是 CRLF，文本控件和语法器统一使用 LF 坐标。
         static int Offset(string source, int index)
@@ -31,15 +107,21 @@ public partial class Studio
             var prefix = source.AsSpan(0, Math.Clamp(index, 0, source.Length));
             return prefix.Length - prefix.Count('\r');
         }
-        var buffer = new SimaiBuffer(body, Offset(body, position));
-        var view = new CodeView(buffer, d) { Position = new(30, 159) };
+        string initial = side && scriptDraft != null ? scriptDraft.ReplaceLineEndings(newline) : body;
+        var buffer = new SimaiBuffer(initial, Offset(initial, position));
+        string accepted = buffer.Text;
+        bool rejectedField = false;
+        int x = side ? 16 : 30;
+        var view = new CodeView(buffer, d, side ? scriptWidth - 32 : 1100, side ? workHeight - 216 : 572)
+        { Position = new(x, side ? 129 : 159) };
         d.Card.Add(view);
         d.InitialFocus = view;
-        var summary = d.Caption("", 30, 812, 17, muted);
-        summary.MaxWidth = 650;
+        var summary = d.Caption("", x, side ? workHeight - 25 : 812, side ? 15 : 17, muted);
+        summary.MaxWidth = side ? scriptWidth - 194 : 650;
         ((SpriteText)summary).Truncate = true;
-        d.Status.Y = 750;
-        d.Status.MaxWidth = 1090;
+        d.Status.X = x;
+        d.Status.Y = side ? workHeight - 63 : 750;
+        d.Status.MaxWidth = side ? scriptWidth - 175 : 1090;
         d.Status.Colour = Col(gold);
         int currentError = 0;
         List<Issue> errors = [];
@@ -66,7 +148,9 @@ public partial class Studio
             var err = pendingChanges || view.Suggesting || errors.Count == 0 ? null : errors[currentError];
             string state = pendingChanges ? "正在检查" : roomDraft ? "本地草稿" : doc.Dirty ? "未保存" : "已保存";
             summary.Text = $"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      {state}";
-            d.Status.Text = err == null ? "" : $"{currentError + 1} / {errors.Count}    {err.Message}";
+            d.Status.Text = err == null ? side ? "Ctrl + 空格 补全    ·    点击正文定位    ·    Ctrl + Enter 试听" : "" :
+                $"{currentError + 1} / {errors.Count}    {err.Message}" + (side ? "    ·    预览上一有效版本" : "");
+            if (rejectedField) d.Status.Text = "这里只能编辑当前难度正文，完整谱面请使用「打开项目」";
             view.Error = err?.Position ?? -1;
         }
 
@@ -85,24 +169,19 @@ public partial class Studio
         void Flush()
         {
             if (!pendingChanges) return;
+            if (side && !roomDraft && (editing.Text != scriptSnapshot || editing != doc || editing.Level != scriptLevel))
+            {
+                pendingChanges = false;
+                worker = null;
+                return;
+            }
             var (next, parsed) = checking == revision && worker != null ? worker.GetAwaiter().GetResult() : Snapshot()();
             worker = null;
             pendingChanges = false;
             editing.Change(next);
+            if (side && !roomDraft) scriptSnapshot = next;
             draftChart = parsed;
-            if (!roomDraft)
-            {
-                if (parsed.Errors.Count == 0)
-                    ReloadChart(parsed);
-                else
-                {
-                    // 语法暂时不完整时保留上一个可预览的圆盘，错误和原文照常更新。
-                    body = Body;
-                    chart.Errors.Clear();
-                    chart.Errors.AddRange(parsed.Errors);
-                    saveAt = Clock.CurrentTime + 1000;
-                }
-            }
+            if (!roomDraft) ApplyScriptSnapshot(parsed);
             IndexErrors(TextBody());
             Refresh();
         }
@@ -130,6 +209,13 @@ public partial class Studio
         }
         void Changed()
         {
+            rejectedField = side && Document.ContainsField(buffer.Text);
+            if (rejectedField)
+            {
+                buffer.Restore(accepted);
+                return;
+            }
+            accepted = buffer.Text;
             pendingChanges = true;
             int version = ++revision;
             if (buffer.Text.Length <= 32768) Flush();
@@ -139,10 +225,13 @@ public partial class Studio
         {
             Flush();
             editing.Undo(redo);
+            if (side && !roomDraft) scriptSnapshot = editing.Text;
             draftChart = editing.Read();
-            if (!roomDraft) ReloadChart(draftChart);
+            if (!roomDraft) ApplyScriptSnapshot(draftChart);
             string text = TextBody();
             buffer.Restore(text);
+            accepted = buffer.Text;
+            rejectedField = false;
             IndexErrors(text);
             view.Reveal();
         }
@@ -172,6 +261,7 @@ public partial class Studio
                 if (roomClient?.HasLease(reservation) != true) throw new InvalidOperationException("尚未获得难度独占，请等待或复制草稿");
                 var value = buffer.Text.TrimEnd().ReplaceLineEndings(newline);
                 if (value != body) SendRoom(MaiEditor.Collaboration.EditKind.Level, text: value, draft: value);
+                if (side) page = lastVmPage;
                 d.Close();
                 return;
             }
@@ -183,7 +273,7 @@ public partial class Studio
                 d.Focus(view);
             }
             else
-                dialogs.Peek().Closed = Refresh;
+                dialogs.Peek().Closed += Refresh;
         }
         view.Changed = Changed;
         view.Status = Refresh;
@@ -239,22 +329,54 @@ public partial class Studio
                 d.Status.Text = count == 0 ? "未找到匹配项" : $"已替换 {count} 处";
             d.Focus(view);
         }
-        query = d.Field("", 30, 93, 280, Find, "查找    Ctrl + F");
-        replacement = d.Field("", 322, 93, 280, Find, "替换为");
-        d.Button("查找下一个", 614, 93, 147, 44, Find);
-        d.Button("全部替换", 773, 93, 131, 44, Replace);
-        d.Button("撤销", 916, 93, 100, 44, () => { UndoText(false); d.Focus(view); });
-        d.Button("重做", 1028, 93, 102, 44, () => { UndoText(true); d.Focus(view); });
-        d.Button(InRoom ? "提交   Ctrl S" : "保存   Ctrl S", 826, 790, 145, 46, () => SaveText(false), InRoom);
-        d.Button(InRoom ? "取消" : "完成", 984, 790, 146, 46, d.Close, !InRoom);
-        var caption = d.Caption(InRoom ? "正在申请难度独占" : "Alpha 补全    Ctrl + 空格      ·      定位错误    F8", 770, 36, 16);
+        if (side)
+        {
+            int fieldWidth = (scriptWidth - 298) / 2;
+            query = d.Field("", x, 73, fieldWidth, Find, "查找    Ctrl + F");
+            replacement = d.Field("", x + fieldWidth + 8, 73, fieldWidth, Find, "替换为");
+            query.Cancel = replacement.Cancel = () => d.Focus(view);
+            d.Button("查找下一个", scriptWidth - 262, 73, 119, 44, Find);
+            d.Button("全部替换", scriptWidth - 135, 73, 119, 44, Replace);
+            d.Button("撤销", scriptWidth - 377, 12, 74, 37, () => { UndoText(false); d.Focus(view); });
+            d.Button("重做", scriptWidth - 295, 12, 74, 37, () => { UndoText(true); d.Focus(view); });
+            d.Button("定位错误", scriptWidth - 213, 12, 99, 37, () => LocateError(false));
+            d.Button(InRoom ? "提交" : "保存", scriptWidth - 106, 12, 90, 37, () => SaveText(false), true);
+            d.Button("从光标试听", scriptWidth - 154, workHeight - 55, 138, 40, PlayHere);
+            scriptFlush = Flush;
+            d.Closed += () =>
+            {
+                scriptCaret = buffer.Caret + (newline.Length - 1) * buffer.Row;
+                scriptDraft = buffer.Text;
+                scriptFlush = null;
+                simaiPane = null;
+            };
+        }
+        else
+        {
+            query = d.Field("", 30, 93, 280, Find, "查找    Ctrl + F");
+            replacement = d.Field("", 322, 93, 280, Find, "替换为");
+            d.Button("查找下一个", 614, 93, 147, 44, Find);
+            d.Button("全部替换", 773, 93, 131, 44, Replace);
+            d.Button("撤销", 916, 93, 100, 44, () => { UndoText(false); d.Focus(view); });
+            d.Button("重做", 1028, 93, 102, 44, () => { UndoText(true); d.Focus(view); });
+            d.Button(InRoom ? "提交   Ctrl S" : "保存   Ctrl S", 826, 790, 145, 46, () => SaveText(false), InRoom);
+            d.Button(InRoom ? "取消" : "完成", 984, 790, 146, 46, d.Close, !InRoom);
+        }
+        void PlayHere()
+        {
+            if (Playing) { Toggle(); return; }
+            view.Locate();
+            if (Displayed().Errors.Count == 0) Toggle();
+            else LocateError(false);
+        }
+        var caption = side ? summary : d.Caption(InRoom ? "正在申请难度独占" : "Alpha 补全    Ctrl + 空格      ·      定位错误    F8", 770, 36, 16);
 #if !ANDROID
         if (InRoom)
         {
-            d.Button("复制草稿", 665, 790, 145, 46, () => { roomClipboard.SetText(buffer.Text); d.Status.Text = "草稿已复制"; });
+            if (!side) d.Button("复制草稿", 665, 790, 145, 46, () => { roomClipboard.SetText(buffer.Text); d.Status.Text = "草稿已复制"; });
             d.RefreshPanel = () => caption.Text = roomClient?.HasLease(reservation) == true
                 ? "已独占本难度    ·    提交后同步" : "未取得独占    ·    仅本地草稿";
-            d.Closed = () =>
+            d.Closed += () =>
             {
                 if (reservation != default && (pendingChanges || editing.Dirty)) backupDraft = buffer.Text;
                 ReleaseReservation();
@@ -264,6 +386,11 @@ public partial class Studio
         if (!roomDraft) d.Closed += Flush;
         d.Shortcut = e =>
         {
+            if (side && e.ControlPressed && e.Key is Key.Enter or Key.KeypadEnter)
+            {
+                PlayHere();
+                return;
+            }
             if (e.Key == Key.F8)
             {
                 LocateError(e.ShiftPressed);
@@ -287,6 +414,11 @@ public partial class Studio
                     break;
             }
         };
+        if (side)
+        {
+            if (roomDraft && initial.TrimEnd() != body) Changed();
+            if (settings == null) d.Focus(view);
+        }
         view.Reveal();
     }
 
@@ -303,7 +435,8 @@ public partial class Studio
 
     sealed partial class CodeView : Container
     {
-        const int rows = 20, columns = 98, cell = 10, height = 28, margin = 70;
+        const int cell = 10, height = 28, margin = 70;
+        readonly int rows, columns;
         static readonly TextInputProperties inputProperties = new(TextInputType.Text, true, false);
         readonly EditorDialog dialog;
         readonly SimaiBuffer buffer;
@@ -315,11 +448,13 @@ public partial class Studio
         public int Error = -1;
         public Action Changed = null!, Status = null!, Locate = null!;
         public override bool AcceptsFocus => true;
-        public CodeView(SimaiBuffer text, EditorDialog owner)
+        public CodeView(SimaiBuffer text, EditorDialog owner, int width = 1100, int available = 572)
         {
             buffer = text;
             dialog = owner;
-            Size = new(1100, rows * height + 12);
+            rows = Math.Max(4, (available - 12) / height);
+            columns = width == 1100 ? 98 : Math.Max(20, (width - margin - 20) / cell);
+            Size = new(width, rows * height + 12);
             Masking = true;
             CornerRadius = 7;
             Children = [
@@ -396,7 +531,7 @@ public partial class Studio
                 string line = buffer.Lines[row];
                 int offset = buffer.Offsets[row], start = offset + left;
                 if (row == buffer.Row)
-                    Rect(0, y, 1090, height, cyan, .075f);
+                    Rect(0, y, Width - 10, height, cyan, .075f);
                 TextRun((row + 1).ToString(), 48, y, row == buffer.Row ? cyan : muted, true);
                 if (left > line.Length)
                     continue;
@@ -424,7 +559,7 @@ public partial class Studio
             if (buffer.Lines.Length > rows)
             {
                 float thumb = Math.Max(20, bar * rows / buffer.Lines.Length);
-                Rect(1090, 6 + (bar - thumb) * top / (buffer.Lines.Length - rows), 5, thumb, muted, .65f);
+                Rect(Width - 10, 6 + (bar - thumb) * top / (buffer.Lines.Length - rows), 5, thumb, muted, .65f);
             }
             caret.Position = new(margin + (buffer.Column - left) * cell, 8 + (buffer.Row - top) * height);
             if (Suggesting) DrawOptions();
@@ -485,8 +620,17 @@ public partial class Studio
         {
             if (input.ImeActive)
                 return true;
+            if (dialog.ScriptPane && (e.Key is Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F5 or Key.F6 or Key.F10 or Key.F11 ||
+                e.ControlPressed && e.Key == Key.T))
+                return false;
             dialog.Run(() =>
             {
+                if (dialog.ScriptPane && e.ControlPressed && e.Key is Key.Enter or Key.KeypadEnter)
+                {
+                    HideOptions();
+                    if (!e.Repeat) dialog.Shortcut?.Invoke(e);
+                    return;
+                }
                 if (SuggestionKey(e)) return;
                 if (e.Key == Key.F8)
                 {
@@ -495,7 +639,8 @@ public partial class Studio
                 }
                 if (e.Key == Key.Escape)
                 {
-                    dialog.Close();
+                    if (dialog.ScriptPane) GetContainingFocusManager()?.ChangeFocus(null);
+                    else dialog.Close();
                     return;
                 }
                 if (e.ControlPressed)

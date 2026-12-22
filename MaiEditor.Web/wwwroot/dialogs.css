@@ -127,7 +127,7 @@
 /* 与桌面弹窗、设置抽屉、选中标记的进出节奏一致。关闭即释放焦点，淡出的卡片不拦截输入。 */
 .sheet { --out-quint: cubic-bezier(.23, 1, .32, 1); }
 .sheet[open] { opacity: 1; }
-.sheet:not([open]) { opacity: 0; pointer-events: none; }
+.sheet:not([open], .simai-pane) { opacity: 0; pointer-events: none; }
 .prefs nav { position: relative; }
 .prefs nav .active { box-shadow: none; }
 .prefs .stripe { position: absolute; left: 2px; top: 0; width: 4px; border-radius: 2px; background: var(--accent); pointer-events: none; }
@@ -163,3 +163,19 @@
     .prefs .switch::after { transition: width 170ms var(--out-quint), background-color 170ms var(--out-quint); }
 }
 @media (prefers-reduced-motion: reduce) { .sheet button { transition: none; } }
+.sheet.simai-pane {
+    box-sizing: border-box; opacity: 1; pointer-events: auto;
+    position: absolute; left: 0; top: 0; margin: 0; transform-origin: top left; zoom: 1;
+    display: flex; flex-direction: column; border-radius: 0; border-right: 2px solid #435a51;
+}
+.sheet.simai-pane[hidden] { display: none; }
+.simai-pane header { height: 61px; padding: 0 18px; }
+.simai-pane header strong { color: var(--accent); }
+.simai-pane section { flex: 1; min-height: 0; padding: 0 16px; display: flex; flex-direction: column; }
+.simai-pane .find { height: 68px; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 106px 90px 60px 60px; gap: 8px; }
+.simai-pane .find input { min-width: 0; width: 100%; }
+.simai-pane button { min-height: 38px; padding: 0 10px; white-space: nowrap; }
+.simai-pane .source { flex: 1; min-height: 0; }
+.simai-pane footer { min-height: 84px; height: 84px; margin: 0; padding: 0 16px; gap: 8px; }
+.simai-pane footer button { min-width: 0; }
+.simai-pane footer span { max-height: 72px; overflow: auto; }

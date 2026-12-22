@@ -145,7 +145,11 @@ public partial class Studio : BrowserInput
         }
         if (app.modal)
         {
-            if (key == Key.Escape) app.dialogs.Peek().Close();
+            if (key == Key.Escape)
+            {
+                var d = app.dialogs.Peek();
+                (d.Back ?? d.Close)();
+            }
             if (key is Key.Enter or Key.KeypadEnter) app.dialogs.Peek().Submit();
             return true;
         }

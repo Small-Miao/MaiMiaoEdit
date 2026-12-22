@@ -25,6 +25,15 @@ if (args.FirstOrDefault() == "--room-load")
     await RoomLoad.Run(args.Length > 1 ? int.Parse(args[1]) : 1800);
     return;
 }
+if (args.Length == 0 || args[0] == "--updates")
+{
+    await UpdateTests.Run(Check);
+    if (args.Length > 0)
+    {
+        Console.WriteLine($"更新器测试通过 {passed} 项断言");
+        return;
+    }
+}
 AlphaTests.Run(Check);
 if (args.Contains("--alpha"))
 {

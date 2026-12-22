@@ -28,6 +28,7 @@ public partial class Studio
     readonly OsuSpriteText bpmLabel = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col("FFD966"), Origin = Anchor.TopRight, Position = new(135, 879) };
     readonly OsuSpriteText percent = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col("8C66FF"), Position = new(15, 879) };
     EditorMenuBar mainMenu = null!;
+    QuietAction modeVm = null!, modeSimai = null!;
     readonly Dictionary<MenuItem, (string Name, Cmd Id)> menuKeys = [];
     void RefreshMenuKeys()
     {
@@ -53,10 +54,10 @@ public partial class Studio
             MaxHeight = 600,
             Items = [
             new MenuItem(T("文件","File","ファイル")){Items=[
-                Item("返回起始页",ReturnHome),Bound("打开谱面",Cmd.Open),Bound("保存",Cmd.Save),
+                Item("返回起始页",ReturnHome),Item("编辑模式向导", () => ModeWizard()),Bound("打开谱面",Cmd.Open),Bound("保存",Cmd.Save),
                 Bound(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为",Cmd.SaveAs),
 #if !ANDROID
-                Bound("导出谱面包",Cmd.ExportPackage),
+                Bound("导出谱面包",Cmd.ExportPackage),Item("检查更新", OpenUpdates),
 #endif
             ]},
             new MenuItem(T("编辑","Edit","編集")){Items=[
@@ -78,6 +79,10 @@ public partial class Studio
         tabs.X = -10;
         top.Add(mainMenu);
         top.Add(tabs);
+        top.Add(modeVm = new QuietAction("VM 可视化", 0, 3, 95, 34, () => Safe(() => ChooseEditorMode(false)),
+            colour: cyan, centred: true) { Depth = -1 });
+        top.Add(modeSimai = new QuietAction("Simai", 0, 3, 72, 34, () => Safe(() => ChooseEditorMode(true)),
+            colour: cyan, centred: true) { Depth = -1 });
 #if !ANDROID
         stage.Add(chatLauncher = new QuietAction("聊天", 0, 0, chatWidth, 50, () => Safe(ToggleChat),
             FontAwesome.Solid.Comments, roomPink, 17) { Alpha = 0, Depth = -8 });
@@ -97,6 +102,10 @@ public partial class Studio
         chrome[3].Position = new(W - 120, H - 50);
         clockLabel.Y = H - 46;
         percent.Y = bpmLabel.Y = H - 21;
+        modeVm.X = W - 590;
+        modeSimai.X = W - 494;
+        modeVm.Active = page != simaiPage;
+        modeSimai.Active = page == simaiPage;
         waveClip.X = trackGutter;
         waveClip.Width = trackWidth;
     }
@@ -110,7 +119,7 @@ public partial class Studio
         if (full)
             return;
         if (session == null)
-            Label(title + (DocumentDirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level + StreamSuffix, W / 2f, 20, 15, muted, false, true, 421);
+            Label(title + (DocumentDirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level + StreamSuffix, (W - 122) / 2f, 20, 15, muted, false, true, Math.Max(100, W - 1100));
         else
         {
             Box(0, 0, W, 40, "30423B");

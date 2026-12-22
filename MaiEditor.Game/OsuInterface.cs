@@ -179,7 +179,7 @@ public partial class Studio
         labelCount = buttonCount = panelCount = switchIndex = 0;
         foreach (var bar in panelSliders.Values) bar.Alpha = 0;
         CaretBeat = Math.Max(300, chart.At(Time).Beat);
-        tabs.Alpha = full ? 0 : 1;
+        tabs.Alpha = full || page == simaiPage ? 0 : 1;
 #if !ANDROID
         if (Reviewing) tabs.Current.Value = EditorScreenMode.Review;
         else

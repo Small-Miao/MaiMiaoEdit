@@ -135,9 +135,9 @@ export async function mediaTests({ evaluate, waitFor, screenshot }) {
         await waitFor('!!document.querySelector(".browser[open]")');
         await evaluate('window.showOpenFilePicker=async()=>[{kind:"file",name:"extra.wav",' +
             'getFile:async()=>new File([' + (valid ? 'files[1]' : '"broken"') + '],"extra.wav",{type:"audio/wav"})}];' +
-            'document.querySelector(".browser nav button").click()');
-        await waitFor('document.querySelector(".browser article")?.innerText.includes("extra.wav")');
-        await evaluate('document.querySelector(".browser footer .primary").click()');
+            'document.querySelector(".browser[open] nav button").click()');
+        await waitFor('document.querySelector(".browser[open] article")?.innerText.includes("extra.wav")');
+        await evaluate('document.querySelector(".browser[open] footer .primary").click()');
         await waitFor('!projects.busy');
     }
     await chooseAudio(false);

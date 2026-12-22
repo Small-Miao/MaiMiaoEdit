@@ -12,7 +12,7 @@ import { controls } from './controls.js';
 import { Projects, snapshot } from './projects.js';
 import { settings } from './settings.js';
 import { openText } from './simai.js';
-import { shortcuts, credits, changelog } from './dialogs.js';
+import { shortcuts, credits, changelog, node } from './dialogs.js';
 
 const canvas = document.querySelector('#studio');
 const app = document.querySelector('#app');
@@ -79,8 +79,40 @@ async function action(name, value) {
     } else await projects.handle(name, value);
     refresh();
 }
+let scriptPane, destroyScript, scriptFocus;
+function layoutScript() {
+    if (!scriptPane || scriptPane.hidden) return;
+    const x = canvas.clientWidth * scene.zoom / scene.w, y = canvas.clientHeight * scene.zoom / scene.h;
+    scriptPane.style.width = Math.floor(scene.w / 2) + 'px';
+    scriptPane.style.height = (scene.h - 250) + 'px';
+    scriptPane.style.transform = 'translate(' + scene.x + 'px,' + (scene.y + y * 200) + 'px) scale(' + x + ',' + y + ')';
+}
+function openScript(value) {
+    destroyScript?.();
+    scriptPane = destroyScript = scriptFocus = undefined;
+    if (!value) return;
+    const request = JSON.parse(value);
+    const dialog = scriptPane = node('aside', '', 'sheet code simai-pane');
+    const head = node('header'), info = node('span'), status = node('span'), body = node('section'), foot = node('footer');
+    head.append(node('strong', 'Simai    /    ' + request.data.difficulty), info);
+    status.role = 'status';
+    foot.append(status);
+    dialog.append(head, body, foot);
+    app.append(dialog);
+    layoutScript();
+    destroyScript = openText(request, { pane: { body, dialog, info, status, foot }, refresh, unlock: () => audio.unlock() });
+}
 function signal(name, value) {
-    if (name === 'playing') audio.update(value === '1');
+    if (name === 'script-pane') queueMicrotask(() => openScript(value));
+    else if (name === 'script-hide') queueMicrotask(() => {
+        if (!scriptPane) return;
+        if (value === '1') scriptFocus = scriptPane.contains(document.activeElement) ? document.activeElement : null;
+        scriptPane.hidden = value === '1';
+        layoutScript();
+        if (!scriptPane.hidden) scriptFocus?.focus({ preventScroll: true });
+    });
+    else if (name === 'script-saved') queueMicrotask(() => scriptPane?.dispatchEvent(new Event('saved')));
+    else if (name === 'playing') audio.update(value === '1');
     else if (name === 'seek') audio.update(audio.running, Number(value));
     else if (name === 'rate') audio.update(audio.running, audio.time, Number(value));
     else if (name === 'noise-init') queueMicrotask(() => { prepareNoise(studio); refresh(); });
@@ -132,6 +164,7 @@ function draw() {
     audio.tick();
     scene.redraw = false;
     studio.Frame(performance.now(), canvas.clientWidth, canvas.clientHeight, audio.time, audio.running);
+    layoutScript();
     if (start && monitor.mode) monitor.sample(performance.now() - start, paintTime);
 }
 function refresh() { scene.redraw = true; }

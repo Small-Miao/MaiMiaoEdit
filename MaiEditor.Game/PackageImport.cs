@@ -21,6 +21,7 @@ public partial class Studio
         }
         if (isDisposing)
         {
+            updateCancellation?.Cancel();
             ReleaseAlphaAudio();
             ClearAlphaImages();
             comboNumber.Glyphs?.Dispose();

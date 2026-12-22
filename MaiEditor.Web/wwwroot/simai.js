@@ -5,7 +5,8 @@ const palette = ['ffffff','739c91','83d7ff','66ffcc','ffd966','8ce8d6','ff9ac8',
     'c4a1ff','ffd966','66ffcc','c4a1ff','ff9ac8','ffd966','83ceff','caeedc','ffce96','ff6888'];
 
 export function openText({ id, data }, hooks) {
-    const { body, dialog, info, status, foot } = panel('Simai    /    ' + data.difficulty, 'code');
+    const docked = !!hooks.pane;
+    const { body, dialog, info, status, foot } = hooks.pane ?? panel('Simai    /    ' + data.difficulty, 'code');
     const input = node('textarea'), lines = node('pre'), ink = node('pre'), bar = node('div', '', 'find');
     const search = field('查找　Ctrl + F'), replace = field('替换为'), content = node('div', '', 'source');
     const suggestions = node('div', '', 'suggestions');
@@ -39,7 +40,7 @@ export function openText({ id, data }, hooks) {
         const [line, col] = location();
         status.textContent = '行 ' + (line+1) + '　列 ' + (col+1) + '　　 /　　 ' +
             (!report ? '检查中…' : report.errors.length ? report.errors[0].message : report.count + ' 物件') +
-            (input.value !== initial ? '　　 ·　 已修改' : '');
+            (docked ? (studio.HasChanges() ? '　　 ·　 未保存' : '　　 ·　 已保存') : input.value !== initial ? '　　 ·　 已修改' : '');
         status.classList.toggle('error', !!report?.errors.length);
         const step = parseFloat(getComputedStyle(input).lineHeight);
         const from = Math.max(0, Math.floor(input.scrollTop/step)-1);
@@ -71,7 +72,18 @@ export function openText({ id, data }, hooks) {
         lines.style.transform = 'translateY(' + top + 'px)';
     }
     function changed(record = true) {
-        if (record && input.value !== current) {
+        let result = null;
+        if (docked && record) {
+            result = JSON.parse(studio.ScriptChanged(id, input.value));
+            if (!result) {
+                const at = Math.max(0, input.selectionStart + current.length - input.value.length);
+                input.value = current;
+                report = { errors: [{ message: '这里只能编辑当前难度正文，完整谱面请使用「打开项目」', offset: at }] };
+                move(at);
+                return;
+            }
+        }
+        if (!docked && record && input.value !== current) {
             undo.push({ text: current, at: input.selectionStart + current.length - input.value.length });
             if (undo.length > 150) undo.shift();
             redo = [];
@@ -83,7 +95,10 @@ export function openText({ id, data }, hooks) {
         if (record) hooks.recover?.(current === initial ? null : current, data);
         report = null;
         clearTimeout(timer);
-        timer = setTimeout(parse, 180);
+        if (docked) {
+            report = result;
+            hooks.refresh();
+        } else timer = setTimeout(parse, 180);
         update();
     }
     function move(start, end = start) {
@@ -93,6 +108,21 @@ export function openText({ id, data }, hooks) {
         update();
     }
     function history(forward = false) {
+        if (docked) {
+            const next = studio.ScriptHistory(id, forward).replaceAll('\r\n', '\n');
+            if (next === current) return;
+            // 使用整份文档的撤销栈，光标跟随发生变化的正文。
+            let first = 0, suffix = 0;
+            while (first < next.length && current[first] === next[first]) first++;
+            while (suffix < Math.min(current.length, next.length) - first && current.at(-1-suffix) === next.at(-1-suffix)) suffix++;
+            input.value = next;
+            options = null;
+            showChoices();
+            changed(false);
+            parse();
+            move(next.length - suffix);
+            return;
+        }
         const entry = (forward ? redo : undo).pop();
         if (!entry) return;
         (forward ? undo : redo).push({ text: input.value, at: input.selectionStart });
@@ -115,9 +145,11 @@ export function openText({ id, data }, hooks) {
         changed();
         move(at);
     }
-    function locateError() {
+    function locateError(previous = false) {
         parse();
-        const err = report.errors.find(e => e.offset > input.selectionStart) || report.errors[0];
+        const err = previous === true
+            ? report.errors.findLast(e => e.offset < input.selectionStart) || report.errors.at(-1)
+            : report.errors.find(e => e.offset > input.selectionStart) || report.errors[0];
         if (err) move(err.offset, err.offset+1);
     }
     function suggest(manual) {
@@ -145,7 +177,19 @@ export function openText({ id, data }, hooks) {
         changed();
         input.focus();
     }
+    function command(code, flags = 0) {
+        studio.Keyboard(code, flags, true, false);
+        studio.Keyboard(code, flags, false, false);
+        hooks.refresh?.();
+    }
+    function locate(play) {
+        if (play) hooks.unlock();
+        studio.ScriptLocate(id, input.selectionStart, play);
+        if (play && report?.errors.length) locateError();
+        hooks.refresh();
+    }
     async function finish(save) {
+        if (docked) { command('S', 1); return; }
         if (busy) return;
         parse();
         if (report.errors.length) { locateError(); return; }
@@ -173,14 +217,28 @@ export function openText({ id, data }, hooks) {
         if (!e.isComposing) suggest(false);
     };
     input.onscroll = input.onselect = input.onkeyup = update;
+    if (docked) {
+        input.onclick = () => locate(false);
+        dialog.addEventListener('saved', update);
+    }
     input.onpointerdown = () => { options = null; showChoices(); };
     search.onkeydown = e => { if (e.key === 'Enter') find(); };
     dialog.addEventListener('keydown', e => {
         if (e.isComposing) return;
         const ctrl = e.ctrlKey || e.metaKey;
-        if (ctrl && e.code === 'KeyS') finish(true);
+        if (docked && /^F([1-6]|10|11)$/.test(e.code)) {
+            if (e.code === 'F5') hooks.unlock();
+            if (!e.repeat) command(e.code);
+        }
+        else if (docked && ctrl && e.code === 'Enter') { if (!e.repeat) locate(true); }
+        else if (docked && ctrl && e.code === 'KeyT') command(e.code.slice(3), 1);
+        else if (docked && e.code === 'Escape') {
+            if (options) { options = null; showChoices(); }
+            else e.target.blur();
+        }
+        else if (ctrl && e.code === 'KeyS') finish(true);
         else if (ctrl && e.code === 'KeyF') search.focus();
-        else if (e.code === 'F8') locateError();
+        else if (e.code === 'F8') locateError(e.shiftKey);
         else if (e.target !== input) return;
         else if (ctrl && e.code === 'Space') suggest(true);
         else if (ctrl && ['KeyZ','KeyY'].includes(e.code)) history(e.shiftKey || e.code === 'KeyY');
@@ -190,16 +248,23 @@ export function openText({ id, data }, hooks) {
         } else if (options && ['Tab','Enter'].includes(e.key)) applyChoice(choice);
         else return;
         e.preventDefault();
+        if (docked) e.stopPropagation();
     });
     bar.append(search, replace, button('查找下一个', find), button('全部替换', replaceAll),
         button('撤销', () => history()), button('重做', () => history(true)));
     content.append(ink, lines, input, suggestions);
     body.append(bar, content);
-    foot.append(button('保存　Ctrl S', () => finish(true)), button('完成', () => finish(false), 'primary'));
+    if (docked) foot.append(button('定位错误', locateError), button('从光标试听', () => locate(true)),
+        button('保存', () => finish(true), 'primary'));
+    else {
+        foot.append(button('保存　Ctrl S', () => finish(true)));
+        foot.append(button('完成', () => finish(false), 'primary'));
+    }
     changed(false);
     move(data.body.slice(0,data.offset).replaceAll('\r\n','\n').length);
     parse();
-    const observer = new ResizeObserver(() => { if (dialog.open) update(); });
+    const observer = new ResizeObserver(() => { if (docked || dialog.open) update(); });
     observer.observe(content);
     dialog.addEventListener('close', () => observer.disconnect(), { once: true });
+    return () => { observer.disconnect(); clearTimeout(timer); dialog.remove(); };
 }

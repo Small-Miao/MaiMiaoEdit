@@ -14,7 +14,7 @@ public partial class Studio
 #if !ANDROID
         !Reviewing &&
 #endif
-        (full || page == 3);
+        (full || page is 3 or simaiPage);
 #if !WEB
     readonly Container comboLayer = new() { Alpha = 0, Size = Vector2.One };
     readonly ComboOutline captionEdge = new(), numberEdge = new();

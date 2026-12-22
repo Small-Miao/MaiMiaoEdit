@@ -15,6 +15,8 @@ public sealed class Document
     static readonly Regex fields = new(@"(?m)^[ \t]*&(?<key>[\w-]+)[ \t]*=");
     string text = "";
     Dictionary<string, Range>? ranges;
+    // 独立文本模式只写当前难度，完整 maidata 从打开项目入口导入。
+    public static bool ContainsField(string body) => body.Contains('&') && fields.IsMatch(body);
     public string Text
     {
         get => text;

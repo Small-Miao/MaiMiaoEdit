@@ -10,6 +10,9 @@ namespace MaiEditor;
 
 public class Settings
 {
+    // 0 表示尚未完成首次引导，1 为可视化，2 为 Simai 分屏。
+    public int EditorMode { get; set; }
+    public bool AutoUpdate { get; set; } = true;
     public float Wave { get; set; } = .25f;
     public float Dim { get; set; } = .25f;
     public float Sfx { get; set; } = .65f;
@@ -200,6 +203,11 @@ public partial class Studio
         InitialisePointer();
         dropWindow = Window;
         dropWindow.DragDrop += QueueFileDrop;
+        if (smoke && args.Contains("--mode-audit"))
+        {
+            ModeSmoke();
+            return;
+        }
         if (smoke && args.Contains("--noise-frames"))
         {
             NoiseFrames();
@@ -295,7 +303,11 @@ public partial class Studio
         else if (smoke)
             OpenExample();
         else
-            ShowHome(true, false);
+            ShowHome(cfg.EditorMode is 1 or 2, false);
+        if (!smoke && cfg.EditorMode is not (1 or 2)) ShowFirstRun();
+#if !ANDROID
+        else if (!smoke) StartAutoUpdate();
+#endif
         if (smoke)
         {
             if (args.Contains("--bpm-audit"))
@@ -327,6 +339,15 @@ public partial class Studio
         }
         else if (File.Exists(recovery))
             Msg("发现恢复副本，按 Ctrl + R 打开");
+#if !ANDROID
+        Updates.DesktopUpdate.ReportReady();
+#endif
+    }
+    void ShowFirstRun()
+    {
+        // 命令行打开谱面包时，导入确认可能先占用窗口。
+        if (modal) Scheduler.AddDelayed(ShowFirstRun, 150);
+        else if (cfg.EditorMode is not (1 or 2)) ModeWizard();
     }
     // 复现音符从右边界进入第六轨的现场，测试对象只存在于当前进程。
     void CheckTrackBoundary()
@@ -638,9 +659,9 @@ public partial class Studio
         chart = new();
         timingIndex = -1;
         Reload();
-        if (welcome != null)
+        if (welcome != null || cfg.EditorMode == 2)
         {
-            page = 1;
+            page = PreferredPage(1);
             compact = full = false;
             tool = 0;
         }
@@ -714,7 +735,7 @@ public partial class Studio
 
     void SyncBackground()
     {
-        bool visible = BackgroundEnabled && (full || page is 1 or 3 || alphaDesk != null) && (chart.Alpha != null || cfg.Dim < 1);
+        bool visible = BackgroundEnabled && ShowingDisc && (chart.Alpha != null || cfg.Dim < 1);
 #if !ANDROID
         if (Reviewing) visible = false;
 #endif
@@ -876,6 +897,7 @@ public partial class Studio
         if (welcome != null)
         {
             CloseDesign();
+            SyncSimaiPage();
             if (alphaAudioSource != null || incoming.Path != null || outgoing.Path != null) ClearMedia();
             if (saveAt > 0 && Clock.CurrentTime >= saveAt)
                 Safe(Store);
@@ -901,9 +923,9 @@ public partial class Studio
         UpdateWave();
         if (saveAt > 0 && Clock.CurrentTime >= saveAt)
             Safe(Store);
-        bool bare = full || page == 1 && compact;
-        backgroundArea.Position = new(bare ? 0 : 240, full ? 0 : NoteTracks.Bottom);
-        backgroundArea.Size = new(bare ? W : W - 600, full ? H : workHeight);
+        SyncSimaiPage();
+        backgroundArea.Position = new(DiscLeft, full ? 0 : NoteTracks.Bottom);
+        backgroundArea.Size = new(DiscWidth, full ? H : workHeight);
         SyncBackground();
         SyncAlpha();
         SyncMedia();
@@ -922,7 +944,7 @@ public partial class Studio
         else
 #endif
         {
-            if (full || page is 1 or 3 || alphaDesk != null) DrawDiscScene();
+            if (ShowingDisc) DrawDiscScene();
             if (PreviewIndicatorsVisible) DrawPreviewStats();
             if (!full) Panels();
         }
@@ -933,7 +955,7 @@ public partial class Studio
         UpdatePopup();
         if (!full && messageUntil > Clock.CurrentTime)
         {
-            float x = page is 1 or 3 && !compact ? centre.X : W / 2f;
+            float x = scriptWidth > 0 || page is 1 or 3 && !compact ? centre.X : W / 2f;
             float y = pending.Active ? NoteTracks.Bottom + 31 : H - 76;
             Box(x - 236, y - 18, 472, 36, ink, .96f, 8);
             Label(message, x, y, 15, gold, true, true, 452);

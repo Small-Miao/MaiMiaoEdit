@@ -102,6 +102,10 @@ public partial class Studio
             {
                 if (app.welcome == this && opening == null) app.Safe(app.ShowCredits);
             }, FontAwesome.Solid.Heart, muted, 17));
+            footer.Add(new QuietAction("检查更新", 1014, 15, 160, 44, () =>
+            {
+                if (app.welcome == this && !app.modal && opening == null) app.Safe(app.OpenUpdates);
+            }, FontAwesome.Solid.Download, cyan, 17));
 #endif
             RefreshKeys();
             if (!studio.smoke && File.Exists(recovery))

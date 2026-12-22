@@ -65,6 +65,7 @@ public partial class Studio
     {
         if (welcome != null)
             return;
+        scriptFlush?.Invoke();
         if (Playing)
             Toggle();
         StopSounds();
@@ -95,7 +96,7 @@ public partial class Studio
         pointScroll = 0;
         browsingPoints = false;
         full = compact = false;
-        page = targetPage;
+        page = PreferredPage(targetPage);
         tool = 0;
         Reload();
         Background(null);

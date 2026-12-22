@@ -51,7 +51,7 @@ public partial class Studio
         Menu(1, T("编辑", "Edit", "編集"), () => ShowPopup("编辑", [
             CommandOption(Cmd.Undo), CommandOption(Cmd.Redo), CommandOption(Cmd.Cut), CommandOption(Cmd.Copy),
             CommandOption(Cmd.Paste), CommandOption(Cmd.Duplicate), CommandOption(Cmd.All), CommandOption(Cmd.Text),
-            CommandOption(Cmd.Keys)
+            CommandOption(Cmd.Keys), new("编辑模式向导", () => ModeWizard())
         ], new(172, 40)));
         Menu(2, T("播放", "Play", "再生"), () => ShowPopup("播放", [
             CommandOption(Cmd.Play), CommandOption(Cmd.LoopStart), CommandOption(Cmd.LoopEnd),
@@ -72,6 +72,9 @@ public partial class Studio
             }
             ShowPopup(toy ? "Bilibili Toy" : "离线审阅", items, new(346, 40));
         });
+        Btn("VM 可视化", W - 590, 3, 95, () => ChooseEditorMode(false), page != simaiPage, 34, cyan, 15);
+        Btn("Simai", W - 494, 3, 72, () => ChooseEditorMode(true), page == simaiPage, 34, cyan, 15);
+        if (page == simaiPage) return;
         int[] order = [0, 1, 3, 2, 4, reviewPage];
         int[] widths = [55, 78, 62, 61, 59, 59];
         float left = W - widths.Sum() - 10;
