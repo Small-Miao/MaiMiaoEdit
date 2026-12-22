@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612221506_ui_optimization_plan](2026-12/202612221506_ui_optimization_plan/task.md) · 全界面实机截图诊断，制定统一色彩令牌与三阶段 UI 优化实施方案。
+
 - [202612212045_release_0_15_0](2026-12/202612212045_release_0_15_0/task.md) · 发布 v0.15.0，补充网页版入口、Slide Break 成套贴图、双声道波形及网页界面动画。
 
 - [202612211943_android_alpha](2026-12/202612211943_android_alpha/task.md) · 修复 Android 共享 Alpha 编辑器编译、素材选择及 APK 资源。

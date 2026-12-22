@@ -4,6 +4,7 @@
 - [Simai Alpha 编辑、预览与判定示例](Simai-Alpha.md)
 - [模块说明](modules/editor.md)
 - [架构和来源](arch.md)
+- [界面评审与优化方案](UI-优化方案.md)
 - [变更记录](../CHANGELOG.md)
 - [历史方案](../history/index.md)
 
