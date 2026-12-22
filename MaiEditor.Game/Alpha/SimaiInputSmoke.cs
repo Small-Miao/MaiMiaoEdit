@@ -1,4 +1,5 @@
 #if !ANDROID
+using osu.Framework.Testing.Input;
 using osuTK.Input;
 
 namespace MaiEditor;
@@ -8,8 +9,16 @@ public partial class Studio
     sealed partial class CodeView
     {
         public SimaiBuffer TestBuffer => buffer;
+        public bool TestCaretVisible => caret.Alpha > 0;
+        public Vector2 TestCell(int row, int column) => new(margin + (column - left) * cell, 6 + (row - top) * height + height / 2);
         public Vector2 TestOption(int row) => suggestions.ToSpaceOfOtherDrawable(new Vector2(42, 14 + itemHeight * row), dialog.Card);
         public void TestTyping(string value) => Type(value);
+        public void TestUseInput(ManualTextInputSource source)
+        {
+            // 仅在原输入源已经解绑时切换，让下次点击通过正式的焦点和输入事件路径。
+            if (HasFocus) throw new InvalidOperationException("请先让正文失焦");
+            input = source;
+        }
     }
 
     void SimaiInputSmoke(WindowChecks w)
@@ -32,6 +41,7 @@ public partial class Studio
 
         CodeView View() => (CodeView)dialogs.Peek().InitialFocus!;
         SimaiBuffer Buffer() => View().TestBuffer;
+        Vector2 Cell(int row, int column) => View().ToSpaceOfOtherDrawable(View().TestCell(row, column), stage);
         string original = "";
         w.Do(() =>
         {
@@ -42,7 +52,64 @@ public partial class Studio
         });
         w.Until("Ctrl+T 代码视图已取得焦点", () => modal && View().HasFocus);
         w.Shot("syntax");
-        w.Do(() => View().TestTyping("<AL"));
+        int comment = 0;
+        w.Do(() =>
+        {
+            comment = Array.FindIndex(Buffer().Lines, line => line.StartsWith("|| ", StringComparison.Ordinal));
+            w.Check(comment >= 0, "找到注释行");
+            w.Click(Cell(comment, 3));
+        });
+        w.Do(() =>
+        {
+            w.Check(View().HasFocus && View().TestCaretVisible && Buffer().Caret == Buffer().At(comment, 3),
+                "松开鼠标后正文保留焦点，光标位于点击的字符前");
+            View().TestTyping("测试");
+        });
+        w.Until("点击后中文输入写在光标处", () => Buffer().Lines[comment] == "|| 测试预警与灯光");
+        w.Do(() =>
+        {
+            w.Press(Key.Z, true);
+            w.Check(doc.Text == original, "撤销点击后的输入恢复原文");
+            w.Click(Cell(comment, 5));
+            w.Click(Cell(comment, 3));
+            w.Press(Key.Right);
+            w.Check(View().HasFocus && Buffer().Caret == Buffer().At(comment, 4), "连续定位后方向键移动光标");
+            w.Drag(Cell(comment, 3), Cell(comment, 5));
+        });
+        w.Do(() =>
+        {
+            w.Check(View().HasFocus && Buffer().Selection == "预警", "松开鼠标后保留拖选范围");
+            w.Press(Key.Delete);
+            w.Check(Buffer().Lines[comment] == "|| 与灯光", "键盘删除选中的文字");
+            w.Press(Key.Z, true);
+            w.Check(doc.Text == original, "撤销删除恢复原文");
+            w.Press(Key.F, true);
+        });
+        w.Until("查找框能单独取得焦点", () => GetContainingInputManager()?.FocusedDrawable is DialogField && !View().TestCaretVisible);
+        var typing = new ManualTextInputSource();
+        w.Do(() =>
+        {
+            View().TestUseInput(typing);
+            w.Click(Cell(comment, 3));
+        });
+        w.Do(() =>
+        {
+            w.Check(View().HasFocus && View().TestCaretVisible && typing.ActivationQueue.Count == 1,
+                "从查找框点击正文后恢复光标和输入焦点");
+            typing.TriggerImeComposition("ceshi", 0, 5);
+            w.Press(Key.Enter);
+            w.Check(doc.Text == original, "输入法确认候选时不向正文插入换行");
+            typing.TriggerImeResult("中文");
+        });
+        w.Until("输入法确认的文字只插入一次", () => Buffer().Lines[comment] == "|| 中文预警与灯光");
+        w.Do(() =>
+        {
+            w.Press(Key.Z, true);
+            int row = Array.FindIndex(Buffer().Lines, line => line.StartsWith(",2d,4d", StringComparison.Ordinal));
+            w.Check(row >= 0, "找到补全目标行");
+            w.Click(Cell(row, 0));
+        });
+        w.Do(() => typing.Text("<AL"));
         w.Until("按前缀弹出 Alpha 补全", () => View().Suggesting);
         w.Shot("prefix");
         w.Do(() => w.Press(Key.Tab));

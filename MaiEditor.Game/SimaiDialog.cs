@@ -304,6 +304,7 @@ public partial class Studio
     sealed partial class CodeView : Container
     {
         const int rows = 20, columns = 98, cell = 10, height = 28, margin = 70;
+        static readonly TextInputProperties inputProperties = new(TextInputType.Text, true, false);
         readonly EditorDialog dialog;
         readonly SimaiBuffer buffer;
         [Resolved] private TextInputSource input { get; set; } = null!;
@@ -332,7 +333,7 @@ public partial class Studio
             base.OnFocus(e);
             input.OnTextInput += Type;
             input.OnImeResult += Type;
-            input.Activate(new TextInputProperties(TextInputType.Text, true, false), caret.ScreenSpaceDrawQuad.AABBFloat);
+            input.Activate(inputProperties, caret.ScreenSpaceDrawQuad.AABBFloat);
             Render();
         }
         protected override void OnFocusLost(FocusLostEvent e)
@@ -452,6 +453,13 @@ public partial class Studio
             GetContainingFocusManager()?.ChangeFocus(this);
             Point(ToLocalSpace(e.ScreenSpaceMousePosition), e.ShiftPressed);
             dialog.Run(Locate);
+            return true;
+        }
+        protected override bool OnClick(ClickEvent e)
+        {
+            // 框架在松开鼠标后按 Click 的接收者分配焦点。定位已在按下时完成，保留选区。
+            if (e.Button != MouseButton.Left) return false;
+            if (HasFocus) input.EnsureActivated(inputProperties);
             return true;
         }
         protected override bool OnDragStart(DragStartEvent e) => e.Button == MouseButton.Left;
