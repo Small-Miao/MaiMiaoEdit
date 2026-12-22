@@ -1,4 +1,4 @@
-import { withBrowser } from './browser.mjs';
+import { withBrowser, openExample, waitWorkspace } from './browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
@@ -36,7 +36,7 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     await capture('welcome');
     await click(911,605);
     assert.equal(await pref(), 2);
-    await click(668,613);
+    await openExample(evaluate);
     await waitFor('!!' + textPane);
     const original = await snapshot();
     assert.equal(original.page, 5);
@@ -99,6 +99,7 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     assert.equal((await snapshot()).text, valid.text);
     await key('KeyZ',2);
     await key('F6');
+    await waitWorkspace(waitFor, 1);
     assert.equal((await snapshot()).page, 1);
     assert.equal(await pref(), 1);
     await key('KeyY',2);
@@ -167,13 +168,40 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     const far = await frame(260);
     assert.ok(far?.inView && far.row === 42 && far.start === 0 && far.end === 0, '跨屏和长行跟随播放，光标保留 ' + JSON.stringify(far));
     assert.ok((await frame(0))?.inView, '回跳后可见');
+    // 原生滚动条交由浏览器处理。使用真实指针拖离轨道并点击空白区，检查播放跟随不会抢回位置。
+    await edit('(120){8}1,\n' + '2,\n'.repeat(220) + 'E');
+    await evaluate(`${textPane}.setSelectionRange(8,10);${textPane}.scrollTop=0;`);
+    await frame(0);
+    const rail = await evaluate(`(() => {
+        const t = ${textPane}, b = t.getBoundingClientRect(), scale = b.width/t.offsetWidth;
+        return { x:b.right - Math.max(4, (t.offsetWidth-t.clientWidth)*scale/2), y:b.top,
+            height:b.height, scale, width:t.offsetWidth-t.clientWidth, last:t.scrollHeight-t.clientHeight };
+    })()`);
+    assert.ok(rail.last > 3000, '长谱应按实际行数滚动');
+    const thumb = rail.y + 24*rail.scale;
+    const drag = (type,x,y) => call('Input.dispatchMouseEvent', { type,x,y,button:'left',
+        buttons:type === 'mouseReleased'?0:1,clickCount:1 });
+    await drag('mousePressed',rail.x,thumb);
+    for (let i=1;i<=8;i++)
+        await drag('mouseMoved',rail.x-3*i,thumb+rail.height*i/8);
+    await drag('mouseReleased',rail.x-24,thumb+rail.height);
+    await delay(160);
+    await frame(10);
+    const bottom = await evaluate(textPane+'.scrollTop');
+    assert.ok(bottom > rail.last*.9, '拖动后停在末尾 ' + JSON.stringify({rail,bottom}));
+    await click(rail.x, rail.y+rail.height*.35);
+    const afterClick = await evaluate(textPane+'.scrollTop');
+    assert.ok(afterClick > 0 && afterClick < bottom, '点击滚动条轨道上翻');
+    assert.equal(await evaluate(textPane+'.selectionStart+":"+ '+textPane+'.selectionEnd'), '8:10', '滚动不改动正文选区');
+    await waitFor(textPane+'.scrollTop < 10');
+    assert.ok((await frame(20))?.inView && (await evaluate(textPane+'.scrollTop')) < 10, '手动滚动结束后恢复播放跟随');
     await edit('(120){8}1z9[4:1],E');
     assert.equal(await frame(0),null,'语法错误不沿用旧播放位置');
     await frame(0,false);
     await reload();
     await waitFor(ready);
     await delay(450);
-    await click(668,613);
+    await openExample(evaluate);
     await waitFor('!!' + textPane);
     await click(1070, 16);
     assert.equal((await snapshot()).page, 1);
@@ -185,7 +213,7 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     assert.equal(await pref(), 1, '旧配置完成 VM 引导');
     const volume = await evaluate("JSON.parse(localStorage.getItem('maieditor.preferences')).Volume");
     assert.ok(Math.abs(volume - .42) < .001, '向导保留已有设置');
-    await click(668,613);
+    await openExample(evaluate);
     assert.equal((await snapshot()).page, 1, '已选择 VM 的用户直接进入可视化');
     console.log('Web 两种首次引导、旧配置、分屏输入、试听与全屏、错误校验、跨模式撤销重做和偏好重载通过');
 }, undefined, { firstRun:true });

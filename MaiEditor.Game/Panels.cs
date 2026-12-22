@@ -84,7 +84,7 @@ public partial class Studio
         Box(16, 718, 208, 1, line);
         Label("流速", 16, 750, 14, muted);
         Btn(Number(Math.Round(cfg.Speed, 2)), 95, 733, 129, () => NumberDialog("Tap / Hold / Slide 流速", cfg.Speed, x => { cfg.Speed = (float)Math.Clamp(x, 1, 20); Store(); }));
-        Btn(Caption(T("收起面板", "Collapse", "折りたたむ"), Cmd.Panels), 16, 784, 208, () => compact = true, false, 36);
+        Btn(Caption(T("收起面板", "Collapse", "折りたたむ"), Cmd.Panels), 16, 784, 208, () => SwitchDrawers(page, SwitchKind.Collapse), false, 36);
 
         Panel(W - 360, 360, T("物件属性", "Properties", "プロパティ"));
 #if !ANDROID && !WEB
@@ -215,7 +215,7 @@ public partial class Studio
     void Setup()
     {
         projectSlots.Clear();
-        float left = MathF.Round((W - 12) * .44f);
+        float left = SetupLeft;
         Panel(0, left, T("项目信息", "Song details", "楽曲情報"));
         float width = left - 64;
         Label("歌曲信息", 32, 202, 23, bright, true);
@@ -310,6 +310,9 @@ public partial class Studio
         Btn("谱面事件", 274, 126, 152, () => { eventsTab = true; eventPosition = -1; FilterEvents(); }, eventsTab, 36, cyan, 17);
         if (eventsTab) EventTable(width);
         else TimingPoints(width);
+        ListScrollbar(width - railWidth, 221, 42 * timingRows - 3,
+            eventsTab ? filteredEvents.Length : chart.Tempos.Count, timingRows, eventsTab ? eventScroll : pointScroll,
+            first => ScrollTiming(first - (eventsTab ? eventScroll : pointScroll)));
         TimingFields();
     }
 

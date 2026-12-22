@@ -95,9 +95,12 @@ public partial class Studio
         }
 
         Action<int>? scrollLibrary;
+        Drawable? groupLine;
 
         void Library()
         {
+            float? previousX = groupLine?.X;
+            groupLine = null;
             left.Clear();
             left.Add(Block(0, 0, 240, app.workHeight, SidebarColour));
             left.Add(Block(0, 0, 240, 60, EditorTheme.Heading));
@@ -115,16 +118,23 @@ public partial class Studio
             else if (!browsing && categories.Length > 1)
             {
                 int width = 216 / categories.Length;
+                left.Add(Block(12, y + 38, 216, 1, line));
                 for (int i = 0; i < categories.Length; i++)
                 {
                     int k = categories[i];
-                    ActionButton(left, groups[k], 12 + i * width, y, width - 3, 39, () =>
+                    var tab = ActionButton(left, groups[k], 12 + i * width, y, width, 39, () =>
                     {
                         group = k;
                         if (app.page == 3) app.designGroup = k;
                         offset = 0;
                         Library();
-                    }, group == k ? cyan : muted, group == k, 16).Framed(group == k ? EditorTheme.Current : EditorTheme.Subtle);
+                    }, group == k ? cyan : muted, group == k, 16);
+                    tab.CornerRadius = 0;
+                    if (group != k) continue;
+                    float target = 12 + i * width + 7;
+                    groupLine = Block(previousX ?? target, y + 36, width - 14, 3, cyan);
+                    left.Add(groupLine);
+                    if (groupLine.X != target) groupLine.MoveToX(target, tabDuration, Easing.OutCubic);
                 }
                 y += 50;
             }
@@ -142,11 +152,13 @@ public partial class Studio
             if (length == 0) Text(left, search != "" ? "没有匹配结果" : "当前难度还没有事件", 20, y + 21, 16, muted);
             // 保留搜索、分类和页脚。滚轮只改可见行的文字与动作。
             var rows = new List<Action<int>>();
+            var rail = new RowScrollbar(240 - railWidth, y, count * step - 5, first => scrollLibrary?.Invoke(first - offset));
+            int rowWidth = length > count ? 211 : 220;
             for (int row = 0; row < Math.Min(count, length); row++, y += step)
             {
                 if (browsing)
                 {
-                    var button = ActionButton(left, "", 10, y, 220, 53, () => { });
+                    var button = ActionButton(left, "", 10, y, rowWidth, 53, () => { });
                     var name = UiText("", 20, y + 16, 18, bright, true, 196);
                     var location = UiText("", 20, y + 38, 16, muted);
                     left.Add(name);
@@ -163,7 +175,7 @@ public partial class Studio
                 }
                 else
                 {
-                    var button = ActionButton(left, "", 10, y, 220, 43, () => { }, size: 18, centered: false);
+                    var button = ActionButton(left, "", 10, y, rowWidth, 43, () => { }, size: 18, centered: false);
                     var marker = Block(17, y + 8, 3, 26, cyan);
                     var code = UiText("", 218, y + 21, 12, muted, true, 91);
                     code.Origin = Anchor.CentreRight;
@@ -195,11 +207,13 @@ public partial class Studio
                     });
                 }
             }
+            left.Add(rail);
             left.Add(Block(16, 668, 208, 1, line));
             var range = UiText("", 18, 697, 15, muted);
             left.Add(range);
             void BindRows()
             {
+                rail.Sync(length, count, offset);
                 range.Text = length == 0 ? "0" : $"{offset + 1} – {offset + rows.Count}   /   {length}";
                 for (int i = 0; i < rows.Count; i++) rows[i](offset + i);
             }

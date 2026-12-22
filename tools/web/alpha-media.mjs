@@ -1,5 +1,6 @@
 // 合成素材全部在临时浏览器中创建。目录句柄测试只记录访问过的文件名。
 import assert from 'node:assert/strict';
+import { waitWorkspace } from './browser.mjs';
 
 async function setup() {
     const { Projects } = await import('./projects.js');
@@ -122,7 +123,9 @@ export async function mediaTests({ evaluate, waitFor, screenshot }) {
         'const paused = !playback.alpha.source; frame(2200); return [speed,moved,paused,playback.alpha.sound.key];})()'),
         [.5,true,true,'']);
 
-    await evaluate('press("F3");act(right+80,460);act(right+195,317)');
+    await evaluate('press("F3")');
+    await waitWorkspace(waitFor, 3);
+    await evaluate('act(right+80,460);act(right+195,317)');
     assert.deepEqual(await evaluate('[55,2050,2300].map(t => {frame(t);return playback.alpha.sound.key})'),
         ['', 'bass.wav', ''], '移动开始事件时应连同结束事件一起偏移');
     await evaluate('press("Delete")');

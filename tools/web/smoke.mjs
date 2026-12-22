@@ -1,4 +1,4 @@
-import { withBrowser } from './browser.mjs';
+import { withBrowser, openExample } from './browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
@@ -25,8 +25,7 @@ for (const prefix of ['/', '/toy/test/']) {
         assert.ok(paths.some(s => /MaiEditor.Simai.*\.wasm/.test(s)));
         console.log(prefix, 'WebAssembly 和示例谱面加载通过', paths.length, '项资源');
         if (prefix === '/') await screenshot('artifacts/web-home.png');
-        for (const type of ['mousePressed', 'mouseReleased'])
-            await call('Input.dispatchMouseEvent', { type, x: 750, y: 690, button: 'left', clickCount: 1 });
+        await openExample(evaluate);
         await waitFor(`import('./core.js').then(({studio}) => JSON.parse(studio.Snapshot(false)).hasProject)`);
         await evaluate('new Promise(r => setTimeout(r, 500))');
         if (prefix === '/') await screenshot('artifacts/web-compose.png');

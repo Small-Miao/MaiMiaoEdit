@@ -312,7 +312,7 @@ export function paint(data, names, w, h) {
             case 8: {
                 const gradient = ctx.createLinearGradient(0, 0, w, 0);
                 gradient.addColorStop(0, color);
-                gradient.addColorStop(1, '#222a28');
+                gradient.addColorStop(1, '#2c3e39');
                 ctx.fillStyle = gradient; ctx.fillRect(x, y, w, h); break;
             }
             case 10: ctx.save(); ctx.beginPath(); ctx.rect(x, y, w, h); ctx.clip(); break;

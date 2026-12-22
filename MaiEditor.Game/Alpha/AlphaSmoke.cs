@@ -616,6 +616,11 @@ public partial class Studio
             w.Click(new(W - 595, 797 + extraY / 2));
         }, 500);
         w.Until("跟随播放恢复定位", () => !browsingPoints && pointScroll == 0);
+        Vector2 Track(float fraction) => new(W - 520, 221 + extraY / 2 + 501 * fraction);
+        w.Do(() => w.Drag(Track(.1f), Track(1.02f)));
+        w.Until("控制点滑块到末页，播放不抢回滚动位置", () => pointScroll == 13 && browsingPoints && Playing);
+        w.Do(() => w.Click(Track(0)));
+        w.Until("点击控制点轨道回到首行", () => pointScroll == 0);
         w.Do(() => { Toggle(); w.Click(new(325, 146 + extraY / 2)); });
         w.Until("切到谱面事件列表", () => eventsTab && filteredEvents.Length > 12);
         w.Do(() =>
@@ -624,6 +629,20 @@ public partial class Studio
             w.Wheel(new(120, 261 + extraY / 2), 1);
         });
         w.Until("编辑按钮与行间空白均可滚动", () => eventScroll == 3 && doc.Text == source);
+        double beforeScroll = 0;
+        w.Do(() => { beforeScroll = Time; w.Drag(Track(.19f), Track(1.04f)); });
+        w.Until("事件列表拖到最后，不定位或修改谱面", () =>
+            eventScroll == filteredEvents.Length - timingRows && Time == beforeScroll && doc.Text == source && !modal);
+        w.Shot("event-scroll");
+        w.Do(() => w.Click(Track(0)));
+        w.Until("单击事件轨道返回开头", () => eventScroll == 0);
+        w.Do(() => w.Click(new(W - 570, 240 + extraY / 2)));
+        w.Until("点击行末仍可打开事件编辑", () => alphaDesk is { Browsing: true });
+        w.Do(() => w.Drag(new(232, NoteTracks.Bottom + 85), new(232, NoteTracks.Bottom + 660)), 425);
+        w.Until("谱面事件侧栏滑块拖动不更改原文", () => alphaDesk!.FirstLibraryRow > 5 && doc.Text == source);
+        w.Shot("event-library");
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("事件浏览返回列表", () => alphaDesk == null && page == 2 && doc.Text == source);
         w.Do(() => { eventsTab = false; page = 1; });
     }
 

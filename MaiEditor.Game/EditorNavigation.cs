@@ -49,9 +49,12 @@ public partial class Studio
 
     void Navigate(int target)
     {
-        if (!CanNavigate()) return;
         if (target == 1 && cfg.EditorMode == 2) target = simaiPage;
-        if (target == page) return;
+        SwitchDrawers(target, SwitchKind.Page);
+    }
+
+    void OpenWorkspace(int target)
+    {
 #if !ANDROID
         if (target == reviewPage) { EnterReview(); return; }
 #endif
@@ -144,31 +147,35 @@ public partial class Studio
             hoveringWorkspace = hover;
             hoverBegan = Clock.CurrentTime;
         }
+        float tabPosition = navTab.Position(this, WorkspaceIndex);
         for (int i = 0; i < workspaces.Length; i++)
         {
             var (id, label, name) = workspaces[i];
             int x = tabLeft + tabWidth * i;
-            bool current = page == id || page == simaiPage && id == 1;
+            bool current = TargetPage == id || TargetPage == simaiPage && id == 1;
 #if WEB
             float glow = Math.Max(Emphasis(new(x, 0, tabWidth, 40), current, 240, 180, 1), Hover(x, 0, tabWidth, 40) * .64f);
 #else
             float glow = current ? 1 : Enabled(x, tabWidth) ? .64f : 0;
 #endif
             if (glow > 0) Box(x + 1, 0, tabWidth - 2, 40, cyan, .095f * glow);
-            if (current) Box(x + 9, 37, tabWidth - 18, 3, cyan);
             var text = cfg.Language == 1 ? name : tabWidth < 96 ? label : label + " " + name;
             Label(text, x + tabWidth / 2f, 20, tabWidth < 96 ? 16 : 14, current ? cyan : Enabled(x, tabWidth) ? bright : muted, true, true, tabWidth - 9);
             Hit(x, 0, tabWidth, 40, () => Navigate(id));
         }
 
-        bool split = page == simaiPage;
+        Box(tabLeft + tabWidth * tabPosition + 9, 37, tabWidth - 18, 3, cyan);
+
+        bool split = TargetPage == simaiPage;
+        float mode = modeTab.Position(this, split ? 1 : 0);
         Box(modeLeft, 4, 199, 32, EditorTheme.Input, 1, 16);
+        Box(modeLeft + 3 + 75 * mode, 6, 73 + 45 * mode, 28, split ? violet : cyan, .2f, 14);
         void Mode(int x, int width, string caption, bool active, bool simai)
         {
             string tint = simai ? violet : cyan;
-            if (active || Enabled(x, width)) Box(x + 1, 6, width - 2, 28, tint, active ? .2f : .08f, 14);
+            if (!active && Enabled(x, width)) Box(x + 1, 6, width - 2, 28, tint, .08f, 14);
             Label(caption, x + width / 2f, 20, 14, active ? tint : muted, true, true, width - 9);
-            Hit(x, 0, width, 40, () => ChooseEditorMode(simai));
+            Hit(x, 0, width, 40, () => SwitchEditorMode(simai));
         }
         Mode(modeLeft + 2, 75, "可视化", !split, false);
         Mode(modeLeft + 77, 120, "Simai 分屏  " + Shortcut(Cmd.Simai), split, true);

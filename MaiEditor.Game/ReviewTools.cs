@@ -144,7 +144,12 @@ public partial class Studio
             else if (!Playing) snippetEnd = -1;
         }
 #if WEB
-        if (Reviewing && !full) DrawReviewTools();
+        if (Reviewing && !full)
+        {
+            int start = used, firstHit = clicks.Count;
+            DrawReviewTools();
+            MoveWorkspaceItems(start, firstHit);
+        }
     }
 #else
         if (!Reviewing || full)
@@ -155,6 +160,7 @@ public partial class Studio
         }
         if (reviewTools == null) stage.Add(reviewTools = new ReviewTools(this));
         reviewTools.Refresh(review!);
+        reviewTools.X = DrawerOffset(0);
     }
 
     sealed partial class ReviewTools : Container

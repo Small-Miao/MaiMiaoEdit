@@ -2,7 +2,7 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
-import { withBrowser } from './browser.mjs';
+import { withBrowser, openExample, waitWorkspace } from './browser.mjs';
 import { sdk, toyEntry } from './entry.mjs';
 
 const dir = process.argv[2] || 'MaiEditor.Web/bin/Release/net10.0/publish/wwwroot';
@@ -119,7 +119,7 @@ await device(true,{}, async ({press,click,key,menu,evaluate,waitFor,screenshot})
     await waitFor("getComputedStyle(document.querySelector('#app')).left === '23px'");
     await evaluate("mock.state({deviceType:'phone',orientation:'landscape',immersive:true,safeArea:{}})");
     await delay(200);
-    await press(668,613);
+    await openExample(evaluate);
     await waitFor("snapshot().title === 'Starlight'");
     const untouched = await evaluate('snapshot().text');
     await press(1150,16);
@@ -144,7 +144,7 @@ await device(true,{}, async ({press,click,key,menu,evaluate,waitFor,screenshot})
     console.log('Toy 分屏试听定位、暂停与保留选区通过');
     assert.equal(await evaluate('mock.profiles'),0);
     await press(660,16);
-    await waitFor('snapshot().page === 0');
+    await waitWorkspace(waitFor, 0);
     await press(316,405);
     await waitFor('document.activeElement.classList.contains("project-field") && !!document.querySelector(".project-profile")');
     assert.equal(await evaluate('mock.profiles'),0, '聚焦谱师字段不能请求昵称');
@@ -194,7 +194,7 @@ await device(true,{}, async ({press,click,key,menu,evaluate,waitFor,screenshot})
     assert.ok(await evaluate('!snapshot().dirty'));
     await evaluate('mock.offline = false');
     await press(40,16);
-    await press(668,613);
+    await openExample(evaluate);
     await waitFor("!snapshot().home && snapshot().text.includes('&des=Studio')");
     await key('KeyS');
     assert.deepEqual(await evaluate('draftKeys()'),Object.keys(saved).filter(k => k.startsWith('me1_d_')));

@@ -20,7 +20,27 @@ export function openText({ id, data }, hooks) {
     input.ariaLabel = 'Simai 谱面文本';
     let current = input.value, offsets, rows, report, timer, options, choice, resolved, busy;
     let undo = [], redo = [];
-    let playing, visibleFrom, markedRow, markedNumber, manualUntil = 0, composing = false;
+    let playing, visibleFrom, markedRow, markedNumber, followTimer, composing = false;
+    let knownTop = 0, knownLeft = 0;
+    function rememberScroll() {
+        knownTop = input.scrollTop;
+        knownLeft = input.scrollLeft;
+    }
+    // 原生滚动条不一定给 textarea 发送指针事件。区分用户滚动与播放跟随自身的异步 scroll。
+    function manualScroll() {
+        clearTimeout(followTimer);
+        // 同一长音符不会重复派发位置变化。计时结束后主动恢复当前高亮的可见性。
+        followTimer = setTimeout(() => {
+            followTimer = undefined;
+            if (input.matches(':active')) { manualScroll(); return; }
+            if (playing && !composing && !options) markPosition(true);
+        }, 1500);
+    }
+    function detectScroll() {
+        if (input.scrollTop === knownTop && input.scrollLeft === knownLeft) return;
+        rememberScroll();
+        if (playing) manualScroll();
+    }
     const marker = node('span', '', 'playing-cell');
     marker.ariaHidden = 'true';
     const saveButton = docked ? button('保存', () => finish(true)) : null;
@@ -52,6 +72,7 @@ export function openText({ id, data }, hooks) {
             const y = 6 + row * step;
             if (y < input.scrollTop || y + step > input.scrollTop + input.clientHeight) {
                 input.scrollTop = Math.max(0, y - input.clientHeight / 3);
+                rememberScroll();
                 update(false);
             }
         }
@@ -83,6 +104,7 @@ export function openText({ id, data }, hooks) {
         markedRow.append(marker);
         if (follow && (x < input.scrollLeft || x + width + 24 > input.scrollLeft + input.clientWidth)) {
             input.scrollLeft = Math.max(0, x - Math.max(0, (input.clientWidth - width - 24) / 3));
+            rememberScroll();
             positionInk();
         }
     }
@@ -150,6 +172,7 @@ export function openText({ id, data }, hooks) {
             redo = [];
         }
         current = input.value;
+        rememberScroll();
         rows = current.split('\n');
         let offset = 0;
         offsets = rows.map(line => { const at = offset; offset += line.length+1; return at; });
@@ -166,6 +189,7 @@ export function openText({ id, data }, hooks) {
         input.focus();
         input.setSelectionRange(Math.max(0,start), Math.max(0,end));
         input.scrollTop = Math.max(0, location()[0]*parseFloat(getComputedStyle(input).lineHeight)-input.clientHeight/2);
+        rememberScroll();
         update();
     }
     function history(forward = false) {
@@ -285,17 +309,20 @@ export function openText({ id, data }, hooks) {
     };
     input.onscroll = input.onselect = input.onkeyup = update;
     if (docked) {
-        input.onclick = () => locate(false);
+        input.onclick = e => {
+            if (e.offsetX < input.clientWidth && e.offsetY < input.clientHeight) locate(false);
+        };
+        input.addEventListener('scroll', detectScroll);
         dialog.addEventListener('saved', update);
         dialog.addEventListener('playhead', event => {
             const [owner, row, column, length] = event.detail.split(',').map(Number);
             if (owner !== id) return;
+            detectScroll();
             playing = length ? { row, column, length } : null;
-            markPosition(!composing && !options && performance.now() >= manualUntil);
+            markPosition(!composing && !options && followTimer === undefined);
         });
-        const manual = () => { manualUntil = performance.now() + 1500; };
-        input.addEventListener('wheel', manual, { passive: true });
-        input.addEventListener('pointermove', event => { if (event.buttons) manual(); });
+        input.addEventListener('wheel', manualScroll, { passive: true });
+        input.addEventListener('pointermove', event => { if (event.buttons) manualScroll(); });
         input.addEventListener('compositionstart', () => { composing = true; });
         input.addEventListener('compositionend', () => { composing = false; });
     }
@@ -345,5 +372,5 @@ export function openText({ id, data }, hooks) {
     const observer = new ResizeObserver(() => { if (docked || dialog.open) update(); });
     observer.observe(content);
     dialog.addEventListener('close', () => observer.disconnect(), { once: true });
-    return () => { observer.disconnect(); clearTimeout(timer); dialog.remove(); };
+    return () => { observer.disconnect(); clearTimeout(timer); clearTimeout(followTimer); dialog.remove(); };
 }

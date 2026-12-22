@@ -207,13 +207,18 @@ public partial class Studio
     {
         if (ObjectDrag && args.Contains("--slide-audit"))
             return true;
-        if (modal || welcome != null)
+        if (modal || (welcome != null && drag != "list-scroll"))
             return true;
         UpdateMouse(e);
         if (full)
         {
             WakePreview();
             if (SeekingPreview) DragPreview();
+            return true;
+        }
+        if (drag == "list-scroll")
+        {
+            trackChange?.Invoke(activeTrack.First(mouse.Y, trackGrab));
             return true;
         }
         if (designDrag != null) { Safe(() => MoveDesign(mouse)); return true; }
@@ -239,7 +244,7 @@ public partial class Studio
     protected override bool OnMouseDown(MouseDownEvent e)
     {
         UpdateMouse(e);
-        if (modal || welcome != null)
+        if (modal || welcome != null || drag == "list-scroll")
             return true;
         if (full)
         {
@@ -453,6 +458,11 @@ public partial class Studio
     }
     protected override void OnMouseUp(MouseUpEvent e)
     {
+        if (drag == "list-scroll")
+        {
+            if (e.Button == MouseButton.Left) StopListScroll();
+            return;
+        }
         if (modal || welcome != null)
             return;
         UpdateMouse(e);
@@ -548,7 +558,7 @@ public partial class Studio
         }
         if (drag == "brush")
             return true;
-        if (modal || welcome != null || ObjectDrag || designDrag != null)
+        if (modal || welcome != null || ObjectDrag || designDrag != null || drag == "list-scroll")
             return true;
         if (full)
         {
@@ -605,6 +615,11 @@ public partial class Studio
     }
     protected override bool OnKeyDown(KeyDownEvent e)
     {
+        if (drag == "list-scroll")
+        {
+            if (e.Key == Key.Escape) StopListScroll();
+            return true;
+        }
 #if !WEB
         if (designShelf is { Scrubbing: true } inspector)
         {

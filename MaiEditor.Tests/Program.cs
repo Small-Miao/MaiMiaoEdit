@@ -454,6 +454,23 @@ Check(Codec.EditNode(chain, new(0, 1, NodeKind.End), 7) == "1bx-4[4:1]q7[4:3]b*-
 Check(Codec.EditNode(chain, new(0, 1, NodeKind.Curve), 6, "qq") == "1bx-4[4:1]qq6[4:3]b*-5[4:2]", "指定分支");
 var zeroHold = Parse("(120){4}1h[1:0]/5h[1:0],E");
 Check(zeroHold.Notes.All(n => n.IsHold && n.Hold == 0), "零时长长按");
+// 裸 h 与显式 0 长度必须是同一个起音，不随 BPM 改变，也不生成触摸蓄力声。
+foreach (int bpm in new[] { 60, 120, 240 })
+{
+    foreach (var (raw, tap) in new[] { ("1h", "1"), ("Ch", "C"), ("1h/5h", "1/5"), ("1bh", "1b"), ("1xh", "1x"), ("1h[1:0]", "1"), ("1h[#0]", "1") })
+    {
+        var instant = Parse($"({bpm}){{4}}{raw},E");
+        var reference = Parse($"({bpm}){{4}}{tap},E");
+        Check(SoundSchedule.Build(instant).SequenceEqual(SoundSchedule.Build(reference)), $"{bpm} BPM 的 {raw} 正解音与 {tap} 一致");
+        Check(instant.Notes.All(n => n.IsHold && n.Hold == 0), $"{bpm} BPM 的 {raw} 仍为零时长长按");
+    }
+}
+var instantAlpha = Parse("(120){4}<FAKE*False>1h,E");
+Check(instantAlpha.Alpha != null && SoundSchedule.Build(instantAlpha).SequenceEqual(SoundSchedule.Build(zeroHold)),
+    "标准和 Alpha 的零长 Hold 正解音一致");
+var timedShortHold = SoundSchedule.Build(Parse("(120){4}1h[1280:1],E"));
+Check(timedShortHold.Count(x => x.Name == "answer") == 2 && timedShortHold.Any(x => x.Time == 1.5625 && x.Name == "judge"),
+    "显式短时值保留真实尾音，不扩大其他音符的合并窗口");
 var clock = Parse("(120){16}1,2,(180){#0.35}3,4,E");
 Equal(clock.Notes[1].Time, 125, "四分之一拍");
 Equal(clock.Notes[3].Time, 600, "秒数");

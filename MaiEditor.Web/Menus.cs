@@ -46,12 +46,14 @@ public partial class Studio
         Menu(0, T("文件", "File", "ファイル"), () => ShowPopup("文件", toy ? [
             new("返回起始页", Home), CommandOption(Cmd.New),
             CommandOption(Cmd.Open, "打开 .maiz 谱面包"), CommandOption(Cmd.Save, "保存本机副本"),
-            CommandOption(Cmd.ExportPackage, "导出 .maiz 谱面包"), CommandOption(Cmd.Recover)
+            CommandOption(Cmd.ExportPackage, "导出 .maiz 谱面包"), CommandOption(Cmd.Recover),
+            new("打开标准示例", OpenExample), new("打开 Alpha 示例", () => OpenExample(true))
         ] : [
             new("返回起始页", Home), CommandOption(Cmd.New), CommandOption(Cmd.Open),
             new("打开项目目录", () => Discard(() => Signal("open", "directory"))),
             CommandOption(Cmd.Save), CommandOption(Cmd.SaveAs), CommandOption(Cmd.ExportPackage),
-            new("导出 maidata.txt", () => Signal("save", "text")), new("复制谱面文本", () => Signal("save", "copy")), CommandOption(Cmd.Recover)
+            new("导出 maidata.txt", () => Signal("save", "text")), new("复制谱面文本", () => Signal("save", "copy")), CommandOption(Cmd.Recover),
+            new("打开标准示例", OpenExample), new("打开 Alpha 示例", () => OpenExample(true))
         ], new(114, 40)));
         Menu(1, T("编辑", "Edit", "編集"), () => ShowPopup("编辑", [
             CommandOption(Cmd.Undo), CommandOption(Cmd.Redo), CommandOption(Cmd.Cut), CommandOption(Cmd.Copy),

@@ -1,4 +1,4 @@
-import { withBrowser } from './browser.mjs';
+import { withBrowser, openExample, waitWorkspace } from './browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
@@ -32,7 +32,7 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, e
     await waitFor('document.documentElement.dataset.ready === "true"');
     console.log('冷启动',Date.now()-start,'ms');
     await capture('home');
-    await click(668,613);
+    await openExample(evaluate);
     await waitFor("import('./canvas.js').then(({scene}) => scene.duration === 12000 && scene.wave.length >= 12000 && scene.wave.length < 12100)");
     const original = await snap();
     assert.equal(original.title,'Starlight');
@@ -95,6 +95,7 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, e
     console.log('编辑、校验、设置、播放与撤销重做通过');
     for (const [x,name,page] of [[660,'setup',0],[861,'design',3],[727,'timing',2],[928,'verify',4],[995,'review',6],[794,'return',1]]) {
         await click(x,16);
+        await waitWorkspace(waitFor, page);
         assert.equal((await snap()).page,page, '从常驻页签切换到 ' + name);
         if (page === 0) {
             await click(235,291);

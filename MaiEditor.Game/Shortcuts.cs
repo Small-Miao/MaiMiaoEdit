@@ -244,11 +244,6 @@ public partial class Studio
             }
         }
 #endif
-        if (page == simaiPage && !full && (cmd is Cmd.Setup or Cmd.Compose or Cmd.Design or Cmd.Timing))
-        {
-            ChooseEditorMode(false);
-            if (page == simaiPage) return;
-        }
         if (DesignCommand(cmd)) return;
         if (cmd is Cmd.PathBreak or Cmd.PathMine or Cmd.SpinStar)
         {
@@ -303,7 +298,11 @@ public partial class Studio
             case Cmd.Window: WindowModeToggle(); break;
             case Cmd.Mute: ToggleMute(); break;
             case Cmd.Preview: Preview(); break;
-            case Cmd.Panels: compact = !compact; break;
+            case Cmd.Panels:
+                if (leaving?.Kind == SwitchKind.Collapse) BeginEntry(UiTime, hiddenFraction);
+                else if (page == 1 && !compact) SwitchDrawers(page, SwitchKind.Collapse);
+                else compact = !compact;
+                break;
             case Cmd.TapBpm:
                 if (page == 2 && e != null)
                 {
@@ -312,11 +311,13 @@ public partial class Studio
                 }
                 else Tap();
                 break;
-            case Cmd.Setup: page = 0; break;
-            case Cmd.Compose: page = 1; break;
-            case Cmd.Design: page = 3; break;
-            case Cmd.Timing: page = 2; break;
-            case Cmd.Simai: ChooseEditorMode(page != simaiPage); break;
+            case Cmd.Setup: SwitchDrawers(0, SwitchKind.Shortcut); break;
+            case Cmd.Compose: SwitchDrawers(1, SwitchKind.Shortcut); break;
+            case Cmd.Design: SwitchDrawers(3, SwitchKind.Shortcut); break;
+            case Cmd.Timing: SwitchDrawers(2, SwitchKind.Shortcut); break;
+            case Cmd.Simai:
+                SwitchEditorMode(TargetPage != simaiPage);
+                break;
             case Cmd.Lines: CycleBeatMode(); break;
             case Cmd.LoopStart: loopA = Time; break;
             case Cmd.LoopEnd: loopB = Time; break;

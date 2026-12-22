@@ -8,7 +8,7 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 ## 使用
 
-- [在线网页版](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html) 通过 Bilibili Toy 运行，只用 `.maiz` 交换外部谱面。起始页的「Alpha 示例」可试听并直接编辑 Design 事件。附加素材随本机副本恢复。需要打开项目目录时，可[在本机运行网页版](wiki/Web.md#构建)。
+- [在线网页版](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html) 通过 Bilibili Toy 运行，只用 `.maiz` 交换外部谱面。编辑器内可从「文件 → 打开 Alpha 示例」试听并直接编辑 Design 事件。附加素材随本机副本恢复。需要打开项目目录时，可[在本机运行网页版](wiki/Web.md#构建)。
 - 在项目、对拍、编排、演出、校验和审阅之间切换时，顶栏保留曲名、难度和未保存标记。项目页用 Tab 逐项填入歌曲信息、定数和独立谱师。编排右栏显示当前小节和物量。校验页可点判定密度曲线试听，按分类查看提示并定位到物件或原文。
 - 在 Simai 分屏按 Ctrl+Enter 从光标试听。行号色条和金色下划线跟随谱面格，编辑选区保持不动。桌面和 Web 共用 osu!lazer 制谱页的 Aquamarine 色阶。
 - 桌面版支持 [Simai Alpha](wiki/Simai-Alpha.md)。Compose 编辑物件，Design 编排字幕、滤镜与显示状态，Timing 管理谱面事件。按 Shift 多选事件，拖动片段或右键操作。拖动提示可在设置中选择拍数或时间码。
@@ -26,7 +26,7 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 - Timing → 谱面整体 Offset 可平移所有难度或仅当前难度。输入 1270、1.27s 或 1.27 秒均表示延后 1.27 秒。负值提前。校准本机音画请用设置 → 全局播放 Offset。
 - 从 0.9.0 免安装版升级时，退出程序后将相同 Windows 架构的增量包直接解压至 MaiEditor.exe 所在目录，替换同名文件。增量包不能独立启动。
-- 启动 publish/MaiEditor.exe 后按任意键或点击跳过动画。起始页提供 Starlight 和 Orbit 示例，最多保留 8 个最近项目。已有记录可显示曲封和难度色点，点击 × 只移除记录。编辑器通过文件菜单返回起始页，选择继续编辑或按 Esc 返回当前谱面。
+- 启动 publish/MaiEditor.exe 后按任意键或点击跳过动画。起始页可新建或打开项目，最多保留 8 个最近项目，一次显示 5 项，超出后可滚动。Starlight 和 Orbit 从编辑器的「文件」菜单打开。已有记录可显示曲封和难度色点，点击 × 只移除记录。编辑器通过文件菜单返回起始页，选择继续编辑或按 Esc 返回当前谱面。
 - Ctrl + N 创建项目，填写曲名、艺术家与初始 BPM，随后可在 Setup 中载入音频。首次保存时选择 maidata.txt 的位置。命令行直接传入谱面路径时跳过起始页。
 - 起始页右上角可拖动总音量或点击扬声器静音。F10 静音或恢复音量。编辑器设置内可分别控制总音量、音乐、音效与分轨。
 - 按 Ctrl + O 打开谱面时，优先使用本机最近记录中的可用音乐，缺失时依次查找同目录的 track.mp3、track.ogg、track.wav、track.flac。起始页可单独打开示例。

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
-import { withBrowser } from './browser.mjs';
+import { withBrowser, openExample } from './browser.mjs';
 
 const dir = process.argv[2] || 'MaiEditor.Web/bin/Release/net10.0/publish/wwwroot';
 await mkdir('artifacts/web', { recursive: true });
@@ -23,7 +23,7 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, reload, url, scree
     await ready();
     assert.equal(await prefs(), 0);
     assert.equal(await evaluate('!!' + monitor), false);
-    await click(668,613);
+    await openExample(evaluate);
     await waitFor("import('./canvas.js').then(({scene}) => scene.duration === 12000)");
     await evaluate(`import('./audio.js').then(({Playback})=>{
         const set = Playback.prototype.setCues;

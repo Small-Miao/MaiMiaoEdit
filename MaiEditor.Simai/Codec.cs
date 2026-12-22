@@ -119,12 +119,13 @@ public sealed partial class Codec : ISimaiCodec
         List<Slide> slides = [];
         if (flags.Contains('h'))
         {
-            if (tail.Length == 0)
-                hold = beat / 320;
-            else if (tail[0] == '[' && tail[^1] == ']')
+            // 裸 h 由标记保留 Hold 类型。与 Alpha 和 [1:0] 一样，不为它补一个会重复发声的尾点。
+            if (!tail.IsEmpty)
+            {
+                if (tail[0] != '[' || tail[^1] != ']')
+                    throw new FormatException("长按时长错误 " + raw);
                 hold = Duration(tail[1..^1], beat, out _, true);
-            else
-                throw new FormatException("长按时长错误 " + raw);
+            }
         }
         else if (tail.Length > 0)
         {

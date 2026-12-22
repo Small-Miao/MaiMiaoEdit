@@ -1,5 +1,5 @@
 // 在相同音频、逻辑坐标和指定时间下核对真实 WASM 编辑器与 Canvas 输出。
-import { withBrowser } from './browser.mjs';
+import { withBrowser, openExample } from './browser.mjs';
 import { mkdir } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
@@ -52,15 +52,16 @@ await withBrowser(dir,'/',async ({call,evaluate,waitFor,url,screenshot,errors})=
     `});
     await call('Page.navigate',{url});
     await waitFor('document.documentElement.dataset.ready === "true"');
-    for (const type of ['mousePressed','mouseReleased'])
-        await call('Input.dispatchMouseEvent',{type,x:668,y:613,button:'left',clickCount:1});
+    await openExample(evaluate);
     await waitFor("import('./canvas.js').then(({scene})=>scene.duration===12000 && !!scene.track)");
     await delay(350);
     await evaluate('window.manual=true; ('+setupTiming.toString()+')()');
     const run = code => evaluate('(()=>{'+code+'})()');
     const shot = name => screenshot('artifacts/web/timing-'+name+'.png');
     const check = async (expression, description) => assert.ok(await evaluate(expression),description);
-    await run("click(w-265,h-14);frame();key('F4');frame();click(w-265,h-14);frame();");
+    await run("click(w-265,h-14);frame();key('F4');frame();");
+    await delay(500);
+    await run('frame();click(w-265,h-14);frame();');
     await shot('start');
     await check('snapshot().page===2 && rates.length===2 && rates[0]===.25 && rates[1]===1','Timing 固定原速');
     await check('rgb(leftX+172,waveY+15).every(v=>v>240)','波形白色中线');

@@ -155,13 +155,13 @@ async function action(name, value) {
     } else await projects.handle(name, value);
     refresh();
 }
-let scriptPane, destroyScript, scriptFocus;
+let scriptPane, destroyScript, scriptFocus, paneX = 0;
 function layoutScript() {
     if (!scriptPane || scriptPane.hidden) return;
     const x = canvas.clientWidth * scene.zoom / scene.w, y = canvas.clientHeight * scene.zoom / scene.h;
     scriptPane.style.width = Math.floor(scene.w / 2) + 'px';
     scriptPane.style.height = (scene.h - 250) + 'px';
-    scriptPane.style.transform = 'translate(' + scene.x + 'px,' + (scene.y + y * 200) + 'px) scale(' + x + ',' + y + ')';
+    scriptPane.style.transform = 'translate(' + (scene.x + x * paneX) + 'px,' + (scene.y + y * 200) + 'px) scale(' + x + ',' + y + ')';
 }
 function openScript(value) {
     destroyScript?.();
@@ -224,7 +224,11 @@ function signal(name, value) {
     }));
 }
 let paintTime = 0;
-function drawScene(data, names, width, height, moving, fieldScale) {
+function drawScene(data, names, width, height, moving, fieldScale, offset) {
+    if (paneX !== offset) {
+        paneX = offset;
+        layoutScript();
+    }
     if (moving) scene.redraw = true;
     const inputs = form && document.querySelector('#inputs');
     if (inputs) {

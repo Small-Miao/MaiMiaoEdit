@@ -25,6 +25,9 @@ public static partial class WebEditor
     public static string Example() => Document.Demo;
 
     [JSExport]
+    public static bool IsBuiltinExample(string source) => source == Document.Demo || source == Document.AlphaDemo;
+
+    [JSExport]
     public static string NewSong(string name) => Document.Set(Document.Empty, "title", name.ReplaceLineEndings(" "));
 
     [JSExport]

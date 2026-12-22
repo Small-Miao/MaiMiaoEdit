@@ -246,7 +246,7 @@ public partial class Studio
             w.Check(!doc.Dirty, "设置与取消弹窗不写入谱面");
         });
         w.Do(() => ShowHome(false, true));
-        w.Do(() => w.Click(new(918, H - 37)), 550);
+        w.Do(() => w.Click(new(W - 248, H - 32)), 550);
         w.Until("起始页可查看 ViewX 来源和作者署名", () => dialogs.TryPeek(out var credits) &&
             credits.Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Any(s => s.Text.ToString().Contains("minepig")) &&
             credits.Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Any(s => s.Text.ToString().Contains("re-poem/MajdataViewX")));

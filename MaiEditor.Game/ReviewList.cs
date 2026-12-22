@@ -30,6 +30,7 @@ public partial class Studio
         }
         if (reviewDock == null) stage.Add(reviewDock = new ReviewDock(this));
         reviewDock.Refresh(review!);
+        reviewDock.X = ReviewLeft + DrawerOffset(ReviewLeft);
     }
 
     // 框架默认用 PageUp / PageDown 滚动悬停的列表。审阅中交还给可配置的导航命令。

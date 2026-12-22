@@ -463,6 +463,7 @@ public partial class Studio
         readonly Fill playBar = new() { Colour = Col(cyan), Alpha = 0 };
         readonly Fill playCell = new() { Colour = Col(EditorTheme.PlayCell), Alpha = 0 };
         readonly Fill playLine = new() { Colour = Col(gold), Alpha = 0 };
+        readonly RowScrollbar scrollbar;
         readonly Fill caret = new() { Size = new(2, 23), Colour = Col("E8FFF8") };
         SimaiHighlight playhead;
         double manualScrollUntil;
@@ -479,10 +480,18 @@ public partial class Studio
             Size = new(width, rows * height + 12);
             Masking = true;
             CornerRadius = 7;
+            scrollbar = new RowScrollbar(width - railWidth, 6, rows * height,
+                first => { top = first; Render(); },
+                held =>
+                {
+                    HideOptions();
+                    manualScrollUntil = Clock.CurrentTime + 1500;
+                    if (!held) dialog.Focus(this);
+                });
             Children = [
                 new Fill{RelativeSizeAxes=Axes.Both,Colour=Col(EditorTheme.Input)},
                 new Fill{RelativeSizeAxes=Axes.Y,Width=58,Colour=Col(ink)},
-                playRow, playCell, content, playBar, playLine, caret, suggestions
+                playRow, playCell, content, playBar, playLine, caret, suggestions, scrollbar
             ];
         }
         protected override void OnFocus(FocusEvent e)
@@ -517,7 +526,7 @@ public partial class Studio
         public void Reveal(bool offer = false)
         {
             HideOptions();
-            top = Math.Clamp(top, Math.Max(0, buffer.Row - rows + 1), buffer.Row);
+            top = Math.Clamp(top, Math.Max(0, buffer.Row - rows + 1), Math.Min(buffer.Row, Math.Max(0, buffer.Lines.Length - rows)));
             left = Math.Clamp(left, Math.Max(0, buffer.Column - columns + 1), buffer.Column);
             if (offer) Suggest(false);
             Status();
@@ -527,7 +536,7 @@ public partial class Studio
         {
             if (next == playhead) return;
             playhead = next;
-            if (next.Length > 0 && !Suggesting && IsLoaded && !input.ImeActive && Clock.CurrentTime >= manualScrollUntil)
+            if (next.Length > 0 && !scrollbar.Held && !Suggesting && IsLoaded && !input.ImeActive && Clock.CurrentTime >= manualScrollUntil)
             {
                 int y = top, x = left;
                 if (next.Row < top || next.Row >= top + rows)
@@ -621,12 +630,7 @@ public partial class Studio
                 if (Error >= start && Error <= start + end)
                     Rect(margin + (Error - start) * cell, y + height - 3, cell, 2, "FF6888");
             }
-            float bar = rows * height;
-            if (buffer.Lines.Length > rows)
-            {
-                float thumb = Math.Max(20, bar * rows / buffer.Lines.Length);
-                Rect(Width - 10, 6 + (bar - thumb) * top / (buffer.Lines.Length - rows), 5, thumb, muted, .65f);
-            }
+            scrollbar.Sync(buffer.Lines.Length, rows, top);
             caret.Position = new(margin + (buffer.Column - left) * cell, 8 + (buffer.Row - top) * height);
             if (Suggesting) DrawOptions();
             caret.Alpha = HasFocus && buffer.Row >= top && buffer.Row < top + rows && buffer.Column >= left && buffer.Column <= left + columns ? 1 : 0;
@@ -671,6 +675,7 @@ public partial class Studio
         }
         protected override bool OnScroll(ScrollEvent e)
         {
+            if (scrollbar.Held) return true;
             if (options != null && ChoiceAt(e.ScreenSpaceMousePosition) >= 0)
             {
                 choice = Math.Clamp(choice - Math.Sign(e.ScrollDelta.Y), 0, options.Choices.Length - 1);

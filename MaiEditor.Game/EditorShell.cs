@@ -58,6 +58,7 @@ public partial class Studio
 #if !ANDROID
                 Bound("导出谱面包",Cmd.ExportPackage),Item("检查更新", OpenUpdates),
 #endif
+                Item("打开标准示例", OpenExample), Item("打开 Alpha 示例", () => OpenExample(true)),
             ]},
             new MenuItem(T("编辑","Edit","編集")){Items=[
                 Bound("撤销",Cmd.Undo),Bound("重做",Cmd.Redo),Bound("剪切",Cmd.Cut),Bound("复制",Cmd.Copy),

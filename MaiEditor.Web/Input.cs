@@ -80,6 +80,7 @@ public partial class Studio : BrowserInput
             if (kind == "up") app.drag = "";
             return true;
         }
+        if (app.drag == "list-scroll" && kind == "down") return true;
         if (kind == "cancel") app.pressed = null;
         if (kind == "up" && b == MouseButton.Left) app.released = Clock.CurrentTime;
         if (kind == "cancel")
@@ -92,6 +93,14 @@ public partial class Studio : BrowserInput
         {
             if (kind is "move" or "up" or "cancel" || b == MouseButton.Right)
                 app.Safe(() => shelf.Adjust(p.X, kind == "up", kind == "cancel" || b == MouseButton.Right));
+            return true;
+        }
+        if (kind == "wheel" && app.welcome != null)
+        {
+            float left = (app.W - HomeLayout.Width) / 2f + HomeLayout.PanelX;
+            float top = (app.H - HomeLayout.Height) / 2f;
+            if (!app.modal && app.drag != "list-scroll" && app.Over(left, top, HomeLayout.PanelWidth, HomeLayout.Height))
+                app.ScrollRecent(app.recentOffset + Math.Sign(delta));
             return true;
         }
         if (kind == "wheel" && app.designShelf != null && app.designDrag == null && app.page == 3 &&
@@ -138,6 +147,7 @@ public partial class Studio : BrowserInput
     void CancelGesture()
     {
         if (designShelf is { Adjusting: true } shelf) shelf.Adjust(0, true, true);
+        StopListScroll();
         if (ObjectDrag) ClearObjectDrag();
         if (designDrag != null) EndDesignDrag(true);
         drag = "";
@@ -170,6 +180,14 @@ public partial class Studio : BrowserInput
         }
         if (app.welcome != null)
         {
+            if (app.drag == "list-scroll")
+            {
+                if (key == Key.Escape) app.StopListScroll();
+                return true;
+            }
+            if (key == Key.Escape && app.hasProject) app.welcome = null;
+            if (flags == 0 && key is Key.PageUp or Key.PageDown)
+                app.ScrollRecent(app.recentOffset + (key == Key.PageDown ? HomeLayout.Rows : -HomeLayout.Rows));
             if (app.MatchKey(Chord(e)) is Cmd.New or Cmd.Open or Cmd.Recover or Cmd.Keys or Cmd.Window or Cmd.Mute)
                 app.Safe(() => app.RunCommand(app.MatchKey(Chord(e))!.Value));
             return true;

@@ -8,7 +8,7 @@ public partial class Studio
 {
     // 批次按桌面绘制顺序交给 Canvas，避免为每个音符单独跨越 JS 边界。
     [JSImport("paint", "studio")]
-    private static partial void SendFrame([JSMarshalAs<JSType.MemoryView>] Span<byte> values, string[] names, int width, int height, bool moving, double fieldScale);
+    private static partial void SendFrame([JSMarshalAs<JSType.MemoryView>] Span<byte> values, string[] names, int width, int height, bool moving, double fieldScale, double paneX);
 
     [JSImport("makeTexture", "studio")]
     private static partial void MakeTexture(string key, int width, int height, string instructions);
@@ -185,9 +185,8 @@ public partial class Studio
         shiftX = x;
         shiftY = 0;
         Box(0, NoteTracks.Bottom, w, workHeight, EditorTheme.Base);
-        float entered = OutQuint(Progress(pageStarted, 235));
-        Label(heading, 9 + (1 - entered) * 26, NoteTracks.Bottom + 22, 11, bright, true);
-        Box(9, NoteTracks.Bottom + 32, 25 * entered, 1, cyan);
+        Label(heading, 9, NoteTracks.Bottom + 22, 11, bright, true);
+        Box(9, NoteTracks.Bottom + 32, 25, 1, cyan);
         shiftY = extraY / 2;
     }
 
@@ -217,6 +216,7 @@ public partial class Studio
             if (s.Font.Length != 0) { q[19] = names.Count; names.Add(s.Font); }
             i += stride;
         }
-        SendFrame(System.Runtime.InteropServices.MemoryMarshal.AsBytes(commandsBuffer.AsSpan(0, i)), names.ToArray(), W, H, animating, dialogScale);
+        SendFrame(System.Runtime.InteropServices.MemoryMarshal.AsBytes(commandsBuffer.AsSpan(0, i)), names.ToArray(), W, H, animating, dialogScale,
+            page == simaiPage ? DrawerOffset(0) : 0);
     }
 }

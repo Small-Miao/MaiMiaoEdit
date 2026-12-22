@@ -1,7 +1,7 @@
 // 通过浏览器中的真实 WASM 文档和画布命中区检查 Design，始终使用独立临时配置。
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
-import { withBrowser } from './browser.mjs';
+import { withBrowser, openExample, waitWorkspace } from './browser.mjs';
 import { mediaTests } from './alpha-media.mjs';
 
 const root = process.argv[2] || 'MaiEditor.Web/bin/Release/net10.0/publish/wwwroot';
@@ -89,8 +89,9 @@ async function summaryTests(call, evaluate) {
 }
 
 async function exercise({ call, evaluate, waitFor, screenshot }, software) {
-    await evaluate('act(scene.w/2+430,scene.h/2+230)');
-    await waitFor('scene.wave?.length > 0 && snapshot().page === 3');
+    await openExample(evaluate, true);
+    await waitFor('scene.wave?.length > 0');
+    await waitWorkspace(waitFor, 3);
     const original = await evaluate('text()');
     assert.match(original, /Simai Alpha/);
     assert.equal(await evaluate('editor.Validate(text(),5)'), '');
@@ -201,14 +202,17 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     await rewind();
     await evaluate('esc();act(centre,236)');
     const overlap = original.replace('"Simai Alpha",3.2,0,0.45', '"Simai Alpha",3.2,0,-0.45');
-    await evaluate('studio.OpenProject(' + JSON.stringify(overlap) + ',5,1120,"",null);frame();press("F3");frame();drag(centre,236,span*.1,73)');
+    await evaluate('studio.OpenProject(' + JSON.stringify(overlap) + ',5,1120,"",null);frame();press("F3")');
+    await waitWorkspace(waitFor, 3);
+    await evaluate('frame();drag(centre,236,span*.1,73)');
     assert.equal(await evaluate('text()'), overlap.replace('"Simai Alpha",3.2,0,-0.45','"Simai Alpha",3.2,0.1,-0.35'),
         '重叠字幕应优先选中最上层');
     assert.equal(await evaluate('filterBackend()'), backend);
     await call('Emulation.setDeviceMetricsOverride', { width:896, height:560, deviceScaleFactor:1, mobile:true });
     await call('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:5 });
     await evaluate('studio.OpenProject(' + JSON.stringify(original) + ',5,1120,"",null);frame();press("F3");frame()');
-    await waitFor('canvas.clientWidth === 896 && snapshot().page === 3');
+    await waitFor('canvas.clientWidth === 896');
+    await waitWorkspace(waitFor, 3);
     const [start, end] = await evaluate(`(() => {
         const b = canvas.getBoundingClientRect();
         const touch = (x,y) => ({x:b.left+x*b.width/scene.w, y:b.top+y*b.height/scene.h,id:1});
@@ -231,7 +235,9 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
         const source = '&title=Camera\n&lv_5=13\n&inote_5=(120){4}' + effects + '5,,,,,,E';
         const x = 'centre + span * ' + (effects.includes('MOVE') ? .1 : 0) + ' + ' + dx * 245;
         const y = 565 + dy * 245;
-        await evaluate('studio.OpenProject(' + JSON.stringify(source) + ',5,1120,"",null);frame();act(105,460)');
+        await evaluate('studio.OpenProject(' + JSON.stringify(source) + ',5,1120,"",null);frame()');
+        await waitWorkspace(waitFor, 1);
+        await evaluate('frame();act(105,460)');
         assert.match(await evaluate('act(' + x + ',' + y + ');text()'), /,1h\[/, effects);
         await evaluate('undo();act(105,557)');
         assert.match(await evaluate('act(' + x + ',' + y + ');text()'), /,A1,/, effects);

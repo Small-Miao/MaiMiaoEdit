@@ -12,6 +12,9 @@ public partial class Studio
         public SimaiHighlight TestPlayhead => playhead;
         public bool TestPlayheadVisible => playBar.Alpha > 0 && playLine.Alpha > 0;
         public bool TestCaretVisible => caret.Alpha > 0;
+        public int TestTop => top;
+        public int TestLast => Math.Max(0, buffer.Lines.Length - rows);
+        public Vector2 TestRail(float fraction) => new(Width - 8, 6 + (Height - 12) * fraction);
         public Vector2 TestCell(int row, int column) => new(margin + (column - left) * cell, 6 + (row - top) * height + height / 2);
         public Vector2 TestOption(int row) => suggestions.ToSpaceOfOtherDrawable(new Vector2(42, 14 + itemHeight * row), dialog.Card);
         public void TestTyping(string value) => Type(value);
@@ -188,6 +191,17 @@ public partial class Studio
             ShowEditorAt(0);
         });
         w.Until("大谱面文本打开", () => modal && View().HasFocus && Buffer().Text.Length > 32768);
+        if (file == null)
+        {
+            Vector2 Rail(float fraction) => View().ToSpaceOfOtherDrawable(View().TestRail(fraction), stage);
+            w.Do(() => w.Drag(Rail(.02f), Rail(1.04f)), 420);
+            w.Until("独立正文拖动滑块到末行，不改变光标", () => View().TestTop == View().TestLast && Buffer().Caret == 0);
+            w.Do(() => w.Click(Rail(.5f)));
+            w.Until("单击空白轨道居中并保留焦点", () => Math.Abs(View().TestTop - View().TestLast / 2) <= 2 && View().HasFocus);
+            w.Shot("scroll-middle");
+            w.Do(() => w.Drag(Rail(.5f), Rail(-.05f)));
+            w.Until("拖出滚动条仍可回到首行", () => View().TestTop == 0 && View().HasFocus && Buffer().Caret == 0 && doc.Text == stress);
+        }
         w.Do(() =>
         {
             int i = 0, returns = 0, count = 0, invalid = 0;

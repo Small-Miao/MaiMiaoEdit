@@ -26,7 +26,7 @@ public partial class Studio
         w.Until("向导选用 Simai 并关闭自动下载", () => !modal && cfg.EditorMode == 2 && !cfg.AutoUpdate);
         string text = "&title=Simai\n&lv_5=13\n&inote_5=\n(120){8}\n1,2,3,4,\n5,6,7,8,\n1,2,3,4,\nE";
         CodeView View() => (CodeView)simaiPane!.InitialFocus!;
-        string distant = "(120){8}1," + new string('\n', 41) + new string(' ', 140) + "2/6,E";
+        string distant = "(120){2}1," + new string('\n', 41) + new string(' ', 140) + "2/6,E";
         w.Do(() => StartDocument(new Document(Document.Set(text, "inote_5", distant)), null, 1));
         w.Until("长行测试已进入分屏", () => simaiPane?.InitialFocus?.IsLoaded == true && track.IsLoaded && body == distant);
         w.Do(() =>
@@ -34,7 +34,7 @@ public partial class Studio
             View().TestBuffer.Move(0);
             View().Reveal();
             rate.Value = .25;
-            Seek(250);
+            Seek(1000);
             Toggle();
         });
         w.Until("跨屏与长行跟随，保留文本光标", () => View().TestPlayheadVisible &&
@@ -42,7 +42,48 @@ public partial class Studio
         w.Do(() => Seek(0));
         w.Until("回跳时同时恢复横纵视野", () => View().TestPlayheadVisible &&
             View().TestPlayhead == new SimaiHighlight(0, 8, 1));
-        w.Do(() => { Toggle(); rate.Value = 1; });
+        w.Do(Toggle);
+        Vector2 Rail(float fraction) => View().ToSpaceOfOtherDrawable(View().TestRail(fraction), stage);
+        w.Do(() =>
+        {
+            var view = View();
+            view.TestBuffer.Move(8);
+            view.TestBuffer.Move(10, true);
+            view.Reveal();
+            w.Click(Rail(.08f));
+            w.Check(view.TestTop == 0, "靠边按住滑块时不跳行");
+            w.Drag(Rail(.08f), Rail(1.02f) - new Vector2(35, 0));
+        });
+        w.Until("拖离滑块仍滚到最底，保留选区与正文", () => View().TestTop == View().TestLast &&
+            View().TestBuffer.Selection == "1," && View().TestBuffer.Caret == 10 && body == distant && View().HasFocus);
+        w.Do(() =>
+        {
+            w.Move(Rail(.92f));
+            w.MouseState(MouseButton.Left, true);
+            Seek(0);
+            Toggle();
+        });
+        w.Do(() =>
+        {
+            w.Check(Playing && View().TestPlayhead == new SimaiHighlight(0, 8, 1) && View().TestTop == View().TestLast, "长按滑块时不被播放跟随拉回");
+            w.Move(Rail(-.03f));
+            w.MouseState(MouseButton.Left, false);
+            Toggle();
+            rate.Value = 1;
+        }, 1650);
+        w.Until("分屏拖回开头后输入选区不变", () => View().TestTop == 0 && View().TestBuffer.Selection == "1,");
+        bool Plate(bool numbers) => cache.TryGetValue("plate/" + numbers, out var plate) &&
+            pool.Take(used).Any(item => item.Texture == plate && item.Alpha > 0 && item.Position == centre);
+        int KeyLabels() => Enumerable.Range(1, 8).Count(i => labels.Take(labelCount).Any(label =>
+            label.Text.ToString() == i.ToString() && (label.Position - KeyAt(i, "", 1.09f)).Length < .1f));
+        foreach (bool sensors in new[] { false, true })
+        foreach (bool numbers in new[] { false, true })
+        {
+            w.Do(() => { cfg.Sensors = sensors; cfg.Numbers = numbers; });
+            w.Until($"分屏触区 {sensors} 与编号 {numbers} 独立生效", () =>
+                Plate(true) == (sensors && numbers) && Plate(false) == (sensors && !numbers) &&
+                KeyLabels() == (numbers && !sensors ? 8 : 0));
+        }
         w.Do(() => { StartDocument(new Document(text), null, 1); Seek(500); });
         w.Until("文本区在左，圆盘在右", () => simaiPane != null && page == simaiPage && centre.X > scriptWidth && PreviewIndicatorsVisible && !modal);
         w.Shot("04-split");
@@ -106,6 +147,8 @@ public partial class Studio
         w.Do(() => w.Press(Key.F6));
         w.Until("F6 切换保留正文", () => cfg.EditorMode == 1 && page == 1 && simaiPane == null && body.Contains("2/5,6"));
         w.Shot("06-visual");
+        w.Do(() => { w.Press(Key.Tab); w.Press(Key.Tab); });
+        w.Until("收起途中再次按 Tab 保留编排面板", () => !compact && leaving == null && hiddenFraction == 0 && toolsUI[0].X == 16);
         w.Do(() => w.Move(new(140, 20)));
         w.Shot("06-menu-hover");
         w.Do(() => w.Click(new(140, 20)));
@@ -135,7 +178,13 @@ public partial class Studio
         w.Do(() => w.Press(Key.F6));
         w.Until("切回分屏", () => simaiPane != null);
         w.Do(() => w.Click(TabCentre(2)));
-        w.Until("分屏可切换对拍", () => page == 2 && simaiPane == null);
+        w.Until("分屏可切换对拍", () => page == 2 && simaiPane == null && hiddenFraction == 0);
+        w.Do(() =>
+        {
+            w.Press(Key.F6);
+            w.Press(Key.F6);
+        });
+        w.Until("对拍中快速两次 F6 保留分屏偏好", () => leaving == null && page == 2 && cfg.EditorMode == 2);
         w.Do(() => w.Click(TabCentre(1)));
         w.Until("返回编排保留分屏偏好", () => page == simaiPage && simaiPane != null);
         w.Do(() => w.Click(new(levelLeft + 70, 20)));
@@ -206,7 +255,27 @@ public partial class Studio
         w.Shot("06-orbit");
         w.Do(() => StartDocument(new Document(text), null, 1));
         w.Do(() => { ReturnHome(); updatePhase = UpdatePhase.Latest; });
-        w.Do(() => w.Click(new(1061, H - 38)), 550);
+        w.Shot("home-empty");
+        Vector2 RecentArea(float x, float y) => new((W - HomeLayout.Width) / 2f + HomeLayout.PanelX + x,
+            (H - HomeLayout.Height) / 2f + y);
+        w.Do(() =>
+        {
+            // 冒烟进程仅在内存中使用虚拟路径，不读写实际历史。
+            for (int i = 1; i <= ProjectHistory.Limit; i++)
+                history.Visit(Path.Combine("练习 " + i, "maidata.txt"), "节奏练习 " + i, "MaiEditor", levels: 62);
+            welcome!.RefreshList();
+        });
+        w.Until("最近项目从最新条目开始", () => welcome?.FirstVisible == 0 && history.Entries.Count == ProjectHistory.Limit);
+        w.Shot("home-recent");
+        w.Do(() => w.Wheel(RecentArea(220, 230), -1));
+        w.Until("最近项目滚轮浏览", () => welcome?.FirstVisible == 1);
+        w.Do(() => w.Press(Key.PageUp));
+        w.Do(() => w.Drag(RecentArea(HomeLayout.Rail + 8, 118), RecentArea(HomeLayout.Rail - 30, 574)));
+        w.Until("最近项目拖至底部", () => welcome?.FirstVisible == ProjectHistory.Limit - HomeLayout.Rows);
+        w.Do(() => w.Click(RecentArea(HomeLayout.PanelWidth - 60, HomeLayout.ListTop + 43)));
+        w.Until("删除后夹紧最近项目起始行", () => history.Entries.Count == ProjectHistory.Limit - 1 &&
+            welcome?.FirstVisible == ProjectHistory.Limit - 1 - HomeLayout.Rows && !modal);
+        w.Do(() => w.Click(new(W - 108, H - 32)));
         w.Until("起始页可查看 GitHub 更新", () => modal && updatePhase == UpdatePhase.Latest);
         w.Shot("07-current");
         w.Do(() =>

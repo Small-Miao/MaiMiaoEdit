@@ -11,6 +11,39 @@ import { setTimeout as delay } from 'node:timers/promises';
 const types = { '.wasm': 'application/wasm', '.html': 'text/html; charset=utf-8', '.js': 'text/javascript',
     '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.wav': 'audio/wav', '.ttf': 'font/ttf' };
 
+// 等待旧页离场及新面板完成 320 ms 入场后，再对静态控件发起点击。
+export async function waitWorkspace(waitFor, page) {
+    await waitFor(`import('./core.js').then(({studio}) => JSON.parse(studio.Snapshot(false)).page === ${page})`);
+    await delay(350);
+}
+
+// 起始页只用于真实项目。测试先装入内存谱面，再从编辑器「文件」菜单用键盘选中内置示例。
+export async function openExample(evaluate, alpha = false) {
+    await evaluate(`(async () => {
+        const { studio, editor } = await import('./core.js');
+        const canvas = document.querySelector('#studio');
+        const frame = () => window.manual && window.frame ? window.frame(0) :
+            studio.Frame(performance.now(), canvas.clientWidth, canvas.clientHeight, 1120, false);
+        const key = name => {
+            studio.Keyboard(name, 0, true, false);
+            studio.Keyboard(name, 0, false, false);
+        };
+        const state = JSON.parse(studio.Snapshot(false));
+        if (!state.hasProject) studio.OpenProject(editor.Example(), 5, 1120, '', null);
+        else if (state.home) key('Escape');
+        frame();
+        for (const kind of ['down','up']) studio.Pointer(kind, 134, 20, 0, 0, 0);
+        frame();
+        key('Up');
+        if (!${alpha}) key('Up');
+        key('Enter');
+        studio.Pointer('move', 420, 12, 0, 0, 0);
+        frame();
+        if (JSON.parse(studio.Snapshot(false)).project === state.project + (state.hasProject ? 0 : 1))
+            throw Error('文件菜单没有打开内置示例');
+    })()`);
+}
+
 export async function withBrowser(directory, prefix, run, testEntry, { firstRun = false } = {}) {
     const base = resolve(directory);
     const misses = [];

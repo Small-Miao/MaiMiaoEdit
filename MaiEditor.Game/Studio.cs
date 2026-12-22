@@ -898,6 +898,7 @@ public partial class Studio
         stage.Size = new(W, H);
         stage.Scale = new(scale);
         SyncExtensions();
+        UpdateWorkspaceMotion();
 #if !ANDROID
         UpdatePointer();
         UpdateRoom();
@@ -958,7 +959,7 @@ public partial class Studio
         {
             if (ShowingDisc) DrawDiscScene();
             if (PreviewIndicatorsVisible) DrawPreviewStats();
-            if (!full) Panels();
+            if (!full) DrawWorkspace();
         }
         shiftX = shiftY = 0;
         if (full) DrawPreviewBar();

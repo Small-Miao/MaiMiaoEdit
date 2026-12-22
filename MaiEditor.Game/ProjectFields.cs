@@ -25,7 +25,7 @@ public partial class Studio
     void ProjectField(string key, string hint, float x, float y, float width)
     {
         int index = projectSlots.Count;
-        var field = new ProjectSlot(key, hint, (int)Math.Round(x + shiftX), (int)Math.Round(y + shiftY), (int)width);
+        var field = new ProjectSlot(key, hint, (int)Math.Round(x + shiftX + DrawerOffset(x + shiftX)), (int)Math.Round(y + shiftY), (int)width);
         projectSlots.Add(field);
         if (projectFocus == index)
         {

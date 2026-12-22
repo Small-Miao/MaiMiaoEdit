@@ -7,6 +7,7 @@ public partial class Studio
     {
         const int rows = 11;
         int group = 1, offset, fieldOffset, focusField, listOffset;
+        SlidingTab groupTab;
         string search = "";
         Entry[] library = items.Where(e => e.Group == 1).ToArray();
         Chart? bound;
@@ -54,7 +55,7 @@ public partial class Studio
                 index = Array.FindIndex(library, item => item.Name == current.Name);
             }
             if (index >= 0)
-                offset = Math.Clamp(offset, Math.Max(0, index - rows + 1), index);
+                offset = Math.Clamp(offset, Math.Max(0, index - rows + 1), Math.Min(index, Math.Max(0, library.Length - rows)));
         }
 
         void Filter(int category, string query)
@@ -114,8 +115,7 @@ public partial class Studio
             app.shiftY = NoteTracks.Bottom;
             app.Box(0, 0, width, app.workHeight, EditorTheme.Base);
             app.Box(0, 0, width, 60, EditorTheme.Heading);
-            float entry = OutQuint(app.Progress(app.pageStarted, 235));
-            app.Label(title, 17 + (1 - entry) * 26, 30, 20, bright, true, false, x > 0 && Active != null ? 133 : width - 88);
+            app.Label(title, 17, 30, 20, bright, true, false, x > 0 && Active != null ? 133 : width - 88);
             app.Box(15, app.workHeight - 65, width - 30, 1, line);
         }
 
@@ -135,11 +135,18 @@ public partial class Studio
             if (search.Length > 0)
                 app.Btn(search + "   ×", 12, 72, 216, () => Filter(group, ""), true, 38, gold);
             else
-            for (int i = 1; i <= 4; i++)
             {
-                int k = i;
-                app.OutlineButton(groups[k], 12 + (i - 1) * 54, 72, 51, 39, () => Filter(k, ""),
-                    group == k ? EditorTheme.Current : EditorTheme.Subtle, 16);
+                app.Box(12, 110, 216, 1, line);
+                for (int i = 1; i <= 4; i++)
+                {
+                    int k = i, x = 12 + (i - 1) * 54;
+                    float hover = app.Hover(x, 72, 54, 39);
+                    bool active = group == k;
+                    app.Box(x, 72, 54, 39, active ? cyan : muted, (active ? .14f : 0) + .09f * hover);
+                    app.Label(groups[k], x + 27, 91, 16, active ? cyan : muted, true, true);
+                    app.Hit(x, 72, 54, 39, () => Filter(k, ""));
+                }
+                app.Box(19 + groupTab.Position(app, group - 1) * 54, 108, 40, 3, cyan);
             }
             if (library.Length == 0)
                 app.Label("没有匹配的事件", 18, 164, 16, muted);
@@ -149,10 +156,11 @@ public partial class Studio
                 int y = 122 + 48 * i;
                 string accent = EventTint(item.Name);
                 bool current = Active?.Name == item.Name;
-                Row(10, y, 220, 43, accent, current, () => app.AddEffect(item.Name, item.Variants[0]));
+                Row(10, y, library.Length > rows ? 211 : 220, 43, accent, current, () => app.AddEffect(item.Name, item.Variants[0]));
                 app.Label(item.Label, 27, y + 21, 17, current ? accent : bright, true, false, 98);
                 app.Label(item.Name, 174, y + 21, 12, muted, true, true, 91);
             }
+            app.ListScrollbar(240 - railWidth, 122, rows * 48 - 5, library.Length, rows, offset, first => offset = first);
             int footer = app.workHeight - 53;
             app.Label(library.Length == 0 ? "0" : $"{offset + 1} – {Math.Min(offset + rows, library.Length)}   /   {library.Length}",
                 18, footer + 19, 15, muted);

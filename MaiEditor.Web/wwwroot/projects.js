@@ -9,6 +9,9 @@ import { isToy } from './platform.js';
 import { recentCover, setRecentCovers } from './canvas.js';
 
 export const snapshot = (exported = false) => JSON.parse(studio.Snapshot(exported));
+function exampleMusic() {
+    return new File([editor.ExampleAudio()], 'Starlight.wav', { type: 'audio/wav' });
+}
 function normalise(s) {
     const { title, artist, text, position, level, review, reviewing, chartDirty, reviewDirty } = s;
     return { title, artist, text, position, level, levels: s.levels, reviewing, chartDirty, reviewDirty, baseline: s.baseline,
@@ -88,6 +91,7 @@ export class Projects {
     busy = false;
     #saving = false;
     #pending;
+    #exampleId;
     #timer;
     #reported = false;
     constructor(audio, notice) {
@@ -133,7 +137,9 @@ export class Projects {
     async recent() {
         try {
             const [list,drafts] = await Promise.all([records(),read('drafts')]);
-            const visible = list.filter(r => !r.hidden);
+            // 早期版本会自动记下示例。仅隐藏仍与内置正文完全相同且没有保存记录的条目。
+            const visible = list.filter(r => !r.hidden && !(r.folder === '内置示例' && r.stamp === undefined &&
+                !r.handle && !r.review && !r.chartDirty && typeof r.text === 'string' && editor.IsBuiltinExample(r.text)));
             const covers = setRecentCovers(visible);
             studio.SetRecent(JSON.stringify(visible.map(({id,title,artist,opened,folder,levels,level}, i) =>
                 ({ id, title, artist, opened: new Date(opened).toLocaleString([], { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false }),
@@ -157,6 +163,8 @@ export class Projects {
         }
         const { handle, stamp, ...record } = this.item;
         const draft = { ...record, ...normalise(s), opened: Date.now(), raw: this.raw };
+        // 只记下内置音轨来源，撤销到初始状态时不会留下无主的 WAV。
+        if (this.id === this.#exampleId) draft.exampleMusic = true;
         const persist = () => {
             this.#pending = draft.id;
             write([['drafts',draft.id,draft]]).catch(e => this.problem(e));
@@ -170,18 +178,17 @@ export class Projects {
     }
     async example(enabled) {
         const initial = snapshot();
-        this.item = { project: initial.project, id: randomId(), folder: enabled ? '内置示例' : '本机副本' };
+        this.item = { project: initial.project, id: randomId(), folder: '本机副本' };
+        this.#exampleId = enabled ? this.id : undefined;
         this.raw = null;
-        this.media = enabled ? { music: new File([editor.ExampleAudio()], 'Starlight.wav', { type: 'audio/wav' }) } : {};
+        this.media = enabled ? { music: exampleMusic() } : {};
         const files = this.media;
         this.audio.install({},initial.position);
         const next = await this.audio.prepare(files);
         if (this.item.project !== initial.project) { this.audio.dispose(next); return; }
         this.install(next, this.audio.time);
-        if (enabled) {
-            try { await remember({ ...this.item, ...normalise(initial), opened: Date.now() }, files); }
-            catch (e) { this.problem(e); }
-        } else this.recover(initial, true);
+        // 与桌面一致，打开内置示例不写入最近项目。用户编辑后仍可恢复、保存为本机副本。
+        if (!enabled) this.recover(initial, true);
     }
     install(prepared, time, selected = '') {
         const files = this.media = prepared.files;
@@ -192,6 +199,8 @@ export class Projects {
     }
     async load(record, recovery = false) {
         const prior = snapshot();
+        const useExample = recovery && record.exampleMusic && !record.media?.music;
+        if (useExample) record = { ...record, media: { ...record.media, music: exampleMusic() } };
         let prepared;
         try { prepared = await this.audio.prepare(record.media || {}); }
         catch (error) {
@@ -214,6 +223,7 @@ export class Projects {
         const s = snapshot();
         this.item = { id: record.id || randomId(), project: s.project, handle: isToy ? null : record.handle,
             stamp: isToy ? null : record.stamp, folder: record.folder, reference: record.reference, selected: record.selected || '' };
+        this.#exampleId = useExample ? this.id : undefined;
         this.raw = recovery ? record.raw ?? null : null;
         this.#pending = recovery ? this.id : undefined;
         this.install(prepared, record.position || 0, this.item.selected);
@@ -242,7 +252,10 @@ export class Projects {
             const prepared = await this.audio.prepare(files);
             if (snapshot().project !== prior.project) { this.audio.dispose(prepared); return; }
             this.install(prepared, prior.position, record.media.video ? 'video' : record.media.background ? 'background' : this.item.selected);
-            if (record.media.music) this.item.reference = undefined;
+            if (record.media.music) {
+                this.item.reference = undefined;
+                this.#exampleId = undefined;
+            }
             try { await write([['media',this.id,files]]); } catch (e) { this.problem(e); }
         } else await this.load(record);
     }

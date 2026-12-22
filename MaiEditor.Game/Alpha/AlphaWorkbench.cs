@@ -137,7 +137,7 @@ public partial class Studio
 
         void Animate(bool opening)
         {
-            if (swapDrawers || !opening && app.page == 3 && !dialog.Docked)
+            if (dialog.Docked || swapDrawers || !opening && app.page == 3)
             {
                 dialog.Alpha = opening ? 1 : 0;
                 swapDrawers = false;
@@ -161,6 +161,11 @@ public partial class Studio
         {
             if (!Scrubbing && (sliderPending != null && app.Clock.CurrentTime >= nextSlide || (sliderPending != null || changing) && bar?.IsDragged != true)) FlushBar();
             dialog.Card.Size = new(app.W, app.H);
+            if (dialog.Docked)
+            {
+                left.X = app.DrawerOffset(0);
+                right.X = app.DrawerOffset(app.W - 360);
+            }
             left.Y = right.Y = NoteTracks.Bottom;
             left.Size = new(240, app.workHeight);
             right.Size = new(360, app.workHeight);

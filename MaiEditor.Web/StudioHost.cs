@@ -88,7 +88,7 @@ public partial class Studio
     public static void SetRecent(string json, bool recoveryFound)
     {
         Instance.recent = JsonSerializer.Deserialize(json, WebJson.Default.BrowserRecentArray) ?? [];
-        if (Instance.recentOffset >= Instance.recent.Length) Instance.recentOffset = 0;
+        Instance.ScrollRecent(Instance.recentOffset);
         Instance.hasRecovery = recoveryFound;
     }
 
@@ -276,6 +276,7 @@ public partial class Studio
         if (Playing) Toggle();
         ClosePopup();
         welcome = true;
+        recentOffset = 0;
         Store();
         Signal("recent", "");
     }
@@ -349,6 +350,7 @@ public partial class Studio
         }
         if (saveAt > 0 && Clock.CurrentTime >= saveAt) Safe(Store);
         BeginMotion();
+        UpdateWorkspaceMotion();
         used = 0;
         shiftX = shiftY = 0;
         clicks.Clear();
@@ -379,13 +381,7 @@ public partial class Studio
             {
                 if (ShowingDisc) DrawDiscScene();
                 if (PreviewIndicatorsVisible) DrawPreviewStats();
-                if (!full)
-                {
-                    Panels();
-                    if (page == 1 && !compact && session == null && extensionShelf == null) DrawTools();
-                    if (page == 2 && alphaDesk == null) DrawTiming();
-                    if (page == 3 || extensionShelf != null || alphaDesk != null) DrawWorkbenches();
-                }
+                if (!full) DrawWorkspace();
             }
             shiftX = shiftY = 0;
             SyncReviewTools();
