@@ -111,8 +111,9 @@ public partial class Studio
             d.Caption(preview.Title, 30, 112, 23, bright, true).MaxWidth = 760;
             d.Caption(levels[preview.Level] + "    ·    " + Stamp(preview.Position) + "    ·    " +
                 (preview.Comments is int n ? $"含原稿与 {n} 条批注" : "无审阅记录"), 30, 153, 17, cyan, true);
-            var media = preview.Items.Where(i => i.RelativePath == null && i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName))
+            var media = preview.Items.Where(i => i.RelativePath == null && i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName or CompanionStore.FileName))
                 .Select(i => i.Name + "   " + PackageSize(i.Bytes)).ToList();
+            if (preview.Items.Any(i => i.Name == CompanionStore.FileName)) media.Add("Alpha+ 伴随工程 · 图层与预设");
             var alpha = preview.Items.Where(i => i.RelativePath != null).ToArray();
             if (alpha.Length > 0)
             {

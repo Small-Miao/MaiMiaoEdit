@@ -15,6 +15,7 @@
     <Content Include="../LICENSE" Link="LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/MaiEditor-功能介绍.md" Link="MaiEditor-功能介绍.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/Simai-Alpha.md" Link="Simai-Alpha.md" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../helloagents/wiki/Alpha-Project.md;../helloagents/wiki/Web.md;../helloagents/wiki/Android.md" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/images/alpha-*.png" Link="images/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/wiki/协作与审阅.md" Link="协作与审阅.md" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../helloagents/CHANGELOG.md" Link="CHANGELOG.md" CopyToOutputDirectory="PreserveNewest" />

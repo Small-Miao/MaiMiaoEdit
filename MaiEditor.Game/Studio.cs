@@ -73,6 +73,7 @@ public class Settings
     public bool Ticks { get; set; } = true;
     public bool Markers { get; set; } = true;
     public bool NoteGuides { get; set; } = true;
+    public string EffectLibraryJson { get; set; } = "";
     public bool DesignStats { get; set; }
     public bool ShowJudgeInfo { get; set; } = true;
     public bool ShowComboInfo { get; set; } = true;
@@ -207,6 +208,11 @@ public partial class Studio
         InitialisePointer();
         dropWindow = Window;
         dropWindow.DragDrop += QueueFileDrop;
+        if (smoke && args.Contains("--project-audit"))
+        {
+            ProjectSmoke();
+            return;
+        }
         if (smoke && args.Contains("--mode-audit"))
         {
             ModeSmoke();
@@ -580,7 +586,7 @@ public partial class Studio
         ResetPicks();
         if (ObjectDrag)
             ClearObjectDrag();
-        var fresh = parsed ?? doc.Read();
+        var fresh = parsed ?? doc.Reference?.Chart ?? doc.Read();
 #if !WEB
         if (alphaFolder != SongRoot)
         {
@@ -853,12 +859,13 @@ public partial class Studio
         if (chart.Errors.Count > 0)
             throw new FormatException("请修复语法错误后再保存");
         string original = doc.Text;
+        string? previous = File.Exists(recovery) ? doc.RecoveryText() : null;
         doc.Save(path);
         if (doc.Text != original) Reload();
         Remember();
-        if (File.Exists(recovery) && File.ReadAllText(recovery) == original)
+        if (previous != null && File.Exists(recovery) && File.ReadAllText(recovery) == previous)
             File.Delete(recovery);
-        Msg("已保存  " + Path.GetFileName(path));
+        Msg("已保存  " + Path.GetFileName(path) + (doc.LastNotice.Length > 0 ? "   ·   " + doc.LastNotice : ""));
     }
     void Store()
     {
@@ -867,7 +874,11 @@ public partial class Studio
         cfg.Volume = (float)music.Value;
         File.WriteAllText(config, JsonSerializer.Serialize(cfg));
         if (!InRoom && doc.Dirty)
-            File.WriteAllText(recovery, doc.Text);
+        {
+            var pending = recovery + ".tmp";
+            File.WriteAllText(pending,doc.RecoveryText());
+            File.Move(pending,recovery,true);
+        }
         saveAt = 0;
     }
     protected override void Update()
@@ -899,6 +910,7 @@ public partial class Studio
         stage.Scale = new(scale);
         SyncExtensions();
         UpdateWorkspaceMotion();
+        CheckCompanion();
 #if !ANDROID
         UpdatePointer();
         UpdateRoom();

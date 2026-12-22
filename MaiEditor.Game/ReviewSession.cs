@@ -19,6 +19,12 @@ public partial class Studio
         public List<ReviewMark> Marks = [];
         public string? Compared;
         public Chart? ComparedChart;
+        public AlphaProject? Project;
+        public Chart Output = new();
+        public readonly Dictionary<Note,Note> ReferenceByOutput = new(ReferenceEqualityComparer.Instance);
+        public readonly Dictionary<Note,Note> OutputByReference = new(ReferenceEqualityComparer.Instance);
+        public Note ReferenceNote(Note n) => ReferenceByOutput.GetValueOrDefault(n,n);
+        public Note PlayerNote(Note n) => OutputByReference.GetValueOrDefault(n,n);
         public int Level;
         public ReviewFilter Filter;
         public Chart Previous = new();
@@ -64,9 +70,11 @@ public partial class Studio
     string reviewer = "谱师";
     bool heldOriginal;
     bool Reviewing => page == reviewPage && review != null;
+    Chart? ReviewAudioMap => !Reviewing ? null : ShowingOriginal ? review!.Previous :
+        review!.ComparedChart == chart && review.Output != chart ? review.Output : null;
     bool ReviewEditing => Reviewing && !ReviewReadOnly && (!review!.Single || !ShowingOriginal);
     bool ShowingOriginal => review!.Old ^ heldOriginal;
-    bool ReviewDirty => review != null && (review.Changed || review.HasDraft || !ReviewReadOnly && review.Written != doc.Text);
+    bool ReviewDirty => review != null && (review.Changed || review.HasDraft || !ReviewReadOnly && review.Written != doc.PlayerText);
 #if !WEB
     string reviewAudioCache => Path.Combine(smoke ? Path.GetFullPath("MaiEditor.VisualTests/review") : data, "ReviewAudio");
 #endif
@@ -85,7 +93,7 @@ public partial class Studio
 #else
             bool saved = doc.Path != null && doc.Dirty;
 #endif
-            review = new(saved ? doc.SavedText : doc.Text, doc.Text) { SourceLabel = saved ? "上次保存" : "本次起点" };
+            review = new(saved ? doc.SavedStandard : doc.PlayerText, doc.PlayerText) { SourceLabel = saved ? "上次保存" : "本次起点" };
         }
         page = reviewPage;
         heldOriginal = false;
@@ -110,7 +118,7 @@ public partial class Studio
 
     void RefreshReview()
     {
-        if (review is not { } state || state.Compared == doc.Text && state.ComparedChart == chart && state.Level == doc.Level) return;
+        if (review is not { } state || state.Compared == doc.Text && state.ComparedChart == chart && state.Level == doc.Level && state.Project == doc.Project) return;
         if (state.Level != doc.Level)
         {
             if (!state.HasDraft) state.Conversation = null;
@@ -123,8 +131,22 @@ public partial class Studio
         state.Level = doc.Level;
         state.Compared = doc.Text;
         state.ComparedChart = chart;
+        state.Project = doc.Project;
+        state.ReferenceByOutput.Clear();
+        state.OutputByReference.Clear();
+        state.Output = chart;
+        if (doc.Compiled is { } build && build.OutputInReferenceOrder.Count == chart.Notes.Count)
+        {
+            state.Output = build.Chart;
+            for (int i = 0; i < chart.Notes.Count; i++)
+            {
+                var note = build.OutputInReferenceOrder[i];
+                state.ReferenceByOutput.Add(note,chart.Notes[i]);
+                state.OutputByReference.Add(chart.Notes[i],note);
+            }
+        }
         state.Changes = ChartComparison.Fields(baseline, doc, doc.Level)
-            .Concat(ChartComparison.Compare(state.Previous, chart)).ToArray();
+            .Concat(ChartComparison.Compare(state.Previous, state.Output)).ToArray();
         state.Removed.Clear();
         state.BeforeNotes.Clear();
         state.AfterNotes.Clear();
@@ -137,7 +159,7 @@ public partial class Studio
                 if (removed) state.Removed.Add(note);
                 state.BeforeNotes.Add(note, new(removed ? removedColour : changeColour, removed));
             }
-            if (change.After is { Index: >= 0 } b) state.AfterNotes.Add(chart.Notes[b.Index], new(changeColour));
+            if (change.After is { Index: >= 0 } b) state.AfterNotes.Add(state.Output.Notes[b.Index], new(changeColour));
         }
         UpdateReviewRows(state);
         EnsureReviewLength();
@@ -178,7 +200,7 @@ public partial class Studio
         state.Focus = current;
         state.SelectionCount = selected.Count;
         if (state.Conversation != null && state.Selected?.Mark == state.Conversation) return;
-        int index = current == null ? -1 : chart.Notes.FindIndex(n => ReferenceEquals(n, current));
+        int index = current == null ? -1 : state.Output.Notes.FindIndex(n => ReferenceEquals(state.ReferenceNote(n), current));
         int row = index < 0 ? -1 : Array.FindIndex(state.Rows, r => r.Change?.After?.Index == index);
         if (row == state.Index && (row >= 0 || state.Selected == null)) return;
         state.Index = row;
@@ -205,10 +227,10 @@ public partial class Studio
         Seek(point?.Time ?? row.Time);
         tool = 0;
         selected.Clear();
-        if (row.Change?.After is { Index: >= 0 } n && n.Index < chart.Notes.Count)
-            selected.Add(chart.Notes[n.Index]);
-        if (row.Mark is { Old: false } mark && FindAnchor(chart, mark) is { } note)
-            selected.Add(note);
+        if (row.Change?.After is { Index: >= 0 } n && n.Index < state.Output.Notes.Count)
+            selected.Add(state.ReferenceNote(state.Output.Notes[n.Index]));
+        if (row.Mark is { Old: false } mark && FindAnchor(state.Output, mark) is { } note)
+            selected.Add(state.ReferenceNote(note));
         state.Focus = selected.Count == 1 ? focus : null;
         state.SelectionCount = selected.Count;
         ResetPicks();

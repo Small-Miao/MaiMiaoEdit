@@ -1,4 +1,5 @@
 using Android.App;
+using MaiEditor.Collaboration;
 using Android.Content;
 using Android.Provider;
 using System.Text;
@@ -125,9 +126,9 @@ public partial class Studio
             return;
         }
         var d = Popup("导入项目", 670, 285);
-        d.Caption("选择包含 maidata.txt、音乐和背景的文件夹。", 30, 110, 19, bright);
-        d.Caption("编辑应用内副本，原文件保持不变。", 30, 151, 17, muted);
-        d.Button("单个谱面文件", 30, 204, 270, 50, () => { d.Close(); ImportFile(0, NewFolder()); });
+        d.Caption("可选 .maiz 曲包、单个谱面或含 maidata.txt 的项目目录。", 30, 110, 19, bright);
+        d.Caption("在应用内编辑副本。工程包与项目目录会一起载入 .mme。", 30, 151, 17, muted);
+        d.Button("打开曲包或谱面", 30, 204, 270, 50, () => { d.Close(); ImportFile(0, NewFolder()); });
         d.Button("选择谱面文件夹", 318, 204, 322, 50, () =>
         {
             d.Close();
@@ -140,7 +141,7 @@ public partial class Studio
                 while (rows?.MoveToNext() == true)
                 {
                     string name = rows.GetString(1)?.ToLowerInvariant() ?? "";
-                    if (name is "maidata.txt" or "track.mp3" or "track.wav" or "track.ogg" or "track.flac"
+                    if (name is "maidata.txt" or "maidata.mme" or "track.mp3" or "track.wav" or "track.ogg" or "track.flac"
                         or "bg.jpg" or "bg.jpeg" or "bg.png" or "cover.jpg" or "maidata.png"
                         || IsVideo(name) && Path.GetFileNameWithoutExtension(name) is "pv" or "bg" or "mv" && Path.GetFileName(name) == name)
                         files[name] = DocumentsContract.BuildDocumentUriUsingTree(tree, rows.GetString(0)!)!;
@@ -149,12 +150,13 @@ public partial class Studio
                     throw new IOException("请直接选择包含 maidata.txt 的文件夹。");
                 foreach (var file in files)
                     CopyDocument(resolver, file.Value, dir, file.Key);
+                ImportAttachments(resolver,tree,dir);
                 return () => Discard(() => Open(Path.Combine(dir, "maidata.txt")));
             });
         }, true);
     }
 
-    static void CopyDocument(ContentResolver resolver, Uri uri, string dir, string name)
+    static long CopyDocument(ContentResolver resolver, Uri uri, string dir, string name, long maximum = 0)
     {
         Directory.CreateDirectory(dir);
         var target = Path.Combine(dir, name);
@@ -162,8 +164,27 @@ public partial class Studio
         try
         {
             using var source = resolver.OpenInputStream(uri) ?? throw new IOException("无法读取所选文件");
-            using (var output = File.Create(temp)) source.CopyTo(output);
+            if (maximum <= 0) maximum = name switch
+            {
+                ChartPackage.ChartName => ChartPackage.MaxChartBytes,
+                CompanionStore.FileName => CompanionStore.MaxBytes,
+                _ => MediaInfo.MaxBytes(IsVideo(name) ? MediaSlot.Video :
+                    name.StartsWith("track.") ? MediaSlot.Music : MediaSlot.Background)
+            };
+            long size = 0;
+            using (var output = File.Create(temp))
+            {
+                byte[] buffer = new byte[65536];
+                int count;
+                while ((count = source.Read(buffer,0,buffer.Length)) != 0)
+                {
+                    size += count;
+                    if (size > maximum) throw new IOException("文件超过大小限制  " + name);
+                    output.Write(buffer,0,count);
+                }
+            }
             File.Move(temp, target, true);
+            return size;
         }
         finally { File.Delete(temp); }
     }
@@ -178,12 +199,13 @@ public partial class Studio
         {
             using var row = resolver.Query(uri, ["_display_name"], null, null, null);
             string ext = Path.GetExtension(row?.MoveToFirst() == true ? row.GetString(0) : uri.LastPathSegment)?.ToLowerInvariant() ?? "";
+            if (kind == 0 && ext == ChartPackage.Extension) return ImportPackage(resolver,uri);
             string name = kind switch
             {
                 0 when ext == ".txt" => "maidata.txt",
                 1 when ext is ".mp3" or ".wav" or ".ogg" or ".flac" => "track" + ext,
                 2 when ext is ".png" or ".jpeg" or ".jpg" || videoTypes.Contains(ext) => "bg" + ext,
-                _ => throw new IOException(kind == 0 ? "请选择 TXT 谱面文件" : kind == 1 ? "请选择音乐文件" : "请选择背景图片或视频")
+                _ => throw new IOException(kind == 0 ? "请选择 .txt 谱面或 .maiz 曲包" : kind == 1 ? "请选择音乐文件" : "请选择背景图片或视频")
             };
             CopyDocument(resolver, uri, dir, name);
             string path = Path.Combine(dir, name);
@@ -208,7 +230,7 @@ public partial class Studio
         Save(doc.Path ?? Path.Combine(dir, "maidata.txt"));
         if (!copy) return;
 
-        string snapshot = doc.Text;
+        string snapshot = doc.SavedStandard;
         var intent = new Intent(Intent.ActionCreateDocument);
         intent.AddCategory(Intent.CategoryOpenable);
         intent.SetType("text/plain");

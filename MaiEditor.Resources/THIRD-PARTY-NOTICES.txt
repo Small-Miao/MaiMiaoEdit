@@ -25,6 +25,7 @@ Simai Alpha 语法作者　Jian04　https://github.com/Jian04
 https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915
 采用 GNU GPL v3.0，许可正文见随附的 LICENSE。2026-12-20 固定版本并移植。
 2026-12-21 在上述移植版本中修改 SimaiNote、SlidePathParser、SimaiProcess 和 SimaiTimingPoint，支持重复物件的独立复制及有序单流的同押判定。
+2026-12-23 在移植的 SimaiProcess.ApplyFakeState 中加入按物件类型和流编号分组的时间索引，保留同拍源码顺序。
 MaiEditor.Core/Alpha/Upstream 与 MaiEditor.Simai/Alpha/Upstream 保留每个文件的原始路径和提交号。移植自 Assets/MajdataCore、Assets/Scripts 与 MajdataEdit，提取了谱面解析、指令校验、过渡曲线、轨迹和显示数据。移除对 Unity 与 WPF 的依赖，适配 .NET 10、System.Numerics、源位置和编辑器文档模型。
 TouchSlideSensorRoute.cs 移植自 Assets/MajdataCore/TouchSlideSensorRoute.cs。轨迹继承与灰度材质参考 TrajectoryCarrierDrop、JsonDataLoader 与 NoteColorTint.shader。内置星形使用项目提供的经典和 DX 原始贴图。
 噪域采用 Assets/Scenes/SampleScene.unity 的感应器参数、NoiseZoneController、NoiseZoneImageEffect 的网格时序和合成步骤，AlphaNoiseZone.shader、AlphaNoiseComposite.shader 已移植至 osu!framework GLSL。上游注明部分遮罩与颜色计算来自 Phira-Pro/Phira-Pro 的 prpr/src/core/block_mask.rs 和 block_shader.rs（GPL-3.0，https://github.com/Phira-Pro/Phira-Pro/tree/main/prpr/src/core）。位移与闪点由 MaiEditor 生成，没有收录上游 NoiseZone 图片。

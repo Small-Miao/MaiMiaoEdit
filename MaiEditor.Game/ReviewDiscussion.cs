@@ -31,7 +31,8 @@ public partial class Studio
         if (!Reviewing) EnterReview();
         if (!Reviewing) return;
         RefreshReview();
-        var notes = old ? review!.Previous.Notes : chart.Notes;
+        if (!old) note = review!.PlayerNote(note);
+        var notes = old ? review!.Previous.Notes : review!.Output.Notes;
         int index = notes.FindIndex(n => ReferenceEquals(n, note));
         if (index < 0) throw new InvalidOperationException("物件已变化，请重新选择");
         int occurrence = notes.Take(index).Count(n => n.Time == note.Time && n.Raw == note.Raw);
@@ -47,7 +48,7 @@ public partial class Studio
         var point = ShowingOriginal ? row?.Change?.Before : row?.Change?.After;
         if (point is { Index: >= 0 } && Math.Abs(point.Time - Time) < 1)
         {
-            MarkNote((ShowingOriginal ? review.Previous : chart).Notes[point.Index], ShowingOriginal);
+            MarkNote((ShowingOriginal ? review.Previous : review.Output).Notes[point.Index], ShowingOriginal);
             return;
         }
         EditMark(Time, old: ShowingOriginal);
@@ -146,7 +147,7 @@ public partial class Studio
             RefreshReview();
         }
         SelectReviewRow(new(null, mark));
-        if (mark.Subject != "" && mark.Lane != 0 && FindAnchor(mark.Old ? review.Previous : chart, mark) == null)
+        if (mark.Subject != "" && mark.Lane != 0 && FindAnchor(mark.Old ? review.Previous : review.Output, mark) == null)
             Msg("原物件已变化，已回到批注记录的时间");
     }
 }

@@ -44,7 +44,7 @@ export async function openExample(evaluate, alpha = false) {
     })()`);
 }
 
-export async function withBrowser(directory, prefix, run, testEntry, { firstRun = false } = {}) {
+export async function withBrowser(directory, prefix, run, testEntry, { firstRun = false, timeout = 30000 } = {}) {
     const base = resolve(directory);
     const misses = [];
     const server = createServer(async (req, res) => {
@@ -98,7 +98,7 @@ export async function withBrowser(directory, prefix, run, testEntry, { firstRun 
     function call(method, params = {}) {
         return new Promise((resolve, reject) => {
             const id = ++seq;
-            const timer = setTimeout(() => reject(Error(method + ' 超时 ' + trace)), 30000);
+            const timer = setTimeout(() => reject(Error(method + ' 超时 ' + trace)), timeout);
             pending.set(id, { resolve, reject, timer });
             child.stdio[3].write(JSON.stringify({ id, method, params, sessionId }) + '\0');
         });

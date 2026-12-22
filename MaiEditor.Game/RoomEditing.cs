@@ -19,7 +19,7 @@ public partial class Studio
     bool DocumentDirty => InRoom ? roomSheet != null && roomClient!.Lobby?.Saved != roomSheet.Revision : doc.Dirty;
 #endif
 
-    bool UnsavedWork => doc.Dirty
+    bool UnsavedWork => doc.Dirty || ProjectDraftError
 #if !ANDROID
         || ReviewDirty
 #endif
@@ -54,7 +54,7 @@ public partial class Studio
 #endif
             doc.Change(source);
         if (switchTo > 0) Switch(switchTo);
-        else ReloadChart(parsed);
+        else ReloadChart(doc.Reference?.Chart ?? parsed);
     }
 
     void UndoEdit(bool redo)

@@ -258,12 +258,14 @@ public partial class Studio
         w.Until("右键保留组选择", () => popup != null && designSelection.Count == 2 && doc.Text == before);
         w.Shot("context");
         w.Do(() => MenuItem("复制"));
-        w.Until("菜单复制一组事件", () => popup == null && copiedEffects.Length == 2 && doc.Text == before);
+        w.Until("菜单复制一组事件", () => popup == null && copiedEffects.Length == 2 && copiedMembers.Length == 3 &&
+            copiedMembers.Any(t => t.Name == "INVERT" && AlphaClip.State(t) == false) && doc.Text == before);
         w.Do(() => w.Click(new(Tx(1000), NoteTracks.Bottom - 7), MouseButton.Right));
         w.Until("空轨打开粘贴菜单", () => popup != null && menuItems[0].Title == "粘贴到此拍");
         w.Do(() => MenuItem("粘贴到此拍"));
         w.Until("右键粘贴跟随鼠标拍格", () => designSelection.Count == 2 && designSelection[0].Time == 1000 &&
-            designSelection[1].Time == 3500 && chart.Alpha!.Captions.Count == 2);
+            designSelection[1].Time == 3500 && chart.Alpha!.Captions.Count == 2 &&
+            chart.Alpha.Tokens.Any(t => t.Name == "INVERT" && t.Time == 5000 && AlphaClip.State(t) == false));
         w.Do(() => w.Press(Key.Z, true));
         w.Until("整组粘贴仅撤销一次", () => doc.Text == before);
         w.Do(() => { ClearEffects(); designOffset = 0; Seek(730); });
@@ -703,7 +705,7 @@ public partial class Studio
             @{8}1,5,6h[4:2],7,
             1,3b,C,4,5,6,7,8,,E
             """;
-        void Menu() => w.Click(new(75, 223 + extraY / 2));
+        void Menu() => w.Click(new(180, 223 + extraY / 2));
         void StreamTab(int index) => w.Click(popup!.Position + new Vector2(51 + index * 89, 25));
         Vector2 Head(string raw)
         {
@@ -768,10 +770,15 @@ public partial class Studio
             EditMap.Notes.Count == 3 && Snap(566) == 562.5 && !events.Any(c => c.Name == "break") && events.Any(c => c.Name == "slide"));
         w.Until("圆盘、轨道和拖动手柄都排除参照", () => targets.Any(t => t.n.Stream == 1) && targets.All(t => t.n.Stream == 1) &&
             timelineHits.Count == 3 && timelineHits.All(t => t.Note.Stream == 1) && timelineTails.Count == 3 && timelineTails.All(t => t.Note.Stream == 1));
-        w.Do(() => w.Click(new(190, 223 + extraY / 2)));
+        w.Do(() => w.Click(new(70, 223 + extraY / 2)));
+        w.Until("从单流进入图层面板", () => LayersOpen);
+        w.Do(() => w.Click(new(64, 746 + extraY / 2)));
         w.Until("关闭参照", () => !ShowReferences);
         w.Shot("stream-solo");
-        w.Do(() => { w.Click(new(190, 223 + extraY / 2)); w.Click(Head("1")); });
+        w.Do(() => w.Click(new(64, 746 + extraY / 2)));
+        w.Do(() => w.Click(new(174, 146 + extraY / 2)));
+        w.Until("返回物件工具", () => !LayersOpen && ShowReferences);
+        w.Do(() => w.Click(Head("1")));
         w.Until("同拍同轨只选本流", () => ShowReferences && focus is { Stream: 1, Raw: "1" });
         w.Do(() => { messageUntil = 0; w.Move(new(232, 537 + extraY / 2)); });
         w.Shot("stream-active");
@@ -870,8 +877,8 @@ public partial class Studio
         object[] rows = [], tools = [];
         w.Do(() => { StartDocument(layers, null, 1); Seek(0); });
         w.Until("载入长流列表", () => chart.Alpha?.Streams.Length == 32 && composeStream == allStreams);
-        w.Do(() => w.Click(new(70, 222 + extraY / 2)), 320);
-        void Open() => w.Click(new(70, 222 + extraY / 2));
+        w.Do(() => w.Click(new(180, 222 + extraY / 2)), 320);
+        void Open() => w.Click(new(180, 222 + extraY / 2));
         w.Until("32 条流只建立六个可见行", () => popup is StreamBrowser { Alpha: >= .999f, RowCount: 6, Matches: 32 });
         w.Do(() =>
         {

@@ -112,7 +112,7 @@ public partial class Studio
             app.Label(InspectorHint(token.Name), 18, 648, 14, muted, false, false, 322);
             app.Btn("事件列表   Esc", 16, footer, 155, app.ClearEffects, false, 40);
             app.Btn("复制到当前拍", 178, footer, 166, () =>
-                app.CopyDesignTo(app.WithMediaEnds(app.designSelection), app.Snap(app.Time)), false, 40);
+                app.CopyDesignTo(app.WithMediaEnds(app.designSelection),app.Snap(app.Time),app.designSelection), false, 40);
         }
 
         void DrawFields(AlphaToken token)
@@ -200,6 +200,13 @@ public partial class Studio
             void Edit()
             {
                 focusField = index;
+                if (arg.Label=="缓动")
+                {
+                    var channel = new AlphaChannel(token.Raw);
+                    int part = AlphaChannel.EntryOf(arguments,arg);
+                    app.EasingPicker(arg.Value,name => Change(token,channel.Ease(part,name)));
+                    return;
+                }
                 if (arg.Options.Length > 0)
                 {
                     app.ShowPopup(arg.Label, arg.Options.Select(o => new Option(

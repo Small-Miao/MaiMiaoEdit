@@ -135,7 +135,7 @@ public partial class Studio
     void Carrier(Note n, Slide slide, AlphaPlayback alpha, double now, NoteHighlight highlight)
     {
         if (alpha.CarrierAt(n, slide, now) is not { } frame) return;
-        var style = alpha.Style(n, now);
+        var style = ScrubStyle(n,alpha.Style(n, now));
         if (style.Opacity <= 0 && !selected.Contains(n)) return;
         var source = n.Alpha!;
         var path = PathFor(slide, 0);

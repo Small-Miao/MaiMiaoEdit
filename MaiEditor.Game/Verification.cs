@@ -42,7 +42,7 @@ public partial class Studio
     void SelectGroup(Func<Note, bool> match)
     {
         selected.Clear();
-        selected.UnionWith(EditMap.Notes.Where(match));
+        selected.UnionWith(EditMap.Notes.Where(n => !LayerLocked(n.Stream) && match(n)));
         if (selected.Count == 0) Msg("当前编辑范围没有符合条件的物件");
     }
 

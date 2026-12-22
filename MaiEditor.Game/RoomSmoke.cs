@@ -86,7 +86,11 @@ public partial class Studio
 #endif
         string chartSource = Document.Set(Document.Empty, "inote_5", "\n(120){4},,1/1/3h[4:2]/5-1[4:2],,E2,4,,,,E");
         chartSource = Document.Set(Document.Set(chartSource, "title", "Mint Tea"), "inote_4", "(150){4}8,1,2,E");
-        var source = new Document(chartSource);
+        var source = new Document(chartSource) { Level = 4 };
+        source.UpgradeProject();
+        const string localSource = "(150){4}8,1,2,E\n@macro flash(){<BLOOM*(Instant,1,4:1)>}";
+        source.ApplyProjectSource(localSource);
+        source.Level = 5;
         source.Save(path);
         var self = new Document();
         RoomClient guest = null!, local = null!;
@@ -339,13 +343,19 @@ public partial class Studio
         w.Do(() =>
         {
             SaveRoom(path);
-            w.Check(Document.Open(path).Read().Notes.Count == chart.Notes.Count, "按房主确认版本保存并回读");
+            var saved = Document.Open(path);
+            w.Check(saved.Read().Notes.Count == chart.Notes.Count, "按房主确认版本保存并回读");
+            w.Check(!saved.HasConflict && saved.Project?.Difficulties[4].Source == localSource &&
+                !guest.Current!.Source.Contains("@macro") && !File.ReadAllText(path).Contains("@macro"),
+                "房主保存恢复工程宏，成员和标准文件仅接收编译正文");
             File.AppendAllText(path, "\n&external=1");
             bool denied = false;
             try { SaveRoom(path); } catch (IOException) { denied = true; }
             w.Check(denied && File.ReadAllText(path).EndsWith("&external=1"), "阻止覆盖外部修改");
             leaving = guest.DisposeAsync().AsTask();
             LeaveRoom();
+            w.Check(doc.Project?.Difficulties[4].Source == localSource && doc.Text.Contains("B7"),
+                "离开房间后同时保留本机工程和远端改动");
         });
         w.Until("本机房间释放端口", () => stoppingRoom.IsCompletedSuccessfully && leaving!.IsCompleted);
         w.Do(() =>

@@ -8,13 +8,16 @@ public partial class Studio
     SimaiPlayhead scriptPlayhead = null!;
 
     SimaiHighlight ScriptHighlight() => Playing && !full && chart.Errors.Count == 0
-        ? scriptPlayhead.At(timelineTime - cfg.GlobalOffset, body, offsets) : default;
+        ? IsProjectScript ? ProjectDraftError ? default : projectScript?.At(timelineTime - cfg.GlobalOffset) ?? default
+            : scriptPlayhead.At(timelineTime - cfg.GlobalOffset, body, offsets) : default;
 
     bool ReadyToSave()
     {
 #if !WEB
         scriptFlush?.Invoke();
 #endif
+        if (doc.HasConflict || doc.ProjectWarning != null) { ShowCompanionChoice(); return false; }
+        if (!CheckProjectDraft()) return false;
         if (chart.Errors.FirstOrDefault() is not { } issue) return true;
         ShowSyntaxProblem(new ChartSyntaxException(doc.Level, body, issue.Position, issue.Message));
         return false;

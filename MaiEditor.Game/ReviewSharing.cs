@@ -4,7 +4,7 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    bool ReviewReadOnly => InRoom && roomClient?.Self?.Role == RoomRole.Viewer;
+    bool ReviewReadOnly => doc.HasConflict || InRoom && roomClient?.Self?.Role == RoomRole.Viewer;
 
     void ShareReviewDialog()
     {

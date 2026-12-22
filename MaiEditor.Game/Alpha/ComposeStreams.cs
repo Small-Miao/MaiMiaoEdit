@@ -14,10 +14,11 @@ public partial class Studio
 
     // 完整谱面始终用于保存、Design、审阅和 F5。只有 Compose 的工具和试听使用当前流。
     Chart EditMap => page == 1 && !full && streamMap != null ? streamMap : chart;
-    int EditStream => ReferenceEquals(EditMap, chart) || composeStream > (chart.Alpha?.Streams.Length ?? 0) ? 0 : composeStream;
+    int EditStream => composeStream < 0 || ReferenceEquals(EditMap, chart) || composeStream > (chart.Alpha?.Streams.Length ?? 0) ? 0 : composeStream;
     bool ShowReferences => showReferences && !ReferenceEquals(EditMap, chart);
     static string StreamCaption(int id) => id switch { allStreams => "全部", 0 => "主谱", _ => "叠加流 " + id };
-    bool IncludesStream(int id) => EditMap == chart || id == EditStream;
+    bool IncludesStream(int id) => EditMap == chart || LayerEnabled(id) &&
+        (composeStream < 0 || id == EditStream || activeLayer >= 0 && LayerNumber(id) == activeLayer);
 
     // 全部模式下，既有物件的时长和拖动吸附仍取各自流的 BPM。
     Chart GridFor(Note? note)
@@ -35,6 +36,7 @@ public partial class Studio
         var streams = next.Alpha?.Streams ?? [];
         if (streamDifficulty != doc.Level || streamDocument != doc && !InRoom)
         {
+            ResetLayers();
             composeStream = streams.Length > 0 ? allStreams : 0;
             newStreamAt = null;
         }
@@ -64,12 +66,13 @@ public partial class Studio
         localGrids.Clear();
         referenceNotes.Clear();
         referenceTracks = [];
-        var map = composeStream == allStreams ? chart :
-            AlphaEditing.ForNotes(chart, composeStream <= (chart.Alpha?.Streams.Length ?? 0) ? composeStream : 0);
+        var map = ProjectStreams() ?? (composeStream == allStreams ? chart :
+            AlphaEditing.ForNotes(chart, composeStream <= (chart.Alpha?.Streams.Length ?? 0) ? composeStream : 0));
         streamMap = ReferenceEquals(chart, map) ? null : map;
         if (streamMap != null)
         {
-            referenceNotes.AddRange(chart.Notes.Where(n => n.Stream != composeStream));
+            var visible = map.Notes.ToHashSet();
+            referenceNotes.AddRange(chart.Notes.Where(n => !visible.Contains(n) && LayerEnabled(n.Stream)));
             referenceTracks = NoteTracks.Layout(referenceNotes);
         }
         SyncStreamSurface();
@@ -80,7 +83,7 @@ public partial class Studio
         var active = EditMap;
         if (ReferenceEquals(displayedMap, active)) return;
         displayedMap = active;
-        if (active != chart) selected.RemoveWhere(n => n.Stream != composeStream);
+        if (active != chart) selected.RemoveWhere(n => !IncludesStream(n.Stream));
         ResetPicks();
         timelineHits.Clear();
         timelineTails.Clear();
@@ -111,6 +114,7 @@ public partial class Studio
         page = 1;
         timingIndex = -1;
         compact = false;
+        if (activeLayer >= 0 && (id < 0 || LayerNumber(id) != activeLayer)) activeLayer = -1;
         composeStream = id;
         PrepareStream();
         var start = id <= 0 ? (double)doc.FirstMilliseconds(doc.Level) : chart.Alpha!.Streams[id - 1].Time;
@@ -143,6 +147,12 @@ public partial class Studio
 
     void StreamControls()
     {
+        if (!InRoom)
+        {
+            Btn(doc.IsProject ? $"图层  ·  {projectLayers.Length}" : "图层 / Alpha+",16,207,119,OpenLayers,doc.IsProject,32,cyan,14);
+            Btn(chart.Alpha?.Streams.Length > 0 ? "切换流" : "+ 叠加流",141,207,83,chart.Alpha?.Streams.Length > 0 ? StreamMenu : AddStream,false,32,cyan,14);
+            return;
+        }
         if (chart.Alpha?.Streams.Length is not > 0)
         {
             Label(AudioCaption == "" ? "未载入音轨" : AudioCaption, 16, 222, 14, muted, false, false, 106);

@@ -89,7 +89,7 @@ public partial class Studio
                 right.Add(separator);
                 Solid(right, "事件列表   Esc", 16, -53, 155, 40, app.ClearEffects, anchor: Anchor.BottomLeft);
                 Solid(right, "复制到当前拍", 178, -53, 166, 40,
-                    () => app.CopyDesignTo(app.WithMediaEnds(app.designSelection), app.Snap(app.Time)), anchor: Anchor.BottomLeft);
+                    () => app.CopyDesignTo(app.WithMediaEnds(app.designSelection),app.Snap(app.Time),app.designSelection), anchor: Anchor.BottomLeft);
                 return;
             }
             Solid(right, "取消   Esc", 18, 669, 140, 42, dialog.Close);
@@ -315,6 +315,13 @@ public partial class Studio
                     {
                         app.NumberDialog("暗度    0 – 1", CoverValue(arg), v =>
                             Change(arg.Replace(raw, Number(Math.Round(Math.Clamp(v, 0, 1), 4)))));
+                        return;
+                    }
+                    if (arg.Label=="缓动" && dialog.Docked)
+                    {
+                        var channel = new AlphaChannel(raw);
+                        int part = AlphaChannel.EntryOf(AlphaArgument.Parse(raw),arg);
+                        app.EasingPicker(arg.Value,name=>Change(channel.Ease(part,name)));
                         return;
                     }
                     if (arg.Options.Length > 0) { Change(arg.Replace(raw, arg.StepValue(1))); return; }

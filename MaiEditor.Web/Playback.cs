@@ -50,8 +50,8 @@ public partial class Studio
 
     void BuildSounds()
     {
-        reviewSoundMap = Reviewing && ShowingOriginal ? review!.Previous : null;
-        var origin = reviewSoundMap == null ? doc : new Document(review!.Baseline);
+        reviewSoundMap = ReviewAudioMap;
+        var origin = Reviewing && ShowingOriginal ? new Document(review!.Baseline) : doc;
         int.TryParse(origin.Get("clock_count"), out var count);
         var events = SoundSchedule.Build(reviewSoundMap ?? EditMap, count);
         chartClocks = events.Where(e => e.Name == "clock").Select(e => e.Time).ToArray();

@@ -57,6 +57,12 @@ public partial class Studio
             SlideWorkspace(session);
             return;
         }
+        if (LayersOpen) DrawLayers();
+        else ComposeTools();
+        ComposeProperties();
+    }
+    void ComposeTools()
+    {
         Panel(0, 240, T("物件工具", "Objects", "オブジェクト"));
         Btn("扩展物件", 116, 127, 108, OpenExtensions, false, 36, cyan, 16);
         Label(title, 16, 195, 22, bright, true, false, 208);
@@ -86,6 +92,9 @@ public partial class Studio
         Btn(Number(Math.Round(cfg.Speed, 2)), 95, 733, 129, () => NumberDialog("Tap / Hold / Slide 流速", cfg.Speed, x => { cfg.Speed = (float)Math.Clamp(x, 1, 20); Store(); }));
         Btn(Caption(T("收起面板", "Collapse", "折りたたむ"), Cmd.Panels), 16, 784, 208, () => SwitchDrawers(page, SwitchKind.Collapse), false, 36);
 
+    }
+    void ComposeProperties()
+    {
         Panel(W - 360, 360, T("物件属性", "Properties", "プロパティ"));
 #if !ANDROID && !WEB
         if (InRoom && CanDockChat)
@@ -129,7 +138,8 @@ public partial class Studio
             bool split = selected.Count == 1 && (n.Slides.Count > 0 || Codec.Extended(n.Raw));
             if (split)
                 Btn(Codec.Extended(n.Raw) ? "编辑节点" : Caption("编辑 Slide", Cmd.EditSlide), 18, 454, 158,
-                    () => { if (Codec.Extended(n.Raw)) ShowAlpha(note: n); else RunCommand(Cmd.EditSlide); }, true);
+                    () => { if (doc.IsProject && n.Slides.Count > 0 && Codec.Extended(n.Raw)) { nodeEdit = !nodeEdit; quickOpen = true; Msg(nodeEdit ? "拖动圆盘上的路径节点和绕圆中心" : "退出拖点"); }
+                    else if (Codec.Extended(n.Raw)) ShowAlpha(note: n); else RunCommand(Cmd.EditSlide); }, true);
             Btn(Caption(T("删除", "Delete", "削除"), Cmd.Delete), split ? 184 : 18, 454, split ? 158 : 324, () => Transform(_ => ""));
         }
         else if (tool == 3)
@@ -164,7 +174,17 @@ public partial class Studio
         else
             ComposeSummary();
         Box(18, 509, 324, 1, line);
-        Label("Simai", 18, 544, 18, bright, true);
+        if (doc.IsProject && !InRoom && n != null && quickOpen)
+        {
+            AppearanceControls(n);
+            return;
+        }
+        if (LayersOpen || doc.IsProject && n == null && !InRoom)
+        {
+            if (n == null || !doc.IsProject) { ProjectHomeCard(); return; }
+        }
+        if (doc.IsProject && !InRoom) Btn("Alpha 外观",18,527,146,() => quickOpen=true,false,32,cyan,14);
+        else Label("Simai", 18, 544, 18, bright, true);
         Btn(Caption(T("独立文本", "Text editor", "テキスト"), Cmd.Text), 174, 527, 168, ShowEditor, false, 32, cyan, 14);
         int cell = EditMap.CellAt(Time);
         int pos = focus?.Position ?? (cell >= 0 ? EditMap.Cells[cell].Position :

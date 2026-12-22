@@ -58,7 +58,7 @@ public partial class Studio
         Menu(1, T("编辑", "Edit", "編集"), () => ShowPopup("编辑", [
             CommandOption(Cmd.Undo), CommandOption(Cmd.Redo), CommandOption(Cmd.Cut), CommandOption(Cmd.Copy),
             CommandOption(Cmd.Paste), CommandOption(Cmd.Duplicate), CommandOption(Cmd.All), CommandOption(Cmd.Text),
-            CommandOption(Cmd.Keys), new("编辑模式向导", () => ModeWizard())
+            new("图层与合流",ProjectTools),CommandOption(Cmd.Keys), new("编辑模式向导", () => ModeWizard())
         ], new(172, 40)));
         Menu(2, T("播放", "Play", "再生"), () => ShowPopup("播放", [
             CommandOption(Cmd.Play), CommandOption(Cmd.LoopStart), CommandOption(Cmd.LoopEnd),

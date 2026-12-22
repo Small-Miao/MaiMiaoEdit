@@ -170,8 +170,8 @@ public partial class Studio
             if (cfg.Effects) DrawFirework(now);
             if (cfg.NoteGuides) DrawNoteGuides(now);
         }
-        DrawStreamReferences(now);
-        DrawMapNotes(EditMap, now, 0, null);
+        if (appearancePreview == null) DrawStreamReferences(now);
+        DrawMapNotes(appearancePreview ?? EditMap, now, 0, null);
         if (PreviewIndicatorsVisible)
             DrawJudgements(now);
         if (extensionShelf != null)
@@ -186,6 +186,7 @@ public partial class Studio
             alphaDesk.Guides();
             return;
         }
+        ProjectGuides();
         if (!full && (pending.Active || drag == "brush" || activeNode != null))
             Dot(centre.X, centre.Y, R * 1.13f, "000000", .66f);
         DrawPlacementSnap();
@@ -282,7 +283,7 @@ public partial class Studio
                 ChangeEdge(star.Skin, star.Position, star.Width, star.Angle, star.Opacity, false, colour);
             Pic(star.Skin, star.Position.X, star.Position.Y, star.Width, star.Angle, star.Opacity * highlight.Fill);
             if (alpha != null)
-                StyleSprites(begin, star.Position, alpha.Style(star.Note, now, star.Slide, true),
+                StyleSprites(begin, star.Position, ScrubStyle(star.Note,alpha.Style(star.Note, now, star.Slide, true)),
                     star.Slide.Break && !star.Slide.Mine);
             if (star.Copies > 1) ((AlphaSprite)pool[used - 1]).Repeat(star.Copies);
             if (used > begin && pool[used - 1].Alpha > 0) targets.Add((star.Position, star.Note));
@@ -305,7 +306,7 @@ public partial class Studio
             if (n.Hidden || n.Noise || now > n.Time + n.Hold) continue;
             double wait = alpha == null || n.Touch ? Lead(n, cfg) : 0;
             if (alpha == null && n.Time - now > wait) continue;
-            var position = alpha?.Position(n, now);
+            AlphaPosition? position = alpha == null ? null : HeadPosition(alpha,n,now);
             if (position is { Visible: false }) continue;
             double dist = alpha == null ? 4.8 + (now - n.Time) * Speed(n, cfg) / 1000 : 4.8;
             float f = (float)Math.Clamp(dist / 4.8, 1.225 / 4.8, 1);
@@ -313,7 +314,7 @@ public partial class Studio
             var highlight = differences?.GetValueOrDefault(n) ?? default;
             var p = position is { } frame ? AlphaPoint(n, frame.Radius) : KeyAt(n.Lane, n.Zone, n.Touch ? 1 : f);
             if ((p - centre).LengthSquared > R * R * 64) continue;
-            var style = alpha?.Style(n, now) ?? AlphaStyle.Normal;
+            var style = ScrubStyle(n,alpha?.Style(n, now) ?? AlphaStyle.Normal);
             if (style.Opacity <= 0 && !selected.Contains(n)) continue;
             targets.Add((p, n));
             bool mineArt = n.Mine && alpha == null;
@@ -438,7 +439,7 @@ public partial class Studio
             var g = PathFor(s, branch);
             if (cfg.Paths && branch == 0)
             {
-                var style = alpha?.Style(n, now, s) ?? AlphaStyle.Normal;
+                var style = ScrubStyle(n,alpha?.Style(n, now, s) ?? AlphaStyle.Normal);
                 double cleared = s.Alpha?.isFakeSlide == true && g.TrailLead > 0 ? 0 :
                     cfg.StarTrail <= 0 ? g.ClearedProgress(progress) : progress;
                 foreach (var bar in g.Bars)

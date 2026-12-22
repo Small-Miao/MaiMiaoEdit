@@ -115,12 +115,14 @@ public partial class Studio
             if (starting) return;
             if (!int.TryParse(port.Text, out int number) || number is < 1 or > 65535)
                 throw new FormatException("请使用 1 到 65535 之间的端口号");
+            var player = doc.HasConflict || doc.ProjectWarning != null
+                ? throw new InvalidOperationException("请先处理伴随工程冲突") : doc.PlayerText;
             roomName = Nickname(name.Text);
             var cancel = new CancellationTokenSource();
             d.Closed += cancel.Cancel;
             starting = true;
             d.Status.Text = "正在检查谱面和准备共享素材…";
-            _ = StartHost(d, doc.Text, files, ips[network], number, cancel.Token, () => starting = false);
+            _ = StartHost(d, player, files, ips[network], number, cancel.Token, () => starting = false);
         }
     }
 

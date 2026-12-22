@@ -122,6 +122,7 @@ public partial class Studio
     void ObjectMenu(Vector2 at, Target target, Target[] choices)
     {
         var note = target.Note;
+        if (LayerLocked(note.Stream)) { Msg("图层已锁定"); return; }
         if (!selected.Contains(note))
             Choose(target);
         picked = target;
@@ -177,6 +178,12 @@ public partial class Studio
             new(note.Hidden ? "显示星头" : "隐藏星头", () => Transform(n => Codec.SetFlag(n, n.Flags.Contains('?') ? '?' : '!', !n.Hidden)))
         ]);
         List<Option> rows = [];
+        if (page == 1 && !InRoom)
+        {
+            if (AlphaDecompiler.Texture(note.Raw) is { } path && spriteUses.TryGetValue(path,out var uses))
+                rows.Add(new("同图物件",() => SpriteMenu(path),uses.Count+" 处"));
+            rows.Add(new("提取到独立图层",ExtractLayer,"Alpha+"));
+        }
         if (page == 1 && composeStream == allStreams && single && chart.Alpha?.Streams.Length > 0)
             rows.Add(new("只编辑此流", () => Isolate(note), StreamCaption(note.Stream)));
 #if !ANDROID && !WEB

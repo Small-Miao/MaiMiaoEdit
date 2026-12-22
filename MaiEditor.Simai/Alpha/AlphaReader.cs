@@ -38,6 +38,44 @@ public sealed partial class Codec
         readonly List<Note> legacy = [];
         readonly Dictionary<string, SimaiNote> taps = new(StringComparer.Ordinal);
         readonly Chart chart = new();
+        // 帧动画会反复使用少量开关、角度和透明度。只复用已验证的常量，记录仍按拍点分别创建。
+        readonly Dictionary<string,(AlphaToken Token, object Value)> constants = new(StringComparer.Ordinal);
+        AlphaToken ReadCommand(string raw, int position, int stream, double ms, float bpm)
+        {
+            if (constants.TryGetValue(raw,out var cached))
+            {
+                double time = ms / 1000;
+                switch (cached.Value)
+                {
+                    case AlphaChange a:
+                        timeline.Opacities.Add(new() { time = time, streamIndex = stream, sourcePosition = position,
+                            alpha = a.alpha, noteType = a.noteType, live = a.live, reset = a.reset });
+                        break;
+                    case AngleChange a:
+                        timeline.Angles.Add(new() { time = time, streamIndex = stream, sourcePosition = position,
+                            angle = a.angle, noteType = a.noteType, live = a.live, reset = a.reset });
+                        break;
+                    case FakeChange a:
+                        timeline.Fakes.Add(new() { time = time, streamIndex = stream, sourcePosition = position,
+                            enabled = a.enabled, noteType = a.noteType, reset = a.reset });
+                        break;
+                }
+                return cached.Token with { Position = position, Stream = stream, Time = ms };
+            }
+            var token = SimaiProcess.ReadCommand(timeline,raw,position,stream,ms,bpm);
+            if (constants.Count < 2048 && raw.Length <= 96 && raw.AsSpan().IndexOfAny('(',',') < 0)
+            {
+                object? value = token.Name switch
+                {
+                    "ALPHA" or "ALPHAV" when timeline.Opacities.LastOrDefault() is { transition:null } a && a.sourcePosition == position => a,
+                    "ANGLE" or "ANGLEV" when timeline.Angles.LastOrDefault() is { transition:null } a && a.sourcePosition == position => a,
+                    "FAKE" when timeline.Fakes.LastOrDefault() is { } a && a.sourcePosition == position => a,
+                    _ => null
+                };
+                if (value != null) constants.Add(raw,(token,value));
+            }
+            return token;
+        }
         int streams;
         bool ended;
 
@@ -218,7 +256,7 @@ public sealed partial class Codec
                                 sourcePosition = position, multiplier = (float)speed });
                             timeline.Tokens.Add(new(position, raw, ms, stream, "HS"));
                         }
-                        else timeline.Tokens.Add(SimaiProcess.ReadCommand(timeline, raw, position, stream, ms, (float)bpm));
+                        else timeline.Tokens.Add(ReadCommand(raw, position, stream, ms, (float)bpm));
                         continue;
                     }
                 }

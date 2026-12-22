@@ -13,9 +13,10 @@ public static class Edits
         bool adjacent(int i) => i >= 0 && i < src.Length && src[i] is >= '1' and <= '8';
         if (raw == "")
         {
-            if (b < src.Length && src[b] is '/' or '\u0060')
+            // 12/3d 删除 2 后仍须保留 1 与 3d 的分隔，反向连写同理。
+            if (b < src.Length && src[b] is '/' or '\u0060' && !adjacent(a - 1))
                 b++;
-            else if (a > 0 && src[a - 1] is '/' or '\u0060')
+            else if (a > 0 && src[a - 1] is '/' or '\u0060' && !adjacent(b))
                 a--;
         }
         else if (n.Raw.Length == 1)
@@ -50,8 +51,8 @@ public static class Edits
                 char left = a > 0 ? src[a - 1] : '\0';
                 if (raw.Length == 0)
                 {
-                    if (right is '/' or '\u0060') write++;
-                    else if (left is '/' or '\u0060') a--;
+                    if (right is '/' or '\u0060' && left is not (>= '1' and <= '8')) write++;
+                    else if (left is '/' or '\u0060' && right is not (>= '1' and <= '8')) a--;
                 }
                 else
                 {

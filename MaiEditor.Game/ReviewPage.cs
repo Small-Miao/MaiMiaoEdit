@@ -16,14 +16,14 @@ public partial class Studio
 #if !WEB
     void UpdateReviewSounds()
     {
-        var map = Reviewing && ShowingOriginal ? review!.Previous : null;
+        var map = ReviewAudioMap;
         if (map == reviewSoundMap) return;
         reviewSoundMap = map;
         if (map == null) BuildSounds();
         else
         {
             StopSounds();
-            int.TryParse(new Document(review!.Baseline).Get("clock_count"), out int count);
+            int.TryParse((ShowingOriginal ? new Document(review!.Baseline) : doc).Get("clock_count"), out int count);
             events = SoundSchedule.Build(map, count);
             restartAudio = true;
             prevTime = PlaybackTime;
@@ -57,12 +57,13 @@ public partial class Studio
         for (int i = 0; i < reviewDiscCount; i++)
         {
             bool old = state.Single ? previewingOld : i == 0;
-            var map = old ? state.Previous : chart;
+            var map = old ? state.Previous : state.Output;
             bool interactive = !full && !old && ReviewEditing;
             centre = new(left + (i + .5f) * cell, (topY + heading + bottom) / 2f);
             if (heading > 0)
             {
                 string label = old ? "原稿 · 只读" : ReviewReadOnly || full ? "新版 · 预览" : "新版 · 可编辑";
+                if (doc.HasConflict) label = old ? "Alpha+ 编译版" : "外部标准谱";
                 label += $"    ·    {map.Notes.Count} 物件    ·    {map.At(reviewDisplayTime).Bpm:0.##} BPM";
                 if (old == previewingOld) label += "    ♪";
                 Label(label, centre.X, topY + 26, 16, old ? oldTint : cyan, true, true, cell - 30);
@@ -86,6 +87,12 @@ public partial class Studio
             if (state.Single && !old && state.Removed.Count > 0)
                 DrawMapNotes(state.Previous, reviewDisplayTime, arcs, state.BeforeNotes, state.Removed);
             arcs = DrawMapNotes(map, reviewDisplayTime, arcs, old ? state.BeforeNotes : state.AfterNotes);
+            if (!old && state.Output != chart)
+            {
+                // 渲染与差异均来自玩家版，交互命中再映射回编辑版，避免点错同拍同图物件。
+                for (int j=0;j<targets.Count;j++) targets[j] = (targets[j].p,state.ReferenceNote(targets[j].n));
+                for (int j=0;j<markerTargets.Count;j++) markerTargets[j] = (markerTargets[j].At,state.ReferenceNote(markerTargets[j].Note));
+            }
             if (!full) DrawReviewSelection(old);
             if (old)
             {
@@ -106,6 +113,7 @@ public partial class Studio
                 Pic(tool == 3 ? "star" : tool == 2 ? "hold" : "tap", pos.X, pos.Y, R * .22f, 0, .5f);
             }
         }
+        if (!full && doc.HasConflict) Btn("选择保留的版本",width / 2 - 93,bottom - 51,186,ShowCompanionChoice,true,42,cyan,16);
         if (full)
         {
             Box(0, H - 66, W, 66, ink);

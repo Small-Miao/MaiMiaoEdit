@@ -170,7 +170,8 @@ function openScript(value) {
     const request = JSON.parse(value);
     const dialog = scriptPane = node('aside', '', 'sheet code simai-pane');
     const head = node('header'), info = node('span'), status = node('span'), body = node('section'), foot = node('footer');
-    head.append(node('strong', 'Simai    /    ' + request.data.difficulty), info);
+    if (!request.data.plus) head.append(node('strong', 'Simai    /    ' + request.data.difficulty));
+    head.append(info);
     status.role = 'status';
     foot.append(status);
     dialog.append(head, body, foot);

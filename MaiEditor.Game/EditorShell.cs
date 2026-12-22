@@ -55,14 +55,16 @@ public partial class Studio
             new MenuItem(T("文件","File","ファイル")){Items=[
                 Item("返回起始页",ReturnHome),Bound("新建项目",Cmd.New),Item("编辑模式向导", () => ModeWizard()),Bound("打开谱面",Cmd.Open),Bound("保存",Cmd.Save),
                 Bound(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为",Cmd.SaveAs),
+                Bound("导出谱面包",Cmd.ExportPackage),
 #if !ANDROID
-                Bound("导出谱面包",Cmd.ExportPackage),Item("检查更新", OpenUpdates),
+                Item("检查更新", OpenUpdates),
 #endif
                 Item("打开标准示例", OpenExample), Item("打开 Alpha 示例", () => OpenExample(true)),
             ]},
             new MenuItem(T("编辑","Edit","編集")){Items=[
                 Bound("撤销",Cmd.Undo),Bound("重做",Cmd.Redo),Bound("剪切",Cmd.Cut),Bound("复制",Cmd.Copy),
-                Bound("粘贴",Cmd.Paste),Bound("原位复制",Cmd.Duplicate),Bound("全部选中",Cmd.All)]},
+                Bound("粘贴",Cmd.Paste),Bound("原位复制",Cmd.Duplicate),Bound("全部选中",Cmd.All),
+                Item("图层与合流",ProjectTools)]},
             new MenuItem(T("播放","Playback","再生")){Items=[
                 Bound("循环起点",Cmd.LoopStart), Bound("循环终点",Cmd.LoopEnd), Bound("取消循环",Cmd.LoopClear),
 #if !ANDROID

@@ -47,7 +47,8 @@ public partial class Studio
 
         void Suggest(bool manual)
         {
-            options = SimaiCompletion.At(buffer, manual);
+            if (ReadOnly) return;
+            options = SimaiCompletion.At(buffer, manual, Plus);
             if (options == null) { suggestions.Alpha = 0; return; }
             choice = firstChoice = 0;
             if (manual)

@@ -178,7 +178,7 @@ public partial class Studio
         for (int i = 0; i < toolsUI.Count; i++)
         {
             toolsUI[i].Position = new(16, 263 + i * 48 + extraY / 2);
-            toolsUI[i].Alpha = page == 1 && session == null && alphaDesk == null && extensionShelf == null && !compact && !full ? 1 : 0;
+            toolsUI[i].Alpha = page == 1 && !LayersOpen && session == null && alphaDesk == null && extensionShelf == null && !compact && !full ? 1 : 0;
         }
     }
     void EndControls()

@@ -182,7 +182,7 @@ public partial class Studio
 #endif
         Panels();
 #if WEB
-        if (page == 1 && !compact && session == null && extensionShelf == null) DrawTools();
+        if (page == 1 && !compact && !LayersOpen && session == null && extensionShelf == null) DrawTools();
         if (page == 2 && alphaDesk == null) DrawTiming();
         if (page == 3 || extensionShelf != null || alphaDesk != null) DrawWorkbenches();
 #else
@@ -203,6 +203,11 @@ public partial class Studio
         }
 #endif
         MoveWorkspaceItems(start, firstHit);
+        if (page == 3 && !compact && designShelf != null && alphaDesk == null && hiddenFraction <= .001f)
+        {
+            shiftX = shiftY = 0;
+            ProjectDesignTools();
+        }
     }
 
     void MoveWorkspaceItems(int start, int firstHit)

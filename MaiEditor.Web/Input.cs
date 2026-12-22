@@ -146,6 +146,7 @@ public partial class Studio : BrowserInput
 
     void CancelGesture()
     {
+        ReleaseProject(true);
         if (designShelf is { Adjusting: true } shelf) shelf.Adjust(0, true, true);
         StopListScroll();
         if (ObjectDrag) ClearObjectDrag();

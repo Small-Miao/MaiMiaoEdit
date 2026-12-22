@@ -14,8 +14,9 @@ public partial class Studio
         Play, Previous, Next, Home, End, TapBpm, Mute, Preview, Window, Panels, Setup, Compose, Design, Timing,
         Lines, LoopStart, LoopEnd, LoopClear, Keys, Simai,
 #if !ANDROID
-        Chat, Annotate, PreviousChange, NextChange, ExportPackage,
+        Chat, Annotate, PreviousChange, NextChange,
 #endif
+        ExportPackage,
     }
     static readonly string[] shortcutGroups = ["全部", "文件", "编辑", "物件工具", "物件修饰", "播放与视图"];
 
@@ -23,9 +24,7 @@ public partial class Studio
     {
         public int Group => Id switch
         {
-#if !ANDROID
             Cmd.ExportPackage => 1,
-#endif
             _ when (int)Id < (int)Cmd.Undo => 1,
             _ when (int)Id < (int)Cmd.Select => 2,
             _ when (int)Id < (int)Cmd.Break => 3,
@@ -69,8 +68,8 @@ public partial class Studio
 #if !ANDROID
         new(Cmd.Chat, "房间聊天（正文外）", "F8"), new(Cmd.Annotate, "添加批注", "Ctrl+Alt+M"),
         new(Cmd.PreviousChange, "上一处审阅", "PageUp"), new(Cmd.NextChange, "下一处审阅", "PageDown"),
-        new(Cmd.ExportPackage, "导出谱面包", "Ctrl+Shift+E"),
 #endif
+        new(Cmd.ExportPackage, "导出谱面包", "Ctrl+Shift+E"),
     ];
     static readonly Dictionary<Cmd, char> flagCommands = new()
     {
@@ -212,8 +211,8 @@ public partial class Studio
 #if !WEB
         scriptFlush?.Invoke();
 #endif
-#if !ANDROID
         if (cmd == Cmd.ExportPackage && !full) { ExportPackageDialog(); return; }
+#if !ANDROID
 #if !WEB
         if (cmd == Cmd.Chat && InRoom && !full) { ToggleChat(); return; }
 #endif
@@ -274,7 +273,7 @@ public partial class Studio
             case Cmd.Save: case Cmd.SaveAs: SaveDialog(cmd == Cmd.SaveAs); break;
             case Cmd.Recover: Recover(); break;
             case Cmd.Undo: case Cmd.Redo: case Cmd.RedoAlt: UndoEdit(cmd != Cmd.Undo); break;
-            case Cmd.All: selected.UnionWith(EditMap.Notes); break;
+            case Cmd.All: selected.UnionWith(EditMap.Notes.Where(n => !LayerLocked(n.Stream))); break;
             case Cmd.Cut: case Cmd.Copy:
                 if (selected.Count == 0) return;
                 copied = selected.OrderBy(n => n.Position).ToList();

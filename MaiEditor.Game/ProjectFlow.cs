@@ -115,8 +115,9 @@ public partial class Studio
         DialogField song = null!, artist = null!, tempo = null!;
         d.InitialFocus = song = d.Field("", 166, 99, 454, () => d.Focus(artist), "未命名谱面");
         artist = d.Field("", 166, 163, 454, () => d.Focus(tempo), "选填");
+        bool enhanced = false;
         tempo = d.Field("120", 166, 227, 454, Create);
-        d.Caption("创建后可在 Setup 页面载入音乐和背景。", 30, 306);
+        d.Check("使用 Alpha+ 工程，保存时同时写入 .mme",30,283,590,() => enhanced,v => enhanced=v);
         d.Actions("创建项目", Create);
         void Create()
         {
@@ -127,6 +128,7 @@ public partial class Studio
             string src = Document.Set(next.Text, "title", string.IsNullOrWhiteSpace(song.Text) ? "未命名谱面" : song.Text.Trim());
             src = Document.Set(src, "artist", artist.Text.Trim());
             next.Change(Document.Set(src, next.Key, "\n(" + Number(bpm) + "){4},,,,E"));
+            if (enhanced) next.UpgradeProject();
             if (next.Read().Errors.Count != 0)
                 throw new FormatException("请检查初始 BPM");
             if (UnsavedWork)

@@ -102,6 +102,7 @@ public static partial class WebEditor
         var files = transfer.Files;
         string archive = files["archive"];
         string text;
+        string? companion = null;
         ReviewData? review;
         ReviewMusic? reference = null;
         int level;
@@ -122,6 +123,8 @@ public static partial class WebEditor
         {
             var song = ChartPackage.Import(archive, transfer.PathFor("projects"), digest, includeMedia, inspected: transfer.Preview);
             text = File.ReadAllText(song.File);
+            var side = CompanionStore.PathFor(song.File);
+            if (File.Exists(side)) companion = File.ReadAllText(side);
             level = song.Level;
             position = song.Position;
             review = song.Review;
@@ -137,7 +140,7 @@ public static partial class WebEditor
         if (validated?.Text == text && validated.Selected != null && transfer.Preview?.Level == level)
             Studio.StageImport(level, validated);
         return JsonSerializer.Serialize(new PackageResult(text, level, position, review, reference, media,
-            validated?.Text == text ? validated.References : null), WebJson.Default.PackageResult);
+            validated?.Text == text ? validated.References : null, companion), WebJson.Default.PackageResult);
     }
 
     [JSExport]
@@ -145,7 +148,7 @@ public static partial class WebEditor
         transfers[id].Problem is { } issue && Studio.OfferRepair(project, text, issue);
 
     [JSExport]
-    public static int Pack(int id, string text, int level, double position, string reviewJson, string musicJson, bool reviewOnly)
+    public static int Pack(int id, string text, int level, double position, string reviewJson, string musicJson, bool reviewOnly, string? companion, bool compiled)
     {
         var transfer = transfers[id];
         var files = transfer.Files;
@@ -165,7 +168,7 @@ public static partial class WebEditor
             {
                 new ChartPackage(text, level, position, review, music, files.GetValueOrDefault("background"),
                     files.GetValueOrDefault("video"), [.. transfer.Alpha.Values])
-                    { ImportedSource = Studio.ImportedSource }.Write(output);
+                    { ImportedSource = Studio.ImportedSource, Companion = companion, CompiledProject = compiled }.Write(output);
             }
             catch (ChartSyntaxException error)
             {

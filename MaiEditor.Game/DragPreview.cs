@@ -23,6 +23,7 @@ public partial class Studio
 
     void BeginObjectDrag(Note n, string mode, int branch = -1, bool extend = false)
     {
+        if (LayerLocked(n.Stream)) { Msg("图层已锁定"); return; }
         onClick = null;
         fixedPick = crossedThreshold = false;
         if (Playing)

@@ -8,13 +8,13 @@ public partial class Studio
 {
     const int reviewSide = 416, reviewRowHeight = 79;
     int ReviewLeft => W - reviewSide;
-    bool ReviewReadOnly => false;
+    bool ReviewReadOnly => doc.HasConflict;
     double reviewEnd;
     int reviewOffset, replyOffset, lastNavigation = -1;
 
     void UpdateReviewSounds()
     {
-        if (reviewSoundMap != (Reviewing && ShowingOriginal ? review!.Previous : null)) BuildSounds();
+        if (reviewSoundMap != ReviewAudioMap) BuildSounds();
     }
     void EnsureReviewLength()
     {
@@ -25,18 +25,18 @@ public partial class Studio
     void BrowseReview() => Discard(() => Signal("open", toy ? "project" : "review"));
     void PickBaseline() => Signal("compare", "");
     void MatchReviewAudio() => OpenDialog(1);
-    ReviewData? CurrentReview() => review == null ? null : new(review.Baseline, doc.Text, [.. review.Marks], doc.Level, Time);
+    ReviewData? CurrentReview() => review == null || doc.HasConflict ? null : new(review.Baseline, doc.PlayerText, [.. review.Marks], doc.Level, Time);
     void MarkReviewSaved(string text)
     {
         if (review == null || JsonSerializer.Deserialize(text, ArchiveJson.Strict.ReviewData) is not { } saved) return;
         var current = CurrentReview()! with { Position = saved.Position };
         if (JsonSerializer.Serialize(current, WebJson.Default.ReviewData) != JsonSerializer.Serialize(saved, WebJson.Default.ReviewData)) return;
         review.Changed = false;
-        review.Written = doc.Text;
+        review.Written = doc.PlayerText;
     }
     void EnterReview(ReviewData record)
     {
-        review = new(record.Before, doc.Text) { Marks = [.. record.Marks], SourceLabel = "审阅原稿" };
+        review = new(record.Before, doc.PlayerText) { Marks = [.. record.Marks], SourceLabel = "审阅原稿" };
         reviewOffset = replyOffset = 0;
         lastNavigation = -1;
         EnterReview();
@@ -45,7 +45,7 @@ public partial class Studio
     public static void Compare(string before)
     {
         var a = Instance;
-        var state = new ReviewData(before, a.doc.Text, a.review?.Marks.ToArray() ?? [], a.doc.Level, a.Time);
+        var state = new ReviewData(before, a.doc.PlayerText, a.review?.Marks.ToArray() ?? [], a.doc.Level, a.Time);
         state.Validate();
         a.EnterReview(state);
         a.review!.Changed = true;
@@ -64,16 +64,16 @@ public partial class Studio
         int top = NoteTracks.Bottom, width = ReviewLeft, bottom = H - 50 - reviewFooter;
         Box(0, top, width, reviewToolbar, EditorTheme.Heading);
         Btn(levels[doc.Level], 8, top + 10, 156, ReviewLevelMenu, true, 44, colours[doc.Level]);
-        Btn(state.SourceLabel, 170, top + 10, 181, PickBaseline, false, 44);
+        if (!ReviewReadOnly) Btn(state.SourceLabel, 170, top + 10, 181, PickBaseline, false, 44);
         Label($"按住 {Shortcut(Cmd.Panels)} 快速对照", 373, top + 32, 15, muted, max: width - 732);
-        string[] modes = ["原稿", "新版", "并排"];
+        string[] modes = doc.HasConflict ? ["工程", "标准谱", "并排"] : ["原稿", "新版", "并排"];
         for (int i = 0; i < 3; i++)
         {
             int mode = i;
             Btn(modes[i], width - 350 + i * 112, top + 11, 104, () => SetReviewMode(mode),
                 (!state.Single ? 2 : ShowingOriginal ? 0 : 1) == i, 42, i == 0 ? oldTint : cyan);
         }
-        if (state.Single) Label(ShowingOriginal ? "原稿   /   只读" : "新版   /   编辑", 20, top + 92, 15, ShowingOriginal ? oldTint : cyan, true);
+        if (state.Single) Label(ShowingOriginal ? "原稿   /   只读" : ReviewReadOnly ? "标准谱   /   只读" : "新版   /   编辑", 20, top + 92, 15, ShowingOriginal ? oldTint : cyan, true);
         if (ReviewEditing)
         {
             float y = top + (workHeight - 421) * .5f;
@@ -101,6 +101,7 @@ public partial class Studio
                 focus == null ? "在谱面上检查改动" : focus.Kind + "    " + Stamp(focus.Time) + "    " + focus.Raw;
             var hint = row?.Mark?.Text ?? (row?.Change is { } c ? ChangeDescription(c) :
                 ShowingOriginal && state.Single ? "切回新版即可编辑    ·    红边虚影表示删除" : "绿色描边表示改动    ·    红边虚影表示删除    ·    右键添加批注");
+            if (doc.HasConflict) hint = "两份文件均为只读。比较后选择希望保留的版本。";
             Label(detail, 20, bottom + 23, 17, bright, true, max: width - 502);
             Label(ReviewFooterMessage ? message : hint, 20, bottom + 52, 15, ReviewFooterMessage ? gold : muted, max: width - 502);
             if (ActiveChange is { } change && CanRestore(change))
@@ -108,7 +109,7 @@ public partial class Studio
             else if (CanUndoRestore)
                 OutlineButton("已还原 · 撤销", width - 465, bottom + 16, 150, 44, UndoRestore, EditorTheme.Current);
             Btn(snippetEnd >= 0 ? "停止" : "试听此拍", width - 285, bottom + 16, 113, PlaySnippet, false, 44);
-            Btn("写批注", width - 159, bottom + 16, 142, MarkSelection, true, 44, gold);
+            if (!ReviewReadOnly) Btn("写批注", width - 159, bottom + 16, 142, MarkSelection, true, 44, gold);
         }
         Box(width, top, reviewSide, workHeight, EditorTheme.Base);
         Box(width, top, reviewSide, 65, EditorTheme.Heading);
@@ -122,8 +123,8 @@ public partial class Studio
     {
         Label("审阅", x + 21, top + 33, 23, bright, true);
         Label(ReviewDirty ? "未保存" : $"{state.Rows.Length} 条", x + 106, top + 33, 14, muted);
-        Btn("保存", x + 237, top + 12, 108, SaveReviewDialog, ReviewDirty, 41);
-        Btn("…", x + 352, top + 12, 49, ReviewOptions, false, 41);
+        if (!ReviewReadOnly) Btn("保存", x + 237, top + 12, 108, SaveReviewDialog, ReviewDirty, 41);
+        if (!ReviewReadOnly) Btn("…", x + 352, top + 12, 49, ReviewOptions, false, 41);
         string[] labels = ["全部", "改动", "讨论"];
         for (int i = 0; i < 3; i++)
         {
@@ -145,7 +146,7 @@ public partial class Studio
             Icon(0xf058, x + 208, mid - 80, 42, cyan);
             Label("没有匹配的审阅条目", x + 208, mid - 22, 19, bright, true, true);
             Label("可选择原稿对照，或在谱面上写批注", x + 208, mid + 11, 15, muted, false, true);
-            Btn("选择原稿", x + 124, mid + 49, 168, PickBaseline, true, 44);
+            if (!ReviewReadOnly) Btn("选择原稿", x + 124, mid + 49, 168, PickBaseline, true, 44);
         }
         for (int i = 0; i < count && i + reviewOffset < state.Rows.Length; i++)
         {

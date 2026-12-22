@@ -14,6 +14,19 @@ public partial class Studio
     string roomCache => Path.Combine(smoke ? Path.GetFullPath("MaiEditor.VisualTests/rooms") : data, "RoomCache");
     sealed record LocalProject(Document Source, string Music, string? Picture, string? Video, double Position, int Page, bool Home, bool Compact);
     LocalProject? beforeRoom;
+    Document? hostedProject;
+    string? hostedBaseline;
+    Document LocalHostVersion(string source)
+    {
+        if (hostedProject == null) return new Document(source) { Level = doc.Level };
+        if (hostedBaseline != source)
+        {
+            hostedProject.ApplyStandard(source,hostedBaseline);
+            hostedBaseline = source;
+        }
+        hostedProject.Level = doc.Level;
+        return hostedProject;
+    }
     string? roomPath, roomFileText, roomJournal;
     long roomSaved = -1;
     string roomName = "谱师";
@@ -74,7 +87,9 @@ public partial class Studio
         else
         {
             roomPath = doc.Path;
-            roomFileText = doc.SavedText;
+            roomFileText = doc.SavedStandard;
+            hostedProject = doc.Project == null ? null : doc;
+            hostedBaseline = hostedProject == null ? null : client.Current.Source;
             roomSaved = !doc.Dirty && doc.Path != null ? client.Current.Revision : -1;
             if (roomSaved >= 0) host.MarkSaved(roomSaved);
         }
@@ -148,12 +163,12 @@ public partial class Studio
         if (roomPath != null && string.Equals(path, Path.GetFullPath(roomPath), StringComparison.OrdinalIgnoreCase) &&
             (!File.Exists(path) || File.ReadAllText(path) != roomFileText))
             throw new IOException("磁盘中的谱面已被更改，请另存为新文件");
-        var output = new Document(snapshot.Source) { Level = doc.Level };
+        var output = LocalHostVersion(snapshot.Source);
         output.Save(path);
         if (roomHost != null)
         {
             roomPath = path;
-            roomFileText = output.Text;
+            roomFileText = output.SavedStandard;
             roomHost.MarkSaved(roomSaved = snapshot.Revision);
             doc = new Document(snapshot.Source, path) { Level = doc.Level };
             Remember();
@@ -229,12 +244,24 @@ public partial class Studio
             var latest = host.Current;
             bool saved = latest.Revision == roomSaved;
             var local = new Document(roomFileText ?? Document.Empty, roomPath) { Level = doc.Level };
-            if (!saved) local.Change(latest.Source);
+            bool keepJournal = false;
+            if (hostedProject != null)
+            {
+                try { local = LocalHostVersion(latest.Source); }
+                catch (Exception ex) when (ex is FormatException or InvalidDataException or InvalidOperationException or ArithmeticException)
+                {
+                    // 服务已经关闭。保留房主最后一份可编辑工程和完整房间日志，允许从协作恢复记录取回标准谱。
+                    local = hostedProject;
+                    keepJournal = true;
+                }
+            }
+            else if (!saved) local.Change(latest.Source);
             if (local.Get(local.Key) == "") local.Level = new Document(local.Text).Level;
             doc = local;
             Reload();
-            if (saved && roomJournal != null) Safe(() => File.Delete(roomJournal));
-            Msg(saved ? "房间已关闭，谱面已保存" : "房间已关闭，最新版本已保留在编辑器中");
+            if (saved && !keepJournal && roomJournal != null) Safe(() => File.Delete(roomJournal));
+            Msg(keepJournal ? "无法合回工程，已保留本机原稿。最新标准谱可从协作恢复记录打开" :
+                saved ? "房间已关闭，谱面已保存" : "房间已关闭，最新版本已保留在编辑器中");
         }
         else if (beforeRoom is { } project)
         {
@@ -250,6 +277,8 @@ public partial class Studio
             Msg("已离开房间，已恢复本机项目");
         }
         beforeRoom = null;
+        hostedProject = null;
+        hostedBaseline = null;
         roomPath = roomFileText = roomJournal = null;
         roomSaved = -1;
         if (home) ShowHome(false, true);

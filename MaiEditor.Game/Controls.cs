@@ -20,6 +20,7 @@ public partial class Studio
     {
         if (selected.Count == 0)
             return;
+        if (selected.Any(n => LayerLocked(n.Stream))) throw new FormatException("请先解锁图层");
         var indices = chart.Notes.Select((n, i) => (n, i)).Where(p => selected.Contains(p.n)).ToArray();
 #if !ANDROID && !WEB
         if (InRoom)
@@ -28,6 +29,11 @@ public partial class Studio
             return;
         }
 #endif
+        if (doc.IsProject && !InRoom)
+        {
+            ApplyAppearance(replace:edit);
+            return;
+        }
         bool preserve = true;
         var changes = new List<(Note, string)>(indices.Length);
         foreach (var (n, _) in indices)
@@ -51,6 +57,7 @@ public partial class Studio
     }
     void Put(string raw, double when)
     {
+        if (LayerLocked(EditStream)) throw new FormatException("请先解锁图层");
 #if !ANDROID && !WEB
         if (InRoom)
         {
@@ -75,6 +82,8 @@ public partial class Studio
         var group = notes.OrderBy(n => n.Time).ToList();
         if (group.Count == 0)
             return;
+        if (move ? group.Any(n => LayerLocked(n.Stream)) : LayerLocked(EditStream))
+            throw new FormatException("请先解锁目标图层");
         if (move && Math.Abs(when - group[0].Time) < .00001)
             return;
 #if !ANDROID && !WEB
@@ -111,6 +120,12 @@ public partial class Studio
     {
         if (selected.Count == 0)
             return;
+        if (selected.Any(n => LayerLocked(n.Stream))) throw new FormatException("请先解锁图层");
+        if (doc.IsProject && !InRoom)
+        {
+            ApplyAppearance(duplicate:true);
+            return;
+        }
         // 直接在原词元旁插入副本，保留反引号错位、变速和原有网格。
         var indices = chart.Notes.Select((note, index) => (note, index)).Where(x => selected.Contains(x.note)).ToList();
 #if !ANDROID && !WEB
@@ -167,6 +182,7 @@ public partial class Studio
         Put(head + HeadFlagsFor(kind) + (kind is 2 or 5 ? "h[" + (duration ?? length) + "]" : ""), when);
     void Select(Note n, bool extend = false)
     {
+        if (LayerLocked(n.Stream)) { Msg("图层已锁定"); return; }
         if (!extend)
             selected.Clear();
         if (!selected.Add(n))
@@ -210,6 +226,7 @@ public partial class Studio
         if (modal || (welcome != null && drag != "list-scroll"))
             return true;
         UpdateMouse(e);
+        if (projectMove != null) { Safe(() => projectMove?.Invoke(mouse,e.ShiftPressed,e.AltPressed)); return true; }
         if (full)
         {
             WakePreview();
@@ -257,6 +274,11 @@ public partial class Studio
         if (InRoom && mouse.Y >= H - 50 && mouse.X >= W - 340 - chatWidth && mouse.X < W - 340) return false;
         if (following != default && mouse.Y >= 40) following = default;
 #endif
+        if (projectMove != null)
+        {
+            if (e.Button == MouseButton.Right) ReleaseProject(true);
+            return true;
+        }
         if (designDrag != null)
         {
             if (e.Button == MouseButton.Right) EndDesignDrag(true);
@@ -285,6 +307,12 @@ public partial class Studio
         }
         if (e.Button == MouseButton.Right)
         {
+            if (LayersOpen && mouse.X < 240)
+            {
+                foreach (var row in layerHits)
+                    if (mouse.Y >= row.Y && mouse.Y < row.Y + 49) { LayerMenu(row.Index); break; }
+                return true;
+            }
             if (connection != null || splitting || drag is "hold" or "range" or "box" or "seek" or "summary")
             {
                 CancelDrawing();
@@ -314,6 +342,11 @@ public partial class Studio
                 return true;
             }
 #endif
+            if (page==3 && shakeTip is { } tip && (tip-mouse).Length<25 && spatialInfo is { Token.Name:"SHAKE" } g)
+            {
+                Safe(()=>ChangeEffect(g.Token,g.Write(g.X,0,true)));
+                return true;
+            }
             if (page == 3 && mouse.Y >= NoteTracks.Top && mouse.Y < NoteTracks.Bottom)
             {
                 Safe(DesignMenu);
@@ -351,6 +384,7 @@ public partial class Studio
             Safe(action);
             return true;
         }
+        if (ProjectDiscDown()) return true;
         if (Over(150, H - 50, summaryW, 50))
         {
             drag = "summary";
@@ -458,6 +492,17 @@ public partial class Studio
     }
     protected override void OnMouseUp(MouseUpEvent e)
     {
+        if (projectMove != null && e.Button == MouseButton.Left)
+        {
+            UpdateMouse(e);
+            Safe(() =>
+            {
+                try { projectMove?.Invoke(mouse,e.ShiftPressed,e.AltPressed); }
+                catch { ReleaseProject(true); throw; }
+                ReleaseProject(false);
+            });
+            return;
+        }
         if (drag == "list-scroll")
         {
             if (e.Button == MouseButton.Left) StopListScroll();
@@ -529,11 +574,11 @@ public partial class Studio
                 case "range":
                     selected.Clear();
                     foreach (var n in EditMap.Notes.Where(n => Tx(n.Time) >= Math.Min(down.X, mouse.X) && Tx(n.Time) <= Math.Max(down.X, mouse.X)))
-                        selected.Add(n);
+                        if (!LayerLocked(n.Stream)) selected.Add(n);
                     break;
                 case "box":
                     foreach (var a in targets.Where(a => (a.p.X - down.X) * (a.p.X - mouse.X) <= 0 && (a.p.Y - down.Y) * (a.p.Y - mouse.Y) <= 0))
-                        selected.Add(a.n);
+                        if (!LayerLocked(a.n.Stream)) selected.Add(a.n);
                     break;
             }
         });
@@ -555,6 +600,11 @@ public partial class Studio
                 return true;
             }
             ResetPicks();
+        }
+        if (LayersOpen && !modal && mouse.X < 240 && mouse.Y >= NoteTracks.Bottom)
+        {
+            layerScroll = Math.Max(0,layerScroll-Math.Sign(e.ScrollDelta.Y)*2);
+            return true;
         }
         if (drag == "brush")
             return true;
@@ -615,6 +665,21 @@ public partial class Studio
     }
     protected override bool OnKeyDown(KeyDownEvent e)
     {
+        if (!modal && easeChosen!=null)
+        {
+            if (e.Key==Key.Escape) easeChosen=null;
+            return true;
+        }
+        if (projectMove != null)
+        {
+            if (e.Key == Key.Escape) ReleaseProject(true);
+            return true;
+        }
+        if (!modal && popup == null && page == 1 && e.Key == Key.Escape && (zoneBrush || nodeEdit))
+        {
+            nodeEdit = zoneBrush = false;
+            return true;
+        }
         if (drag == "list-scroll")
         {
             if (e.Key == Key.Escape) StopListScroll();

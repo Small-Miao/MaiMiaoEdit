@@ -197,6 +197,12 @@
 .simai-pane .find { height: 68px; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 106px 90px 60px 60px; gap: 8px; }
 .simai-pane .find input { min-width: 0; width: 100%; }
 .simai-pane button { min-height: 38px; padding: 0 10px; white-space: nowrap; }
+.project-code header::after { display: none; }
+.project-code .source-tabs { display: flex; gap: 4px; background: var(--panel); padding: 3px; border-radius: 9px; }
+.source-tabs button { font-size: 15px; min-height: 34px; padding: 0 14px; }
+.sheet.project-code header span { font-weight: 600; color: var(--accent); }
+.simai-pane .find.read-only { grid-template-columns: minmax(0,1fr) 112px auto; gap: 16px; }
+.read-only span { font-size: 14px; color: var(--muted); }
 .simai-pane .source { flex: 1; min-height: 0; }
 .simai-pane footer { min-height: 84px; height: 84px; margin: 0; padding: 0 16px; gap: 8px; }
 .simai-pane footer button { min-width: 0; }

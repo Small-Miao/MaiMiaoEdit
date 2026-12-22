@@ -62,6 +62,18 @@ test('多字节边界、批量上传、读回、更新、删除与媒体隔离',
     assert.equal(v.count,1);
 });
 
+test('工程随标准谱原样往返，容量不足时旧工程仍可打开', async () => {
+    const c = client(), v = c.vault, id = randomId();
+    await v.refresh();
+    const record = { ...sample(),companion:JSON.stringify({ schemaVersion:1, label:'演出层',source:'@at 2b 1{fake}' }) };
+    const rev = await v.save(id,null,record);
+    const returned = await v.read(id,rev);
+    assert.equal(returned.companion,record.companion);
+    assert.equal(returned.text,record.text);
+    await assert.rejects(v.save(id,rev,{ ...record,companion:randomBytes(150000).toString('base64') }),kind('capacity'));
+    assert.deepEqual(await v.read(id,rev),returned);
+});
+
 test('两台设备在分段写入之间发生冲突，保留另一端并可另存新副本', async () => {
     const c = client(), a = c.vault, b = c.device(), id = randomId();
     await a.refresh();

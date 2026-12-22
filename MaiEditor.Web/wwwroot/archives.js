@@ -64,7 +64,7 @@ export async function unpack(file, chooseMedia) {
     }
 }
 
-export async function pack({ text, level, position, review, reference, media, project }, reviewOnly = false) {
+export async function pack({ text, level, position, review, reference, media, project, companion }, reviewOnly = false) {
     if (reviewOnly && isToy) throw Error('Toy 仅支持导出 .maiz 谱面包');
     const id = editor.BeginTransfer();
     try {
@@ -76,7 +76,8 @@ export async function pack({ text, level, position, review, reference, media, pr
             await put(id, editor.RegisterAlpha(id, path), file);
         const record = review && { ...review, After: text, Level: level, Position: position };
         const size = editor.Pack(id, text, level, position, record ? JSON.stringify(record) : '',
-            reference ? JSON.stringify(reference) : '', reviewOnly);
+            reference ? JSON.stringify(reference) : '', reviewOnly,
+            !reviewOnly && media?.includeProject ? companion || null : null, !!companion);
         return read(id, 'archive', size, reviewOnly ? 'project.maireview' : 'project.maiz');
     } catch (error) {
         if (!reviewOnly && Number.isInteger(project) && editor.OfferPackRepair(id, project, text))

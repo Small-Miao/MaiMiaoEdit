@@ -68,8 +68,16 @@ public partial class Studio
         }), new(17, NoteTracks.Bottom + 59));
     }
 
+    NoteEdit? ReviewEdit(ReviewState state,ChartChange change)
+    {
+        var edit = ChartComparison.Restore(state.Previous,state.Output,change);
+        if (edit is not { Index: >= 0 } action || state.Output == chart) return edit;
+        int index = chart.Notes.IndexOf(state.ReferenceNote(state.Output.Notes[action.Index]));
+        return index < 0 ? null : action with { Index = index };
+    }
+
     bool CanRestore(ChartChange change) => review is { } state && !ReviewReadOnly && state.ComparedChart == chart &&
-        state.Compared == doc.Text && ChartComparison.Restore(state.Previous, chart, change) != null;
+        state.Compared == doc.Text && ReviewEdit(state,change) != null;
 
     // 只为刚写入的本地版本提供快捷撤销。切换难度、重载或发生其他编辑后不再展示。
     sealed record LocalRestore(ReviewState State, Chart Chart, string Text, int Level, double Until);
@@ -89,7 +97,7 @@ public partial class Studio
     void RestoreChange()
     {
         if (review is not { } state || ActiveChange is not { } change || !CanRestore(change) ||
-            ChartComparison.Restore(state.Previous, chart, change) is not { } edit)
+            ReviewEdit(state,change) is not { } edit)
             throw new InvalidOperationException("这处更改已更新，请重新选择");
         if (Playing) Toggle();
 #if !WEB
@@ -116,7 +124,7 @@ public partial class Studio
         if (Playing) Toggle();
         var state = review!;
         var point = ShowingOriginal ? ActiveChange?.Before : ActiveChange?.After;
-        var map = ShowingOriginal ? state.Previous : chart;
+        var map = ShowingOriginal ? state.Previous : state.Output;
         double t = point?.Time ?? state.Selected?.Time ?? focus?.Time ?? Time;
         double beat = Math.Clamp(map.At(t).Beat, 180, 900);
         double end = point is { Index: >= 0 } p ? map.Notes[p.Index].End :

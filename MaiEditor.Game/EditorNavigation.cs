@@ -27,7 +27,7 @@ public partial class Studio
     int levelLeft => tabLeft - 156;
     Vector2 TabCentre(int target) => new(tabLeft + (Array.FindIndex(workspaces, t => t.Index == target) + .5f) * tabWidth, 20);
 
-    bool EditingGesture => DrawingExtension || session != null || pending.Active || connection != null || converting != null ||
+    bool EditingGesture => projectMove != null || DrawingExtension || session != null || pending.Active || connection != null || converting != null ||
         designDrag != null || drag != "" || splitting || popup != null;
 
     bool CanNavigate()
@@ -44,7 +44,8 @@ public partial class Studio
 #if !WEB
         scriptFlush?.Invoke();
 #endif
-        return true;
+        if (doc.HasConflict || doc.ProjectWarning != null) { ShowCompanionChoice(); return false; }
+        return CheckProjectDraft();
     }
 
     void Navigate(int target)

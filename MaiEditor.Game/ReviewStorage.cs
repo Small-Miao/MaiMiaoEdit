@@ -46,7 +46,7 @@ public partial class Studio
             DocumentTask("载入原稿谱面", () =>
             {
                 if (new FileInfo(path).Length > ChartPackage.MaxChartBytes) throw new FormatException("原稿谱面超过 8 MiB");
-                var input = Document.Open(path);
+                var input = new Document(File.ReadAllText(path));
                 ReviewData.ValidateBaseline(input.Text);
                 return input;
             }, baseline =>
@@ -169,7 +169,7 @@ public partial class Studio
         if (InRoom && (roomClient?.Online != true || roomClient.Self?.Role == RoomRole.Viewer ||
             roomClient.Current?.Revision != roomSheet?.Revision || sentEdit != default))
             throw new InvalidOperationException("仅在线编辑者可导出已同步的版本");
-        return new(review.Baseline, doc.Text, review.Marks.ToArray(), doc.Level, Time);
+        return new(review.Baseline, doc.PlayerText, review.Marks.ToArray(), doc.Level, Time);
     }
 
     void SaveReviewDialog()

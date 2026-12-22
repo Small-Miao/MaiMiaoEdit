@@ -7,7 +7,8 @@ const [web='artifacts/noise-new', desktop='MaiEditor.VisualTests/noise-chart', b
     label='comparison', region='disc'] = process.argv.slice(2);
 if (!/^[\w-]+$/.test(label)) throw Error('无效的目录名');
 const paths = before === '-' ? [desktop,web] : [desktop,before,web];
-const names = paths.length === 2 ? ['桌面版','网页版'] : ['桌面版','修复前','修复后'];
+const names = region==='sprites' && paths.length===3 ? ['原始标准谱','Alpha+ 工程','合流标准谱'] :
+    paths.length === 2 ? ['桌面版','网页版'] : ['桌面版','修复前','修复后'];
 const out = resolve('artifacts',label);
 const frames = (await readdir(web)).filter(s => /^[\w-]+\.png$/i.test(s)).sort((a,b) => a.localeCompare(b,'en',{numeric:true}));
 if (!frames.length) throw Error('未找到网页截图');
@@ -52,13 +53,16 @@ async function compare(urls, names, stamp, disc) {
         pixels.drawImage(images[n],-sx,0);
         const data = pixels.getImageData(0,0,sw,h).data;
         if (!n) { ref=data; continue; }
-        let sum=0, changed=0;
+        let sum=0, changed=0, different=0, maxDelta=0;
         for (let i=0;i<data.length;i+=4) {
             const r=Math.abs(data[i]-ref[i]), b=Math.abs(data[i+2]-ref[i+2]), c=Math.abs(data[i+1]-ref[i+1]);
             sum+=r+b+c;
-            if (Math.max(r,b,c)>24) changed++;
+            const delta=Math.max(r,b,c);
+            if (delta) different++;
+            if (delta>24) changed++;
+            maxDelta=Math.max(maxDelta,delta);
         }
-        stats.push({mae:+(sum/(sw*h*3)).toFixed(3), changed:+(100*changed/(sw*h)).toFixed(3)});
+        stats.push({different,maxDelta,mae:+(sum/(sw*h*3)).toFixed(3), changed:+(100*changed/(sw*h)).toFixed(3)});
     }
     return {size:[w,h], crop:[sx,0,sw,h], stats, png:g.canvas.toDataURL()};
 }
