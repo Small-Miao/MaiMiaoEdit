@@ -203,4 +203,17 @@ Alpha 默认按判定圈直径的 1.125 倍设定背景高度，保持图片与�
 
 输入法打出的全角逗号 `，` 可以用于分格。导出 `.maiz` 时，分格统一写为英文逗号，字幕、注释和素材名中的中文标点保留。主谱末尾的完整格已经写了逗号但缺少 `E` 时，导出会在副本中补上，编辑原文仍需手动补齐。其他错误请按导出提示检查对应难度的正文行列。大型叠加流的空格与主谱格分别计数，见[离线包限制](协作与审阅.md#用一个文件交接整个项目)。
 
+## 伴随工程（maidata.mme）、多流合并与高效可视化
+
+- **伴随工程文件（`maidata.mme`）**：启用后与 `maidata.txt` 同目录保存，记录具名图层、配色、锁定状态、单音内联样式、状态区间、自动化曲线、图案生成器与自定义演出宏；保存（`Ctrl + S`）时自动编译输出 100% 标准的 Simai Alpha 正文到 `maidata.txt`，并通过 SHA-256 指纹检测外部修改。
+- **多叠加流合并与智能打包**：
+  - 在 **Compose** 选流菜单或右键物件中，支持将单条/选定叠加流**合并到主谱**（自动换算跨 BPM 时长、校验状态与流内同押冲突），或点击 **智能合并打包** 一键执行四级优化（全局流回收、噪域 `Type-Lift`、同态并发合并与区间图着色打包），并自动通过逐物件语义等价门禁校验。
+  - 在 Compose 选中任意物件右键 **提取到独立叠加流**，可自动继承当前状态快照拆出新流。
+- **Compose 选区 Alpha 快捷栏与噪域笔刷**：选中物件点击右侧 **Alpha 样式 ›** 可直接赋予假物件、局部染色、流速、透明度、缩放、出生半径或切换 D 键，自动编译为标准叠加流。扩展物件中的噪域工具支持 **噪域笔刷** 连续划选多个触区，以及 **全外圈 D / 全中圈 E / 扫圈 ×8** 一键生成。
+- **Design 区间配对、24 缓动曲线与全盘手柄**：
+  - 滤镜与显示开关的 `True` / `False` 自动配对为完整区间片段，拖动右端直接平移关闭时刻；顶栏支持按流筛选、**复位滤镜**（一键关闭当前所有活跃滤镜）与展开 **曲线轨**（直接点击可视化折线添加 `SV`/`HS`/`ALPHA`/`SIZE`/`ANGLE` 关键帧）。
+  - 检查器新增 **出生态 ⇄ 实时态(V)**、**+ 目标**、**定值 ⇄ 曲线** 快捷栏，以及实时绘制的 **4×6 24 种缓动曲线矩阵**；支持将多选事件保存为工程宏或直接插入 6 套内置演出宏。
+  - 圆盘直接操纵手柄现已覆盖 `TEXT`、`MOVE`、`ROTATE`/`ANGLE(V)` 旋转环、`ZOOM`/`SIZE(V)` 缩放框、`FLIP` 对称轴、`SPAWN`/`DESTROY` 同心圆环及 `SHAKE` 方向矢量。
+- **F6 分屏 `Alpha+` 编辑语法**：在 F6 分屏顶栏可打开 **Alpha+ 编辑**，以 `@layer`、`@span`、`@curve`、`@repeat` 和单音内联 `1{color=FF4466, hs=0.5, fake}` 语法编写并一键编译为标准 Simai Alpha。
+
 本版以 [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 为参照。显示分组参考 [DisplayTimelineController](https://github.com/Jian04/MajdataViewAlpha/blob/82573f7d42c1f7162b7204390387b547f6be7915/Assets/Scripts/UI/DisplayTimelineController.cs#L670-L695)，计分和圆心读数参考 [ObjectCounter](https://github.com/Jian04/MajdataViewAlpha/blob/82573f7d42c1f7162b7204390387b547f6be7915/Assets/Scripts/UI/ObjectCounter.cs#L929-L969)。预览使用 osu!framework 与 MaiEditor 皮肤。滤镜、字体和视频帧的视觉效果可能与 Unity 预览有差异。

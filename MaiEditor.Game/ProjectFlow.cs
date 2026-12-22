@@ -92,6 +92,10 @@ public partial class Studio
         EndProjectField();
         ClearReview();
         CloseExtensions();
+        companion = null;
+        lastCompileResult = null;
+        lockedStreams.Clear();
+        mutedStreams.Clear();
         doc = next;
         chart = new();
         timingIndex = -1;

@@ -32,6 +32,17 @@ public partial class Studio
             options.Add(new(StreamCaption(i), () => ChooseStream(stream, true)));
         }
         options.Add(new("+ 叠加流", AddStream));
+        if (chart.Alpha?.Streams.Length > 1)
+            options.Add(new("智能合并叠加流", () =>
+            {
+                var res = AlphaStreamMerger.AutoPack(body, chart, (double)doc.FirstMilliseconds(doc.Level));
+                if (res.CompiledBody == body) { Msg("叠加流已处于最优状态"); return; }
+                Commit(res.CompiledBody);
+                ChooseStream(res.StreamsAfter > 0 ? allStreams : 0);
+                Msg("合并完成 · " + res.Summary);
+            }));
+        if (composeStream > 0)
+            options.Add(new("合并当前流到主谱", () => MergeStreamToMain(composeStream)));
         ShowPopup("叠加流", options, mouse);
     }
     void OpenStreamBrowser(AlphaToken[] items, Vector2 location) => ShowPopup("跳到叠加流",

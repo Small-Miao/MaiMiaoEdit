@@ -671,7 +671,8 @@ public partial class Studio
             tool = 0;
         }
         EnterEditor();
-        Msg("已打开  " + title);
+        LoadCompanionForCurrent(source.ChartFile);
+        Msg("已打开  " + title + (CompanionActive ? "  ·  MME" : ""));
         try
         {
             ChangeTrack(source.AudioFile);
@@ -854,11 +855,12 @@ public partial class Studio
             throw new FormatException("请修复语法错误后再保存");
         string original = doc.Text;
         doc.Save(path);
+        SaveCompanionForChart(path);
         if (doc.Text != original) Reload();
         Remember();
         if (File.Exists(recovery) && File.ReadAllText(recovery) == original)
             File.Delete(recovery);
-        Msg("已保存  " + Path.GetFileName(path));
+        Msg("已保存  " + Path.GetFileName(path) + (companion != null ? " + maidata.mme" : ""));
     }
     void Store()
     {

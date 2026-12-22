@@ -54,7 +54,7 @@ public partial class Studio
             if (count == 0)
                 return;
             app.ShowPopup("音符流", Enumerable.Range(0, count + 1).Select(id =>
-                new Option(StreamCaption(id), () =>
+                new Option(app.StreamCaption(id), () =>
                 {
                     if (id == token.Stream)
                         return;

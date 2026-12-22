@@ -40,7 +40,7 @@ public partial class Studio
             ActionButton(right, "移至当前拍", 53, 101, 124, 36, () => Move(0), bright, true).Framed(EditorTheme.Filled);
             ActionButton(right, "›", 180, 101, 34, 36, () => Move(1), cyan, true, 21).Framed(EditorTheme.Subtle);
             if (token is { Name: "叠加流" } marker)
-                Text(right, StreamCaption(marker.Stream), 229, 119, 17, cyan, true, 114);
+                Text(right, app.StreamCaption(marker.Stream), 229, 119, 17, cyan, true, 114);
             else if (note != null || raw.StartsWith('@') || raw.StartsWith('&') || original.Alpha?.Streams.Length is not > 0)
                 Text(right, StreamName(stream), 229, 119, 17, muted, true, 114);
             else
@@ -53,7 +53,12 @@ public partial class Studio
             })).Framed(EditorTheme.Source);
             right.Add(rawLabel = UiText(Short(raw.Length == 0 ? "待删除" : raw, 44), 25, 180, 14, EditorTheme.Code, false, 282));
             Text(right, "…", 318, 178, 17, muted, true);
-            if (dialog.Docked && examples.Length > 1)
+            if (!isNote && raw != "" && AlphaCommandGrammar.TryFind(title, out var activeCmd) && activeCmd != null &&
+                (SupportsLiveToggle(activeCmd.name) || activeCmd.SupportsTargets))
+            {
+                RenderAlphaQuickBar(activeCmd);
+            }
+            else if (dialog.Docked && examples.Length > 1)
                 ActionButton(right, $"模板  {examples.Length}  ›", 16, 214, 116, 34, () =>
                     app.ShowPopup("替换为模板", examples.Select(example => new Option(example, () => Change(example, 0))), app.mouse))
                     .Framed(EditorTheme.Subtle);
@@ -377,6 +382,7 @@ public partial class Studio
                 ActionButton(fields, "恢复默认", 16, yTool + 51, 326, 38, () => Change(focus.Replace(raw, "Default")),
                     focus.Value.Equals("Default", StringComparison.OrdinalIgnoreCase) ? cyan : muted, true, 16);
             }
+            else if (focus.Label == "缓动") RenderEasingPreviewTool(focus, yTool);
             else if (focus.Kind == AlphaValueKind.Color) Palette(yTool, v => Change(focus.Replace(raw, v)));
             else if (focus.Kind == AlphaValueKind.Duration) Times(yTool, v => Change(focus.Replace(raw, v)));
             else if (focus.Options.Length == 0 && focus.Kind is AlphaValueKind.Number or AlphaValueKind.Scale &&

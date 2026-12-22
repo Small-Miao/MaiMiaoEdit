@@ -36,8 +36,8 @@ public partial class Studio
     readonly List<ClipHit> designHits = [], designOutlines = [];
     DesignRow[] designRowsCache = [];
     AlphaTimeline? designMap;
-    int designOffset;
-    bool designReady;
+    int designOffset, designStreamFilter = -1;
+    bool designReady, showAutomationLane;
     static readonly string[] emptyLanes = ["TEXT", "PVOVERLAY", "AUDIO", "NEON", "JLINE", "COLOR"];
 
     static int RowOrder(AlphaClip clip) => clip.Token.Name switch
@@ -53,6 +53,10 @@ public partial class Studio
         designReady = true;
         var rows = new List<DesignRow>();
         var clips = AlphaClip.Read(chart);
+        if (designStreamFilter >= 0)
+            clips = clips.Where(c => c.Token.Stream == designStreamFilter).ToArray();
+        else if (designStreamFilter == -2)
+            clips = clips.Where(c => !AlphaStreamMerger.IsStreamIsolatedCommand(c.Token)).ToArray();
         captionClips.Clear();
         if (designMap != null)
             foreach (var (caption, clip) in designMap.Captions.Zip(clips.Where(c => c.Token.Name == "TEXT")))
@@ -104,11 +108,37 @@ public partial class Studio
             if (cfg.DesignStats && display.JudgeInfo <= .001f && display.ComboInfo <= .001f)
                 Msg("设置或当前谱面已隐藏两侧统计");
         }, cfg.DesignStats ? EditorTheme.Current : EditorTheme.Subtle);
-        bool more = designRowsCache.Length > designRows;
-        if (!more) Label("事件", 12, 48, 12, muted, true);
-        else
+        OutlineButton("复位滤镜", W - 112, 82, 99, 30, () => Safe(ResetAllActiveFiltersAtPlayhead), EditorTheme.Subtle);
+        OutlineButton(showAutomationLane ? "曲线  ·  开" : "曲线轨", W - 112, 118, 99, 30, () =>
         {
-            Label($"{designOffset + 1} – {designOffset + designRows} / {designRowsCache.Length}", 9, 48, 12, muted, true, false, 96);
+            showAutomationLane = !showAutomationLane;
+        }, showAutomationLane ? EditorTheme.Current : EditorTheme.Subtle);
+        string filterCaption = designStreamFilter switch { -1 => "全部流", -2 => "仅全局", _ => LayerDisplayName(designStreamFilter) };
+        if (chart.Alpha?.Streams.Length > 0)
+        {
+            Label(filterCaption, 9, 48, 12, cyan, true, false, 96);
+            Hit(0, 38, trackGutter, 20, () =>
+            {
+                var opts = new List<Option>
+                {
+                    new("全部流", () => { designStreamFilter = -1; designReady = false; }),
+                    new("仅全局演出", () => { designStreamFilter = -2; designReady = false; }),
+                    new("主谱", () => { designStreamFilter = 0; designReady = false; })
+                };
+                for (int s = 1; s <= Math.Min(chart.Alpha.Streams.Length, 24); s++)
+                {
+                    int id = s;
+                    opts.Add(new(LayerDisplayName(id), () => { designStreamFilter = id; designReady = false; }));
+                }
+                ShowPopup("按流筛选轨道", opts, mouse);
+            });
+        }
+        bool more = designRowsCache.Length > designRows;
+        if (!more && chart.Alpha?.Streams.Length is not > 0) Label("事件", 12, 48, 12, muted, true);
+        else if (more)
+        {
+            if (chart.Alpha?.Streams.Length is not > 0)
+                Label($"{designOffset + 1} – {designOffset + designRows} / {designRowsCache.Length}", 9, 48, 12, muted, true, false, 96);
             Btn("↑", W - 114, 157, 46, () => ScrollDesign(-1), false, 30, cyan, 17);
             Btn("↓", W - 60, 157, 46, () => ScrollDesign(1), false, 30, cyan, 17);
         }
@@ -120,8 +150,10 @@ public partial class Studio
         timelineTails.Clear();
         designHits.Clear();
         designOutlines.Clear();
-        for (int r = 0; r < designRows && r + designOffset < designRowsCache.Length; r++)
+        int visibleRows = showAutomationLane ? designRows - 2 : designRows;
+        for (int r = 0; r < visibleRows && r + designOffset < designRowsCache.Length; r++)
             DrawDesignRow(designRowsCache[r + designOffset], NoteTracks.Top + r * designHeight + designHeight / 2f);
+        DrawAutomationLane();
         foreach (var outline in designOutlines) DrawOutline(outline, cyan);
         if (previewEffect != null)
             foreach (var hit in designHits)
@@ -187,6 +219,12 @@ public partial class Studio
             if (active) designOutlines.Add(front);
             bool hot = Over(origin, y - 11, width, 22);
             Box(origin, y - 10, width, 20, color, active ? .55f : hot ? .43f : front.Clip.Length > .001 ? .27f : .17f, 3);
+            if (front.Clip.PairedSpan && front.Clip.FadeInLength > .001)
+            {
+                float fadeEnd = Math.Min(right, Tx(front.Clip.Start + front.Clip.FadeInLength));
+                if (fadeEnd > origin + 2)
+                    Box(origin, y - 10, fadeEnd - origin, 20, color, .42f, 3);
+            }
             if (x >= trackGutter)
                 Box(origin, y - 9, Math.Min(3, width), 18, color, 1, 1);
 
@@ -276,7 +314,16 @@ public partial class Studio
     void MoveDesign(Vector2 p)
     {
         if (designDrag is not { } d) return;
-        if (!d.Changed && (d.Coordinate != null ? (p - d.Origin).Length : Math.Abs(p.X - d.Origin.X)) < 4) return;
+        if (!d.Changed && (draggingGizmo != null || d.Coordinate != null ? (p - d.Origin).Length : Math.Abs(p.X - d.Origin.X)) < 4) return;
+        if (draggingGizmo is { } gizmo)
+        {
+            d.Changed = true;
+            string? raw = ApplyGizmoDrag(gizmo, p);
+            if (raw == null || raw == d.LastPlacement) return;
+            d.LastPlacement = raw;
+            PreviewDesignMove(d, d.Time, d.Length, raw);
+            return;
+        }
         if (d.Coordinate is { } coord)
         {
             d.Changed = true;
@@ -317,7 +364,7 @@ public partial class Studio
             var next = new Codec().Parse(text, first);
             if (next.Errors.Count > 0) throw new FormatException(next.Errors[0].Message);
             var token = d.Clip.Token;
-            string expected = placement ?? (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
+            string expected = placement ?? (d.Resize && !d.Clip.MediaOn && !d.Clip.PairedSpan ? d.Clip.Resize(length, divisor) : token.Raw);
             d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time - time) < .01)
                 ?? throw new FormatException("目标位置无法放置事件");
             d.Moved = next.Alpha!.Tokens.Where(t => d.Selected.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
@@ -337,6 +384,7 @@ public partial class Studio
     {
         if (designDrag is not { } d) return;
         designDrag = null;
+        draggingGizmo = null;
         UpdateDesignHighlight();
         if (!ReferenceEquals(d.Map, chart)) UseChart(d.Map);
         if (cancel) return;

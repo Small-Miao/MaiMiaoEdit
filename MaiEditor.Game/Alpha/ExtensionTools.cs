@@ -170,6 +170,20 @@ public partial class Studio
                     16, y, 326, 45, ChooseSkin, cyan, true, 17);
                 y += 63;
             }
+            if (choice == AlphaTool.Noise)
+            {
+                ActionButton(right, app.noiseBrushMode ? "噪域笔刷  ·  开" : "噪域笔刷  ·  关", 16, y, 326, 36, () =>
+                {
+                    app.noiseBrushMode = !app.noiseBrushMode;
+                    toolState = null;
+                    ToolPanel();
+                }, app.noiseBrushMode ? gold : cyan, app.noiseBrushMode, 15);
+                y += 44;
+                ActionButton(right, "全外圈 D", 16, y, 105, 34, () => app.PlaceNoiseRingPreset("D"), cyan, false, 14);
+                ActionButton(right, "全中圈 E", 126, y, 105, 34, () => app.PlaceNoiseRingPreset("E"), cyan, false, 14);
+                ActionButton(right, "扫圈 ×8", 236, y, 106, 34, () => app.PlaceNoiseSweepPreset(), gold, false, 14);
+                y += 44;
+            }
             if (choice != AlphaTool.Noise)
             {
                 foreach (var pair in new[] { (Cmd.Break, "Break"), (Cmd.Ex, "EX") }.Select((v, i) => (v, i)))

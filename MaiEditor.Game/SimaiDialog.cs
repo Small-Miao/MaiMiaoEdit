@@ -82,6 +82,22 @@ public partial class Studio
         card.ChangeChildDepth(pane.Status, -1);
         pane.Caption("Simai", 21, 30, 24, violet, true);
         pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = scriptWidth - 505;
+        var alphaPlusBtn = new StudioButton
+        {
+            Position = new(scriptWidth - 260, 14), Size = new(118, 34),
+            BackgroundColour = Col(CompanionActive ? EditorTheme.Current.Fill : EditorTheme.Button),
+            Action = () => Safe(OpenAlphaPlusDialog)
+        };
+        alphaPlusBtn.Set(CompanionActive ? "Alpha+  ·  MME" : "Alpha+ 编辑", 14, 112, CompanionActive);
+        card.Add(alphaPlusBtn);
+        var packBtn = new StudioButton
+        {
+            Position = new(scriptWidth - 134, 14), Size = new(116, 34),
+            BackgroundColour = Col(EditorTheme.Button),
+            Action = () => Safe(ShowAutoPackDialog)
+        };
+        packBtn.Set("合并叠加流", 14, 108, false);
+        card.Add(packBtn);
         stage.Add(pane);
         pane.Show();
         return simaiPane = pane;

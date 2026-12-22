@@ -27,7 +27,7 @@ public static class AlphaEditing
     }
 
     // Design 只需要生效的 BPM，不为每条流构造编辑网格。与 Chart.At 保持相同的同拍容差。
-    internal static double EventBpm(Chart chart, AlphaToken token)
+    public static double EventBpm(Chart chart, AlphaToken token)
     {
         if (token.Stream == 0) return chart.At(token.Time).Bpm;
         var alpha = chart.Alpha!;

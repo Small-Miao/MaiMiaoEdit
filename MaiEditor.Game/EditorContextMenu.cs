@@ -179,6 +179,10 @@ public partial class Studio
         List<Option> rows = [];
         if (page == 1 && composeStream == allStreams && single && chart.Alpha?.Streams.Length > 0)
             rows.Add(new("只编辑此流", () => Isolate(note), StreamCaption(note.Stream)));
+        if (page == 1 && selected.Count > 0)
+            rows.Add(new("提取到独立叠加流", ExtractSelectionToStream, "新流"));
+        if (page == 1 && note.Stream > 0)
+            rows.Add(new("合并此流到主谱", () => MergeStreamToMain(note.Stream), "合流"));
 #if !ANDROID && !WEB
         if (InRoom) rows.Add(new("分享至聊天", () => ShareNote(note), "Note"));
         rows.Add(new("写批注", () => MarkNote(note), Shortcut(Cmd.Annotate)));

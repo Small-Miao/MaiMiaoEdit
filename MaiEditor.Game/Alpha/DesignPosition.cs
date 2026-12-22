@@ -29,6 +29,7 @@ public partial class Studio
 
     void DrawMoveHandle()
     {
+        DrawAlphaGizmos();
         if (Playing) return;
         var clip = moveClips.FirstOrDefault(c => designSelection.Contains(c.Token) || c.Token == designDrag?.Current);
         if (clip == null || AlphaCoordinate.Read(clip.Token) is not { Move: true } coord) return;
@@ -47,6 +48,7 @@ public partial class Studio
     {
         if (page != 3 || !onAlphaSurface || full || p.X < 240 || p.X >= W - 360 || p.Y < NoteTracks.Bottom || p.Y >= H - 50)
             return false;
+        if (StartGizmoDrag(p)) return true;
         var hit = movePivot is { } pivot && (p - pivot.Anchor).Length < 23 ? pivot.Clip :
             captionHits.LastOrDefault(h => p.X >= h.Min.X && p.X <= h.Max.X && p.Y >= h.Min.Y && p.Y <= h.Max.Y &&
                 (alphaDesk == null || alphaDesk.Matches(h.Clip))).Clip;

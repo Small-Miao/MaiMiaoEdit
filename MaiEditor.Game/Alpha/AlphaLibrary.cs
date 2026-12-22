@@ -103,6 +103,11 @@ public partial class Studio
             left.Add(Block(0, 0, 240, 60, EditorTheme.Heading));
             string heading = app.page switch { 1 => "扩展物件", 2 => browsing ? "谱面事件" : "新增事件", _ => "设计事件" };
             Text(left, heading, 18, 30, 21, bright, true);
+            if (app.page == 3 && !browsing)
+                ActionButton(left, "宏", 110, 14, 32, 32, () =>
+                    app.ShowPopup("插入演出宏预设", app.AllMacroPresets.Select(p =>
+                        new Option(p.Name, () => app.ApplyMacroPreset(p), $"{p.Events.Count} 条")), app.mouse),
+                    gold, false, 14).Framed(EditorTheme.Subtle);
             ActionButton(left, "搜索", 145, 14, 82, 32, () => app.Input("搜索事件名称或指令", search,
                 s => { search = s.Trim(); offset = 0; Library(); }), muted, false, 15, false, FontAwesome.Solid.Search).Framed(EditorTheme.Subtle);
             int y = 72;

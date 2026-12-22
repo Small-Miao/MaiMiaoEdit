@@ -16,7 +16,7 @@ public partial class Studio
     Chart EditMap => page == 1 && !full && streamMap != null ? streamMap : chart;
     int EditStream => ReferenceEquals(EditMap, chart) || composeStream > (chart.Alpha?.Streams.Length ?? 0) ? 0 : composeStream;
     bool ShowReferences => showReferences && !ReferenceEquals(EditMap, chart);
-    static string StreamCaption(int id) => id switch { allStreams => "全部", 0 => "主谱", _ => "叠加流 " + id };
+    string StreamCaption(int id) => LayerDisplayName(id);
     bool IncludesStream(int id) => EditMap == chart || id == EditStream;
 
     // 全部模式下，既有物件的时长和拖动吸附仍取各自流的 BPM。
@@ -145,16 +145,16 @@ public partial class Studio
     {
         if (chart.Alpha?.Streams.Length is not > 0)
         {
-            Label(AudioCaption == "" ? "未载入音轨" : AudioCaption, 16, 222, 14, muted, false, false, 106);
+            Label(CompanionActive ? "MME 伴随工程" : (AudioCaption == "" ? "未载入音轨" : AudioCaption), 16, 222, 14, CompanionActive ? cyan : muted, CompanionActive, false, 106);
             Btn("+  叠加流", 127, 207, 97, AddStream, false, 31, cyan, 15);
             return;
         }
         if (composeStream == allStreams)
         {
-            Btn($"全部   ·   {chart.Alpha.Streams.Length} 条叠加流    ›", 16, 207, 208, StreamMenu, true, 32, cyan, 16);
+            Btn($"全部   ·   {chart.Alpha.Streams.Length} 条流    ›", 16, 207, 208, StreamMenu, true, 32, cyan, 16);
             return;
         }
-        Btn(StreamCaption(composeStream) + "   ›", 16, 207, 132, StreamMenu, true, 32, cyan, 16);
+        Btn(StreamCaption(composeStream) + (IsStreamLocked(composeStream) ? " 🔒" : "   ›"), 16, 207, 132, StreamMenu, true, 32, LayerColour(composeStream), 16);
         Btn("参照", 155, 207, 69, () => showReferences = !showReferences, showReferences, 32, cyan, 15);
     }
 

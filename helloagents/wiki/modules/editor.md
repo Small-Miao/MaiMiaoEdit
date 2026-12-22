@@ -242,6 +242,15 @@ Design 从主谱或叠加流的变速记录直接查找事件 BPM。AlphaReader 
 
 `StreamBrowser` 打开时按音符起止区间到播放头的距离排序，同距按流编号，空流使用流起点。列表最多复用六行，数字筛选优先完全匹配，其次前缀匹配。滚动、查找和排序只改变列表，显式选择后才进入目标流。事件属性也使用这套列表，写入目标仅允许主谱或一条具体流。普通弹出菜单只在首次打开时淡入。长列表滚动时重新绑定可见行，属性面板只在页码实际变化时替换字段区，Design 的附近事件随播放头更新文字与动作。
 
+### Alpha 伴随工程与多流合并引擎
+
+`MaiEditor.Simai/Alpha/Project/` 实现伴随工程（`maidata.mme`）与标准 Simai Alpha 编译管线，桌面与 Web 共享同一核心并通过源生成 `AlphaProjectJsonContext` 支持 AOT / 裁剪发布：
+
+- `AlphaProject` 与 `CompanionStore` 按难度保存具名图层、单音内联覆盖（`AlphaNoteOverrides`）、配对状态区间（`AlphaSpanClip`）、自动化曲线（`AlphaAutomationCurve`）、图案生成器（`AlphaPatternBlock`）和工程演出宏（`AlphaMacroPreset`）。保存时原子写入 `maidata.txt` 与 `maidata.mme`，重开时比对 `compiledSha256` 并在外部改动时弹出三向同步提示。
+- `AlphaStreamMerger` 提供 L1 手动合流（跨 BPM 时长重写 + 状态与流内同押 `isEachInStream` 冲突检测）、L2 四级自动打包（纯全局流回收 + 安全 `Type-Lift` + 同态并发合并 + 含飞行窗口 `[Birth, End]` 与 `SPAWNMODE*Once` 防护的区间图着色打包 + 脏通道最小复位屏障 + 紧凑跳格防逗号爆炸）与逆向 `ExtractToStream`。
+- `AlphaCompiler`、`AlphaDecompiler`、`AlphaPlusSyntax` 与 `EquivalenceVerifier` 构成完整编译/反编译与语义等价校验门禁；任何编译或合并输出均需通过 `AlphaPlayback` 逐物件采样核对。
+- UI 侧由 `AlphaCompanion`、`AlphaInspectorExtras`（24 种缓动实时曲线矩阵 / 定向目标芯片 / 实时态与过渡切换）、`AlphaGizmos`（旋转/缩放/对称轴/出生终点环/抖动矢量手柄）、`AlphaAutomationLane`（可展开折线轨）、`AlphaClip`（`PairedSpan` 起止配对）及 `ExtensionPlacement`（噪域笔刷与扫圈预设）共同提供。回归测试见 `MaiEditor.Tests/AlphaProjectTests.cs`。
+
 `ComboFont` 通过框架的 `ITexturedGlyphLookupStore` 和 `TextBuilder` 为两行读数复用单张图集。数字等宽，标题和标点保留自然间距。透明边距防止缩小时采样相邻字形。圆心标题与数值的浅灰描边和黑色投影共用字形，整体位于物件、滑轨和命中特效下方。Windows 使用 GDI+，Linux 使用 SkiaSharp。按程序目录、用户数据目录的 `Fonts/Minimoon.ttf` 和系统同名字体顺序加载。找不到时保持 osu! 内置字库。仓库跟踪原始 `Fonts/Minimoon.ttf`，Windows 和 Linux 桌面构建均复制至同一相对路径，构建时可通过 `MinimoonFile` 指定源路径。字体随程序发布，保持独立署名，不写入曲包。
 
 `Judgement` 和 `HitAnimation` 按 [re-poem/MajdataViewX 9c7100c](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin) 的关键帧和预制体计算判定锚点、缩放、闪烁与透明度。感谢 [minepig](https://github.com/Minepig) 和 MajdataViewX 团队，烟花来自青山散人。普通命中用六边形，Break 用星形并按 0.9 倍速播放。Touch 与 Touch Hold 使用触摸光圈，长按粒子每 100 毫秒一轮。Slide 仅在末段按直线、圆弧、扇形及方向显示。每个触区和按键仅保留最近一次命中，分支末端独立。触区位置跟随编辑器几何，以便对齐 Alpha 轨迹与自定义半径。

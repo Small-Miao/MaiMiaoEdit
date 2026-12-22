@@ -128,9 +128,10 @@ public partial class Studio
             Btn(T("镜像", "Mirror", "反転"), 240, 411, 102, () => Transform(x => Edits.Transform(x.Raw, 0, true)));
             bool split = selected.Count == 1 && (n.Slides.Count > 0 || Codec.Extended(n.Raw));
             if (split)
-                Btn(Codec.Extended(n.Raw) ? "编辑节点" : Caption("编辑 Slide", Cmd.EditSlide), 18, 454, 158,
+                Btn(Codec.Extended(n.Raw) ? "编辑节点" : Caption("编辑 Slide", Cmd.EditSlide), 18, 454, 110,
                     () => { if (Codec.Extended(n.Raw)) ShowAlpha(note: n); else RunCommand(Cmd.EditSlide); }, true);
-            Btn(Caption(T("删除", "Delete", "削除"), Cmd.Delete), split ? 184 : 18, 454, split ? 158 : 324, () => Transform(_ => ""));
+            Btn("Alpha 样式 ›", split ? 132 : 18, 454, split ? 116 : 162, ShowSelectionAlphaMenu, false, accent: cyan);
+            Btn(Caption(T("删除", "Delete", "削除"), Cmd.Delete), split ? 252 : 186, 454, split ? 90 : 156, () => Transform(_ => ""));
         }
         else if (tool == 3)
         {

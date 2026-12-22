@@ -110,6 +110,7 @@ public partial class Studio
                 CommandOption(Cmd.Copy, "复制"),
                 paste,
                 CommandOption(Cmd.Duplicate, "复制一份"),
+                new("保存为演出宏…", SaveSelectionAsMacro, "MME"),
                 new("定位到开头", () => Seek(t.Time)),
                 CommandOption(Cmd.Delete, "删除", danger: true)
             };
@@ -128,6 +129,9 @@ public partial class Studio
         if (row != null)
             options.Add(new("添加" + AlphaWorkbench.NameOf(row.Type),
                 () => ShowAlpha(at: at, category: AlphaWorkbench.GroupOf(row.Type), effect: row.Type)));
+        options.Add(new("插入演出宏", () =>
+            ShowPopup("演出宏预设", AllMacroPresets.Select(p => new Option(p.Name, () => ApplyMacroPreset(p, at), $"{p.Events.Count} 条")), mouse), "›"));
+        options.Add(new("在此拍复位全部活跃滤镜", ResetAllActiveFiltersAtPlayhead));
         options.Add(new("定位到此拍", () => Seek(at)));
         if (row?.Clips.Length > 0)
             options.Add(new("选择此轨事件", () => SetDesignSelection(row.Clips.Select(c => c.Token))));

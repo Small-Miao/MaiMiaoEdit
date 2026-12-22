@@ -7,11 +7,14 @@ public partial class Studio
     Note? extensionPreview, extensionHandle;
     Geometry[] extensionPaths = [];
     double extensionBeat;
-    bool ExtensionDrag => drag is "alpha-point" or "alpha-hold" or "alpha-start" or "alpha-end";
+    bool noiseBrushMode { get; set; }
+    readonly List<string> noiseBrushSensors = [];
+    bool ExtensionDrag => drag is "alpha-point" or "alpha-hold" or "alpha-start" or "alpha-end" or "noise-brush";
 
     void ClearExtensionStroke()
     {
         extensionPoints.Clear();
+        noiseBrushSensors.Clear();
         extensionHandle = extensionPreview = null;
         extensionPaths = [];
         if (ExtensionDrag) drag = "";
@@ -48,6 +51,13 @@ public partial class Studio
             return;
         }
         extensionPoints.Add(AnchorAt(at));
+        if (extensionTool == AlphaTool.Noise && noiseBrushMode)
+        {
+            noiseBrushSensors.Clear();
+            noiseBrushSensors.Add(extensionPoints[^1].Sensor);
+            drag = "noise-brush";
+            return;
+        }
         if (extensionTool is AlphaTool.DHold or AlphaTool.Noise) drag = "alpha-hold";
         else if (AlphaStroke.IsPath(extensionTool)) drag = "alpha-point";
         else
@@ -63,6 +73,21 @@ public partial class Studio
         string gesture = drag;
         drag = "";
         extensionHandle = null;
+        if (gesture == "noise-brush")
+        {
+            try
+            {
+                if (noiseBrushSensors.Count > 0)
+                {
+                    string dur = length.Length > 0 ? $"[{length}]" : "";
+                    string combined = string.Join("/", noiseBrushSensors.Distinct().Select(s => "X" + s + dur));
+                    Put(combined, extensionTime);
+                    Msg($"噪域笔刷已放置 {noiseBrushSensors.Distinct().Count()} 个区域");
+                }
+            }
+            finally { ClearExtensionStroke(); }
+            return;
+        }
         if (gesture == "alpha-hold")
         {
             try { FinishExtension(HoldSpanAt(extensionTime, AlphaLocal(mouse), mouse.X - down.X)); }
@@ -73,6 +98,36 @@ public partial class Studio
         if (gesture == "alpha-point" && (mouse - down).Length > 12 && (p - centre).Length <= R * 1.18f)
             extensionPoints.Add(AnchorAt(p));
         RefreshExtension();
+    }
+
+    void PlaceNoiseRingPreset(string zone)
+    {
+        double when = Snap(Time);
+        string dur = length.Length > 0 ? $"[{length}]" : "";
+        string combined = string.Join("/", Enumerable.Range(1, 8).Select(i => $"X{zone}{i}{dur}"));
+        Put(combined, when);
+        Msg($"已放置全圈 {zone}1–{zone}8 噪域");
+    }
+
+    void PlaceNoiseSweepPreset()
+    {
+        double when = Snap(Time);
+        double bpm = EditMap.At(when).Bpm;
+        string stepBeat = $"{divisor * 4}:1";
+        var pat = new AlphaPatternBlock
+        {
+            StartMs = when, Bpm = bpm, Count = 8, StepBeat = stepBeat, RotateStep = 1,
+            TemplateRaw = $"XD1[{stepBeat}]/XE1[{stepBeat}]"
+        };
+        double firstMs = (double)doc.FirstMilliseconds(doc.Level);
+        string updated = body;
+        foreach (var (ms, raw) in AlphaCompiler.ExpandPattern(pat))
+        {
+            var cur = new Codec().Parse(updated, firstMs);
+            updated = AlphaEditing.Write(updated, cur, ms, EditStream, raw, isNote: true);
+        }
+        Commit(updated);
+        Msg("已生成 8 步顺时针噪域扫圈");
     }
 
     string BuildExtension(string duration) =>
@@ -159,6 +214,19 @@ public partial class Studio
 
     void DrawExtension()
     {
+        if (drag == "noise-brush")
+        {
+            var brushPos = AlphaLocal(mouse);
+            if ((brushPos - centre).Length <= R * 1.18f)
+            {
+                string sensor = SensorAt(brushPos).Name;
+                if (!noiseBrushSensors.Contains(sensor)) noiseBrushSensors.Add(sensor);
+            }
+            foreach (var s in noiseBrushSensors)
+                if (SlidePathParser.TryReadPosition(s, 0, out var ep, out _))
+                    HighlightSensor(SensorAt(OnDisc(Geometry.Pad(ep))), "FF6B8A", .72f);
+            return;
+        }
         if (ObjectDrag || Playing || popup != null) return;
         var local = AlphaLocal(mouse);
         bool hover = (local - centre).Length <= R * 1.18f && mouse.Y >= NoteTracks.Bottom && mouse.Y < H - 50 && !modal;

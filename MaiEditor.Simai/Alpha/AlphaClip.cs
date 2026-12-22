@@ -17,9 +17,11 @@ public sealed class AlphaClip
     public double Start => Token.Time;
     public double Length { get; }
     public double End => Start + Length;
+    public double FadeInLength { get; }
     public bool Transition { get; }
-    public bool Resizable => duration != null || Token.Name == "TEXT" || MediaOn;
+    public bool Resizable => duration != null || Token.Name == "TEXT" || MediaOn || PairedSpan;
     public bool MediaOn { get; }
+    public bool PairedSpan { get; }
     public AlphaToken? Stop { get; }
     readonly AlphaArgument? duration;
     readonly AlphaArgument? content;
@@ -46,6 +48,7 @@ public sealed class AlphaClip
             Length = stop == null ? 0 : Math.Max(0, stop.Time - Start);
             return;
         }
+        bool stateOn = !MediaOn && stop != null && args.FirstOrDefault()?.Value.Equals("true", StringComparison.OrdinalIgnoreCase) == true;
         duration = args.FirstOrDefault(a => a.Kind == AlphaValueKind.Duration && a.Label is "持续" or "停留");
         if (duration == null && token.Name != "TEXT")
         {
@@ -54,23 +57,38 @@ public sealed class AlphaClip
         }
         if (duration?.Label == "停留")
             edges = args.Where(a => a.Label is "渐入" or "渐出").Sum(Milliseconds);
-        Length = edges + Milliseconds(duration);
+        double ownLength = edges + Milliseconds(duration);
+        if (stateOn)
+        {
+            PairedSpan = true;
+            Stop = stop;
+            FadeInLength = ownLength;
+            Length = Math.Max(ownLength, stop!.Time - Start);
+            return;
+        }
+        Length = ownLength;
     }
 
     public static AlphaClip[] Read(Chart map)
     {
         if (map.Alpha == null) return [];
         var result = new List<AlphaClip>();
-        Dictionary<(string, int), AlphaToken> media = [];
+        Dictionary<(string, int), AlphaToken> stops = [];
         foreach (var t in map.Alpha.Tokens.Where(IsDesignEvent).OrderBy(t => t.Time).Reverse())
         {
             var key = (t.Name, t.Stream);
-            result.Add(new(t, AlphaEditing.EventBpm(map, t), media.GetValueOrDefault(key)));
-            if (t.Name is "AUDIO" or "PVOVERLAY")
+            string firstArg = AlphaArgument.Parse(t.Raw).FirstOrDefault()?.Value ?? "";
+            bool isOff = firstArg.Equals("false", StringComparison.OrdinalIgnoreCase) ||
+                         firstArg.Equals("default", StringComparison.OrdinalIgnoreCase);
+            bool isOn = firstArg.Equals("true", StringComparison.OrdinalIgnoreCase);
+            bool pairable = t.Name is "AUDIO" or "PVOVERLAY" ||
+                t.Command is { category: AlphaCommandCategory.Filter or AlphaCommandCategory.Display };
+            var matchedStop = pairable && isOn ? stops.GetValueOrDefault(key) : null;
+            result.Add(new(t, AlphaEditing.EventBpm(map, t), matchedStop));
+            if (pairable)
             {
-                if (AlphaArgument.Parse(t.Raw).FirstOrDefault()?.Value.Equals("false", StringComparison.OrdinalIgnoreCase) == true)
-                    media[key] = t;
-                else media.Remove(key);
+                if (isOff) stops[key] = t;
+                else if (isOn) stops.Remove(key);
             }
         }
         result.Reverse();
@@ -111,11 +129,11 @@ public sealed class AlphaClip
 
     public string Write(string source, Chart map, double first, double time, double length, int divisor, bool resize)
     {
-        if (!MediaOn)
+        if (!MediaOn && !PairedSpan)
             return AlphaEditing.Write(source, map, time, Token.Stream, resize ? Resize(length, divisor) : Token.Raw, Token);
         double end = resize ? Start + SnapLength(length, divisor) : time + Length;
         bool Paired(AlphaToken t) => t.Stream == Token.Stream && t.Name == Token.Name && t != Token && t != Stop;
-        if (map.Alpha!.Tokens.Any(t => Paired(t) && t.Time >= Math.Min(Start, time) - .00001 && t.Time <= Math.Max(end, End) + .00001))
+        if (MediaOn && map.Alpha!.Tokens.Any(t => Paired(t) && t.Time >= Math.Min(Start, time) - .00001 && t.Time <= Math.Max(end, End) + .00001))
             throw new FormatException("请勿跨过同轨的媒体事件");
         if (!resize && Stop == null) return AlphaEditing.Write(source, map, time, Token.Stream, Token.Raw, Token);
         if (Stop != null)
@@ -126,7 +144,7 @@ public sealed class AlphaClip
         if (!resize)
         {
             var start = map.Alpha?.Tokens.FirstOrDefault(t => t.Stream == Token.Stream && t.Time == Start && t.Raw == Token.Raw)
-                ?? throw new FormatException("未找到媒体起点");
+                ?? throw new FormatException("未找到片段起点");
             source = AlphaEditing.Write(source, map, time, Token.Stream, Token.Raw, start);
             map = new Codec().Parse(source, first);
         }

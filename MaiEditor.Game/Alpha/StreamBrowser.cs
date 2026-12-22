@@ -127,7 +127,46 @@ public partial class Studio
             Add(empty = UiText("没有匹配的流", 20, top + rowHeight / 2, 15, muted));
             Add(footer);
             if (CanLocate)
-                footer.Add(new QuietAction("定位到流起点", 9, 2, 127, 32, () => Open(current, true), colour: cyan, size: 15));
+                footer.Add(new QuietAction("定位起点", 9, 2, 82, 32, () => Open(current, true), colour: cyan, size: 14));
+            if (!node && pickTarget == null)
+            {
+                if (current > 0)
+                {
+                    footer.Add(new QuietAction("合入主谱", 94, 2, 74, 32, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(() => app.MergeStreamToMain(current));
+                    }, colour: gold, size: 14));
+                    footer.Add(new QuietAction("改名", 171, 2, 48, 32, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(() => app.RenameLayer(current));
+                    }, colour: muted, size: 14));
+                    footer.Add(new QuietAction(app.IsStreamLocked(current) ? "解锁" : "锁", 222, 2, 53, 32, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(() => app.ToggleLayerLock(current));
+                    }, colour: muted, size: 14));
+                }
+                else
+                {
+                    footer.Add(new QuietAction("智能合并打包", 9, 2, 118, 32, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(app.ShowAutoPackDialog);
+                    }, colour: gold, size: 14));
+                    footer.Add(new QuietAction(app.CompanionActive ? "MME ✓" : "+ MME", 131, 2, 68, 32, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(() => app.EnsureCompanion(true));
+                    }, colour: cyan, size: 14));
+                }
+            }
             footer.Add(pages);
             pages.Add(range = UiText("", 204, 17, 14, muted));
             range.Origin = Anchor.CentreRight;
@@ -178,7 +217,7 @@ public partial class Studio
             empty.Alpha = results.Count == 0 ? 1 : 0;
             footer.Y = top + Math.Clamp(results.Count, 1, pageSize) * rowHeight;
             pages.Alpha = results.Count > pageSize ? 1 : 0;
-            Height = footer.Y + (CanLocate || results.Count > pageSize ? 42 : 8);
+            Height = footer.Y + (CanLocate || !node && pickTarget == null || results.Count > pageSize ? 42 : 8);
             range.Text = $"{offset + 1}–{Math.Min(offset + rows.Length, results.Count)} / {results.Count}";
             for (int i = 0; i < rows.Length; i++)
             {
@@ -192,8 +231,11 @@ public partial class Studio
                 button.Alpha = 1;
                 var item = results[index];
                 bool active = item.Id == current;
-                button.SetRow(StreamCaption(item.Id), active ? cyan : bright, index == cursor || cursor < 0 && active, button.Action!);
+                string layerColor = app.LayerColour(item.Id);
+                string caption = app.LayerDisplayName(item.Id) + (app.IsStreamLocked(item.Id) ? " 🔒" : "");
+                button.SetRow(caption, active ? layerColor : bright, index == cursor || cursor < 0 && active, button.Action!);
                 count.Text = item.Count == 0 ? "空" : $"{item.Count} 物件";
+                span.Colour = Col(layerColor);
                 span.X = Plot(item.Start) - 1;
                 span.Width = Math.Max(3, Plot(item.End) - span.X + 1);
                 span.Alpha = item.Count == 0 ? .25f : item.Distance == 0 ? 1 : .62f;
