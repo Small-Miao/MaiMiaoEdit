@@ -38,9 +38,11 @@ public partial class Studio
         readonly Action<int>? pickTarget;
         readonly Action close;
         readonly Container footer = new() { Size = new(284, 36) };
+        readonly Container actionsBar = new() { Size = new(284, 38) };
         readonly Container pages = new() { Size = new(284, 36) };
         readonly bool node;
         bool CanLocate => !node && pickTarget == null && current > 0;
+        bool HasActions => !node && pickTarget == null;
         readonly Entry[] ordered, nearby;
         readonly List<Entry> results = [];
         readonly (QuietAction Button, OsuSpriteText Count, Fill Span)[] rows;
@@ -127,51 +129,53 @@ public partial class Studio
             Add(empty = UiText("没有匹配的流", 20, top + rowHeight / 2, 15, muted));
             Add(footer);
             if (CanLocate)
-                footer.Add(new QuietAction("定位起点", 9, 2, 82, 32, () => Open(current, true), colour: cyan, size: 14));
-            if (!node && pickTarget == null)
-            {
-                if (current > 0)
-                {
-                    footer.Add(new QuietAction("合入主谱", 94, 2, 74, 32, () =>
-                    {
-                        if (app.popup != this) return;
-                        close();
-                        app.Safe(() => app.MergeStreamToMain(current));
-                    }, colour: gold, size: 14));
-                    footer.Add(new QuietAction("改名", 171, 2, 48, 32, () =>
-                    {
-                        if (app.popup != this) return;
-                        close();
-                        app.Safe(() => app.RenameLayer(current));
-                    }, colour: muted, size: 14));
-                    footer.Add(new QuietAction(app.IsStreamLocked(current) ? "解锁" : "锁", 222, 2, 53, 32, () =>
-                    {
-                        if (app.popup != this) return;
-                        close();
-                        app.Safe(() => app.ToggleLayerLock(current));
-                    }, colour: muted, size: 14));
-                }
-                else
-                {
-                    footer.Add(new QuietAction("智能合并打包", 9, 2, 118, 32, () =>
-                    {
-                        if (app.popup != this) return;
-                        close();
-                        app.Safe(app.ShowAutoPackDialog);
-                    }, colour: gold, size: 14));
-                    footer.Add(new QuietAction(app.CompanionActive ? "MME ✓" : "+ MME", 131, 2, 68, 32, () =>
-                    {
-                        if (app.popup != this) return;
-                        close();
-                        app.Safe(() => app.EnsureCompanion(true));
-                    }, colour: cyan, size: 14));
-                }
-            }
+                footer.Add(new QuietAction("定位到流起点", 9, 2, 127, 32, () => Open(current, true), colour: cyan, size: 15));
             footer.Add(pages);
             pages.Add(range = UiText("", 204, 17, 14, muted));
             range.Origin = Anchor.CentreRight;
             pages.Add(new QuietAction("", 210, 2, 32, 30, () => Scroll(-pageSize), FontAwesome.Solid.ChevronLeft, muted));
             pages.Add(new QuietAction("", 243, 2, 32, 30, () => Scroll(pageSize), FontAwesome.Solid.ChevronRight, muted));
+            if (HasActions)
+            {
+                Add(actionsBar);
+                actionsBar.Add(Block(10, 0, 264, 1, muted, .15f));
+                if (current > 0)
+                {
+                    actionsBar.Add(new QuietAction("合入主谱", 9, 4, 96, 31, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(() => app.MergeStreamToMain(current));
+                    }, colour: gold, size: 14, centred: true));
+                    actionsBar.Add(new QuietAction("改名", 110, 4, 72, 31, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(() => app.RenameLayer(current));
+                    }, colour: muted, size: 14, centred: true));
+                    actionsBar.Add(new QuietAction(app.IsStreamLocked(current) ? "解锁" : "锁定", 187, 4, 88, 31, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(() => app.ToggleLayerLock(current));
+                    }, colour: muted, size: 14, centred: true));
+                }
+                else
+                {
+                    actionsBar.Add(new QuietAction("智能合并打包", 9, 4, 158, 31, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(app.ShowAutoPackDialog);
+                    }, colour: gold, size: 14, centred: true));
+                    actionsBar.Add(new QuietAction(app.CompanionActive ? "MME ✓" : "+ 启用 MME", 172, 4, 103, 31, () =>
+                    {
+                        if (app.popup != this) return;
+                        close();
+                        app.Safe(() => app.EnsureCompanion(true));
+                    }, colour: cyan, size: 14, centred: true));
+                }
+            }
             Filter("");
         }
 
@@ -215,9 +219,13 @@ public partial class Studio
         void RefreshRows()
         {
             empty.Alpha = results.Count == 0 ? 1 : 0;
+            bool showFooter = CanLocate || results.Count > pageSize;
+            footer.Alpha = showFooter ? 1 : 0;
             footer.Y = top + Math.Clamp(results.Count, 1, pageSize) * rowHeight;
             pages.Alpha = results.Count > pageSize ? 1 : 0;
-            Height = footer.Y + (CanLocate || !node && pickTarget == null || results.Count > pageSize ? 42 : 8);
+            float nextY = footer.Y + (showFooter ? 38 : 2);
+            actionsBar.Y = nextY;
+            Height = nextY + (HasActions ? 42 : 6);
             range.Text = $"{offset + 1}–{Math.Min(offset + rows.Length, results.Count)} / {results.Count}";
             for (int i = 0; i < rows.Length; i++)
             {

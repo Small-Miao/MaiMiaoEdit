@@ -68,20 +68,20 @@ public partial class Studio
 
         void RenderAlphaQuickBar(AlphaCommandDescriptor cmd)
         {
-            int x = 16;
+            // 严格限制在 x = 16..202（撤销按钮位于 x = 210），绝不与撤销/重做重叠。
+            var buttons = new List<(string Label, string Color, bool Active, Action Click)>();
             if (SupportsLiveToggle(cmd.name))
             {
                 bool live = cmd.name.EndsWith('V');
-                ActionButton(right, live ? "实时态 V ⇄" : "出生态 ⇄", x, 214, 96, 34, () =>
+                buttons.Add((live ? "实时V" : "出生", live ? gold : cyan, live, () =>
                 {
                     string next = ToggleLiveCommand(raw);
                     if (next != raw) Change(next, 0);
-                }, live ? gold : cyan, live, 14).Framed(EditorTheme.Subtle);
-                x += 100;
+                }));
             }
             if (cmd.SupportsTargets)
             {
-                ActionButton(right, "+ 目标", x, 214, 68, 34, () =>
+                buttons.Add(("+目标", cyan, false, () =>
                 {
                     var choices = cmd.targets.Select(t => new Option(t, () =>
                     {
@@ -89,17 +89,26 @@ public partial class Studio
                         if (next != raw) Change(next, 0);
                     })).ToArray();
                     app.ShowPopup("添加定向目标", choices, app.mouse);
-                }, cyan, false, 14).Framed(EditorTheme.Subtle);
-                x += 72;
+                }));
             }
             if (cmd.scalar is { allowsTransition: true } && !raw.Contains('='))
             {
                 bool isCurve = AlphaArgument.Parse(raw).Any(a => a.Label == "缓动");
-                ActionButton(right, isCurve ? "曲线 ∿" : "+ 曲线", x, 214, 66, 34, () =>
+                buttons.Add((isCurve ? "曲线∿" : "+曲线", isCurve ? cyan : muted, isCurve, () =>
                 {
                     string next = ToggleTransitionForm(raw, cmd);
                     if (next != raw) Change(next, 0);
-                }, isCurve ? cyan : muted, isCurve, 14).Framed(EditorTheme.Subtle);
+                }));
+            }
+            if (buttons.Count == 0) return;
+            const int startX = 16, totalW = 186, gap = 6;
+            int w = buttons.Count == 1 ? 124 : (totalW - gap * (buttons.Count - 1)) / buttons.Count;
+            int fontSize = buttons.Count >= 3 ? 13 : 14;
+            for (int i = 0; i < buttons.Count; i++)
+            {
+                var (label, color, active, click) = buttons[i];
+                ActionButton(right, label, startX + i * (w + gap), 214, w, 34, click, color, active, fontSize)
+                    .Framed(active ? EditorTheme.Current : EditorTheme.Subtle);
             }
         }
 

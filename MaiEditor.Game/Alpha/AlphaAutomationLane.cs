@@ -15,13 +15,15 @@ public partial class Studio
         float top = NoteTracks.Top + (designRows - 2) * designHeight;
         float height = designHeight * 2f;
         float bottom = top + height;
-        Box(0, top, timelineW, height, EditorTheme.Input, .96f);
-        Box(0, top, timelineW, 1.5f, cyan, .65f);
+        Box(0, top, trackGutter, height, EditorTheme.Base, 1f);
+        Box(trackGutter, top, trackWidth, height, EditorTheme.Input, 1f);
+        Box(trackGutter, top, 1, height, muted, .22f);
+        Box(0, top, timelineW, 1.5f, cyan, .75f);
         Box(1, top + 4, 3, height - 8, gold, 1);
 
         string channel = ActiveAutomationName;
-        Label("曲线  " + channel, 10, top + 16, 13, gold, true, false, trackGutter - 16);
-        Label("点击切换 ›", 10, top + 34, 12, muted, false, false, trackGutter - 16);
+        Label("曲线  " + channel, 10, top + 14, 13, gold, true, false, trackGutter - 16);
+        Label("点击切换 ›", 10, top + 31, 12, muted, false, false, trackGutter - 16);
         Hit(0, top, trackGutter, height, () =>
         {
             ShowPopup("选择自动化曲线通道", automationChannels.Select((name, idx) =>

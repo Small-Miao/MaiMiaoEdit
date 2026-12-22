@@ -82,22 +82,6 @@ public partial class Studio
         card.ChangeChildDepth(pane.Status, -1);
         pane.Caption("Simai", 21, 30, 24, violet, true);
         pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = scriptWidth - 505;
-        var alphaPlusBtn = new StudioButton
-        {
-            Position = new(scriptWidth - 260, 14), Size = new(118, 34),
-            BackgroundColour = Col(CompanionActive ? EditorTheme.Current.Fill : EditorTheme.Button),
-            Action = () => Safe(OpenAlphaPlusDialog)
-        };
-        alphaPlusBtn.Set(CompanionActive ? "Alpha+  ·  MME" : "Alpha+ 编辑", 14, 112, CompanionActive);
-        card.Add(alphaPlusBtn);
-        var packBtn = new StudioButton
-        {
-            Position = new(scriptWidth - 134, 14), Size = new(116, 34),
-            BackgroundColour = Col(EditorTheme.Button),
-            Action = () => Safe(ShowAutoPackDialog)
-        };
-        packBtn.Set("合并叠加流", 14, 108, false);
-        card.Add(packBtn);
         stage.Add(pane);
         pane.Show();
         return simaiPane = pane;
@@ -142,11 +126,11 @@ public partial class Studio
         d.Card.Add(view);
         d.InitialFocus = view;
         var summary = d.Caption("", x, side ? workHeight - 25 : 812, side ? 15 : 17, muted);
-        summary.MaxWidth = side ? scriptWidth - 194 : 650;
+        summary.MaxWidth = side ? scriptWidth - 398 : 650;
         ((SpriteText)summary).Truncate = true;
         d.Status.X = x;
         d.Status.Y = side ? workHeight - 63 : 750;
-        d.Status.MaxWidth = side ? scriptWidth - 175 : 1090;
+        d.Status.MaxWidth = side ? scriptWidth - 398 : 1090;
         d.Status.Colour = Col(gold);
         int currentError = 0;
         List<Issue> errors = [];
@@ -371,6 +355,8 @@ public partial class Studio
             d.Button("重做", scriptWidth - 295, 12, 74, 37, () => { UndoText(true); d.Focus(view); });
             d.Button("定位  F8", scriptWidth - 213, 12, 99, 37, () => LocateError(false));
             inlineSave = d.Button(InRoom ? "提交" : "保存", scriptWidth - 106, 12, 90, 37, () => SaveText(false), InRoom || doc.Dirty);
+            d.Button(CompanionActive ? "Alpha+ · MME" : "Alpha+", scriptWidth - 378, workHeight - 55, 106, 40, () => Safe(OpenAlphaPlusDialog), CompanionActive);
+            d.Button("合并流", scriptWidth - 264, workHeight - 55, 102, 40, () => Safe(ShowAutoPackDialog));
             d.Button("从光标试听", scriptWidth - 154, workHeight - 55, 138, 40, PlayHere);
             scriptFlush = Flush;
             d.Closed += () =>

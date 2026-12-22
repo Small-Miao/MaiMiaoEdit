@@ -123,7 +123,9 @@ public partial class Studio
             return;
         }
 
-        int i = designOffset + (int)(mouse.Y - NoteTracks.Top) / designHeight;
+        int relRow = (int)(mouse.Y - NoteTracks.Top) / designHeight;
+        if (relRow >= VisibleDesignRows) return;
+        int i = designOffset + relRow;
         var row = designRowsCache.ElementAtOrDefault(i);
         var options = new List<Option> { paste };
         if (row != null)

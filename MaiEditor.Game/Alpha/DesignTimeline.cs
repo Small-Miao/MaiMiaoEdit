@@ -36,8 +36,10 @@ public partial class Studio
     readonly List<ClipHit> designHits = [], designOutlines = [];
     DesignRow[] designRowsCache = [];
     AlphaTimeline? designMap;
+    int VisibleDesignRows => showAutomationLane ? designRows - 2 : designRows;
     int designOffset, designStreamFilter = -1;
-    bool designReady, showAutomationLane;
+    bool designReady;
+    bool showAutomationLane { get; set; }
     static readonly string[] emptyLanes = ["TEXT", "PVOVERLAY", "AUDIO", "NEON", "JLINE", "COLOR"];
 
     static int RowOrder(AlphaClip clip) => clip.Token.Name switch
@@ -73,21 +75,22 @@ public partial class Studio
         if (designSelection.Count == 1)
         {
             int i = Array.FindIndex(designRowsCache, r => r.Clips.Any(c => c.Token == designSelection[0]));
-            if (i >= 0) designOffset = Math.Clamp(designOffset, Math.Max(0, i - designRows + 1), i);
+            if (i >= 0) designOffset = Math.Clamp(designOffset, Math.Max(0, i - VisibleDesignRows + 1), i);
         }
-        designOffset = Math.Clamp(designOffset, 0, Math.Max(0, rows.Count - designRows));
+        designOffset = Math.Clamp(designOffset, 0, Math.Max(0, rows.Count - VisibleDesignRows));
     }
 
     void ScrollDesign(int by)
     {
         if (chooser) ClosePopup();
-        designOffset = Math.Clamp(designOffset + by, 0, Math.Max(0, designRowsCache.Length - designRows));
+        designOffset = Math.Clamp(designOffset + by, 0, Math.Max(0, designRowsCache.Length - VisibleDesignRows));
     }
 
     void DesignGrid()
     {
         BuildDesignRows();
-        for (int r = 0; r < designRows; r++)
+        int visible = VisibleDesignRows;
+        for (int r = 0; r < visible; r++)
         {
             float y = NoteTracks.Top + r * designHeight;
             bool hover = mouse.Y >= y && mouse.Y < y + designHeight && mouse.X < timelineW;
@@ -108,15 +111,10 @@ public partial class Studio
             if (cfg.DesignStats && display.JudgeInfo <= .001f && display.ComboInfo <= .001f)
                 Msg("设置或当前谱面已隐藏两侧统计");
         }, cfg.DesignStats ? EditorTheme.Current : EditorTheme.Subtle);
-        OutlineButton("复位滤镜", W - 112, 82, 99, 30, () => Safe(ResetAllActiveFiltersAtPlayhead), EditorTheme.Subtle);
-        OutlineButton(showAutomationLane ? "曲线  ·  开" : "曲线轨", W - 112, 118, 99, 30, () =>
-        {
-            showAutomationLane = !showAutomationLane;
-        }, showAutomationLane ? EditorTheme.Current : EditorTheme.Subtle);
         string filterCaption = designStreamFilter switch { -1 => "全部流", -2 => "仅全局", _ => LayerDisplayName(designStreamFilter) };
         if (chart.Alpha?.Streams.Length > 0)
         {
-            Label(filterCaption, 9, 48, 12, cyan, true, false, 96);
+            Label(filterCaption + " ›", 9, 48, 12, cyan, true, false, 96);
             Hit(0, 38, trackGutter, 20, () =>
             {
                 var opts = new List<Option>
@@ -133,12 +131,12 @@ public partial class Studio
                 ShowPopup("按流筛选轨道", opts, mouse);
             });
         }
-        bool more = designRowsCache.Length > designRows;
+        bool more = designRowsCache.Length > VisibleDesignRows;
         if (!more && chart.Alpha?.Streams.Length is not > 0) Label("事件", 12, 48, 12, muted, true);
         else if (more)
         {
             if (chart.Alpha?.Streams.Length is not > 0)
-                Label($"{designOffset + 1} – {designOffset + designRows} / {designRowsCache.Length}", 9, 48, 12, muted, true, false, 96);
+                Label($"{designOffset + 1} – {designOffset + VisibleDesignRows} / {designRowsCache.Length}", 9, 48, 12, muted, true, false, 96);
             Btn("↑", W - 114, 157, 46, () => ScrollDesign(-1), false, 30, cyan, 17);
             Btn("↓", W - 60, 157, 46, () => ScrollDesign(1), false, 30, cyan, 17);
         }
@@ -150,7 +148,7 @@ public partial class Studio
         timelineTails.Clear();
         designHits.Clear();
         designOutlines.Clear();
-        int visibleRows = showAutomationLane ? designRows - 2 : designRows;
+        int visibleRows = VisibleDesignRows;
         for (int r = 0; r < visibleRows && r + designOffset < designRowsCache.Length; r++)
             DrawDesignRow(designRowsCache[r + designOffset], NoteTracks.Top + r * designHeight + designHeight / 2f);
         DrawAutomationLane();

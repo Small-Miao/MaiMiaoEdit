@@ -94,6 +94,13 @@ public partial class Studio
             right.Add(Block(0, 0, 360, app.workHeight, SidebarColour));
             right.Add(Block(0, 0, 360, 60, EditorTheme.Heading));
             Text(right, "事件轨道", 18, 30, 22, bright, true);
+            ActionButton(right, app.showAutomationLane ? "曲线 · 开" : "曲线轨", 152, 14, 92, 32, () =>
+            {
+                app.showAutomationLane = !app.showAutomationLane;
+                firstEvent = -1;
+            }, app.showAutomationLane ? cyan : muted, app.showAutomationLane, 14).Framed(app.showAutomationLane ? EditorTheme.Current : EditorTheme.Subtle);
+            ActionButton(right, "复位滤镜", 252, 14, 92, 32, app.ResetAllActiveFiltersAtPlayhead,
+                gold, false, 14).Framed(EditorTheme.Subtle);
             Text(right, effects.Length == 0 ? "新建效果" : "附近事件", 18, 91, 17, muted, true);
             if (effects.Length == 0)
             {
@@ -103,6 +110,15 @@ public partial class Studio
                     var item = items.First(e => e.Name == quick[i]);
                     ActionButton(right, "+   " + item.Label, 17 + i % 2 * 166, 120 + i / 2 * 56, 158, 48,
                         () => Choose(item), i == 0 ? cyan : bright, true, 17);
+                }
+                right.Add(Block(17, 302, 326, 1, line));
+                Text(right, "快捷演出宏", 18, 328, 17, muted, true);
+                var presets = app.AllMacroPresets.Take(4).ToArray();
+                for (int i = 0; i < presets.Length; i++)
+                {
+                    var preset = presets[i];
+                    ActionButton(right, preset.Name, 17 + i % 2 * 166, 354 + i / 2 * 52, 158, 44,
+                        () => app.ApplyMacroPreset(preset), gold, false, 15).Framed(EditorTheme.Subtle);
                 }
                 return;
             }
