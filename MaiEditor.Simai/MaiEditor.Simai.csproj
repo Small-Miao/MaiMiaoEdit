@@ -2,6 +2,7 @@
   <PropertyGroup>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="AlphaDemo.txt" LogicalName="MaiEditor.AlphaDemo.txt" />
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
   </ItemGroup>
 </Project>

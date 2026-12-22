@@ -7,6 +7,8 @@ public readonly record struct PreviewCounts(int Tap, int Hold, int Slide, int To
 {
     public int Total => Tap + Hold + Slide + Touch + Break;
     int Weight => Tap + Hold * 2 + Slide * 3 + Touch + Break * 5;
+    public decimal BreakBasePercent => Weight == 0 ? 0 : Break * 500m / Weight;
+    public decimal BreakBonusPercent => BreakRate(this);
     public int ClassicScore => Weight * 500 + Break * 100;
     decimal BreakRate(PreviewCounts total) => total.Break == 0 ? 0 : (decimal)Break / total.Break;
 
@@ -47,6 +49,7 @@ public sealed class AutoPreview
 {
     readonly PreviewHit[] hits;
     readonly PreviewCounts[] timeline;
+    internal ReadOnlySpan<PreviewHit> Hits => hits;
     public PreviewCounts Total => timeline.Length == 0 ? default : timeline[^1];
 
     public AutoPreview(IEnumerable<Note> notes)

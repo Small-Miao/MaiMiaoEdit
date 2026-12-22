@@ -97,6 +97,13 @@ public partial class Studio
                 Label("+", trackGutter - 13, y + 12, 16, cyan, true, true);
             Hit(0, y, trackGutter, designHeight, () => ShowAlpha(category: AlphaWorkbench.GroupOf(row.Type), effect: row.Type));
         }
+        OutlineButton(cfg.DesignStats ? "统计  ·  开" : "统计  ·  关", W - 112, 46, 99, 30, () =>
+        {
+            cfg.DesignStats = !cfg.DesignStats;
+            saveAt = Clock.CurrentTime + 100;
+            if (cfg.DesignStats && display.JudgeInfo <= .001f && display.ComboInfo <= .001f)
+                Msg("设置或当前谱面已隐藏两侧统计");
+        }, cfg.DesignStats ? EditorTheme.Current : EditorTheme.Subtle);
         bool more = designRowsCache.Length > designRows;
         if (!more) Label("事件", 12, 48, 12, muted, true);
         else

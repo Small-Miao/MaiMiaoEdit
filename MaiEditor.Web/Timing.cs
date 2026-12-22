@@ -145,7 +145,7 @@ public partial class Studio
         var metro = Add(Primitive.Metronome, W - 467, y + 218, 90, 120, cyan, 1, (float)swing);
         metro.Value = (float)weight;
         metro.Detail = 1 - OutQuint(Progress(lastTick, 60000 / bpm));
-        Label(Number(Math.Round(shownBpm, 2)), W - 422, y + 327, 15, bright, false, true, 80);
+        Label($"{shownBpm:0.##} BPM", W - 422, y + 327, 15, bright, false, true, 84);
         DrawTap(new(W - 250, y + 536));
     }
 
@@ -209,19 +209,20 @@ public partial class Studio
         float pulse = 1 - OutQuint(Progress(tapButton.HitAt, 800));
         float scale = 1 - .01f * press;
         Dot(centre.X, centre.Y, radius * scale, "2E3834");
+        Arc(centre, radius * scale, 2.5f, cyan, 1, 0, 1);
         for (int i = 0; i < 8; i++)
         {
             bool lit = times.Count != 0 && (i - tapButton.Light) % 4 == 0;
-            Arc(centre, 67 * scale, 16, "45534E", 1, (i + 1) * 45 + 1.26f, .118f);
+            Arc(centre, 67 * scale, 16, "577B70", 1, (i + 1) * 45 + 1.26f, .118f);
             MixLast(cyan, Emphasis(bounds, lit, 70, 300, 10 + i));
         }
-        Dot(centre.X, centre.Y, 48 * (1 - .04f * press), "45534E");
+        Dot(centre.X, centre.Y, 48 * (1 - .04f * press), "1B3B33");
         MixLast(cyan, Math.Max(press, pulse));
         MixLast(bright, pulse * .65f);
         if (over > 0) Dot(centre.X, centre.Y, radius, "C3DDCE", .08f * over);
-        string colour = tapButton.Down ? ink : hover || times.Count != 0 ? "DEEDE5" : "62786F";
-        Label("Tap", centre.X, centre.Y - 11, 29, colour, true, true, 88);
-        var value = times.Count == 0 ? "the beat!" : times.Count < 8 ? new string('.', times.Count) : $"{Math.Round(TapBpm(times))} BPM";
+        string colour = Math.Max(press, pulse) > .47f ? ink : "E9FFF7";
+        Label("打拍", centre.X, centre.Y - 11, 29, colour, true, true, 88);
+        var value = times.Count == 0 ? "(T)" : times.Count < 8 ? new string('.', times.Count) : $"{Math.Round(TapBpm(times))} BPM";
         Label(value, centre.X, centre.Y + 12, 19, colour, false, true, 88);
         Hit(centre.X - radius, centre.Y - radius, radius * 2, radius * 2, () =>
         {

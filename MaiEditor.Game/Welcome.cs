@@ -42,34 +42,34 @@ public partial class Studio
                 canvas.Add(Ring(radius * 2, 1.6f, cyan, .06f, pivot));
             var header = new Container { RelativeSizeAxes = Axes.X, Height = 86 };
             home.Add(header);
-            header.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("0B1614"), Alpha = .43f });
+            header.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Base) });
             header.Add(new Sprite { Position = new(38, 43), Origin = Anchor.CentreLeft, Size = new(45), Texture = studio.Logo });
             header.Add(Text("MaiEditor", 94, 42, 27, bright, true));
             header.Add(Text("v" + typeof(Studio).Assembly.GetName().Version!.ToString(3), 228, 45, 16, muted));
-            void Link(string caption, int x, int width, IconUsage icon, Action open, string tint = muted)
+            void Link(string caption, int x, int width, IconUsage icon, Action open)
             {
                 header.Add(new QuietAction(caption, x, 21, width, 44, () =>
                 {
                     if (app.welcome == this && !app.modal && opening == null) app.Safe(open);
-                }, icon, tint, 17));
+                }, icon, muted, 17));
             }
             Link("更新日志", 305, 119, FontAwesome.Solid.History, app.ShowChangelog);
             Link("快捷键", 428, 108, FontAwesome.Solid.Keyboard, app.ShortcutDialog);
 #if !ANDROID
-            Link("加入协作", 540, 119, FontAwesome.Solid.Users, app.JoinDialog, roomPink);
-            Link("打开审阅", 663, 119, FontAwesome.Solid.Comments, app.BrowseReview, cyan);
+            Link("加入协作", 540, 119, FontAwesome.Solid.Users, app.JoinDialog);
+            Link("打开审阅", 663, 119, FontAwesome.Solid.Comments, app.BrowseReview);
 #endif
-            Link("", 792, 44, FontAwesome.Solid.Cog, app.OpenSettings);
+            Link("设置", 785, 90, FontAwesome.Solid.Cog, app.OpenSettings);
             var actions = new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(540, 46) };
             header.Add(actions);
             audio = new MasterBar(app) { Position = new(101, 0) };
             actions.Add(audio);
 #if !ANDROID
-            actions.Add(ActionButton("全屏", 345, 2, 86, 42, studio.WindowModeToggle));
+            actions.Add(new QuietAction("全屏", 332, 2, 98, 42, () => app.Safe(studio.WindowModeToggle), FontAwesome.Solid.Expand, muted));
 #endif
-            actions.Add(ActionButton("退出", 443, 2, 72, 42, () => { if (!app.OnExiting()) app.Exit(); }));
+            actions.Add(new QuietAction("退出", 430, 2, 94, 42, () => { if (!app.OnExiting()) app.Exit(); }, FontAwesome.Solid.SignOutAlt, muted));
             if (resume)
-                actions.Add(ActionButton("继续编辑", -47, 2, 132, 42, studio.EnterEditor, true));
+                actions.Add(ActionButton("继续编辑", -22, 2, 114, 42, studio.EnterEditor, true));
             var badge = Emblem(238);
             badge.Position = pivot;
             canvas.Add(badge);
@@ -91,12 +91,17 @@ public partial class Studio
                 footer.Add(text);
                 keyLabels.Add(() => text.Text = app.Caption(label, cmd));
             }
-            Tip(OperatingSystem.IsAndroid() ? "打开 maidata.txt" : "打开项目或拖入 .maiz", Cmd.Open, 42, 298);
-            Tip("静音", Cmd.Mute, 362, 206);
+            footer.Add(Glyph(FontAwesome.Solid.FolderOpen, 45, 37, 19, muted));
+            Tip(OperatingSystem.IsAndroid() ? "打开 maidata.txt" : "打开项目或拖入 .maiz", Cmd.Open, 68, 288);
+            footer.Add(Glyph(FontAwesome.Solid.VolumeMute, 383, 37, 18, muted));
+            Tip("静音", Cmd.Mute, 405, 175);
             if (OperatingSystem.IsAndroid())
                 footer.Add(Text("Android  ·  横屏", 590, 37, 17, muted));
             else
-                Tip("切换全屏", Cmd.Window, 590, 240);
+            {
+                footer.Add(Glyph(FontAwesome.Solid.Expand, 591, 37, 18, muted));
+                Tip("切换全屏", Cmd.Window, 614, 214);
+            }
 #if !ANDROID
             footer.Add(new QuietAction("第三方致谢", 846, 15, 162, 44, () =>
             {
@@ -105,7 +110,7 @@ public partial class Studio
             footer.Add(new QuietAction("检查更新", 1014, 15, 160, 44, () =>
             {
                 if (app.welcome == this && !app.modal && opening == null) app.Safe(app.OpenUpdates);
-            }, FontAwesome.Solid.Download, cyan, 17));
+            }, FontAwesome.Solid.Download, muted, 17));
 #endif
             RefreshKeys();
             if (!studio.smoke && File.Exists(recovery))
@@ -199,12 +204,9 @@ public partial class Studio
             recent.Add(new Fill { X = 34, Y = 91, Size = new(607, 1), Colour = Col("395049") });
             if (entries.Count == 0)
             {
-                var empty = new Container { Position = new(337, 268), Origin = Anchor.Centre, Size = new(120) };
-                empty.Add(Ring(118, 2, cyan, .2f, new(60)));
-                empty.Add(new SpriteIcon { Anchor = Anchor.Centre, Origin = Anchor.Centre, Icon = FontAwesome.Solid.Music, Size = new(47), Colour = Col(cyan) });
-                recent.Add(empty);
-                recent.Add(Text("还没有最近项目", 337, 375, 25, bright, true, true));
-                recent.Add(Text("打开或保存谱面后，就能在这里继续编辑。", 337, 422, 17, muted, false, true));
+                recent.Add(Text("从示例开始，打开或保存的项目会出现在这里", 34, 126, 17, muted));
+                ExampleCard(false, 29);
+                ExampleCard(true, 347);
             }
             else
             {
@@ -223,38 +225,70 @@ public partial class Studio
                         Action = () => { if (app.welcome == this && !app.modal) app.Safe(() => app.OpenRecent(item)); }
                     };
                     row.Add(bg);
-                    row.Add(new Container
-                    {
-                        Position = new(17, 16),
-                        Size = new(60),
-                        Masking = true,
-                        CornerRadius = 9,
-                        Children = [
-                        new Fill{RelativeSizeAxes=Axes.Both,Colour=Col("182C27")},
-                        new SpriteIcon{Icon=FontAwesome.Solid.Music,Anchor=Anchor.Centre,Origin=Anchor.Centre,Size=new(24),Colour=Col(cyan)}]
-                    });
+                    var cover = new Container { Position = new(16, 15), Size = new(62), Masking = true, CornerRadius = 9 };
+                    cover.Add(Block(0, 0, 62, 62, ink));
+                    if (item.Thumbnail is { Length: coverSize * coverSize * 4 } pixels) cover.Add(app.CoverSprite(pixels));
+                    else cover.Add(Glyph(FontAwesome.Solid.Music, 31, 31, 24, cyan));
+                    row.Add(cover);
+                    for (int k = 1; k <= 7; k++)
+                        if ((item.Levels & (1 << k)) != 0)
+                            row.Add(new Circle { Position = new(446 + (k - 1) * 16, 56), Size = new(11), Colour = Col(colours[k]) });
                     row.Add(Text(item.Title, 95, 29, 22, bright, true, false, 346));
-                    var path = Path.GetDirectoryName(item.FileName) ?? item.FileName;
+                    var path = Path.GetFileName(Path.GetDirectoryName(item.FileName)) ?? item.FileName;
                     if (path.Length > 40)
                         path = "…" + path[^39..];
-                    row.Add(Text((item.Artist.Length > 0 ? item.Artist + "   ·   " : "") + path, 95, 62, 16, muted, false, false, 412));
+                    row.Add(Text((item.Artist.Length > 0 ? item.Artist + "   ·   " : "") + path, 95, 62, 16, muted, false, false, 330));
                     row.Add(Text(item.Opened.ToLocalTime().ToString("MM/dd  HH:mm"), 449, 29, 15, muted));
                     recent.Add(row);
                     recent.Add(ActionButton("×", 597, y + 25, 40, 40, () => app.RemoveRecent(item)));
                 }
             }
-            recent.Add(ActionButton("打开示例谱面", 29, 549, 182, 46, app.OpenExample));
+            if (entries.Count > 0)
+            {
+                recent.Add(ActionButton("标准示例", 29, 549, 182, 46, app.OpenExample));
+                recent.Add(ActionButton("Alpha 示例", 223, 549, 160, 46, () => app.OpenExample(true)));
+            }
             if (entries.Count > 4)
                 recent.Add(ActionButton(first == 0 ? "下一页" : "上一页", 498, 549, 143, 46, () => { first = first == 0 ? 4 : 0; RefreshList(); }));
         }
-        sealed partial class ProjectRow(Fill background) : ClickableContainer
+        void ExampleCard(bool alpha, float x)
+        {
+            string tint = alpha ? violet : cyan;
+            var bg = Block(0, 0, 299, 435, ink);
+            var card = new ProjectRow(bg, ink)
+            {
+                Position = new(x, 160), Size = new(299, 435), Masking = true, CornerRadius = 14,
+                Action = () => { if (app.welcome == this && !app.modal) app.Safe(() => app.OpenExample(alpha)); }
+            };
+            card.Add(bg);
+            card.Add(Block(0, 0, 299, 202, tint, .07f));
+            var pivot = new Vector2(149, 101);
+            for (int i = 0; i < 3; i++)
+                card.Add(Ring(102 + i * 36, 1.5f, tint, .45f - i * .14f, pivot));
+            for (int i = 0; i < 8; i++)
+            {
+                var v = Geometry.Polar((i + (alpha ? .5 : 0)) * Math.Tau / 8);
+                card.Add(new Circle { Origin = Anchor.Centre, Position = pivot + new Vector2(v.X, v.Y) * (i % 2 == 0 ? 87 : 69),
+                    Size = new(i % 2 == 0 ? 10 : 6), Colour = Col(tint) });
+            }
+            card.Add(Glyph(alpha ? FontAwesome.Solid.Magic : FontAwesome.Solid.Music, 149, 101, 40, tint));
+            card.Add(Text(alpha ? "Alpha 演出示例" : "标准谱面示例", 23, 238, 17, tint, true));
+            card.Add(Text(alpha ? "Orbit" : "Starlight", 23, 280, 32, bright, true));
+            card.Add(Text(alpha ? "字幕、镜头与滤镜" : "音符、滑轨与节奏", 23, 321, 17, muted));
+            card.Add(Block(23, 351, 253, 1, line));
+            card.Add(Text(alpha ? "打开演出" : "打开编排", 23, 392, 19, tint, true));
+            card.Add(Glyph(FontAwesome.Solid.ArrowRight, 264, 392, 19, tint));
+            recent.Add(card);
+        }
+
+        sealed partial class ProjectRow(Fill background, string normal = "293E38") : ClickableContainer
         {
             protected override bool OnHover(HoverEvent e)
             {
                 background.FadeColour(Col("38594F"), 110);
                 return true;
             }
-            protected override void OnHoverLost(HoverLostEvent e) => background.FadeColour(Col("293E38"), 150);
+            protected override void OnHoverLost(HoverLostEvent e) => background.FadeColour(Col(normal), 150);
         }
 
         protected override void PopIn()

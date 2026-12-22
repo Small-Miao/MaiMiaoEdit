@@ -129,9 +129,8 @@ public partial class Studio
             shownRequest = request.Id;
             Msg(request.Name + " 正在申请加入，请点「协作」处理");
         }
-        string flag = request != null ? " · 待审批" : !client.Online ? " · 断线" :
-            !client.CanWrite ? " · 只读" : " · " + lobby.Members.Length;
-        roomMenu.Text.Value = "协作" + flag;
+        roomBadge = request != null ? "待审批" : !client.Online ? "断线" :
+            !client.CanWrite ? "只读" : lobby.Members.Length + " 人";
     }
 
     void SaveRoom(string path)

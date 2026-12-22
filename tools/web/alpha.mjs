@@ -74,7 +74,7 @@ async function summaryTests(call, evaluate) {
     assert.equal(await evaluate('summaryChart("AB01EF",12000)'), '');
     const first = await evaluate('readSummary(0,12000)');
     assert.deepEqual(first.event,[171,1,239,255]);
-    assert.deepEqual(first.stream,[102,255,204,255]);
+    assert.deepEqual(first.stream,[88,231,187,255]);
     assert.equal(first.visible,2);
     assert.deepEqual(await evaluate('readSummary(5000,12000)'),{...first,same:true},'拖动播放头复用概览');
     await evaluate('studio.Media("Starlight.wav",6000,"","","")');
@@ -89,7 +89,7 @@ async function summaryTests(call, evaluate) {
 }
 
 async function exercise({ call, evaluate, waitFor, screenshot }, software) {
-    await evaluate('act(scene.w/2+235,scene.h/2+260)');
+    await evaluate('act(scene.w/2+430,scene.h/2+230)');
     await waitFor('scene.wave?.length > 0 && snapshot().page === 3');
     const original = await evaluate('text()');
     assert.match(original, /Simai Alpha/);
@@ -114,6 +114,27 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
 
     const checkOriginal = async () => assert.equal(await evaluate('text()'), original);
     const rewind = async () => { await evaluate('undo()'); await checkOriginal(); };
+    // 翻轨键曾被后绘制的细分背景遮住。比较栅格像素，并检查能切换、能复原且不改谱。
+    assert.deepEqual(await evaluate(`(() => {
+        const ctx = canvas.getContext('2d');
+        const sx = canvas.width / scene.w, sy = canvas.height / scene.h;
+        const sample = (x,y,w,h) => ctx.getImageData(x*sx,y*sy,w*sx,h*sy).data;
+        const gutter = () => sample(0,65,86,112).join();
+        const visible = sample(scene.w-58,160,40,22).some((v,i) => i%4 === 0 && v > 175);
+        const first = gutter();
+        act(scene.w-37,172);
+        const second = gutter();
+        act(scene.w-91,172);
+        return [visible, first !== second, gutter() === first];
+    })()`), [true,true,true], '上下翻轨按钮可见可用');
+    await checkOriginal();
+    const stats = async () => evaluate('JSON.parse(studio.GetPreferences()).DesignStats');
+    assert.equal(await stats(), false);
+    await evaluate('act(scene.w-63,60)');
+    assert.equal(await stats(), true, '演出统计开关可用');
+    await evaluate('act(scene.w-63,60)');
+    assert.equal(await stats(), false);
+    await checkOriginal();
     const shifted = await evaluate('drag(centre,236,span*.1,73);text()');
     assert.match(shifted, /"STARLIGHT",3\.2,0\.1,-0\.35,38/);
     assert.match(shifted, /"Simai Alpha",3\.2,0,0\.45,24/);
@@ -124,20 +145,46 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
         assert.equal(await evaluate('drag(centre,236,60,50,"' + end + '")'), original);
         await checkOriginal();
     }
-    await evaluate('act(centre,236);act(right+50,555)');
-    assert.equal(await evaluate('drag(right+100,720,79,0)'), original, '滑杆中途写入了文档');
-    assert.match(await evaluate('text()'), /"STARLIGHT",3\.2,0,-0\.45,38/);
-    await evaluate('act(right+50,555);drag(right+110,720,70,0,"cancel")');
+    await evaluate('act(centre,236)');
+    await screenshot('artifacts/web/alpha-inspector.png');
+    for (const [width,height] of [[1280,800],[1570,980],[1440,900]]) {
+        await call('Emulation.setDeviceMetricsOverride', {width, height, deviceScaleFactor:1, mobile:false});
+        await waitFor('canvas.clientWidth === ' + width);
+        await evaluate("frame();point('move',5,186);frame()");
+        await screenshot('artifacts/web/orbit-'+width+'.png');
+        await checkOriginal();
+    }
+    await evaluate('act(right+303,808)');
+    assert.doesNotMatch(await evaluate('text()'), /"STARLIGHT",3\.2/);
+    await rewind();
+    await evaluate('act(centre,236)');
+    assert.ok(await evaluate('point("pan",right+47,651)'), '参数区允许单指纵向滚动');
+    await evaluate('point("move",right+47,458);point("up",right+47,458);frame()');
     await checkOriginal();
-    assert.equal(await evaluate('drag(right+110,720,70,0)'), original);
+    await screenshot('artifacts/web/alpha-inspector-end.png');
+    await evaluate('point("pan",right+47,458);point("move",right+47,651);point("up",right+47,651);frame()');
+    await checkOriginal();
+    for (const end of ['Escape','cancel']) {
+        assert.equal(await evaluate('drag(right+47,651,40,0,"' + end + '")'), original, '取消标签横拖应保留原文');
+        await checkOriginal();
+    }
+    assert.equal(await evaluate('drag(right+47,651,40,0)'), original, '拖动预览不得写入文档');
+    assert.match(await evaluate('text()'), /"STARLIGHT",3\.2,0\.1,-0\.45,38/);
+    await rewind();
+    await evaluate('act(centre,236);act(right+50,651)');
+    assert.equal(await evaluate('drag(right+100,738,79,0)'), original, '滑杆中途写入了文档');
+    assert.match(await evaluate('text()'), /"STARLIGHT",3\.2,0,-0\.45,38/);
+    await evaluate('act(right+50,651);drag(right+110,738,70,0,"cancel")');
+    await checkOriginal();
+    assert.equal(await evaluate('drag(right+110,738,70,0)'), original);
     assert.match(await evaluate('text()'), /"STARLIGHT",3\.2,0\.007,-0\.45,38/);
     await rewind();
-    await evaluate('act(right+200,477);edit("测试字幕");act(right+200,633);edit("NaN")');
+    await evaluate('act(right+200,503);edit("测试字幕");act(right+301,581);edit("NaN")');
     const changed = original.replace('STARLIGHT','测试字幕');
     assert.equal(await evaluate('text()'), changed, '无效字号改动了原谱面');
     await evaluate('esc()');
     await rewind();
-    assert.match(await evaluate('act(centre,236);act(right+325,757);act(right+56,594);act(right+32,683);text()'),
+    assert.match(await evaluate('act(centre,236);act(right+50,469);act(right+56,682);act(right+32,730);text()'),
         /Typewriter,0\.8,FFFFFF,Center/);
     await rewind();
     await evaluate('esc();act(195,230);edit("audio");act(80,342)');
@@ -153,15 +200,14 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     assert.match(await evaluate('text()'), /MOVE\*\(True,0\.18,0\.1,0\.6,False\)/);
     await rewind();
     await evaluate('esc();act(centre,236)');
-    await screenshot('artifacts/web/alpha-inspector.png');
     const overlap = original.replace('"Simai Alpha",3.2,0,0.45', '"Simai Alpha",3.2,0,-0.45');
-    await evaluate('studio.OpenProject(' + JSON.stringify(overlap) + ',5,1120,"",null);frame();act(scene.w-220,19);drag(centre,236,span*.1,73)');
+    await evaluate('studio.OpenProject(' + JSON.stringify(overlap) + ',5,1120,"",null);frame();press("F3");frame();drag(centre,236,span*.1,73)');
     assert.equal(await evaluate('text()'), overlap.replace('"Simai Alpha",3.2,0,-0.45','"Simai Alpha",3.2,0.1,-0.35'),
         '重叠字幕应优先选中最上层');
     assert.equal(await evaluate('filterBackend()'), backend);
     await call('Emulation.setDeviceMetricsOverride', { width:896, height:560, deviceScaleFactor:1, mobile:true });
     await call('Emulation.setTouchEmulationEnabled', { enabled:true, maxTouchPoints:5 });
-    await evaluate('studio.OpenProject(' + JSON.stringify(original) + ',5,1120,"",null);frame();act(scene.w-220,19)');
+    await evaluate('studio.OpenProject(' + JSON.stringify(original) + ',5,1120,"",null);frame();press("F3");frame()');
     await waitFor('canvas.clientWidth === 896 && snapshot().page === 3');
     const [start, end] = await evaluate(`(() => {
         const b = canvas.getBoundingClientRect();

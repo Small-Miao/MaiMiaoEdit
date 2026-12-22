@@ -341,8 +341,25 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                     else if (item.Name.StartsWith("bg.", StringComparison.Ordinal)) background = final;
                     else if (item.Name.StartsWith("pv.", StringComparison.Ordinal)) video = final;
                 }
-            token.ThrowIfCancellationRequested();
-            Directory.Move(staging, folder);
+            // Windows 索引服务可能在文件关闭后短暂持有句柄。只重试同一目录的原子改名，
+            // 目标已存在、源为链接或用户取消时绝不改为覆盖或逐个复制。
+            for (int delay = 16; ; delay *= 2)
+            {
+                token.ThrowIfCancellationRequested();
+                try
+                {
+                    Directory.Move(staging, folder);
+                    break;
+                }
+                catch (Exception e) when (OperatingSystem.IsWindows() && delay <= 256 &&
+                    (e is UnauthorizedAccessException || e is IOException && (e.HResult & 0xffff) == 32) &&
+                    !Directory.Exists(folder) && !File.Exists(folder))
+                {
+                    token.WaitHandle.WaitOne(delay);
+                    if (File.GetAttributes(staging).HasFlag(FileAttributes.ReparsePoint))
+                        throw new IOException("导入目录无效", e);
+                }
+            }
             return new(Path.Combine(folder, ChartName), music, preview.Level, preview.Position, contents.Review)
             {
                 Background = background, Video = video, Alpha = [.. alpha]

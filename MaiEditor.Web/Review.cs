@@ -9,8 +9,6 @@ public partial class Studio
     const int reviewSide = 416, reviewRowHeight = 79;
     int ReviewLeft => W - reviewSide;
     bool ReviewReadOnly => false;
-    bool EditingGesture => DrawingExtension || session != null || pending.Active || connection != null ||
-        converting != null || designDrag != null || drag != "" || popup != null;
     double reviewEnd;
     int reviewOffset, replyOffset, lastNavigation = -1;
 
@@ -103,15 +101,17 @@ public partial class Studio
                 focus == null ? "在谱面上检查改动" : focus.Kind + "    " + Stamp(focus.Time) + "    " + focus.Raw;
             var hint = row?.Mark?.Text ?? (row?.Change is { } c ? ChangeDescription(c) :
                 ShowingOriginal && state.Single ? "切回新版即可编辑    ·    红边虚影表示删除" : "绿色描边表示改动    ·    红边虚影表示删除    ·    右键添加批注");
-            Label(detail, 20, bottom + 23, 17, bright, true, max: width - 472);
-            Label(hint, 20, bottom + 52, 13, muted, max: width - 472);
+            Label(detail, 20, bottom + 23, 17, bright, true, max: width - 502);
+            Label(ReviewFooterMessage ? message : hint, 20, bottom + 52, 15, ReviewFooterMessage ? gold : muted, max: width - 502);
             if (ActiveChange is { } change && CanRestore(change))
-                Btn("还原这处", width - 435, bottom + 16, 137, RestoreChange, false, 44);
-            Btn(snippetEnd >= 0 ? "停止" : "试听", width - 285, bottom + 16, 113, PlaySnippet, false, 44);
+                OutlineButton("还原这处", width - 465, bottom + 16, 150, 44, RestoreChange, EditorTheme.Caution);
+            else if (CanUndoRestore)
+                OutlineButton("已还原 · 撤销", width - 465, bottom + 16, 150, 44, UndoRestore, EditorTheme.Current);
+            Btn(snippetEnd >= 0 ? "停止" : "试听此拍", width - 285, bottom + 16, 113, PlaySnippet, false, 44);
             Btn("写批注", width - 159, bottom + 16, 142, MarkSelection, true, 44, gold);
         }
-        Box(width, top, reviewSide, workHeight, panel);
-        Box(width, top, reviewSide, 65, "2D3935");
+        Box(width, top, reviewSide, workHeight, EditorTheme.Base);
+        Box(width, top, reviewSide, 65, EditorTheme.Heading);
         if (state.Conversation != null) DrawThread(state, state.Conversation, width, top);
         else DrawReviewRows(state, width, top);
     }
@@ -122,7 +122,7 @@ public partial class Studio
     {
         Label("审阅", x + 21, top + 33, 23, bright, true);
         Label(ReviewDirty ? "未保存" : $"{state.Rows.Length} 条", x + 106, top + 33, 14, muted);
-        Btn("保存", x + 237, top + 12, 108, SaveReviewDialog, true, 41);
+        Btn("保存", x + 237, top + 12, 108, SaveReviewDialog, ReviewDirty, 41);
         Btn("…", x + 352, top + 12, 49, ReviewOptions, false, 41);
         string[] labels = ["全部", "改动", "讨论"];
         for (int i = 0; i < 3; i++)

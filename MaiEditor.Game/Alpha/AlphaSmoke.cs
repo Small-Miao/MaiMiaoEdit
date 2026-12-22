@@ -143,6 +143,32 @@ public partial class Studio
         });
         w.Until("单击字幕在设计页打开属性", () => page == 3 && !modal && designShelf?.Raw.StartsWith("<TEXT*") == true);
         w.Shot("caption-edit");
+        string chartSource = "";
+        w.Do(() => chartSource = designShelf!.Raw);
+        Vector2 XLabel() => new(W - 315, NoteTracks.Bottom + 451);
+        w.Do(() => w.Click(new(W - 250, NoteTracks.Bottom + 270)));
+        w.Until("字幕可以折叠内容分组", () => designShelf?.ContentFolded == true && doc.Text == before);
+        w.Do(() => w.Click(new(W - 250, NoteTracks.Bottom + 270)));
+        w.Until("展开恢复横纵坐标", () => designShelf?.ContentFolded == false);
+        w.Do(() => w.Wheel(XLabel(), -3));
+        w.Until("事件参数连续滚动", () => designShelf?.FieldScroll > 50);
+        w.Shot("caption-colour");
+        w.Do(() => w.Wheel(XLabel(), 5));
+        w.Until("参数能滚回顶部", () => Math.Abs(designShelf!.FieldScroll) < .1);
+        w.Do(() =>
+        {
+            w.Move(XLabel());
+            w.MouseState(MouseButton.Left, true);
+            w.Move(XLabel() + new Vector2(12, 0));
+            w.Move(XLabel() + new Vector2(40, 0));
+        });
+        w.Until("横拖只改变预览", () => designShelf?.Scrubbing == true && designShelf.Raw != chartSource && doc.Text == before);
+        w.Do(() => { w.Press(Key.Escape); w.MouseState(MouseButton.Left, false); });
+        w.Until("取消横拖保留字幕原文和选中", () => designShelf?.Raw == chartSource && doc.Text == before);
+        w.Do(() => w.Drag(XLabel(), XLabel() + new Vector2(40, 0)));
+        w.Until("横拖坐标提交一次", () => body.Contains(",0.15,0.08,") && designShelf is { Scrubbing: false });
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("一次撤销坐标横拖", () => doc.Text == before && designShelf?.Raw == chartSource);
         w.Do(() =>
         {
             var label = captionHits.Single();
@@ -199,7 +225,7 @@ public partial class Studio
         w.Do(() => ShowAlpha(category: 3, effect: "GLITCH"));
         w.Until("故障放入当前拍", () => designShelf?.Raw.StartsWith("<GLITCH*(True,") == true && !modal);
         string glitch = "";
-        w.Do(() => { glitch = designShelf!.Raw; w.Click(new(W - 125, NoteTracks.Bottom + 272)); });
+        w.Do(() => { glitch = designShelf!.Raw; w.Click(new(W - 125, NoteTracks.Bottom + 303)); });
         w.Until("单击切换故障为关闭", () => designShelf?.Raw.StartsWith("<GLITCH*(False") == true && chart.Errors.Count == 0);
         w.Do(() => w.Click(new(W - 199, NoteTracks.Bottom + 272)));
         w.Until("恢复故障原有强度", () => designShelf?.Raw == glitch && body.Contains(glitch));
@@ -449,15 +475,15 @@ public partial class Studio
                 "<TEXT*(\"测试\",4:1)><NEON*(0.1,0.3,0.15,1)><JLINE*77FFD9><COMBODISPLAY*(Combo)>1,E";
         DesignRow[] rows = [];
         Texture? overview = null;
-        void ClickTab(float fraction) => w.Click(new(W - 10 - tabs.DrawWidth * fraction, 20));
+        void ClickTab(int target) => w.Click(TabCentre(target));
         w.Do(() => StartDocument(new Document(source), null, 1));
-        w.Until("多流谱面已在 Compose 就绪", () => page == 1 && composeStream == allStreams && tabs.DrawWidth > 0);
+        w.Until("多流谱面已在 Compose 就绪", () => page == 1 && composeStream == allStreams && tabWidth > 0);
         w.Do(() =>
         {
             designOffset = 0;
             overview = summaryTicks;
             timer.Restart();
-            ClickTab(.56f);
+            ClickTab(3);
         });
         w.Until("点击 Design 后轨道与两侧抽屉可用", () => page == 3 && designShelf != null &&
             ReferenceEquals(designMap, chart.Alpha) && designRowsCache.Length > designRows);
@@ -473,6 +499,10 @@ public partial class Studio
             w.Wheel(new(58, NoteTracks.Top + 37), -1);
         }, 0);
         w.Until("滚动事件轨道后复用分行结果", () => designOffset == 1 && rows == designRowsCache);
+        w.Do(() => w.Click(new(W - 91, 172)));
+        w.Until("翻轨按钮能上移且不重建列表", () => designOffset == 0 && rows == designRowsCache);
+        w.Do(() => w.Click(new(W - 37, 172)));
+        w.Until("翻轨按钮能下移且不重建列表", () => designOffset == 1 && rows == designRowsCache);
         w.Do(() => Seek(Duration * .75));
         w.Shot("design");
         w.Do(() => w.Check(overview != null && overview == summaryTicks && summarySource == chart.Alpha!.Markers &&
@@ -484,9 +514,9 @@ public partial class Studio
             visibleSelection.Count == designSelection.Count && designOutlines.Count <= designRows * (trackWidth / 6 + 2));
         w.Do(() => w.Press(Key.Escape));
         w.Until("取消全选后没有残留描边", () => designSelection.Count == 0 && visibleSelection.Count == 0 && designOutlines.Count == 0);
-        w.Do(() => ClickTab(.75f));
+        w.Do(() => ClickTab(1));
         w.Until("可以返回 Compose", () => page == 1 && designShelf == null);
-        w.Do(() => { timer.Restart(); ClickTab(.56f); });
+        w.Do(() => { timer.Restart(); ClickTab(3); });
         w.Until("再次进入 Design", () => page == 3 && designShelf != null);
         w.Do(() => w.Check(rows == designRowsCache && doc.Text == source,
             $"再次切页 {timer.ElapsedMilliseconds} ms，缓存复用且原文未变"), 0);
@@ -517,13 +547,15 @@ public partial class Studio
         w.Until("跨音符流、目标与实时变体合并在同一条透明度轨", () =>
             designRowsCache.SingleOrDefault(r => r.Type == "ALPHA")?.Clips.Length == 3 &&
             designHits.Count(h => h.Clip.Key == "ALPHA") == 3);
-        w.Do(() =>
+        // 窗口可能在截图或选择候选期间缩放，每次按当前时间轴重新取同一组片段的交点。
+        Vector2 OverlapPoint()
         {
             var items = designHits.Where(h => h.Clip.Key == "ALPHA").ToArray();
-            w.Check(items.All(h => h.Y == items[0].Y), "透明度同拍三条均可命中");
-            point = new(items[0].Left + 15, items[0].Y);
-            w.Move(point);
-        });
+            float left = items.Max(h => h.Left), right = items.Min(h => h.Right);
+            w.Check(items.Length == 3 && items.All(h => h.Y == items[0].Y) && right > left, "透明度同拍三条均可命中");
+            return new(left + Math.Min(15, (right - left) / 2), items[0].Y);
+        }
+        w.Do(() => w.Move(OverlapPoint()));
         w.Until("悬停列出所有流、类型与参数", () => chooser && menuItems.Count == 3 &&
             menuItems[0].Title.Contains("实时透明度") && menuItems[1].Hint.Contains("hold") && menuItems[2].Title.Contains("主谱"));
         w.Do(() => w.Move(Row(1)));
@@ -531,9 +563,13 @@ public partial class Studio
         w.Shot("overlap");
         w.Do(() => w.Click(Row(1)));
         w.Until("选择列表中的指定叠加流", () => designSelection is [{ Stream: 2, Name: "ALPHA" }] && previewEffect == null);
-        w.Do(() => w.Click(point));
+        w.Do(() => w.Click(OverlapPoint()));
         w.Until("重复点击轮选到主谱", () => designSelection is [{ Stream: 0, Name: "ALPHA" }]);
-        w.Do(() => w.Drag(point, point + new Vector2(Tx(500) - Tx(0), 0)));
+        w.Do(() =>
+        {
+            var origin = OverlapPoint();
+            w.Drag(origin, origin + new Vector2(Tx(500) - Tx(0), 0));
+        });
         w.Until("拖动仅改变主谱的透明度", () => designSelection is [{ Stream: 0, Time: 500 }] &&
             chart.Alpha!.Tokens.Count(t => t.Stream > 0 && t.Name.StartsWith("ALPHA") && t.Time == 0) == 2);
         w.Do(() => { w.Press(Key.Z, true); w.Move(new(90, 52)); });
@@ -792,6 +828,8 @@ public partial class Studio
 
     sealed partial class AlphaWorkbench
     {
+        public bool ContentFolded => Folded(0);
+        public double FieldScroll => inspectorScroll?.Current ?? 0;
         public int FirstLibraryRow => offset;
         public object[] Controls(bool library) => (library ? left : right).Children.Cast<object>().ToArray();
     }
@@ -1046,6 +1084,7 @@ public partial class Studio
             !Text("DX SCORE") && Picture("judge_text_cPerfect") == 0 && Picture("judge_text_cPerfect_break") == 0;
         w.Do(() =>
         {
+            cfg.DesignStats = false;
             cfg.ShowJudgeInfo = cfg.ShowComboInfo = cfg.ShowJudgeText = false;
             cfg.NoteGuides = cfg.Markers = cfg.Effects = true;
             cfg.ComboDisplay = EditorComboIndicator.ScoreDeluxe;
@@ -1059,6 +1098,9 @@ public partial class Studio
         w.Do(() => Toggle());
         w.Until("物件播放期间判定仍不可见", () => Playing && Time > 140 && Hidden());
         w.Do(() => { Toggle(); Seek(120); page = 3; });
+        w.Until("演出精简模式只隐藏两侧统计", () => !Text("Critical Perfect") && !Text("FiNALE Rate") &&
+            Text("COMBO") && Picture("judge_text_cPerfect_break") == 1 && display.JudgeInfo == 1);
+        w.Do(() => w.Click(new(W - 63, 60)));
         w.Until("Design 显示判定、连击和独立命中贴图", () => Text("Critical Perfect") && Text("FiNALE Rate") && Text("COMBO") &&
             Picture("judge_text_cPerfect") == 1 && Picture("judge_text_cPerfect_break") == 1 && previewStats.At(VisualTime).Total == 4);
         w.Until("ViewX 普通、D 键和 Break 命中各有五片，Touch 使用三组星星和光圈", () =>
@@ -1107,7 +1149,7 @@ public partial class Studio
         w.Until("F5 开始播放", () => full && Playing);
         w.Do(() => { Toggle(); Seek(120); });
         w.Until("F5 复用 Design 预览，回拖重新计算", () => Text("COMBO") && Text("Critical Perfect") &&
-            Text("FiNALE Rate") && Picture("judge_text_cPerfect_break") == 1 && Text("MaiEditor   ·   AUTO"));
+            Text("FiNALE Rate") && Picture("judge_text_cPerfect_break") == 1 && Text("Alpha · Judgement"));
         w.Until("F5 同时显示 Hit、Touch 和烟花", () => Copies("Star_Perfect") == 5 && Copies("TouchEffectStar_1") == 4 && Copies("Firework") == 1);
         w.Shot("f5-judge");
         w.Do(() => Seek(320));
@@ -1115,7 +1157,7 @@ public partial class Studio
             Copies("Firework") == 1 && Copies("ColorBall") == 1);
         w.Shot("f5-hanabi");
         w.Do(() => Seek(1570));
-        w.Until("隐藏判定信息保留左下角时间", () => !Text("Critical Perfect") && Text("MaiEditor   ·   AUTO") && Text("DX SCORE"));
+        w.Until("隐藏判定信息保留左下角曲名", () => !Text("Critical Perfect") && Text("Alpha · Judgement") && Text("DX SCORE"));
         w.Do(() => Seek(3100));
         w.Until("直线末段和 DX 达成率", () => Picture("just_str_l") == 1 && Text("ACHIEVEMENT") && Text("FiNALE Rate"));
         w.Until("预览达成率的百分号和小数点沿用圆心字库并限制宽度", () =>

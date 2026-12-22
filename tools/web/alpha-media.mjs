@@ -122,7 +122,7 @@ export async function mediaTests({ evaluate, waitFor, screenshot }) {
         'const paused = !playback.alpha.source; frame(2200); return [speed,moved,paused,playback.alpha.sound.key];})()'),
         [.5,true,true,'']);
 
-    await evaluate('act(scene.w-220,19);act(right+80,460);act(right+195,317)');
+    await evaluate('press("F3");act(right+80,460);act(right+195,317)');
     assert.deepEqual(await evaluate('[55,2050,2300].map(t => {frame(t);return playback.alpha.sound.key})'),
         ['', 'bass.wav', ''], '移动开始事件时应连同结束事件一起偏移');
     await evaluate('press("Delete")');

@@ -42,8 +42,7 @@ public partial class Studio
     void UseChart(Chart view)
     {
         shapes.Clear();
-        chart = view;
-        previewStats = new AutoPreview(view.Notes);
+        RefreshPreview(view);
         PrepareStream();
     }
 
@@ -52,6 +51,7 @@ public partial class Studio
     {
         readonly Studio app;
         readonly EditorDialog dialog;
+        string SidebarColour => dialog.Docked ? EditorTheme.Base : EditorTheme.Elevated;
         Chart original;
         string source;
         double first;
@@ -105,7 +105,7 @@ public partial class Studio
             root.Add(right);
             root.ChangeChildDepth(dialog.Status, -1);
             dialog.Status.MaxWidth = 322;
-            dialog.Submit = Apply;
+            dialog.Submit = () => { if (!Scrubbing) Apply(); };
             dialog.Shortcut = Shortcut;
             dialog.Closed = End;
             dialog.Point = Click;
@@ -123,7 +123,8 @@ public partial class Studio
                 };
                 dialog.Back = () =>
                 {
-                    if (dragPoint != null) CancelPoint();
+                    if (Scrubbing) FinishScrub(true);
+                    else if (dragPoint != null) CancelPoint();
                     else if (app.designDrag != null) app.EndDesignDrag(true);
                     else dialog.Close();
                 };
@@ -158,7 +159,7 @@ public partial class Studio
 
         public void Layout()
         {
-            if (sliderPending != null && app.Clock.CurrentTime >= nextSlide || (sliderPending != null || changing) && bar?.IsDragged != true) FlushBar();
+            if (!Scrubbing && (sliderPending != null && app.Clock.CurrentTime >= nextSlide || (sliderPending != null || changing) && bar?.IsDragged != true)) FlushBar();
             dialog.Card.Size = new(app.W, app.H);
             left.Y = right.Y = NoteTracks.Bottom;
             left.Size = new(240, app.workHeight);
@@ -214,6 +215,7 @@ public partial class Studio
             isNote = objectMode;
             undo.Clear();
             redo.Clear();
+            ResetFields();
             page = current = 0;
             raw = examples[0];
             Preview();
@@ -331,7 +333,7 @@ public partial class Studio
 
         void Shortcut(KeyDownEvent e)
         {
-            if (dragPoint != null) return;
+            if (dragPoint != null || Scrubbing) return;
             if (e.Key == Key.Space && !e.Repeat) app.Toggle();
             else if (e.Key is Key.Left or Key.Right) app.Step(e.Key == Key.Left ? -1 : 1);
             else if (e.ControlPressed && e.Key is Key.Z or Key.Y) History(e.Key == Key.Y);
@@ -348,7 +350,10 @@ public partial class Studio
             if (app.mouse.X < 240)
                 scrollLibrary?.Invoke(direction * 3);
             else if (!dialog.Docked || app.designSelection.Count == 1 && app.designShelf == this)
-                TurnPage(direction);
+            {
+                if (isNote) TurnPage(direction);
+                else if (!Scrubbing) inspectorScroll?.ScrollBy(direction * 72);
+            }
         }
 
         void Click(MouseButton button, Vector2 p)

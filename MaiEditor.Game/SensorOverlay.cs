@@ -17,8 +17,7 @@ public partial class Studio
             "C" => 67,
             _ => 63
         };
-        if (guide)
-            fontSize *= .74f;
+        fontSize *= guide ? .74f : sensor.Zone == "A" ? .72f : .85f;
         if (sensor.Zone == "C")
             p.Y = -.215f;
 #if ANDROID || LINUX || WEB
@@ -29,14 +28,12 @@ public partial class Studio
         g.DrawString(sensor.Name, font, color, new D.PointF(sensorExtent + p.X * sensorRadius, sensorExtent + p.Y * sensorRadius), fmt);
 #endif
     }
-    Texture SensorPlate(bool labels, bool pv) => Paint("plate/" + labels + pv, 2 * sensorExtent, 2 * sensorExtent, g =>
+    Texture SensorPlate(bool labels) => Paint("plate/" + labels, 2 * sensorExtent, 2 * sensorExtent, g =>
     {
-        using var shade = new Raster.SolidBrush(D.Color.FromArgb(pv ? 128 : 255, 0, 0, 0));
-        g.FillEllipse(shade, 1, 1, 1518, 1518);
-        using var stroke = new Raster.Pen(D.Color.FromArgb(184, 255, 255, 255), 3);
-        using var dotted = new Raster.Pen(D.Color.FromArgb(154, 255, 255, 255), 2.6f) { DashPattern = [2.2f, 2.8f] };
-        using var small = new Raster.SolidBrush(D.Color.FromArgb(195, 255, 255, 255));
-        using var dim = new Raster.SolidBrush(D.Color.FromArgb(155, 255, 255, 255));
+        using var stroke = new Raster.Pen(D.Color.FromArgb(145, 180, 208, 200), 3);
+        using var dotted = new Raster.Pen(D.Color.FromArgb(130, 180, 208, 200), 2.6f) { DashPattern = [2.2f, 2.8f] };
+        using var small = new Raster.SolidBrush(D.Color.FromArgb(169, 205, 224, 218));
+        using var outer = new Raster.SolidBrush(D.Color.FromArgb(242, 215, 232, 226));
         foreach (var cell in Sensor.All)
         {
             var poly = Outline(cell);
@@ -49,7 +46,7 @@ public partial class Studio
                 g.DrawPolygon(stroke, poly);
             }
             if (labels)
-                SensorText(g, cell, cell.Zone is "A" or "C" ? Raster.Brushes.White : cell.Zone == "D" ? dim : small);
+                SensorText(g, cell, cell.Zone == "A" ? outer : small);
         }
     });
     void HighlightSensor(Sensor cell, string color, float alpha, bool guide = false)
@@ -91,17 +88,33 @@ public partial class Studio
         Draw(tex, centre.X + (rect.X + rect.Width / 2 - sensorExtent) * unit, centre.Y + (rect.Y + rect.Height / 2 - sensorExtent) * unit,
              rect.Width * unit, rect.Height * unit, color, alpha);
     }
+    Sensor? hoveredZone;
+    double zoneEntered;
     void DrawSensors()
     {
         float size = 2 * R * sensorExtent / sensorRadius;
-        Draw(SensorPlate(cfg.Numbers, (video != null || onAlphaSurface) && BackgroundEnabled), centre.X, centre.Y, size, size, bright, 1);
+        // 黑色底板与网格分开绘制，切换工具只改变不透明度，不额外缓存大贴图。
+        bool touchTool = page == 1 && (tool is 4 or 5 || extensionShelf != null) || alphaDesk?.Picking == true;
+        Dot(centre.X, centre.Y, size / 2, "000000", (video != null || onAlphaSurface) && BackgroundEnabled ? .5f : 1);
+        Draw(SensorPlate(cfg.Numbers), centre.X, centre.Y, size, size, bright, touchTool ? .68f : .25f);
         if (session != null)
             return;
         var hover = page == 1 && (DiscPointer - centre).Length <= R && !pending.Active && activeNode == null && !modal ? SensorAt(DiscPointer) : null;
+        if (hoveredZone != hover)
+        {
+            hoveredZone = hover;
+            zoneEntered = Clock.CurrentTime;
+        }
         foreach (var cell in Sensor.All)
         {
             if (cell == hover)
-                HighlightSensor(cell, cyan, .92f);
+            {
+                float fade = Math.Clamp((float)(Clock.CurrentTime - zoneEntered) / 90, 0, 1);
+#if WEB
+                if (reducedMotion) fade = 1;
+#endif
+                HighlightSensor(cell, cyan, (.2f + .8f * fade) * (touchTool ? .8f : .52f));
+            }
             if (page == 1 && selected.Count > 0 && selected.Any(n => n.Zone == cell.Zone && n.Lane == cell.Lane))
                 HighlightSensor(cell, gold, .98f);
         }

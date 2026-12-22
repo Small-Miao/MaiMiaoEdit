@@ -8,7 +8,7 @@ public partial class Studio
 {
     sealed partial class AlphaWorkbench
     {
-        const string warning = "FF879A";
+        const string warning = EditorTheme.Danger;
         void Change(AlphaToken token, string raw, double? time = null, int? stream = null)
         {
             if (Active != token || bound != app.chart || app.designDrag != null)
@@ -80,53 +80,82 @@ public partial class Studio
         void Inspector(AlphaToken token)
         {
             int footer = app.workHeight - 53;
-            app.Label(token.Name, 158, 30, 13, EventColour(token), true, false, 136);
-            app.Label(Stamp(token.Time), 17, 82, 16, muted, true);
-            app.Label("音符流", 227, 82, 14, muted, true);
-            app.Btn("‹", 16, 99, 35, () => MoveEvent(token, -1), false, 36);
-            app.Btn("移至当前拍", 56, 99, 118, () => MoveEvent(token, 0), false, 36);
-            app.Btn("›", 179, 99, 35, () => MoveEvent(token, 1), false, 36);
+            app.Label(token.Name, 170, 30, 15, cyan, true, false, 121);
+            app.Label(Stamp(token.Time), 18, 83, 16, muted, true);
+            app.Label("音符流", 229, 83, 15, muted, true);
+            app.OutlineButton("‹", 16, 101, 34, 36, () => MoveEvent(token, -1), EditorTheme.Subtle, 21);
+            app.OutlineButton("移至当前拍", 53, 101, 124, 36, () => MoveEvent(token, 0), EditorTheme.Filled, 16);
+            app.OutlineButton("›", 180, 101, 34, 36, () => MoveEvent(token, 1), EditorTheme.Subtle, 21);
             if (app.chart.Alpha?.Streams.Length > 0)
-                app.Btn(StreamCaption(token.Stream) + "  ›", 225, 99, 119, () => PickStream(token), false, 36);
+                app.OutlineButton(StreamName(token.Stream) + "   ›", 227, 101, 116, 36, () => PickStream(token), EditorTheme.Subtle);
             else
-                app.Label("主谱", 228, 117, 16, bright);
-            app.Box(16, 150, 328, 1, line);
-            app.Btn(Summary(slider?.Raw ?? token.Raw, 40), 16, 163, 328, () =>
-                app.Input("编辑 Simai Alpha", token.Raw, s => Change(token, s.Trim())), false, 40);
+                app.Label("主谱", 229, 119, 17, muted, true);
+            app.Box(18, 152, 324, 1, line);
+            app.Box(16, 164, 328, 32, line, 1, 6);
+            app.Box(17, 165, 326, 30, app.Hover(16, 164, 328, 32) > .5f ? EditorTheme.Button : EditorTheme.Input, 1, 5);
+            app.Label(Summary(slider?.Raw ?? token.Raw, 44), 25, 180, 14, EditorTheme.Code, false, false, 282);
+            app.Label("…", 318, 178, 17, muted, true);
+            app.Hit(16, 164, 328, 32, () => app.Input("编辑 Simai Alpha", token.Raw, s => Change(token, s.Trim())));
             if (variants.Length > 1)
-                app.Btn("模板  " + variants.Length + "  ›", 16, 214, 114, () => app.ShowPopup("替换为模板",
-                    variants.Select(raw => new Option(raw, () => { focusField = 0; Change(token, raw); })), app.mouse), false, 34);
+                app.OutlineButton("模板  " + variants.Length + "  ›", 16, 214, 116, 34, () => app.ShowPopup("替换为模板",
+                    variants.Select(raw => new Option(raw, () => { focusField = 0; Change(token, raw); })), app.mouse), EditorTheme.Subtle);
             else
                 app.Label("参数", 18, 231, 16, muted, true);
-            app.Btn("撤销", 210, 214, 63, () => app.RunCommand(Cmd.Undo), false, 34);
-            app.Btn("重做", 280, 214, 64, () => app.RunCommand(Cmd.Redo), false, 34);
-            int start = fieldPage * fieldsPerPage;
-            for (int i = start; i < Math.Min(start + fieldsPerPage, arguments.Count); i++)
-                Field(token, arguments[i], i, 260 + (i - start) * 39);
-            if (arguments.Count > 0)
-                FieldTools(token, arguments[focusField], 270 + Math.Min(fieldsPerPage, arguments.Count - start) * 39);
-            int pages = (arguments.Count + fieldsPerPage - 1) / fieldsPerPage;
-            if (pages > 1)
-            {
-                app.Btn("‹", 225, 542, 35, () => ScrollShelf(false, -1), false, 30);
-                app.Label($"{fieldPage + 1} / {pages}", 284, 557, 14, muted, true, true);
-                app.Btn("›", 309, 542, 35, () => ScrollShelf(false, 1), false, 30);
-            }
-            app.Box(16, 582, 328, 1, line);
-            app.Btn("定位", 16, 594, 81, () => app.Seek(token.Time), false, 37);
-            app.Btn(app.Playing ? "暂停" : "播放", 103, 594, 77, app.Toggle, false, 37);
-            app.Btn("复制一份", 186, 594, 91, () => app.DesignCommand(Cmd.Duplicate), false, 37);
-            app.Btn("删除", 283, 594, 61, app.DeleteEffects, true, 37, warning);
-            string hint = token.Name switch
-            {
-                "TEXT" => "暂停后拖动字幕可修改位置",
-                "MOVE" when AlphaCoordinate.Read(token) != null => "拖动圆盘上的十字手柄可调整位移",
-                _ => "点击参数编辑，拖动时间轴片段可移动事件"
-            };
-            app.Label(hint, 18, 649, 14, muted, false, false, 321);
-            app.Btn("事件列表    Esc", 16, footer, 155, app.ClearEffects, false, 39);
+            app.OutlineButton("撤销", 210, 214, 63, 34, () => app.RunCommand(Cmd.Undo), EditorTheme.Subtle, 16);
+            app.OutlineButton("重做", 280, 214, 64, 34, () => app.RunCommand(Cmd.Redo), EditorTheme.Subtle, 16);
+            DrawFields(token);
+            app.Box(16, 580, 328, 1, line);
+            app.OutlineButton("定位", 16, 590, 93, 37, () => app.Seek(token.Time), EditorTheme.Subtle);
+            app.OutlineButton("播放 / 暂停", 116, 590, 111, 37, app.Toggle, EditorTheme.Subtle);
+            app.Box(244, 595, 1, 27, line);
+            app.OutlineButton("删除", 262, 590, 82, 37, app.DeleteEffects, EditorTheme.Delete);
+            app.Label(InspectorHint(token.Name), 18, 648, 14, muted, false, false, 322);
+            app.Btn("事件列表   Esc", 16, footer, 155, app.ClearEffects, false, 40);
             app.Btn("复制到当前拍", 178, footer, 166, () =>
-                app.CopyDesignTo(app.WithMediaEnds(app.designSelection), app.Snap(app.Time)), false, 39);
+                app.CopyDesignTo(app.WithMediaEnds(app.designSelection), app.Snap(app.Time)), false, 40);
+        }
+
+        void DrawFields(AlphaToken token)
+        {
+            if (arguments.Count == 0) return;
+            var bounds = new D.RectangleF(app.shiftX, app.shiftY + fieldTop, 360, fieldWindow);
+            int first = app.clicks.Count;
+            app.Add(Primitive.Clip, bounds.X, bounds.Y, bounds.Width, bounds.Height, bright, 1);
+            foreach (var row in fieldRows)
+            {
+                int y = fieldTop + row.Y - fieldOffset;
+                if (y + fieldHeight <= fieldTop || y >= fieldTop + fieldWindow) continue;
+                if (row.Left < 0)
+                {
+                    int g = row.Section;
+                    app.Label((Folded(g) ? "›   " : "⌄   ") + SectionTitle(g, token.Name), 18, y + 14, 15, muted, true);
+                    app.Box(237, y + 14, 103, 1, line);
+                    app.Hit(14, y, 330, groupHeight, () =>
+                    {
+                        foldedSections ^= 1 << g;
+                        LayoutFields(arguments);
+                        fieldOffset = Math.Min(fieldOffset, MaxFieldScroll);
+                    });
+                    continue;
+                }
+                Field(token, arguments[row.Left], row.Left, y, 14, row.Right >= 0);
+                if (row.Right >= 0) Field(token, arguments[row.Right], row.Right, y, 182, true);
+            }
+            app.Add(Primitive.EndClip, 0, 0, 0, 0, bright, 1);
+            // 限制按钮命中范围，防止半露出的字段盖住上方撤销或下方滑杆。
+            for (int i = first; i < app.clicks.Count; i++)
+            {
+                var (rect, action) = app.clicks[i];
+                app.clicks[i] = (D.RectangleF.Intersect(rect, bounds), action);
+            }
+            if (MaxFieldScroll > 0)
+            {
+                float height = (float)fieldWindow * fieldWindow / fieldExtent;
+                float y = fieldTop + fieldOffset * (fieldWindow - height) / MaxFieldScroll;
+                app.Box(350, y, 4, height, muted, .7f, 2);
+            }
+            var focus = arguments[focusField];
+            if (arguments.Count <= 2 || !Folded(Section(focus))) FieldTools(token, focus, FieldToolsY);
         }
 
         void SetValue(AlphaToken token, AlphaArgument arg, string value)
@@ -140,11 +169,18 @@ public partial class Studio
                 Change(token, arg.Replace(token.Raw, value));
         }
 
-        void Field(AlphaToken token, AlphaArgument arg, int index, int y)
+        void Field(AlphaToken token, AlphaArgument arg, int index, int y, int x, bool paired)
         {
             bool chosen = focusField == index;
             string value = slider?.Field == arg ? slider.Value : arg.Value;
-            app.Btn(arg.Label, 15, y, 103, () => focusField = index, chosen, 34, cyan, 14);
+            bool scrub = Scrubbable(arg);
+            app.OutlineButton((scrub ? "↔ " : "") + arg.Label, x, y, paired ? 73 : 104, 35, () =>
+            {
+                focusField = index;
+                if (!scrub) return;
+                if (app.Playing) app.Toggle();
+                slider = new(token, arg, app.chart, app.mouse.X, 0, 0, 0, app.cfg.Dim);
+            }, chosen ? EditorTheme.Current : EditorTheme.Subtle, 14);
             void Choose(string s)
             {
                 focusField = index;
@@ -185,10 +221,15 @@ public partial class Studio
                 app.Btn("…", 304, y, 40, () => PickAsset(arg.Label == "字体" ? "font" : token.Name == "AUDIO" ? "audio" : "overlay", Choose), false, 34);
                 return;
             }
-            bool step = arg.Options.Length > 0 || arg.Kind is AlphaValueKind.Number or AlphaValueKind.Scale or AlphaValueKind.Duration;
+            if (paired)
+            {
+                app.Btn(Summary(FieldValue(arg, value), 11), x + 76, y, 85, Edit, false, 34, bright, 14);
+                return;
+            }
+            bool step = arg.Options.Length > 0 || scrub;
             if (step)
                 app.Btn("−", 124, y, 32, () => Choose(arg.StepValue(-1)), false, 34);
-            app.Btn(value.Length == 0 ? "默认" : Summary(value, step ? 16 : 24), step ? 161 : 124, y, step ? 146 : 220, Edit, false, 34, bright, 15);
+            app.Btn(Summary(FieldValue(arg, value), step ? 16 : 24), step ? 161 : 124, y, step ? 146 : 220, Edit, false, 34, bright, 15);
             if (step)
                 app.Btn("+", 312, y, 32, () => Choose(arg.StepValue(1)), false, 34);
         }
@@ -241,19 +282,7 @@ public partial class Studio
                         return;
                     value = app.cfg.Dim;
                 }
-                var (lo, hi) = arg.Label switch
-                {
-                    "角度" or "起始角度" or "结束角度" or "方向" => (-180d, 180d),
-                    "水平偏移" or "垂直偏移" or "横坐标" or "纵坐标" => (-1, 1),
-                    "出生半径" or "终点半径" => (-6, 8),
-                    "字号" => (8, 200),
-                    "图层" => (0, 16),
-                    "频率" => (1, 120),
-                    _ when token.Name is "SIZE" or "SIZEV" or "BLOOM" => (0, 4),
-                    _ when token.Name == "ZOOM" => (.1, 4),
-                    _ when token.Name is "LENSDISTORT" or "FLASH" => (-1, 1),
-                    _ => (0, 1)
-                };
+                var (lo, hi) = SliderLimits(token.Name, arg);
                 lo = Math.Min(lo, value);
                 hi = Math.Max(hi, value);
                 float width = arg.Label == "暗度" ? 242 : 306;
@@ -273,7 +302,7 @@ public partial class Studio
             }
         }
 
-        sealed class Adjustment(AlphaToken token, AlphaArgument field, Chart original, float x, float width, double lo, double hi)
+        sealed class Adjustment(AlphaToken token, AlphaArgument field, Chart original, float x, float width, double lo, double hi, double? dim = null)
         {
             public readonly Chart Original = original;
             public readonly AlphaToken Token = token;
@@ -281,6 +310,7 @@ public partial class Studio
             public string Value = field.Value, Raw = token.Raw;
             public string Read(float cursor)
             {
+                if (dim.HasValue) return ScrubValue(Field, cursor - x, dim.Value);
                 double value = lo + (hi - lo) * Math.Clamp((cursor - x) / width, 0, 1);
                 return Number(Math.Round(value, Field.Step == 1 || Field.Label is "字号" or "图层" ? 0 : 3));
             }

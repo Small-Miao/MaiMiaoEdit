@@ -17,7 +17,22 @@ public partial class Studio
         Chat, Annotate, PreviousChange, NextChange, ExportPackage,
 #endif
     }
-    sealed record Binding(Cmd Id, string Name, string Default);
+    static readonly string[] shortcutGroups = ["全部", "文件", "编辑", "物件工具", "物件修饰", "播放与视图"];
+
+    sealed record Binding(Cmd Id, string Name, string Default)
+    {
+        public int Group => Id switch
+        {
+#if !ANDROID
+            Cmd.ExportPackage => 1,
+#endif
+            _ when (int)Id < (int)Cmd.Undo => 1,
+            _ when (int)Id < (int)Cmd.Select => 2,
+            _ when (int)Id < (int)Cmd.Break => 3,
+            _ when (int)Id < (int)Cmd.Play => 4,
+            _ => 5
+        };
+    }
     static readonly Binding[] commands =
     [
         new(Cmd.New, "新建项目", "Ctrl+N"), new(Cmd.Open, "打开谱面", "Ctrl+O"),
@@ -43,16 +58,16 @@ public partial class Studio
         new(Cmd.Play, "播放 / 暂停", "Space"), new(Cmd.Previous, "上一格", "Left"),
         new(Cmd.Next, "下一格", "Right"), new(Cmd.Home, "跳至开头", "Home"),
         new(Cmd.End, "跳至结尾", "End"), new(Cmd.TapBpm, "打拍", "T"),
-        new(Cmd.Mute, "静音", "F10"), new(Cmd.Preview, "预览", "F5"),
+        new(Cmd.Mute, "静音", "F10"), new(Cmd.Preview, "全屏试玩", "F5"),
         new(Cmd.Window, "窗口 / 全屏", "F11"), new(Cmd.Panels, "收起面板", "Tab"),
-        new(Cmd.Setup, "歌曲信息", "F1"), new(Cmd.Compose, "编排", "F2"),
-        new(Cmd.Design, "背景", "F3"), new(Cmd.Timing, "Timing", "F4"),
+        new(Cmd.Setup, "项目信息", "F1"), new(Cmd.Compose, "编排", "F2"),
+        new(Cmd.Design, "演出 Design", "F3"), new(Cmd.Timing, "对拍 Timing", "F4"),
         new(Cmd.Lines, "节奏线模式", ""),
         new(Cmd.LoopStart, "设置循环起点", ""), new(Cmd.LoopEnd, "设置循环终点", ""),
         new(Cmd.LoopClear, "清除循环", ""), new(Cmd.Keys, "快捷键设置", "Ctrl+K"),
         new(Cmd.Simai, "切换编辑模式", "F6"),
 #if !ANDROID
-        new(Cmd.Chat, "房间聊天", "F8"), new(Cmd.Annotate, "添加批注", "Ctrl+Alt+M"),
+        new(Cmd.Chat, "房间聊天（正文外）", "F8"), new(Cmd.Annotate, "添加批注", "Ctrl+Alt+M"),
         new(Cmd.PreviousChange, "上一处审阅", "PageUp"), new(Cmd.NextChange, "下一处审阅", "PageDown"),
         new(Cmd.ExportPackage, "导出谱面包", "Ctrl+Shift+E"),
 #endif

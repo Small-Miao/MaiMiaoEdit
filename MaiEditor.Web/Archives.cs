@@ -12,6 +12,7 @@ public static partial class WebEditor
     {
         public readonly DirectoryInfo Root = Directory.CreateTempSubdirectory("MaiEditor-");
         public PackagePreview? Preview;
+        public ChartSyntaxException? Problem;
         public readonly Dictionary<string, string> Files = [];
         public readonly Dictionary<string, PackageAsset> Alpha = [];
         public long AlphaBytes;
@@ -140,6 +141,10 @@ public static partial class WebEditor
     }
 
     [JSExport]
+    public static bool OfferPackRepair(int id, int project, string text) =>
+        transfers[id].Problem is { } issue && Studio.OfferRepair(project, text, issue);
+
+    [JSExport]
     public static int Pack(int id, string text, int level, double position, string reviewJson, string musicJson, bool reviewOnly)
     {
         var transfer = transfers[id];
@@ -155,9 +160,19 @@ public static partial class WebEditor
             ReviewFile.Write(output, review, music, music != null, reference);
         }
         else
-            new ChartPackage(text, level, position, review, music, files.GetValueOrDefault("background"),
-                files.GetValueOrDefault("video"), [.. transfer.Alpha.Values])
-                { ImportedSource = Studio.ImportedSource }.Write(output);
+        {
+            try
+            {
+                new ChartPackage(text, level, position, review, music, files.GetValueOrDefault("background"),
+                    files.GetValueOrDefault("video"), [.. transfer.Alpha.Values])
+                    { ImportedSource = Studio.ImportedSource }.Write(output);
+            }
+            catch (ChartSyntaxException error)
+            {
+                transfer.Problem = error;
+                throw;
+            }
+        }
         files["archive"] = output;
         return checked((int)new FileInfo(output).Length);
     }

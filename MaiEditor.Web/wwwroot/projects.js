@@ -6,11 +6,12 @@ import { records, retrieve, remember, read, write, randomId, storageMessage } fr
 import { appendAsset, assetKey, selectedAsset } from './alpha-files.js';
 import { checkClip, prepareAlpha } from './alpha-media.js';
 import { isToy } from './platform.js';
+import { recentCover, setRecentCovers } from './canvas.js';
 
 export const snapshot = (exported = false) => JSON.parse(studio.Snapshot(exported));
 function normalise(s) {
     const { title, artist, text, position, level, review, reviewing, chartDirty, reviewDirty } = s;
-    return { title, artist, text, position, level, reviewing, chartDirty, reviewDirty, baseline: s.baseline,
+    return { title, artist, text, position, level, levels: s.levels, reviewing, chartDirty, reviewDirty, baseline: s.baseline,
         review: review && { ...review, After: text, Level: level, Position: position } };
 }
 function fileName(title, suffix) {
@@ -132,8 +133,11 @@ export class Projects {
     async recent() {
         try {
             const [list,drafts] = await Promise.all([records(),read('drafts')]);
-            studio.SetRecent(JSON.stringify(list.filter(r => !r.hidden).map(({id,title,artist,opened}) =>
-                ({ id, title, artist, opened: new Date(opened).toLocaleString() }))), drafts.length > 0);
+            const visible = list.filter(r => !r.hidden);
+            const covers = setRecentCovers(visible);
+            studio.SetRecent(JSON.stringify(visible.map(({id,title,artist,opened,folder,levels,level}, i) =>
+                ({ id, title, artist, opened: new Date(opened).toLocaleString([], { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false }),
+                    folder: folder || '本机副本', levels: levels ?? (level ? 1 << level : 0), cover: covers[i] }))), drafts.length > 0);
         } catch (e) { this.problem(e); }
     }
     problem(e) {
@@ -166,7 +170,7 @@ export class Projects {
     }
     async example(enabled) {
         const initial = snapshot();
-        this.item = { project: initial.project, id: randomId() };
+        this.item = { project: initial.project, id: randomId(), folder: enabled ? '内置示例' : '本机副本' };
         this.raw = null;
         this.media = enabled ? { music: new File([editor.ExampleAudio()], 'Starlight.wav', { type: 'audio/wav' }) } : {};
         const files = this.media;
@@ -182,6 +186,7 @@ export class Projects {
     install(prepared, time, selected = '') {
         const files = this.media = prepared.files;
         this.audio.install(prepared, time);
+        if (this.item) this.item.thumbnail = recentCover(prepared.background);
         studio.Media(files.music?.name || '', this.audio.duration, files.background?.name || '', files.video?.name || '', selected);
         this.audio.update(false,time);
     }
@@ -208,7 +213,7 @@ export class Projects {
         } catch (e) { this.audio.dispose(prepared); throw e; }
         const s = snapshot();
         this.item = { id: record.id || randomId(), project: s.project, handle: isToy ? null : record.handle,
-            stamp: isToy ? null : record.stamp, reference: record.reference, selected: record.selected || '' };
+            stamp: isToy ? null : record.stamp, folder: record.folder, reference: record.reference, selected: record.selected || '' };
         this.raw = recovery ? record.raw ?? null : null;
         this.#pending = recovery ? this.id : undefined;
         this.install(prepared, record.position || 0, this.item.selected);
@@ -297,6 +302,7 @@ export class Projects {
         }
         const target = this.item;
         const review = kind === 'review';
+        if (!review && kind !== 'package' && !studio.CanSave()) return;
         const s = snapshot(!review && kind !== 'package');
         if (s.project !== target.project) throw Error('正在准备项目，请稍后重试');
         if (kind === 'copy') {

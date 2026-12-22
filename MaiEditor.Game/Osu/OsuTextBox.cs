@@ -2,6 +2,7 @@
 // See the LICENCE file in the repository root for full licence text.
 
 using System;
+using MaiEditor;
 using System.Collections.Generic;
 using System.Linq;
 using osu.Framework.Allocation;
@@ -83,9 +84,14 @@ namespace osu.Game.Graphics.UserInterface
         [BackgroundDependencyLoader(true)]
         private void load(OverlayColourProvider? colourProvider, OsuColour colour, AudioManager audio)
         {
-            BackgroundUnfocused = colourProvider?.Background5 ?? Color4.Black.Opacity(0.5f);
+            BackgroundUnfocused = Color4Extensions.FromHex(EditorTheme.Input);
             BackgroundFocused = colourProvider?.Background4 ?? OsuColour.Gray(0.3f).Opacity(0.8f);
-            BackgroundCommit = BorderColour = colourProvider?.Highlight1 ?? colour.Yellow;
+            BackgroundCommit = colourProvider?.Highlight1 ?? colour.Yellow;
+            if (DrawBorder)
+            {
+                BorderColour = restingBorder;
+                BorderThickness = 1;
+            }
             selectionColour = colourProvider?.Background1 ?? new Color4(249, 90, 255, 255);
 
             caret?.SelectionColour = selectionColour;
@@ -255,10 +261,28 @@ namespace osu.Game.Graphics.UserInterface
             }
         }
 
+        private static readonly Color4 restingBorder = Color4Extensions.FromHex(EditorTheme.Border);
+        private static readonly Color4 hoverBorder = Color4Extensions.FromHex(EditorTheme.Hover);
+
+        protected override bool OnHover(HoverEvent e)
+        {
+            if (DrawBorder && !HasFocus) BorderColour = hoverBorder;
+            return base.OnHover(e);
+        }
+
+        protected override void OnHoverLost(HoverLostEvent e)
+        {
+            if (DrawBorder && !HasFocus) BorderColour = restingBorder;
+            base.OnHoverLost(e);
+        }
+
         protected override void OnFocus(FocusEvent e)
         {
             if (DrawBorder)
-                BorderThickness = 3;
+            {
+                BorderColour = BackgroundCommit;
+                BorderThickness = 2;
+            }
 
             base.OnFocus(e);
 
@@ -270,7 +294,10 @@ namespace osu.Game.Graphics.UserInterface
         protected override void OnFocusLost(FocusLostEvent e)
         {
             if (DrawBorder)
-                BorderThickness = 0;
+            {
+                BorderColour = IsHovered ? hoverBorder : restingBorder;
+                BorderThickness = 1;
+            }
 
             base.OnFocusLost(e);
         }

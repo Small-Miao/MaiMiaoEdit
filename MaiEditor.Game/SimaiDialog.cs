@@ -30,7 +30,7 @@ public partial class Studio
         // 协作时其他难度的提交也会更换 Document，不能因此关闭本地正文草稿。
         bool same = scriptLevel == doc.Level && scriptRoom == InRoom &&
             (scriptDoc == doc && scriptSnapshot == doc.Text || InRoom && scriptDoc?.Get(doc.Key) == body);
-        if (simaiPane != null && (!visible || !same || simaiPane.Card.Width != scriptWidth || simaiPane.Card.Height != workHeight))
+        if (simaiPane != null && (!visible || !same || repairOffset.HasValue || simaiPane.Card.Width != scriptWidth || simaiPane.Card.Height != workHeight))
             simaiPane.Close();
         if (!visible)
         {
@@ -56,7 +56,9 @@ public partial class Studio
         scriptLevel = doc.Level;
         scriptSnapshot = doc.Text;
         scriptRoom = InRoom;
-        try { ShowEditorAt(scriptCaret, true); }
+        int? repair = repairOffset;
+        repairOffset = null;
+        try { ShowEditorAt(repair ?? scriptCaret, true, repair.HasValue); }
         catch (InvalidOperationException error) when (InRoom)
         {
             page = lastVmPage;
@@ -74,18 +76,18 @@ public partial class Studio
         card.Anchor = card.Origin = Anchor.TopLeft;
         card.Position = new(0, NoteTracks.Bottom);
         card.CornerRadius = 0;
-        card.Add(Block(0, 0, scriptWidth, workHeight, panel));
-        card.Add(Block(0, 0, scriptWidth, 61, "2C3935"));
+        card.Add(Block(0, 0, scriptWidth, workHeight, EditorTheme.Base));
+        card.Add(Block(0, 0, scriptWidth, 61, EditorTheme.Heading));
         card.Add(Block(scriptWidth - 2, 0, 2, workHeight, "435A51"));
         card.ChangeChildDepth(pane.Status, -1);
-        pane.Caption("Simai", 21, 30, 24, cyan, true);
+        pane.Caption("Simai", 21, 30, 24, violet, true);
         pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = scriptWidth - 505;
         stage.Add(pane);
         pane.Show();
         return simaiPane = pane;
     }
 
-    void ShowEditorAt(int position, bool side = false)
+    void ShowEditorAt(int position, bool side = false, bool selectError = false)
     {
         if (!side && InRoom && simaiPane != null)
         {
@@ -109,6 +111,13 @@ public partial class Studio
         }
         string initial = side && scriptDraft != null ? scriptDraft.ReplaceLineEndings(newline) : body;
         var buffer = new SimaiBuffer(initial, Offset(initial, position));
+        void SelectProblem(int raw)
+        {
+            int start = Offset(TextBody(), raw);
+            buffer.Move(start);
+            if (start < buffer.Text.Length) buffer.Move(start + (char.IsSurrogatePair(buffer.Text, start) ? 2 : 1), true);
+        }
+        if (selectError) SelectProblem(position);
         string accepted = buffer.Text;
         bool rejectedField = false;
         int x = side ? 16 : 30;
@@ -143,9 +152,16 @@ public partial class Studio
         bool pendingChanges = false;
         Task<(string Source, Chart Parsed)>? worker = null;
         var roomDraft = InRoom;
+        StudioButton? inlineSave = null;
         void Refresh()
         {
             var err = pendingChanges || view.Suggesting || errors.Count == 0 ? null : errors[currentError];
+            if (inlineSave != null)
+            {
+                bool active = roomDraft || pendingChanges || doc.Dirty;
+                inlineSave.BackgroundColour = Col(active ? cyan : EditorTheme.Button);
+                inlineSave.Set(roomDraft ? "提交" : "保存", 16, 90, active);
+            }
             string state = pendingChanges ? "正在检查" : roomDraft ? "本地草稿" : doc.Dirty ? "未保存" : "已保存";
             summary.Text = $"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      {state}";
             d.Status.Text = err == null ? side ? "Ctrl + 空格 补全    ·    点击正文定位    ·    Ctrl + Enter 试听" : "" :
@@ -254,10 +270,19 @@ public partial class Studio
         void SaveText(bool copy)
         {
             Flush();
+            if (Displayed().Errors.FirstOrDefault() is { } issue)
+            {
+                ShowSyntaxProblem(new ChartSyntaxException(editing.Level, TextBody(), issue.Position, issue.Message), () =>
+                {
+                    SelectProblem(issue.Position);
+                    view.Reveal();
+                    d.Focus(view);
+                });
+                return;
+            }
 #if !ANDROID
             if (roomDraft)
             {
-                if (Displayed().Errors.Count > 0) throw new FormatException("请先修复草稿中的语法错误");
                 if (roomClient?.HasLease(reservation) != true) throw new InvalidOperationException("尚未获得难度独占，请等待或复制草稿");
                 var value = buffer.Text.TrimEnd().ReplaceLineEndings(newline);
                 if (value != body) SendRoom(MaiEditor.Collaboration.EditKind.Level, text: value, draft: value);
@@ -339,8 +364,8 @@ public partial class Studio
             d.Button("全部替换", scriptWidth - 135, 73, 119, 44, Replace);
             d.Button("撤销", scriptWidth - 377, 12, 74, 37, () => { UndoText(false); d.Focus(view); });
             d.Button("重做", scriptWidth - 295, 12, 74, 37, () => { UndoText(true); d.Focus(view); });
-            d.Button("定位错误", scriptWidth - 213, 12, 99, 37, () => LocateError(false));
-            d.Button(InRoom ? "提交" : "保存", scriptWidth - 106, 12, 90, 37, () => SaveText(false), true);
+            d.Button("定位  F8", scriptWidth - 213, 12, 99, 37, () => LocateError(false));
+            inlineSave = d.Button(InRoom ? "提交" : "保存", scriptWidth - 106, 12, 90, 37, () => SaveText(false), InRoom || doc.Dirty);
             d.Button("从光标试听", scriptWidth - 154, workHeight - 55, 138, 40, PlayHere);
             scriptFlush = Flush;
             d.Closed += () =>
@@ -458,8 +483,8 @@ public partial class Studio
             Masking = true;
             CornerRadius = 7;
             Children = [
-                new Fill{RelativeSizeAxes=Axes.Both,Colour=Col("131A18")},
-                new Fill{RelativeSizeAxes=Axes.Y,Width=58,Colour=Col("19221F")},
+                new Fill{RelativeSizeAxes=Axes.Both,Colour=Col(EditorTheme.Input)},
+                new Fill{RelativeSizeAxes=Axes.Y,Width=58,Colour=Col(ink)},
                 content, caret, suggestions
             ];
         }
@@ -618,6 +643,7 @@ public partial class Studio
         }
         protected override bool OnKeyDown(KeyDownEvent e)
         {
+            if (dialog.ScriptPane && !HasFocus) return false;
             if (input.ImeActive)
                 return true;
             if (dialog.ScriptPane && (e.Key is Key.F1 or Key.F2 or Key.F3 or Key.F4 or Key.F5 or Key.F6 or Key.F10 or Key.F11 ||

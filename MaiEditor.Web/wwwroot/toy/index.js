@@ -104,17 +104,14 @@ export class Toy {
         try { this.cloud?.prefs.changed(value); }
         catch { this.notice('部分设置不适用于云同步，已保留本机设置'); }
     }
-    async profile(value) {
-        const {id} = JSON.parse(value);
-        let result = null;
+    async profile() {
         try {
             if (!this.abilities.has('getUserProfile')) throw new CloudError('unsupported','当前环境无法获取 B 站昵称，请手动填写');
             const {nickname} = await this.sdk.getUserProfile();
             if (typeof nickname !== 'string' || !nickname.trim() || nickname.length > 128 || /[\u0000-\u001f\u007f\u2028\u2029]/.test(nickname))
                 throw new CloudError('invalid','昵称格式无效，请手动填写');
-            result = nickname.trim();
+            return nickname.trim();
         } catch (e) { this.notice(toyError(e).message); }
-        finally { studio.Reply(id,result); }
     }
     async showCloud() {
         if (this.cloud) return this.cloud.show();

@@ -87,7 +87,21 @@ public partial class Studio
         Btn(Caption(T("收起面板", "Collapse", "折りたたむ"), Cmd.Panels), 16, 784, 208, () => compact = true, false, 36);
 
         Panel(W - 360, 360, T("物件属性", "Properties", "プロパティ"));
-        Btn(levels[doc.Level] + "   " + level, 18, 180, 324, NextLevel, true, 38, colours[doc.Level]);
+#if !ANDROID && !WEB
+        if (InRoom && CanDockChat)
+        {
+            if (ChatDocked) return;
+            Btn(lastUnread > 0 ? $"聊天  ({lastUnread})" : "聊天", 224, NoteTracks.Bottom + 5 - shiftY, 118,
+                () => DockChat(true), lastUnread > 0, 34, roomPink);
+        }
+#endif
+        float top = 181 + shiftY;
+        bool hovered = Over(W - 342, top, 324, 34);
+        Box(18, 181, 324, 34, hovered ? EditorTheme.Button : panel, 1, 6);
+        Dot(W - 327, top + 17, 5, colours[doc.Level]);
+        Label(levels[doc.Level] + "   " + level, 48, 198, 15, bright, true, max: 155);
+        Label("下一难度  ›", 281, 198, 14, muted, true, true);
+        Hit(18, 181, 324, 34, () => { if (CanNavigate()) NextLevel(); });
         var n = focus;
         if (n != null)
         {
@@ -147,13 +161,11 @@ public partial class Studio
                     ModifiersForPlacement.Path.Contains('m'), accent: cyan);
             }
         }
-        else if (tool is 2 or 5)
-            Btn("持续时间   [" + length + "]", 18, 262, 324, EditLength);
         else
-            Label(T("未选择元素", "Nothing selected", "未選択"), 180, 338, 18, muted, false, true);
+            ComposeSummary();
         Box(18, 509, 324, 1, line);
         Label("Simai", 18, 544, 18, bright, true);
-        Btn(Caption(T("编辑", "Edit", "編集"), Cmd.Text), 210, 527, 132, ShowEditor, false, 32, cyan, 14);
+        Btn(Caption(T("独立文本", "Text editor", "テキスト"), Cmd.Text), 174, 527, 168, ShowEditor, false, 32, cyan, 14);
         int cell = EditMap.CellAt(Time);
         int pos = focus?.Position ?? (cell >= 0 ? EditMap.Cells[cell].Position :
             EditStream > 0 ? chart.Alpha!.Streams[EditStream - 1].Position : 0);
@@ -174,8 +186,9 @@ public partial class Studio
             Hit(14, y - 14, 332, 28, () => { var hit = EditMap.Notes.Where(x => x.Position >= offsets[k] && (k + 1 == offsets.Length || x.Position < offsets[k + 1])).MinBy(x => x.Position); if (hit != null) Select(hit); });
         }
         Box(18, 776, 324, 1, line);
-        Label(EditMap.Notes.Count + "  NOTES", 18, 804, 14, muted, true);
-        Label(chart.Errors.Count == 0 ? "●  OK" : "●  " + chart.Errors.Count + " ERRORS", 236, 804, 14, chart.Errors.Count == 0 ? cyan : "FF847F", true);
+        Label(EditMap.Notes.Count + " 个物件", 18, 804, 15, muted, true, max: 140);
+        Label(chart.Errors.Count == 0 ? "语法正常" : chart.Errors.Count + " 处语法错误", 270, 804, 15,
+            chart.Errors.Count == 0 ? cyan : EditorTheme.Danger, true, true, 144);
     }
     void SlideProperties(Note note)
     {
@@ -201,55 +214,71 @@ public partial class Studio
     void EditLength() => DurationDialog(null, false);
     void Setup()
     {
-        float left = (W - 12) * .465f;
-        Panel(0, left, T("歌曲信息", "Song details", "楽曲情報"));
-        shiftX = (left - 675) / 2;
-        int i = 0;
-        Label(title, 45, 206, 22, bright, true, false, 603);
-        Label(doc.Get("artist", "—"), 45, 241, 16, muted, false, false, 603);
-        Box(45, 268, 607, 1, line);
-        foreach (string key in new[] { "title", "artist", "des", "first", "lv_" + doc.Level, "des_" + doc.Level, "first_" + doc.Level })
+        projectSlots.Clear();
+        float left = MathF.Round((W - 12) * .44f);
+        Panel(0, left, T("项目信息", "Song details", "楽曲情報"));
+        float width = left - 64;
+        Label("歌曲信息", 32, 202, 23, bright, true);
+        Label("Tab 切换    ·    Enter 确认    ·    Esc 取消", 176, 203, 14, muted);
+        Box(32, 235, width, 1, line);
+        void Field(string label, string key, float y, string hint)
         {
-            float y = 303 + i++ * 51;
-            Label("&" + key, 47, y + 18, 17, muted);
-            var value = doc.Get(key);
-            Btn(value == "" ? "—" : value, 212, y, 440, () => Input(key, value, s => ApplySource(Document.Set(doc.Text, key, s))));
+            Label(label, 32, y + 11, 16, bright, true);
+            Label("&" + key, 32, y + 32, 13, muted);
+            ProjectField(key, hint, 177, y, width - 145);
         }
-        Btn("谱面整体 Offset   ·   毫秒", 45, 758, 606, () => OffsetDialog(false));
-        Btn("音频  /  " + AudioCaption, 45, 668, 606, () => OpenDialog(1));
+        Field("曲名", "title", 255, "输入歌曲名称");
+        Field("曲师", "artist", 316, "输入作曲者");
+        Field("通用谱师", "des", 377, "未单独指定谱师时使用");
+        Field("首拍偏移（秒）", "first", 438, "0");
+        Field("本难度偏移（秒）", "first_" + doc.Level, 499, "沿用首拍偏移");
+        Label("音乐与背景", 32, 593, 20, bright, true);
+        Box(32, 621, width, 1, line);
+        Btn("音乐  /  " + AudioCaption, 32, 644, width, () => OpenDialog(1), false, 42);
         var alternate = video != null ? imagePath : moviePath;
         string background = bgPath == "" ? "选择背景图片或视频" : "背景  /  " + Path.GetFileName(bgPath);
-        Btn(background, 45, 713, bgPath == "" ? 606 : alternate == null ? 505 : 354, () => OpenDialog(2));
+        Btn(background, 32, 699, bgPath == "" ? width : width - (alternate == null ? 94 : 234), () => OpenDialog(2), false, 42);
         if (alternate != null && bgPath != "")
-            Btn(video != null ? "切换为图片" : "切换为视频", 408, 713, 142, () => { Background(alternate); ShowBackground(true); });
-        if (bgPath != "") Btn("清除", 559, 713, 92, () => Background(null));
-        Panel(left + 12, W - left - 12, T("谱面难度", "Difficulties", "難易度"));
-        shiftX = left + 12 + (W - left - 733) / 2 - 695;
-        Label(levels[doc.Level] + "    " + level, 717, 206, 23, colours[doc.Level], true);
-        Label("切换难度、复制谱面或同步时间控制点", 717, 241, 15, muted);
-        Box(717, 268, 674, 1, line);
-        for (int k = 1; k <= 7; k++)
+            Btn(video != null ? "切换为图片" : "切换为视频", left - 256, 699, 130, () => { Background(alternate); ShowBackground(true); }, false, 42);
+        if (bgPath != "") Btn("清除", left - 116, 699, 84, () => Background(null), false, 42);
+        Box(32, 756, width, 1, line);
+        Label("谱面校正", 32, 790, 17, bright, true);
+        Btn("谱面整体偏移  ·  毫秒", 150, 769, width - 118, () => OffsetDialog(false), false, 42);
+
+        float right = W - left - 12;
+        Panel(left + 12, right, T("难度管理", "Difficulties", "難易度"));
+        Label(levels[doc.Level] + "   " + level, 30, 202, 23, colours[doc.Level], true, false, right - 340);
+        Label("在任意页面点击顶栏难度即可切换", right - 299, 203, 15, muted);
+        Box(30, 235, right - 60, 1, line);
+        Label("难度", 46, 266, 15, muted, true);
+        Label("定数", 214, 266, 15, muted, true);
+        Label("独立谱师", 324, 266, 15, muted, true);
+        Label("操作", right - 234, 266, 15, muted, true);
+        for (int id = 1; id <= 7; id++)
         {
-            int id = k;
-            float y = 303 + 51 * (k - 1);
-            bool has = doc.Get("inote_" + id) != "";
-            Btn(levels[k] + "    " + doc.Get("lv_" + id), 717, y, 230, () => Switch(id), k == doc.Level, 38, colours[k]);
-            Btn(has ? "切换" : "新建", 963, y, 112, () => Switch(id));
-            if (id != doc.Level)
+            int k = id;
+            float y = 298 + 63 * (id - 1);
+            bool has = doc.Get("inote_" + id) != "", active = id == doc.Level;
+            if (active) Box(24, y - 7, right - 48, 54, colours[id], .1f, 8);
+            Box(30, y + 3, 4, 34, colours[id], 1, 2);
+            Label(levels[id], 47, y + 20, 16, colours[id], true);
+            Hit(30, y, 168, 40, () => Switch(k));
+            ProjectField("lv_" + id, "未设", 206, y, 97);
+            ProjectField("des_" + id, "沿用通用谱师", 314, y, right - 572);
+            float start = right - 246;
+            if (active) Label("当前难度", start + 100, y + 20, 15, colours[id], true, true);
+            else
             {
-                Btn("复制当前谱面", 1087, y, 145, () => CopyLevel(id));
-                if (has)
-                    Btn("同步 Timing", 1246, y, 145, () => SyncTempo(id));
+                Btn(has ? "切换" : "新建", start, y, 64, () => Switch(k), false, 40, cyan, 14);
+                Btn("复制", start + 72, y, 64, () => CopyLevel(k), false, 40, cyan, 14);
+                if (has) Btn("对拍同步", start + 144, y, 77, () => SyncTempo(k), false, 40, cyan, 14);
             }
         }
-        Btn(Caption("新建", Cmd.New), 717, 710, 201, NewDoc);
-#if WEB
-        Btn(toy ? "导出 .maiz 谱面包" : "另存为", 930, 710, 218, () => SaveDialog(true));
-#else
-        Btn(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为", 930, 710, 218, () => SaveDialog(true));
-#endif
-        Btn(Caption("恢复副本", Cmd.Recover), 1160, 710, 230, Recover);
+        Box(30, 750, right - 60, 1, line);
+        Label("复制和对拍同步以当前难度为来源。", 30, 786, 15, muted);
+        OutlineButton(Caption("恢复副本", Cmd.Recover), right - 225, 765, 195, 42, Recover, EditorTheme.Caution);
     }
+
     void SyncTempo(int id)
     {
         var key = "inote_" + id;
@@ -276,7 +305,7 @@ public partial class Studio
     void TimingPanel()
     {
         float width = W - 512;
-        Panel(0, width, "Timing");
+        Panel(0, width, eventsTab ? "事件列表" : "控制点列表");
         Btn("控制点", 138, 126, 128, () => eventsTab = false, !eventsTab, 36, cyan, 17);
         Btn("谱面事件", 274, 126, 152, () => { eventsTab = true; eventPosition = -1; FilterEvents(); }, eventsTab, 36, cyan, 17);
         if (eventsTab) EventTable(width);
@@ -291,9 +320,9 @@ public partial class Studio
         if (!browsingPoints && timingIndex < 0 && Playing)
             pointScroll = chart.Tempos.IndexOf(p) - 5;
         pointScroll = Math.Clamp(pointScroll, 0, Math.Max(0, count - timingRows));
-        Label("TIME", 28, 199, 14, muted, true);
+        Label("时间", 28, 199, 14, muted, true);
         Label("BPM", width * .34f, 199, 14, muted, true);
-        Label("BEAT LENGTH", width * .56f, 199, 14, muted, true);
+        Label("单拍时长", width * .56f, 199, 14, muted, true);
         Label("拍号", width * .86f, 199, 14, muted, true);
         for (int i = pointScroll; i < Math.Min(count, pointScroll + timingRows); i++)
         {
@@ -304,23 +333,32 @@ public partial class Studio
             Box(16, y, 3, 39, q == p ? cyan : muted);
             Label(Stamp(q.Time), 30, y + 19, 16);
             Label(Number(q.Bpm), width * .34f, y + 19, 16, gold, true);
-            Label(Number(Math.Round(q.Beat, 4)) + " ms", width * .56f, y + 19, 16);
+            Label(Number(Math.Round(q.Beat, 2)) + " ms", width * .56f, y + 19, 16);
             var signature = BeatGrid.MeterAt(chart, q, q.Time, meter);
             Label($"{signature.Numerator} / {signature.Denominator}", width * .86f, y + 19, 15, muted);
             Hit(16, y, width - 32, 39, () => { timingIndex = k; Seek(q.Time); });
         }
         Label($"{pointScroll + 1} – {Math.Min(count, pointScroll + timingRows)}    /    {count}", 24, 750, 14, muted);
         Btn("+  添加控制点", 18, 779, 164, () => { Commit(Edits.Insert(body, chart, Time, "(" + Number(p.Bpm) + ")", true)); timingIndex = -1; });
-        Btn("删除", 192, 779, 116, () => { if (count > 1) { Commit(body.Remove(p.Position, p.Length)); timingIndex = -1; } });
-        Btn("整体 Offset", 318, 779, 155, () => OffsetDialog(false));
-        Btn("跟随播放", width - 163, 779, 145, FollowPoint, !browsingPoints && timingIndex < 0);
+        Btn("整体 Offset", 192, 779, 155, () => OffsetDialog(false));
+        void DeletePoint()
+        {
+            if (chart.Tempos.Count < 2 || chart.Tempos.IndexOf(p) <= 0 || p.Length <= 0) return;
+            Commit(body.Remove(p.Position, p.Length));
+            timingIndex = -1;
+        }
+        Box(371, 783, 1, 26, line);
+        OutlineButton("删除", 396, 779, 108, 34, count > 1 && p != chart.Tempos[0] && p.Length > 0 ? DeletePoint : null, EditorTheme.Delete);
+        bool follow = !browsingPoints && timingIndex < 0;
+        OutlineButton(follow ? "●   跟随播放" : "跟随播放", width - 163, 779, 145, 34, FollowPoint,
+            follow ? EditorTheme.Current : EditorTheme.Subtle);
 
     }
 
     void TimingFields()
     {
         var p = Point;
-        Panel(W - 500, 500, "Timing");
+        Panel(W - 500, 500, "对拍与节拍器");
         Box(13, 178, 474, 438, "2E3834", 1, 5);
         void Field(string name, double val, float y, double inc, Action<double> set)
         {
@@ -341,84 +379,7 @@ public partial class Studio
         Box(23, 709, 454, 1, line);
         Label("节拍器  ·  自动", 23, 762, 16, cyan, true);
         CheckSetting("调整已有物件", 260, 745, 217, () => cfg.Adjust = !cfg.Adjust, cfg.Adjust);
-    }
-    Chart? verified;
-    readonly List<Issue> issues = [];
-    readonly Dictionary<string, int> distribution = [];
-    double verifiedEnd;
-
-    void VerifyChart()
-    {
-        if (ReferenceEquals(verified, chart)) return;
-        verified = chart;
-        verifiedEnd = chart.End;
-        issues.Clear();
-        issues.AddRange(chart.Errors);
-        distribution.Clear();
-        foreach (var group in chart.Notes.GroupBy(n => (n.Zone, n.Lane)))
-        {
-            Note? last = null;
-            foreach (var n in group)
-            {
-                if (last != null && (last.Time == n.Time || last.Time + last.Hold > n.Time))
-                    issues.Add(new(n.Position, "同位置物件重叠  " + n.Raw));
-                last = n;
-            }
-        }
-        if (issues.Count > 0) return;
-        foreach (var n in chart.Notes)
-        {
-            distribution[n.Kind] = distribution.GetValueOrDefault(n.Kind) + 1;
-            if (n.Flags.Contains('b') || n.Slides.Any(s => s.Break))
-                distribution["Break"] = distribution.GetValueOrDefault("Break") + 1;
-            if (n.Flags.Contains('x'))
-                distribution["EX"] = distribution.GetValueOrDefault("EX") + 1;
-        }
-    }
-
-    void Verify()
-    {
-        Panel(0, W - 466, T("谱面校验", "Verify", "検証"));
-        VerifyChart();
-        Label(issues.Count == 0 ? "✓   未发现语法错误或同位置重叠" : $"{issues.Count} 个问题", 25, 216, 20, issues.Count == 0 ? cyan : "FF847F", true);
-        Label(title + "    /    " + levels[doc.Level] + "   " + level, 25, 259, 17, muted, true, false, W - 530);
-        Box(25, 294, W - 516, 1, line);
-        if (issues.Count > 0)
-        {
-            int i = 0;
-            foreach (var issue in issues.Take(11))
-                Btn($"字符 {issue.Position + 1}      {issue.Message}", 25, 319 + 42 * i++, W - 516, () => ShowEditorAt(issue.Position));
-        }
-        else
-        {
-            Label("物件分布", 25, 337, 16, muted, true);
-            int i = 0;
-            foreach (string kind in new[] { "Tap", "Hold", "Slide", "Star", "Touch", "Touch Hold", "Break", "EX" })
-            {
-                int count = distribution.GetValueOrDefault(kind);
-                int y = 391 + i++ * 52;
-                Label(kind, 25, y, 16, bright, true);
-                Box(160, y - 4, W - 756, 8, line);
-                Box(160, y - 4, (W - 756) * count / Math.Max(1f, chart.Notes.Count), 8, colours[doc.Level]);
-                Label(count.ToString(), W - 559, y, 16, bright, true);
-            }
-        }
-        Panel(W - 454, 454, "Simai");
-        int row = 0;
-        void Summary(string key, string value)
-        {
-            int y = 211 + row++ * 54;
-            Label(key, 22, y, 15, muted);
-            Label(value, 224, y, 17, bright, true, false, 200);
-            Box(22, y + 25, 410, 1, line);
-        }
-        Summary("物件", chart.Notes.Count.ToString());
-        Summary("控制点", chart.Tempos.Count.ToString());
-        Summary("音轨", AudioCaption);
-        Summary("音轨时长", Stamp(Duration));
-        Summary("谱面结束", Stamp(verifiedEnd));
-        Summary("Simai 行数", lines.Length.ToString());
-        Btn(Caption("编辑 Simai", Cmd.Text), 22, 726, 410, ShowEditor);
-        Btn("返回编排", 22, 773, 410, () => page = 1, true, 39);
+        Label(cfg.Adjust ? "修改 BPM 时，已有物件随节拍调整" : "修改 BPM 时，保留已有物件的绝对时间",
+            23, 805, 14, cfg.Adjust ? gold : muted);
     }
 }

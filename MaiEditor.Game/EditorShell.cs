@@ -25,17 +25,16 @@ public partial class Studio
 #if !WEB
     readonly Container chrome = new() { RelativeSizeAxes = Axes.Both, Depth = -5 };
     readonly OsuSpriteText clockLabel = new() { Font = OsuFont.Torus.With(size: 23, fixedWidth: true), Position = new(15, 854) };
-    readonly OsuSpriteText bpmLabel = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col("FFD966"), Origin = Anchor.TopRight, Position = new(135, 879) };
-    readonly OsuSpriteText percent = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col("8C66FF"), Position = new(15, 879) };
+    readonly OsuSpriteText bpmLabel = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col(gold), Origin = Anchor.TopRight, Position = new(135, 879) };
+    readonly OsuSpriteText percent = new() { Font = OsuFont.Torus.With(size: 14, weight: FontWeight.SemiBold, fixedWidth: true), Colour = Col(cyan), Position = new(15, 879) };
     EditorMenuBar mainMenu = null!;
-    QuietAction modeVm = null!, modeSimai = null!;
     readonly Dictionary<MenuItem, (string Name, Cmd Id)> menuKeys = [];
     void RefreshMenuKeys()
     {
         foreach (var (item, binding) in menuKeys)
             item.Text.Value = Caption(binding.Name, binding.Id);
     }
-    readonly Container top = new() { RelativeSizeAxes = Axes.X, Height = 40, Depth = -6 };
+    readonly Container top = new() { Width = 416, Height = 40, Depth = -6 };
     void Shell()
     {
         stage.Add(chrome);
@@ -54,7 +53,7 @@ public partial class Studio
             MaxHeight = 600,
             Items = [
             new MenuItem(T("文件","File","ファイル")){Items=[
-                Item("返回起始页",ReturnHome),Item("编辑模式向导", () => ModeWizard()),Bound("打开谱面",Cmd.Open),Bound("保存",Cmd.Save),
+                Item("返回起始页",ReturnHome),Bound("新建项目",Cmd.New),Item("编辑模式向导", () => ModeWizard()),Bound("打开谱面",Cmd.Open),Bound("保存",Cmd.Save),
                 Bound(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为",Cmd.SaveAs),
 #if !ANDROID
                 Bound("导出谱面包",Cmd.ExportPackage),Item("检查更新", OpenUpdates),
@@ -71,18 +70,11 @@ public partial class Studio
             ]},
             Item(T("设置","Settings","設定"),OpenSettings),
 #if !ANDROID
-            roomMenu = Item("协作", RoomPanel),
+            Item("协作", RoomPanel),
 #endif
         ]
         };
-        tabs.Anchor = tabs.Origin = Anchor.BottomRight;
-        tabs.X = -10;
         top.Add(mainMenu);
-        top.Add(tabs);
-        top.Add(modeVm = new QuietAction("VM 可视化", 0, 3, 95, 34, () => Safe(() => ChooseEditorMode(false)),
-            colour: cyan, centred: true) { Depth = -1 });
-        top.Add(modeSimai = new QuietAction("Simai", 0, 3, 72, 34, () => Safe(() => ChooseEditorMode(true)),
-            colour: cyan, centred: true) { Depth = -1 });
 #if !ANDROID
         stage.Add(chatLauncher = new QuietAction("聊天", 0, 0, chatWidth, 50, () => Safe(ToggleChat),
             FontAwesome.Solid.Comments, roomPink, 17) { Alpha = 0, Depth = -8 });
@@ -91,7 +83,7 @@ public partial class Studio
             new TimelineButton{Position=new(timelineW,40),Size=new(25,NoteTracks.Height/2),Icon=FontAwesome.Solid.SearchPlus,Action=()=>SetZoom(targetZoom/1.3)},
             new TimelineButton{Position=new(timelineW,40+NoteTracks.Height/2),Size=new(25,NoteTracks.Height/2),Icon=FontAwesome.Solid.SearchMinus,Action=()=>SetZoom(targetZoom*1.3)},
             new PlaybackControl{Position=new(1100,850),Size=new(220,50)},
-            new TestGameplayButton{Position=new(1320,850),Size=new(120,50),Action=Preview},
+            new TestGameplayButton{Position=new(1324,856),Size=new(108,38),Action=Preview},
             clockLabel,bpmLabel,percent
         ]);
     }
@@ -99,13 +91,10 @@ public partial class Studio
     {
         chrome[0].X = chrome[1].X = timelineW;
         chrome[2].Position = new(W - 340, H - 50);
-        chrome[3].Position = new(W - 120, H - 50);
+        chrome[3].Position = new(W - 116, H - 44);
         clockLabel.Y = H - 46;
         percent.Y = bpmLabel.Y = H - 21;
-        modeVm.X = W - 590;
-        modeSimai.X = W - 494;
-        modeVm.Active = page != simaiPage;
-        modeSimai.Active = page == simaiPage;
+        top.Width = menuEnd;
         waveClip.X = trackGutter;
         waveClip.Width = trackWidth;
     }
@@ -119,10 +108,10 @@ public partial class Studio
         if (full)
             return;
         if (session == null)
-            Label(title + (DocumentDirty ? "  *" : "") + "     /     " + levels[doc.Level] + "  " + level + StreamSuffix, (W - 122) / 2f, 20, 15, muted, false, true, Math.Max(100, W - 1100));
+            Navigation();
         else
         {
-            Box(0, 0, W, 40, "30423B");
+            Box(0, 0, W, 40, EditorTheme.Base);
             Label("MaiEditor    /    Slide", 16, 20, 16, cyan, true);
             Label(title + "    /    " + levels[doc.Level] + "   " + level + StreamSuffix, W / 2f, 20, 15, bright, false, true, 440);
             Label(session.Changed ? "●   草稿已修改" : "轨迹编辑模式", W - 154, 20, 15, session.Changed ? gold : muted, true);
@@ -130,6 +119,9 @@ public partial class Studio
         Box(0, 40, timelineW, NoteTracks.Height, panel, .34f);
         Box(0, 40, timelineW, NoteTracks.RulerHeight, panel);
         Box(0, 40, trackGutter, NoteTracks.Height, "28352F");
+        // Web 画布按顺序绘制，先铺底再画轨道翻页控件。
+        Box(timelineW, 40, 25, NoteTracks.Height, EditorTheme.Button);
+        Box(timelineW + 25, 40, 130, NoteTracks.Height, EditorTheme.Heading);
         if (page == 3) DesignGrid();
         else for (int lane = 1; lane <= NoteTracks.Count; lane++)
         {
@@ -147,8 +139,6 @@ public partial class Studio
             Label(lane.ToString(), 14, y, 12, destination ? ink : hover ? cyan : muted, true, true);
         }
         Box(trackGutter - 1, 40, 1, NoteTracks.Height, muted, .26f);
-        Box(timelineW, 40, 25, NoteTracks.Height, "444F4B");
-        Box(timelineW + 25, 40, 130, NoteTracks.Height, "2E3834");
         if (session == null)
             Btn("1 / " + divisor, W - 112, 86, 99, () => divisor = snaps[(Array.IndexOf(snaps, divisor) + 1) % snaps.Length], false, 32, cyan, 18);
         else
@@ -175,6 +165,24 @@ public partial class Studio
         Box(150, H - 50, summaryW, 50, ink);
         Box(150, H - 26, summaryW, 1, "45534D");
         AlphaSummary();
+        Box(W - 120, H - 50, 120, 50, ink);
+        if (loopA >= 0 || loopB >= 0)
+        {
+            bool valid = loopA >= 0 && loopB > loopA;
+            float At(double ms) => 150 + summaryW * (float)Math.Clamp(ms / Duration, 0, 1);
+            void Flag(double ms, string name, float y)
+            {
+                if (ms < 0) return;
+                float x = At(ms);
+                float tag = Math.Clamp(x, 150, 150 + summaryW - 18);
+                Box(Math.Min(x, 148 + summaryW), H - 50, 2, 50, valid ? cyan : gold);
+                Box(tag, y, 18, 17, valid ? cyan : gold, 1, 4);
+                Label(name, tag + 9, y + 8, 12, ink, true, true);
+            }
+            if (valid) Box(At(loopA), H - 50, At(loopB) - At(loopA), 50, cyan, .14f);
+            Flag(loopA, "A", H - 50);
+            Flag(loopB, "B", H - 17);
+        }
         double duration = Duration;
         float tickWidth = 1 / stage.Scale.X;
         foreach (double t in timingChanges)

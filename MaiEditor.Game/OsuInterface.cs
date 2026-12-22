@@ -19,7 +19,7 @@ public partial class Studio
     internal void BindPlayback(osu.Framework.Bindables.BindableNumber<double> tempo, osu.Framework.Bindables.Bindable<EditorScreenMode> mode)
     {
         tempo.BindTo(rate);
-        mode.BindTo(tabs.Current);
+        mode.BindTo(activeScreen);
     }
     readonly OverlayColourProvider palette = new(OverlayColourScheme.Aquamarine);
     readonly Container panels = new() { RelativeSizeAxes = Axes.Both };
@@ -28,7 +28,7 @@ public partial class Studio
     readonly List<StudioButton> buttons = [];
     readonly List<Container> sidebars = [];
     readonly List<EditorToolButton> toolsUI = [];
-    readonly EditorScreenSwitcherControl tabs = new();
+    readonly osu.Framework.Bindables.Bindable<EditorScreenMode> activeScreen = new(EditorScreenMode.Compose);
     int labelCount, buttonCount, panelCount;
 
     protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
@@ -61,21 +61,6 @@ public partial class Studio
         native.Add(comparison);
         native.Add(tapButton);
         tapButton.ApplyBpm = v => Safe(() => SetTempo(v, 0));
-        tabs.Current.Value = EditorScreenMode.Compose;
-        tabs.Current.BindValueChanged(e =>
-        {
-#if !ANDROID
-            if (e.NewValue == EditorScreenMode.Review)
-            {
-                if (!Reviewing) EnterReview();
-                return;
-            }
-#endif
-            page = Array.IndexOf(pages, e.NewValue.ToString());
-            pending.Clear();
-            ResetDrawing();
-            timingIndex = -1;
-        });
         for (int i = 0; i < 6; i++)
         {
             int k = i;
@@ -117,7 +102,7 @@ public partial class Studio
         var b = buttons[buttonCount++];
         b.Position = new(x + shiftX, y + shiftY);
         b.Size = new(w, h);
-        var bg = active ? Col(accent) : Col("394942");
+        var bg = active ? Col(accent) : Col(EditorTheme.Button);
         if (b.BackgroundColour != bg)
             b.BackgroundColour = bg;
         b.Set(text, size, w, active);
@@ -179,13 +164,17 @@ public partial class Studio
         labelCount = buttonCount = panelCount = switchIndex = 0;
         foreach (var bar in panelSliders.Values) bar.Alpha = 0;
         CaretBeat = Math.Max(300, chart.At(Time).Beat);
-        tabs.Alpha = full || page == simaiPage ? 0 : 1;
+        activeScreen.Value = page switch
+        {
+            0 => EditorScreenMode.Setup,
+            2 => EditorScreenMode.Timing,
+            3 => EditorScreenMode.Design,
+            4 => EditorScreenMode.Verify,
 #if !ANDROID
-        if (Reviewing) tabs.Current.Value = EditorScreenMode.Review;
-        else
+            reviewPage => EditorScreenMode.Review,
 #endif
-        if (page >= 0 && page < pages.Length)
-            tabs.Current.Value = Enum.Parse<EditorScreenMode>(pages[page]);
+            _ => EditorScreenMode.Compose
+        };
         for (int i = 0; i < toolsUI.Count; i++)
         {
             toolsUI[i].Y = 263 + i * 48 + extraY / 2;

@@ -16,12 +16,6 @@ public partial class Studio
     Note? grabbed;
     List<Note> copied = [];
     int Lane(Vector2 p) => 1 + ((int)Math.Floor((Angle(p - centre) + 450) / 45) % 8);
-    void Preview()
-    {
-        full = !full;
-        if (full && !track.IsRunning)
-            Toggle();
-    }
     void Transform(Func<Note, string> edit)
     {
         if (selected.Count == 0)
@@ -216,6 +210,12 @@ public partial class Studio
         if (modal || welcome != null)
             return true;
         UpdateMouse(e);
+        if (full)
+        {
+            WakePreview();
+            if (SeekingPreview) DragPreview();
+            return true;
+        }
         if (designDrag != null) { Safe(() => MoveDesign(mouse)); return true; }
         if (ExtensionDrag)
         {
@@ -241,9 +241,14 @@ public partial class Studio
         UpdateMouse(e);
         if (modal || welcome != null)
             return true;
+        if (full)
+        {
+            Safe(() => PreviewDown(e.Button == MouseButton.Left));
+            return true;
+        }
 #if !ANDROID && !WEB
         if (OverChat && !ObjectDrag) return true;
-        if (ChatVisible) { CloseChat(); return true; }
+        if (ChatVisible && !ChatDocked && mouse.Y < H - 50) { CloseChat(); return true; }
         if (InRoom && mouse.Y >= H - 50 && mouse.X >= W - 340 - chatWidth && mouse.X < W - 340) return false;
         if (following != default && mouse.Y >= 40) following = default;
 #endif
@@ -318,19 +323,21 @@ public partial class Studio
         baseTime = Time;
         drag = "";
         grabbed = null;
-        if (full)
+        if (mouse.Y < 40)
         {
-            Preview();
+            if (session != null || mouse.X < menuEnd) return false;
+            var header = clicks.LastOrDefault(c => c.bounds.Contains(mouse.X, mouse.Y)).action;
+            if (header != null) Safe(header);
             return true;
         }
-        if (mouse.Y < 40 || mouse.Y >= H - 50 && mouse.X >= W - 340 || mouse.Y < NoteTracks.Bottom && mouse.X >= timelineW && mouse.X < W - 120)
+        if (mouse.Y >= H - 50 && mouse.X >= W - 340 || mouse.Y < NoteTracks.Bottom && mouse.X >= timelineW && mouse.X < W - 120)
             return false;
         if (session != null && (mouse.Y <= NoteTracks.Bottom || mouse.Y >= H - 50))
             return true;
 #if !WEB
         if (panelSwitches.Any(b => b.Alpha > 0 && b.IsHovered) || panelSliders.Values.Any(b => b.Alpha > 0 && b.IsHovered))
             return false;
-        if (buttons.Any(b => b.Alpha > 0 && b.IsHovered) || toolsUI.Any(b => b.Alpha > 0 && b.IsHovered) || tabs.IsHovered)
+        if (buttons.Any(b => b.Alpha > 0 && b.IsHovered) || toolsUI.Any(b => b.Alpha > 0 && b.IsHovered))
             return false;
 #endif
         var action = clicks.LastOrDefault(c => c.bounds.Contains(mouse.X, mouse.Y)).action;
@@ -449,6 +456,16 @@ public partial class Studio
         if (modal || welcome != null)
             return;
         UpdateMouse(e);
+        if (full)
+        {
+            if (e.Button == MouseButton.Left && SeekingPreview)
+            {
+                DragPreview();
+                WakePreview();
+                drag = "";
+            }
+            return;
+        }
         if (designDrag != null)
         {
             if (e.Button == MouseButton.Left) Safe(() => { MoveDesign(mouse); EndDesignDrag(); });
@@ -533,6 +550,12 @@ public partial class Studio
             return true;
         if (modal || welcome != null || ObjectDrag || designDrag != null)
             return true;
+        if (full)
+        {
+            WakePreview();
+            Step(e.ScrollDelta.Y > 0 ^ cfg.InvertWheel ? -1 : 1);
+            return true;
+        }
         if (page == 3 && mouse.Y < NoteTracks.Bottom && (mouse.X < trackGutter || e.ShiftPressed))
         {
             ScrollDesign(-Math.Sign(e.ScrollDelta.Y));
@@ -548,6 +571,8 @@ public partial class Studio
             SetZoom(targetZoom * (e.ScrollDelta.Y > 0 ? .8 : 1.25));
         else if (brushMode && tool == 3 && ComposeSurface && pending.Complete && choices.Length > 1 && (DiscPointer - centre).Length < R * 1.18f)
             CycleStroke(e.ScrollDelta.Y > 0 ? -1 : 1);
+        else if (page == 4 && Over(W - 454, NoteTracks.Bottom, 454, workHeight))
+            ScrollFindings(-Math.Sign(e.ScrollDelta.Y) * 3);
         else if (page == 2 && alphaDesk == null && Over(0, 178 + extraY / 2, W - 512, 592))
             ScrollTiming(-Math.Sign(e.ScrollDelta.Y));
         else
@@ -580,6 +605,13 @@ public partial class Studio
     }
     protected override bool OnKeyDown(KeyDownEvent e)
     {
+#if !WEB
+        if (designShelf is { Scrubbing: true } inspector)
+        {
+            if (e.Key == Key.Escape) inspector.FinishScrub(true);
+            return true;
+        }
+#endif
 #if !ANDROID
 #if !WEB
         if (HandleChatKey(e) || !modal && (ChatTyping || ReviewTyping)) return true;
@@ -618,6 +650,11 @@ public partial class Studio
         {
             if (PopupKey(e.Key))
                 return;
+            if (full && e.Key == Key.Escape)
+            {
+                Preview();
+                return;
+            }
             var cmd = MatchKey(Chord(e));
             if (e.Repeat && cmd is not (Cmd.Previous or Cmd.Next))
                 return;
@@ -669,7 +706,6 @@ public partial class Studio
 #if !ANDROID
                 if (!full && Reviewing && review!.Conversation != null) { FinishDiscussion(); return; }
 #endif
-                full = false;
                 CancelDrawing();
                 tool = 0;
                 selected.Clear();

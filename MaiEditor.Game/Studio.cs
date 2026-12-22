@@ -56,6 +56,7 @@ public class Settings
     public bool OsuCursor { get; set; } = true;
     public float CursorSize { get; set; } = .8f;
     public float ChatHeight { get; set; } = .4f;
+    public bool DockChat { get; set; }
     public bool Spin { get; set; } = true;
     public bool Paths { get; set; } = true;
     public bool Sensors { get; set; } = true;
@@ -72,6 +73,7 @@ public class Settings
     public bool Ticks { get; set; } = true;
     public bool Markers { get; set; } = true;
     public bool NoteGuides { get; set; } = true;
+    public bool DesignStats { get; set; }
     public bool ShowJudgeInfo { get; set; } = true;
     public bool ShowComboInfo { get; set; } = true;
     public bool ShowJudgeText { get; set; } = true;
@@ -672,8 +674,8 @@ public partial class Studio
             ChangeTrack(source.AudioFile);
         }
         catch (Exception ex) { ChangeTrack(null); Msg("音乐打开失败  " + ex.Message); }
-        Remember();
         LoadBackground(dir);
+        Remember();
 #if !ANDROID
         CheckImportedReview(dir);
 #endif
@@ -770,7 +772,7 @@ public partial class Studio
             picture = MobileBackground(path);
 #elif LINUX
             using var image = LinuxRaster.Background(path);
-            picture = UploadPixels(image);
+            picture = UploadPixels(image, cover: true);
 #else
             using var image = D.Image.FromFile(path);
             if (image.Width > 16384 || image.Height > 16384)
@@ -780,7 +782,7 @@ public partial class Studio
             using var encoded = new MemoryStream();
             bitmap.Save(encoded, D.Imaging.ImageFormat.Png);
             encoded.Position = 0;
-            picture = Load(encoded);
+            picture = Load(encoded, cover: true);
 #endif
         }
         if (video != null)
@@ -798,7 +800,10 @@ public partial class Studio
         else if (picture != null)
             imagePath = path;
         else
+        {
+            recentCover = null;
             moviePath = imagePath = null;
+        }
     }
 #endif
     void Commit(string newBody, string? source = null)
@@ -919,7 +924,7 @@ public partial class Studio
         SyncDesign();
         alphaDesk?.Layout();
         TickAudio();
-        timelineTime = Time;
+        timelineTime = TimelinePosition();
         UpdateWave();
         if (saveAt > 0 && Clock.CurrentTime >= saveAt)
             Safe(Store);
@@ -949,11 +954,17 @@ public partial class Studio
             if (!full) Panels();
         }
         shiftX = shiftY = 0;
+        if (full) DrawPreviewBar();
+        else NavigationHint();
 #if !ANDROID
         if (!full && InRoom) DrawRoomPointers();
 #endif
         UpdatePopup();
-        if (!full && messageUntil > Clock.CurrentTime)
+        bool showNotice = !full && messageUntil > Clock.CurrentTime;
+#if !ANDROID
+        showNotice &= !ReviewFooterMessage;
+#endif
+        if (showNotice)
         {
             float x = scriptWidth > 0 || page is 1 or 3 && !compact ? centre.X : W / 2f;
             float y = pending.Active ? NoteTracks.Bottom + 31 : H - 76;

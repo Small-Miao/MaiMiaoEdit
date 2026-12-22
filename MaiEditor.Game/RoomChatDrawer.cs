@@ -1,5 +1,5 @@
 // Copyright (c) ppy Pty Ltd <contact@ppy.sh>. Licensed under the MIT Licence.
-// 适配 Osu_Miao 的 ChatOverlay。保留底部锚点、拖动高度、粉色主题和出入动画，频道只取本机房间。
+// 适配 Osu_Miao 的 ChatOverlay。保留拖动高度和出入动画，支持停靠到右侧属性栏，频道只取本机房间。
 #if !ANDROID
 using MaiEditor.Collaboration;
 using osu.Framework.Input.Events;
@@ -16,7 +16,8 @@ public partial class Studio
         const int transition = 500;
         readonly Studio app;
         readonly RoomClient client;
-        readonly QuietAction all, links;
+        readonly QuietAction all, links, dockButton, dockLinks, dockTitle;
+        readonly Container dockHeader, bottomHeader;
         readonly OsuSpriteText caption, status;
         readonly OsuSpriteText[] people = new OsuSpriteText[8];
         readonly Container list;
@@ -29,10 +30,9 @@ public partial class Studio
         {
             this.app = app;
             this.client = client;
-            var theme = new OverlayColourProvider(OverlayColourScheme.Pink);
+            var theme = new OverlayColourProvider(OverlayColourScheme.Aquamarine);
             string accent = PaletteHex(theme.Highlight1), light = PaletteHex(theme.Light1);
-            Depth = -40;
-            Anchor = Origin = Anchor.BottomCentre;
+            Anchor = Origin = Anchor.BottomRight;
             Masking = true;
             CornerRadius = 7;
             Size = new(app.W, app.H * app.cfg.ChatHeight);
@@ -40,16 +40,26 @@ public partial class Studio
             Alpha = 0;
             Add(new osu.Framework.Graphics.Shapes.Box { RelativeSizeAxes = Axes.Both, Colour = theme.Background4 });
             Add(new osu.Framework.Graphics.Shapes.Box { RelativeSizeAxes = Axes.X, Height = header, Colour = theme.Background3 });
-            Add(Glyph(FontAwesome.Solid.Comments, 25, 20, 21, accent));
-            Add(UiText("聊天", 47, 20, 21, bright, true));
-            Add(Glyph(FontAwesome.Solid.Hashtag, sidebar + 22, 20, 15, accent));
-            Add(caption = UiText("", sidebar + 42, 20, 17, light, true, 375));
-            Add(handle = new Container { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Size = new(196, header) });
+            Add(bottomHeader = new Container { RelativeSizeAxes = Axes.X, Height = header });
+            bottomHeader.Add(Glyph(FontAwesome.Solid.Comments, 25, 20, 21, accent));
+            bottomHeader.Add(UiText("聊天", 47, 20, 21, bright, true));
+            bottomHeader.Add(Glyph(FontAwesome.Solid.Hashtag, sidebar + 22, 20, 15, accent));
+            bottomHeader.Add(caption = UiText("", sidebar + 42, 20, 17, light, true, 375));
+            bottomHeader.Add(handle = new Container { Anchor = Anchor.TopCentre, Origin = Anchor.TopCentre, Size = new(196, header) });
             handle.Add(Block(46, 15, 104, 2, light, .6f));
             handle.Add(Block(46, 22, 104, 2, light, .6f));
-            Add(new QuietAction("房间", -168, 2, 106, 36, () => app.Safe(app.RoomPanel), FontAwesome.Solid.Users, light)
+            bottomHeader.Add(new QuietAction("房间", -168, 2, 106, 36, () => app.Safe(app.RoomPanel), FontAwesome.Solid.Users, light)
                 { Anchor = Anchor.TopRight });
-            Add(new QuietAction("", -56, 2, 48, 36, app.CloseChat, FontAwesome.Solid.ChevronDown, bright) { Anchor = Anchor.TopRight });
+            bottomHeader.Add(new QuietAction("", -56, 2, 48, 36, app.CloseChat, FontAwesome.Solid.ChevronDown, bright) { Anchor = Anchor.TopRight });
+            bottomHeader.Add(dockButton = new QuietAction("停靠到右侧", -330, 2, 156, 36, () => app.Safe(() => app.DockChat(true)),
+                FontAwesome.Solid.Columns, accent) { Anchor = Anchor.TopRight });
+            Add(dockHeader = new Container { RelativeSizeAxes = Axes.X, Height = header });
+            dockHeader.Add(new QuietAction("属性", 6, 2, 70, 36, app.CloseChat, null, light, 16, true));
+            dockHeader.Add(dockTitle = new QuietAction("聊天", 80, 2, 100, 36, () => Filter(false), null, accent, 16, true) { Active = true });
+            dockHeader.Add(dockLinks = new QuietAction("链接", 184, 2, 76, 36, () => Filter(true), null, light, 16, true));
+            dockHeader.Add(Block(264, 8, 1, 24, light, .28f));
+            dockHeader.Add(new QuietAction("底部", 270, 2, 84, 36, () => app.Safe(() => app.DockChat(false)),
+                FontAwesome.Solid.ChevronDown, light, 15) { TooltipText = "切换到底部抽屉" });
             Add(list = new Container { Position = new(0, header), Width = sidebar, Masking = true });
             list.Add(new osu.Framework.Graphics.Shapes.Box { RelativeSizeAxes = Axes.Both, Colour = theme.Background5 });
             list.Add(all = new QuietAction("全部消息", 9, 10, 172, 40, () => Filter(false), FontAwesome.Solid.Hashtag, accent) { Active = true });
@@ -63,17 +73,22 @@ public partial class Studio
 
         public void Filter(bool onlyLinks)
         {
-            all.Active = !onlyLinks;
-            links.Active = onlyLinks;
+            all.Active = dockTitle.Active = !onlyLinks;
+            links.Active = dockLinks.Active = onlyLinks;
             Chat.Filter(onlyLinks);
         }
 
         public void Display(bool show)
         {
-            Width = app.W;
-            Height = Math.Max(334, app.H * app.cfg.ChatHeight);
+            bool docked = app.cfg.DockChat && app.CanDockChat;
+            Width = docked ? 360 : app.W;
+            Height = docked ? app.workHeight : Math.Max(334, app.H * app.cfg.ChatHeight);
             list.Height = Height - header;
-            Chat.ResizeToArea((int)(Width - sidebar), (int)list.Height);
+            list.Alpha = bottomHeader.Alpha = docked ? 0 : 1;
+            dockHeader.Alpha = docked ? 1 : 0;
+            dockButton.Alpha = app.CanDockChat ? 1 : 0;
+            Chat.X = docked ? 0 : sidebar;
+            Chat.ResizeToArea((int)(Width - Chat.X), (int)list.Height);
             if (show == showing) return;
             showing = wantFocus = show;
             if (show)
@@ -94,6 +109,11 @@ public partial class Studio
                 GetContainingFocusManager()?.ChangeFocus(Chat.Input);
                 wantFocus = !Chat.Input.HasFocus;
             }
+            if (dockHeader.Alpha > 0)
+            {
+                dockTitle.Title.Text = app.lastUnread > 0 ? $"聊天 ({app.lastUnread})" : "聊天";
+                return;
+            }
             caption.Text = app.title;
             var members = client.Lobby?.Members ?? [];
             status.Text = client.Online ? $"在线成员    {members.Length} / 8" : "正在重连…";
@@ -111,7 +131,7 @@ public partial class Studio
         protected override bool OnMouseDown(MouseDownEvent e)
         {
             var p = ToLocalSpace(e.ScreenSpaceMousePosition);
-            capture = e.Button == osuTK.Input.MouseButton.Left && p.Y <= header && Math.Abs(p.X - Width / 2) <= handle.Width / 2;
+            capture = bottomHeader.Alpha > 0 && e.Button == osuTK.Input.MouseButton.Left && p.Y <= header && Math.Abs(p.X - Width / 2) <= handle.Width / 2;
             return true;
         }
         protected override bool OnDragStart(DragStartEvent e)

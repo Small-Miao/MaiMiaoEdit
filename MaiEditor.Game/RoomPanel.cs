@@ -32,7 +32,7 @@ public partial class Studio
         d.Button("复制编辑邀请", 620, 384, 214, 46, () => Copy(RoomRole.Editor), true);
     }
 
-    const string roomInk = "28242D", roomHeader = "3E3A44", roomSubtle = "C2BBCF", roomPink = "FF91C1";
+    const string roomInk = ink, roomHeader = panel, roomSubtle = muted, roomPink = EditorTheme.Collab;
     const int lobbyWidth = 1222, lobbyHeight = 826;
     ConversationView? meetingChat;
 
@@ -46,7 +46,7 @@ public partial class Studio
         var card = d.Card;
         card.Add(Block(0, 0, lobbyWidth, lobbyHeight, roomInk));
         card.Add(Block(0, 0, lobbyWidth, 99, roomHeader));
-        card.Add(Block(0, 722, lobbyWidth, 104, "211F26"));
+        card.Add(Block(0, 722, lobbyWidth, 104, panel));
         card.Add(Glyph(FontAwesome.Solid.Users, 51, 49, 36, roomPink));
         d.Caption(title, 94, 33, 26, bright, true).MaxWidth = 506;
         var summary = d.Caption("", 95, 68, 16, roomSubtle);
@@ -100,8 +100,8 @@ public partial class Studio
         if (host != null)
             card.Add(new QuietAction("保存谱面", 639, 747, 147, 47, () => d.Run(() => SaveDialog(false)), FontAwesome.Solid.Save));
         card.Add(new QuietAction(host == null ? "离开房间" : "关闭房间", 805, 747, 153, 47,
-            () => d.Run(() => LeaveRoomDialog()), FontAwesome.Solid.SignOutAlt, "FF9C99"));
-        d.Button("返回编辑", 975, 743, 219, 54, d.Close, true, roomPink);
+            () => d.Run(() => LeaveRoomDialog()), FontAwesome.Solid.SignOutAlt, EditorTheme.Danger));
+        d.Button("返回编辑", 975, 743, 219, 54, d.Close, true, cyan);
         d.RefreshPanel = () =>
         {
             if (roomClient != client || client.Lobby == null) { d.Close(); return; }
@@ -150,7 +150,7 @@ public partial class Studio
             CornerRadius = 6;
             Masking = true;
             string tint = app.MemberColour(person.Id);
-            Add(Block(0, 0, 548, 56, "33413C"));
+            Add(Block(0, 0, 548, 56, EditorTheme.Button));
             Add(light = Block(0, 0, 548, 56, bright, .22f));
             light.Colour = ColourInfo.GradientHorizontal(Col(tint), Color4.Transparent);
             Add(new osu.Framework.Graphics.Shapes.Circle { Position = new(11, 8), Size = new(40), Colour = Col(tint) });
@@ -212,7 +212,7 @@ public partial class Studio
             d.Button("设为" + RoleLabel(next), 31, 219, 171, 43, () => { host.Moderate(id, next); d.Close(); });
             d.Card.Add(new QuietAction("移除成员", 214, 219, 168, 43, () => Confirm("移除成员？",
                 person.Name + " 的连接和重连凭据将立即失效。", "移除", () => host.Moderate(id, null), d.Close),
-                FontAwesome.Solid.UserTimes, "FF9C99"));
+                FontAwesome.Solid.UserTimes, EditorTheme.Danger));
         }
         d.Button("返回", 490, 264, 140, 43, d.Close);
     }

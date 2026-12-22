@@ -46,7 +46,7 @@ public partial class Studio
     {
         if (doc.Path == null)
             return;
-        history.Visit(doc.Path, title, doc.Get("artist"), audioFile);
+        history.Visit(doc.Path, title, doc.Get("artist"), audioFile, doc.LevelMask, recentCover);
         WriteHistory();
     }
     void WriteHistory()
@@ -66,6 +66,7 @@ public partial class Studio
         if (welcome != null)
             return;
         scriptFlush?.Invoke();
+        ClosePopup();
         if (Playing)
             Toggle();
         StopSounds();
@@ -88,6 +89,7 @@ public partial class Studio
     void StartDocument(Document next, string? audio = null, int targetPage = 0)
     {
         RequireOffline();
+        EndProjectField();
         ClearReview();
         CloseExtensions();
         doc = next;
@@ -136,9 +138,10 @@ public partial class Studio
             }
         }
     }
-    void OpenExample() => Discard(() =>
+    void OpenExample() => OpenExample(false);
+    void OpenExample(bool alpha) => Discard(() =>
     {
-        StartDocument(new Document(Document.Demo), DemoTrack.Create(data), 1);
+        StartDocument(new Document(alpha ? Document.AlphaDemo : Document.Demo), DemoTrack.Create(data), alpha ? 3 : 1);
         Seek(1120);
     });
     void OpenRecent(RecentProject item)

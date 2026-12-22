@@ -194,7 +194,9 @@ public partial class Studio
 
         public void SelectEffect(bool reveal)
         {
-            if (token != app.designSelection.FirstOrDefault() && !changingMode) modeValues.Clear();
+            var next = app.designSelection.FirstOrDefault();
+            if (token?.Position != next?.Position || token?.Stream != next?.Stream || token?.Name != next?.Name) ResetFields();
+            if (token != next && !changingMode) modeValues.Clear();
             original = app.chart;
             source = app.body;
             first = (double)app.doc.FirstMilliseconds(app.doc.Level);
@@ -246,8 +248,8 @@ public partial class Studio
         void MultipleEffects()
         {
             right.Clear();
-            right.Add(Block(0, 0, 360, app.workHeight, panel));
-            right.Add(Block(0, 0, 360, 61, "2C3935"));
+            right.Add(Block(0, 0, 360, app.workHeight, SidebarColour));
+            right.Add(Block(0, 0, 360, 60, EditorTheme.Heading));
             var selectedEvents = app.designSelection;
             Text(right, "已选事件    " + selectedEvents.Count, 18, 30, 22, cyan, true);
             ActionButton(right, "取消选择", 237, 12, 108, 38, app.ClearEffects, muted);
@@ -264,7 +266,7 @@ public partial class Studio
             if (selectedEvents.Count > row) Text(right, "+ " + (selectedEvents.Count - row), 18, 565, 16, muted);
             ActionButton(right, "复制", 16, 593, 105, 40, () => app.DesignCommand(Cmd.Copy), cyan, true);
             ActionButton(right, "移至当前拍", 128, 593, 111, 40, () => app.DesignCommand(Cmd.MoveHere), cyan, true);
-            ActionButton(right, "删除", 246, 593, 96, 40, app.DeleteEffects, warning, true);
+            ActionButton(right, "删除", 260, 593, 82, 40, app.DeleteEffects, warning).Framed(EditorTheme.Delete);
             Solid(right, "取消选择   Esc", 16, 667, 326, 43, app.ClearEffects);
         }
 

@@ -40,7 +40,7 @@ public partial class Studio
     // 与 osu! ChangelogOverlay 一样，列表和单版本详情共用页头与分级返回。
     sealed partial class ChangelogView : Container
     {
-        static readonly OverlayColourProvider theme = new(OverlayColourScheme.Purple);
+        static readonly OverlayColourProvider theme = new(OverlayColourScheme.Aquamarine);
         readonly EditorDialog popup;
         readonly IReadOnlyList<ReleaseNotes> builds;
         readonly Container navigation = new() { Y = 104, Size = new(1152, 62) };

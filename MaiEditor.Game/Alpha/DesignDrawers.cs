@@ -91,8 +91,8 @@ public partial class Studio
             firstEvent = first;
             nearbyRows.Clear();
             right.Clear();
-            right.Add(Block(0, 0, 360, app.workHeight, panel));
-            right.Add(Block(0, 0, 360, 61, "2C3935"));
+            right.Add(Block(0, 0, 360, app.workHeight, SidebarColour));
+            right.Add(Block(0, 0, 360, 60, EditorTheme.Heading));
             Text(right, "事件轨道", 18, 30, 22, bright, true);
             Text(right, effects.Length == 0 ? "新建效果" : "附近事件", 18, 91, 17, muted, true);
             if (effects.Length == 0)

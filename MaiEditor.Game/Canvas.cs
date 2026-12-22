@@ -35,7 +35,6 @@ public partial class Studio : osu.Framework.Game
     int workHeight => H - NoteTracks.Bottom - 50;
     float extraY => H - layoutHeight + 2 * timelineExtra;
     float shiftX, shiftY;
-    const string ink = "171C1A", panel = "222A27", muted = "94C2B3", bright = "FFFFFF", pink = "66FFCC", cyan = "66FFCC", gold = "FFD966", line = "394640", violet = "48C69D";
     readonly Container stage = new() { Size = new(1440, 900), Anchor = Anchor.Centre, Origin = Anchor.Centre, Masking = true };
     // 副预览有独立的精灵、命中列表和同押线。共享谱面绘制逻辑，不操作编辑器的播放头或选区。
     sealed partial class NoteLayer : Container
@@ -58,7 +57,6 @@ public partial class Studio : osu.Framework.Game
     static Color4 Col(string c)
     {
         if (c == bright) return Color4.White;
-        if (c == ink) return new Color4((byte)0x17, (byte)0x1c, (byte)0x1a, (byte)255);
         var v = int.Parse(c, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture);
         return new Color4((byte)(v >> 16), (byte)(v >> 8), (byte)v, (byte)255);
     }
@@ -75,9 +73,10 @@ public partial class Studio : osu.Framework.Game
 
     readonly HashSet<Texture> ringGuides = [];
 
-    Texture Load(Stream stream, bool atlas = false, bool guide = false)
+    Texture Load(Stream stream, bool atlas = false, bool guide = false, bool cover = false)
     {
         var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(stream);
+        if (cover) CaptureCover(image);
         bool ring = guide && SpriteBatch.IsRing(image);
         Texture? shared = null;
         if (ring && renderer.MaxTextureSize >= 2304)

@@ -22,6 +22,20 @@ const tau = Math.PI * 2;
 export const scene = { w: 1440, h: 980, zoom: 1, x: 0, y: 0, media: null, wave: null, duration: 1, redraw: true };
 export const imageSize = name => catalog[name] ?? 0;
 
+// 与桌面端相同，只保留已解码背景的中心方形缩略图。打开起始页不重新请求媒体文件。
+let recentImages = [];
+export function recentCover(img) {
+    if (!img?.naturalWidth) return;
+    const size = Math.min(img.naturalWidth, img.naturalHeight);
+    const g = surface(72,72).getContext('2d');
+    g.drawImage(img, (img.naturalWidth-size)/2, (img.naturalHeight-size)/2, size, size, 0,0,72,72);
+    return g.getImageData(0,0,72,72).data;
+}
+export function setRecentCovers(records) {
+    recentImages = records.map(r => r.thumbnail instanceof Uint8ClampedArray && r.thumbnail.length === 72*72*4 ? r.thumbnail : null);
+    return recentImages.map(Boolean);
+}
+
 let localImages = [];
 export function setAlphaImages(next) {
     localImages = next;
@@ -32,6 +46,13 @@ export function setAlphaImages(next) {
     for (const key of images.keys()) if (key.startsWith('review-edge/alpha:')) images.delete(key);
 }
 function load(name) {
+    if (name.startsWith('recent:')) {
+        const index = Number(name.slice(7)), item = recentImages[index];
+        if (!(item instanceof Uint8ClampedArray)) return item;
+        const canvas = surface(72,72);
+        canvas.getContext('2d').putImageData(new ImageData(item,72,72),0,0);
+        return recentImages[index] = canvas;
+    }
     if (name.startsWith('alpha:')) return localImages[Number(name.slice(6))];
     if (name.startsWith('review-edge/') && !images.has(name)) {
         const mask = load(name.slice(12));

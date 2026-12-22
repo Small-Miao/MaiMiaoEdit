@@ -71,7 +71,14 @@ public partial class Studio
                     catch (Exception error)
                     {
                         var status = app.dialogs.TryPeek(out var dialog) ? dialog.Status.Text.ToString() : "";
-                        File.AppendAllText(Log, $"FAIL {step.Label}    {app.message}    {status}    {error}");
+                        Environment.ExitCode = 1;
+                        File.AppendAllText(Log, $"FAIL {step.Label}    page={app.page} level={app.doc.Level} modal={app.modal} review={app.review != null}    {app.message}    {status}    {error}");
+                        try
+                        {
+                            using var shot = await app.Host.TakeScreenshotAsync();
+                            await shot.SaveAsPngAsync(Path.Combine(root, "failed.png"));
+                        }
+                        catch (Exception captureError) { File.AppendAllText(Log, captureError.Message); }
                         app.Scheduler.Add(Finish);
                     }
                 }

@@ -18,7 +18,7 @@ public partial class Studio
             }, _ =>
             {
                 if (client == roomClient) Msg("已提交分享，请在房间聊天查看回执");
-            }));
+            }), EditorTheme.Collab);
     }
 
     void RequestReview(ReviewLink link)

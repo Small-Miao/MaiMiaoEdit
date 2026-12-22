@@ -17,7 +17,7 @@ public partial class Studio
     SettingsOverlay? settings;
     SettingsDrawer? settingsDrawer => settings?.Drawer;
     const int drawerWidth = 622;
-    static readonly OverlayColourProvider preferencesPalette = new(OverlayColourScheme.Purple);
+    static readonly OverlayColourProvider preferencesPalette = new(OverlayColourScheme.Aquamarine);
 
     void OpenSettings()
     {
@@ -412,6 +412,7 @@ public partial class Studio
             Command("编辑快捷键", FontAwesome.Solid.Keyboard, app.ShortcutDialog, () => app.Shortcut(Cmd.Keys));
 
             SectionHeader("预览判定", FontAwesome.Solid.Play);
+            Check("演出页显示两侧统计", () => c.DesignStats, () => c.DesignStats = !c.DesignStats);
             Check("判定信息", () => c.ShowJudgeInfo, () => c.ShowJudgeInfo = !c.ShowJudgeInfo);
             Check("连击信息", () => c.ShowComboInfo, () => c.ShowComboInfo = !c.ShowComboInfo);
             Check("判定文字", () => c.ShowJudgeText, () => c.ShowJudgeText = !c.ShowJudgeText);

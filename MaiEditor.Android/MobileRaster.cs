@@ -130,6 +130,7 @@ public partial class Studio
         var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(file);
         if (Math.Max(image.Width, image.Height) > 2048)
             image.Mutate(c => c.Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new(2048, 2048) }));
+        CaptureCover(image);
         var texture = renderer.CreateTexture(image.Width, image.Height);
         texture.SetData(new TextureUpload(image));
         return texture;

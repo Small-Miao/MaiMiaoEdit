@@ -16,7 +16,7 @@ public partial class Studio
 {
     sealed partial class ConversationView : Container
     {
-        static readonly OverlayColourProvider chatColours = new(OverlayColourScheme.Pink);
+        static readonly OverlayColourProvider chatColours = new(OverlayColourScheme.Aquamarine);
         static readonly string accent = PaletteHex(chatColours.Highlight1);
         static readonly string light = PaletteHex(chatColours.Light1);
         readonly Studio app;
@@ -29,6 +29,7 @@ public partial class Studio
         readonly Container bottom;
         readonly QuietAction send;
         bool reflow;
+        int renderedLevel;
         readonly OsuScrollContainer scroll = new() { RelativeSizeAxes = Axes.Both };
         readonly Container messages = new() { RelativeSizeAxes = Axes.X };
         Dictionary<long, MessageRow> entries = [];
@@ -101,7 +102,7 @@ public partial class Studio
             bottom.Add(share = new QuietAction("分享物件", 9, 4, w - 18, 37, () => Run(() => Send(true)), FontAwesome.Solid.Link, accent, 15));
             bottom.Add(Input = new DialogField
             {
-                Position = new(12, drawer ? 10 : 50), Size = new(w - 84, 45), PlaceholderText = "发送到房间…",
+                Position = new(12, drawer ? 10 : 50), Size = new(w - 84, 45), PlaceholderText = "输入消息，Enter 发送",
                 CommitOnFocusLost = false, ReleaseFocusOnCommit = false, SelectAllOnFocus = false,
                 LengthLimit = 320, Text = app.chatDraft, Cancel = () => { if (drawer) app.CloseChat(); else GetContainingFocusManager()?.ChangeFocus(null); }
             });
@@ -132,7 +133,7 @@ public partial class Studio
         }
         public void ResizeToArea(int w, int h)
         {
-            if (h != Height && AtBottom) endRequested = true;
+            if ((h != Height || w != width) && AtBottom) endRequested = true;
             Height = h;
             if (width == w) return;
             Width = bottom.Width = width = w;
@@ -177,6 +178,7 @@ public partial class Studio
             public readonly QuietAction? Link;
             public readonly OsuSpriteText TimeLabel, Author;
             readonly string minute, exact;
+            readonly bool narrow;
             readonly float baseline;
             readonly Fill shade;
             bool leading;
@@ -192,7 +194,8 @@ public partial class Studio
                 Line = line;
                 Heading = heading;
                 Width = view.width - 14;
-                int x = view.drawer ? 226 : 191;
+                narrow = view.width < 500;
+                int x = narrow ? 17 : view.drawer ? 226 : 191;
                 int remaining = view.width - x - 30;
                 var sent = Local(line);
                 minute = sent.ToString("HH:mm", CultureInfo.InvariantCulture);
@@ -201,26 +204,29 @@ public partial class Studio
                 int day = heading == Start.Day ? 28 : 0;
                 if (day > 0)
                 {
-                    Add(Block(14, 14, x - 150, 1, light, .28f));
-                    var date = UiText(sent.ToString("yyyy 年 M 月 d 日", CultureInfo.InvariantCulture), x - 14, 14, 14, light, true);
+                    int dateEnd = narrow ? (int)Width / 2 + 73 : x;
+                    Add(Block(14, 14, dateEnd - 150, 1, light, .28f));
+                    var date = UiText(sent.ToString("yyyy 年 M 月 d 日", CultureInfo.InvariantCulture), dateEnd - 14, 14, 14, light, true);
                     date.Origin = Anchor.CentreRight;
                     Add(date);
-                    Add(Block(x, 14, remaining, 1, light, .28f));
+                    Add(Block(dateEnd, 14, Width - dateEnd - 15, 1, light, .28f));
                 }
                 Add(shade = Block(6, day, Width - 12, 1, light, 0));
-                int top = day + (heading == Start.Continuation ? 1 : 5);
+                int top = day + (!narrow && heading == Start.Continuation ? 1 : 5);
                 var parts = WrapText(line.Text, (int)(remaining / 9.4));
-                baseline = top + (parts.Length == 0 ? 18 : 12);
-                TimeLabel = UiText(minute, 74, baseline, 15, PaletteHex(chatColours.Foreground1));
+                baseline = top + (!narrow && parts.Length == 0 ? 18 : 12);
+                TimeLabel = UiText(minute, narrow ? Width - 15 : 74, baseline, 15, PaletteHex(chatColours.Foreground1));
                 var name = line.Name + (line.Member == view.client.Id ? "  ·  我" : "");
-                Author = UiText(name, x - 14, baseline, 17, view.app.MemberColour(line.Member), true, x - 97);
-                TimeLabel.Origin = Author.Origin = Anchor.CentreRight;
+                Author = UiText(name, narrow ? x : x - 14, baseline, 17, view.app.MemberColour(line.Member), true, narrow ? Width - 125 : x - 97);
+                TimeLabel.Origin = Anchor.CentreRight;
+                if (narrow) top += 24;
+                else Author.Origin = Anchor.CentreRight;
                 Add(TimeLabel);
                 Add(Author);
 
                 foreach (var part in parts)
                 {
-                    var text = UiText(part, x, top + 12, 18, bright);
+                    var text = UiText(part, x, top + 12, 18, bright, max: remaining + 5);
                     text.Font = OsuFont.Inter.With(size: 18);
                     Add(text);
                     top += 24;
@@ -228,9 +234,12 @@ public partial class Studio
                 if (line.Link != null || line.Review != null)
                 {
                     bool audit = line.Review != null;
-                    string caption = audit ? ReviewCaption(line.Review!) : LinkCaption(line.Link!);
+                    bool cross = !audit && line.Link!.Level != view.app.doc.Level;
+                    string caption = audit ? ReviewCaption(line.Review!) : LinkCaption(line.Link!, cross);
                     Link = new QuietAction(caption, x - 3, top + 1, Math.Min(remaining + 6, 422), 34, () => view.OpenLink(line),
-                        audit ? FontAwesome.Solid.CodeBranch : FontAwesome.Solid.Link, audit ? accent : "88D9FF", 17) { Active = true };
+                        audit ? FontAwesome.Solid.CodeBranch : cross ? FontAwesome.Solid.Circle : FontAwesome.Solid.Link,
+                        audit ? accent : "88D9FF", narrow ? 15 : 17) { Active = true };
+                    if (cross) Link.Symbol!.Colour = Col(colours[line.Link!.Level]);
                     Add(Link);
                     top += 37;
                 }
@@ -242,13 +251,14 @@ public partial class Studio
             // 翻到一组消息中间时，读者仍能在首个可见行左侧看到署名。
             public void SetLeading(bool visible, float offset)
             {
+                if (narrow) return;
                 leading = visible;
                 TimeLabel.Y = Author.Y = Math.Clamp(offset + 12, baseline, Height - 10);
                 Author.Alpha = visible || Heading != Start.Continuation ? 1 : 0;
                 TimeLabel.Alpha = IsHovered || ShowTime ? 1 : 0;
             }
 
-            bool ShowTime => leading || Heading is Start.Minute or Start.Day;
+            bool ShowTime => narrow || leading || Heading is Start.Minute or Start.Day;
 
             protected override bool OnHover(HoverEvent e)
             {
@@ -268,7 +278,8 @@ public partial class Studio
         void OpenLink(ChatLine line) => Run(() =>
         {
             parent?.Close();
-            app.CloseChat();
+            if (!app.ChatDocked || line.Review != null) app.CloseChat();
+            else if (Input.HasFocus) GetContainingFocusManager()?.ChangeFocus(null);
             if (line.Review != null) app.RequestReview(line.Review);
             else if (line.Link != null) app.OpenNoteLink(line.Link);
         });
@@ -297,7 +308,8 @@ public partial class Studio
                 entries.TryGetValue(line.Serial, out var row);
                 if (previous == null) shaded = row?.Shaded ?? false;
                 else if (start != Start.Continuation) shaded = !shaded;
-                if (reflow || row == null || row.Line != line || row.Heading != start)
+                if (reflow || row == null || row.Line != line || row.Heading != start ||
+                    (line.Link != null && renderedLevel != app.doc.Level))
                 {
                     row = new MessageRow(this, line, start);
                     messages.Add(row);
@@ -317,6 +329,7 @@ public partial class Studio
                 if (Math.Abs(target - scroll.Current) > .5) restoreScroll = target;
             }
             contentHeight = y + 5;
+            renderedLevel = app.doc.Level;
             rendered = list;
             serial = last?.Serial ?? 0;
             reflow = false;
@@ -356,12 +369,13 @@ public partial class Studio
             hint.Alpha = canShare || drawer ? 0 : 1;
             if (drawer)
             {
-                share.X = width - 314;
-                Input.Width = width - (canShare ? 333 : 84);
+                share.Width = width < 500 ? 87 : 238;
+                share.X = width - share.Width - 76;
+                Input.Width = width - (canShare ? share.Width + 95 : 84);
             }
             hint.Text = client.Online ? "本房间保留最近 100 条消息" : "连接中断，草稿已保留";
-            if (canShare) share.Title.Text = $"附带 {note!.Kind} 发送    ·    {Stamp(note.Time)}";
-            if (reflow || rendered != list) ArrangeMessages(list);
+            if (canShare) share.Title.Text = width < 500 ? "分享" : $"附带 {note!.Kind} 发送    ·    {Stamp(note.Time)}";
+            if (reflow || rendered != list || renderedLevel != app.doc.Level) ArrangeMessages(list);
             empty.Alpha = entries.Count == 0 ? 1 : 0;
         }
 

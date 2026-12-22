@@ -18,6 +18,17 @@ public partial class Studio
     sealed partial class DialogField : OsuTextBox
     {
         public Action Cancel = null!;
+        public Action? Blurred, Focused;
+        protected override void OnFocus(FocusEvent e)
+        {
+            base.OnFocus(e);
+            Focused?.Invoke();
+        }
+        protected override void OnFocusLost(FocusLostEvent e)
+        {
+            base.OnFocusLost(e);
+            Blurred?.Invoke();
+        }
         public Func<KeyDownEvent, bool>? HandleShortcut;
         protected override bool OnKeyDown(KeyDownEvent e)
         {
@@ -33,7 +44,6 @@ public partial class Studio
     {
         readonly Studio owner;
         readonly OverlayColourProvider? theme;
-        readonly bool room;
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
         {
             var inherited = base.CreateChildDependencies(parent);
@@ -84,9 +94,7 @@ public partial class Studio
         public EditorDialog(Studio studio, string? heading, int width, int height, IconUsage? symbol = null)
         {
             owner = studio;
-            room = symbol != null;
-            theme = room ? new OverlayColourProvider(OverlayColourScheme.Purple) :
-                studio.settings != null ? preferencesPalette : null;
+            theme = symbol != null || studio.settings != null ? preferencesPalette : null;
             RelativeSizeAxes = Axes.Both;
             Depth = -100 - studio.dialogs.Count;
             Card = new Container { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new(width, height), Masking = true, CornerRadius = 18 };
@@ -96,9 +104,9 @@ public partial class Studio
             ];
             if (heading != null)
             {
-                Card.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = room ? Col("28242D") : theme?.Background4 ?? Col(panel) });
-                Card.Add(new Fill { RelativeSizeAxes = Axes.X, Height = 72, Colour = room ? Col("3E3A44") : theme?.Background3 ?? Col("2D3935") });
-                string accent = room ? "FF8EBE" : PaletteHex(theme?.Highlight1 ?? studio.palette.Highlight1);
+                Card.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(panel) });
+                Card.Add(new Fill { RelativeSizeAxes = Axes.X, Height = 72, Colour = Col(ink) });
+                string accent = cyan;
                 if (symbol != null) Card.Add(Glyph(symbol.Value, 42, 36, 23, accent));
                 Caption(heading, symbol == null ? 30 : 70, 36, 25, bright, true);
                 Card.Add(Block(30, 69, 62, 3, accent));
@@ -111,16 +119,15 @@ public partial class Studio
         public OsuSpriteText Caption(string name, float x, float y, int size = 17, string colour = muted, bool bold = false)
         {
             if (theme != null && colour == muted) colour = PaletteHex(theme.Light1);
-            if (room && colour == cyan) colour = "FFAFD2";
             var t = new OsuSpriteText { Text = name, Position = new(x, y), Origin = Anchor.CentreLeft, Colour = Col(colour), Font = OsuFont.GetFont(size: size, weight: bold ? FontWeight.Bold : FontWeight.Medium) };
             Card.Add(t);
             return t;
         }
         public StudioButton Button(string title, float x, float y, int w, int h, Action click, bool primary = false, string accent = cyan)
         {
-            var key = primary && accent == cyan && room ? Col("FF91C1") : Col(accent);
+            var key = Col(accent);
             var button = new StudioButton { Position = new(x, y), Size = new(w, h),
-                BackgroundColour = primary ? key : theme?.Background2 ?? Col("394942"), Action = () => Run(click) };
+                BackgroundColour = primary ? key : theme?.Background2 ?? Col(EditorTheme.Button), Action = () => Run(click) };
             button.Set(title, 16, w, primary);
             Card.Add(button);
             return button;
@@ -292,20 +299,20 @@ public partial class Studio
         return rows.ToArray();
     }
 
-    void Confirm(string title, string description, string label, Action then, Action? completed = null)
+    void Confirm(string title, string description, string label, Action then, Action? completed = null, string accent = EditorTheme.Danger)
     {
         var lines = WrapText(description, 67);
         int height = 264 + Math.Max(0, lines.Length - 1) * 28;
         var d = Popup(null, 740, height);
-        d.Card.Add(Block(0, 0, 740, height, "221A21"));
-        d.Card.Add(new osu.Framework.Graphics.Shapes.Circle { Position = new(31, 26), Size = new(60), Colour = Col("4E3645") });
+        d.Card.Add(Block(0, 0, 740, height, panel));
+        d.Card.Add(new osu.Framework.Graphics.Shapes.Circle { Position = new(31, 26), Size = new(60), Colour = Col(EditorTheme.Button) });
         d.Card.Add(Glyph(FontAwesome.Solid.Exclamation, 61, 56, 29, gold));
         d.Caption(title, 115, 57, 25, bright, true).MaxWidth = 585;
         for (int i = 0; i < lines.Length; i++)
             d.Caption(lines[i], 40, 128 + i * 28, 18, bright).MaxWidth = 655;
-        d.Card.Add(Block(0, height - 88, 740, 88, "30252E"));
+        d.Card.Add(Block(0, height - 88, 740, 88, ink));
         d.Card.ChangeChildDepth(d.Status, -1);
-        d.Actions(label, () => { then(); d.Close(); completed?.Invoke(); }, gold);
+        d.Actions(label, () => { then(); d.Close(); completed?.Invoke(); }, accent);
     }
     void Discard(Action action)
     {
@@ -335,12 +342,14 @@ public partial class Studio
             return;
         }
         string recovered = File.ReadAllText(recovery);
-        Discard(() =>
+        string warning = UnsavedWork ? "打开恢复副本将放弃当前未保存的编辑和审阅内容。"
+            : "恢复副本会作为未保存的谱面打开，原文件不会被覆盖。";
+        Confirm("打开恢复副本？", warning, "打开副本", () =>
         {
             var next = new Document();
             next.Change(recovered);
             StartDocument(next, null, 1);
-        });
+        }, accent: UnsavedWork ? EditorTheme.Danger : cyan);
     }
     bool exitConfirmed, exitPrompt;
     protected override bool OnExiting()

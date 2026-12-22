@@ -6,10 +6,13 @@ public partial class Studio
 {
     static readonly string[] levels = ["", "EASY", "BASIC", "ADVANCED", "EXPERT", "MASTER", "Re:MASTER", "UTAGE"];
     static readonly string[] pages = ["Setup", "Compose", "Timing", "Design", "Verify"];
-    static readonly string[] colours = ["", cyan, "77DA99", gold, "FF7378", "BC90FF", "E8ACFF", pink];
     static readonly double[] tempos = [.25, .5, .75, 1];
     static readonly int[] snaps = BeatDivisorPresetCollection.COMMON.Presets.Concat(BeatDivisorPresetCollection.TRIPLETS.Presets).Distinct().Order().ToArray();
-    static string Stamp(double t) => TimeSpan.FromMilliseconds(Math.Clamp(t, 0, 3.6e8)).ToString(@"mm\:ss\.fff");
+    static string Stamp(double t)
+    {
+        long ms = (long)Math.Clamp(t, 0, 3.6e8);
+        return $"{ms / 60000:00}:{ms / 1000 % 60:00}.{ms % 1000:000}";
+    }
     readonly List<(double Start, double End)> breaks = [];
     double timelineTime;
     float Tx(double t) => playheadX + (float)((t - timelineTime) / zoom * trackWidth);

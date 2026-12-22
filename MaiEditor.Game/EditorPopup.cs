@@ -7,13 +7,14 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    sealed record Option(string Title, Action? Run, string Hint = "", Action? Preview = null, bool Danger = false);
+    sealed record Option(string Title, Action? Run, string Hint = "", Action? Preview = null, bool Danger = false, string? Tint = null);
 
     // 菜单单独置于原生控件上方。点到菜单外只关闭本层，避免穿透到时间轴或工具按钮。
     sealed partial class PopupInput(Studio owner) : Container
     {
         public override bool ReceivePositionalInputAt(Vector2 screenSpacePos) =>
             owner.popup != null && !owner.modal && (!owner.chooser || owner.InPopup(owner.stage.ToLocalSpace(screenSpacePos)));
+        protected override bool OnKeyDown(KeyDownEvent e) => owner.popup != null && !owner.chooser && !owner.modal && owner.PopupKey(e.Key);
         protected override bool OnMouseDown(MouseDownEvent e)
         {
             owner.UpdateMouse(e);
@@ -66,6 +67,7 @@ public partial class Studio
         ClosePopup();
         if (Playing)
             Toggle();
+        if (!hover) GetContainingFocusManager()?.ChangeFocus(null);
         chooser = hover;
         menuExtend = false;
         popupPage = page;
@@ -91,7 +93,7 @@ public partial class Studio
             Masking = true, CornerRadius = 10, BorderThickness = 1.5f, BorderColour = Col("507467")
         };
         popupLayer.Add(popup);
-        popup.Add(new Box { RelativeSizeAxes = Axes.Both, Colour = Col("1B2522") });
+        popup.Add(new Box { RelativeSizeAxes = Axes.Both, Colour = Col(panel) });
         OsuSpriteText Text(string text, float x, float cy, string color, float size, bool right = false, bool bold = false, float max = popupWidth - 28)
         {
             var label = new OsuSpriteText
@@ -129,7 +131,7 @@ public partial class Studio
             var (_, title, hint) = popupRows[i];
             float hintWidth = item.Hint.Length == 0 ? 0 : Math.Clamp(item.Hint.Sum(c => c > 127 ? 14 : 9), 26, 132);
             title.Text = item.Title;
-            title.Colour = Col(item.Run == null ? "72847E" : item.Danger ? "FF949E" : bright);
+            title.Colour = Col(item.Run == null ? "72847E" : item.Danger ? EditorTheme.Danger : item.Tint ?? bright);
             title.MaxWidth = popupWidth - 38 - hintWidth;
             hint.Text = item.Hint;
             hint.MaxWidth = Math.Max(1, hintWidth);
@@ -236,11 +238,8 @@ public partial class Studio
     }
     void UpdatePopup()
     {
-        if (modal || full || settings != null || popup != null && popupPage != page || (page is not (1 or 3) && !(page == 2 && popup is StreamBrowser)
-#if !ANDROID
-            && !Reviewing
-#endif
-            ))
+        // 顶栏难度菜单在任意工作区可用，只有跨页时才丢弃旧页菜单。
+        if (modal || full || settings != null || popup != null && popupPage != page)
         {
             ClosePopup();
             ResetPicks();

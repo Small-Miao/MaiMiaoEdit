@@ -66,6 +66,7 @@ public partial class Studio : IPreviewClock
     double? deferredSeek;
     public void Seek(double t)
     {
+        outsideTrack = null;
         alphaStopAt = -1;
 #if !ANDROID
         snippetEnd = -1;

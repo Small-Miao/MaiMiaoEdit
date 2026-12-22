@@ -113,6 +113,7 @@ public partial class Studio
 
     void StartDocument(string text, int level, double position, int target, bool dirty, string? baseline = null)
     {
+        EndProjectField();
         if (text.Length > 8 * 1024 * 1024) throw new FormatException("谱面文本超过 8 MiB");
         var next = dirty ? Document.Recover(text, baseline ?? Document.Empty) : new Document(text);
         if (level is >= 1 and <= 7) next.Level = level;
@@ -187,8 +188,19 @@ public partial class Studio
             throw new FormatException("请先在 Simai 文本中修复错误");
         var result = new BrowserSnapshot(a.project, a.title, a.doc.Get("artist"), export ? a.doc.ExportText() : a.doc.Text,
             a.doc.Level, a.Time, a.UnsavedWork, a.CurrentReview(), a.Reviewing, a.ReviewDirty, a.doc.Dirty,
-            !export && a.doc.Dirty ? a.doc.SavedText : null, a.welcome != null, a.hasProject, a.page, a.full, a.tool, a.message);
+            !export && a.doc.Dirty ? a.doc.SavedText : null, a.welcome != null, a.hasProject, a.page, a.full, a.tool, a.message, a.doc.LevelMask);
         return JsonSerializer.Serialize(result, WebJson.Default.BrowserSnapshot);
+    }
+
+    [JSExport]
+    public static bool CanSave() => Instance.ReadyToSave();
+
+    internal static bool OfferRepair(int projectId, string source, ChartSyntaxException fault)
+    {
+        var app = Instance;
+        if (projectId != app.project || source != app.doc.Text || app.welcome != null || app.modal) return false;
+        app.ShowSyntaxProblem(fault);
+        return true;
     }
 
     [JSExport]
@@ -249,13 +261,13 @@ public partial class Studio
             Cmd.Save => "保存本机副本",
             Cmd.SaveAs or Cmd.ExportPackage => "导出 .maiz 谱面包",
             _ => c.Name
-        } : c.Name, c.Default)).ToArray(), WebJson.Default.ShortcutItemArray));
+        } : c.Name, c.Default, shortcutGroups[c.Group])).ToArray(), WebJson.Default.ShortcutItemArray));
     void OpenSettings() => Signal("settings", GetPreferences());
     void OpenExample() => OpenExample(false);
     void OpenExample(bool alpha) => Discard(() =>
     {
         if (hasProject && UnsavedWork) Signal("switch", Snapshot(false));
-        StartDocument(alpha ? ReadResource("AlphaDemo.txt") : Document.Demo, 5, 1120, alpha ? 3 : 1, false);
+        StartDocument(alpha ? Document.AlphaDemo : Document.Demo, 5, 1120, alpha ? 3 : 1, false);
         audioFile = "Starlight.wav";
         Signal("example", "");
     });
@@ -270,10 +282,9 @@ public partial class Studio
     void UseChart(Chart view)
     {
         shapes.Clear();
-        chart = view;
+        RefreshPreview(view);
         chartEnd = view.End;
         if (view.Notes.Any(n => n.Noise)) Signal("noise-init", "");
-        previewStats = new AutoPreview(view.Notes);
         PrepareStream();
     }
     void Schedule(Action action, int delay) => timers.Add((Clock.CurrentTime + delay, action));
@@ -298,7 +309,7 @@ public partial class Studio
             app.SyncScene();
             app.Box(0, 0, app.W, app.H, "000000");
             app.DrawDiscScene();
-            app.DrawPreviewStats();
+            app.DrawPreviewStats(sharing: true);
             app.Finish();
         }
         finally
@@ -326,6 +337,7 @@ public partial class Studio
         app.track.IsRunning = running;
         app.Frame();
     }
+    bool previewIdle;
     void Frame()
     {
         for (int i = timers.Count - 1; i >= 0; i--)
@@ -352,7 +364,7 @@ public partial class Studio
             if (Reviewing) { RefreshReview(); SyncReviewSelection(review!); }
             UpdateReviewSounds();
             TickAudio();
-            timelineTime = Time;
+            timelineTime = TimelinePosition();
             SyncScene();
             if (!full)
             {
@@ -375,10 +387,18 @@ public partial class Studio
             }
             shiftX = shiftY = 0;
             SyncReviewTools();
+            if (full) DrawPreviewBar();
+            else NavigationHint();
+        }
+        bool idle = full && PreviewOpacity == 0 && welcome == null;
+        if (idle != previewIdle)
+        {
+            previewIdle = idle;
+            Signal("preview-idle", idle ? "1" : "0");
         }
         SyncSimaiPage();
         DrawOverlays();
-        if (messageUntil > Clock.CurrentTime)
+        if (!full && messageUntil > Clock.CurrentTime && !ReviewFooterMessage)
         {
             float x = scriptWidth > 0 ? centre.X : W / 2f;
             float y = pending.Active ? NoteTracks.Bottom + 31 : H - 86;

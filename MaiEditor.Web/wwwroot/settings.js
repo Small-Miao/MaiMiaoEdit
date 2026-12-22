@@ -176,6 +176,7 @@ export function settings(audio, value) {
     range('重叠物件悬停延迟','HoverDelay',0,2000,10,' ms',300);
     command('编辑快捷键',0xf11c,'keys',() => p.Shortcuts.Keys ?? 'Ctrl+K');
     section('预览判定',0xf04b);
+    toggle('演出页显示两侧统计','DesignStats');
     toggle('判定信息','ShowJudgeInfo');
     toggle('连击信息','ShowComboInfo');
     toggle('判定文字','ShowJudgeText');

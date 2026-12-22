@@ -48,7 +48,14 @@ await withBrowser(dir, '/editor/', async ({ call, evaluate, waitFor, url, screen
     await run(async () => {
         window.original = await make('majdata.txt',editor.Example() + '&custom=保留\n&inote_2=\n(120){4}1,3,E\n');
         window.music = await make('track.wav',editor.ExampleAudio());
-        window.showOpenFilePicker = async () => [original,music];
+        const testImage = document.createElement('canvas');
+        testImage.width = 114;
+        testImage.height = 72;
+        const ctx = testImage.getContext('2d');
+        ctx.fillStyle = '#385396';
+        ctx.fillRect(0,0,114,72);
+        const cover = await make('bg.png', await new Promise(resolve => testImage.toBlob(resolve)));
+        window.showOpenFilePicker = async () => [original,music,cover];
         window.showSaveFilePicker = async ({suggestedName}) => root.getFileHandle(suggestedName,{create:true});
     });
     await shortcut('O');
@@ -62,7 +69,11 @@ await withBrowser(dir, '/editor/', async ({ call, evaluate, waitFor, url, screen
     await waitFor("!snapshot().dirty && snapshot().message.includes('已写入')");
     const written = await run(async () => (await original.getFile()).text());
     assert.ok(written.includes('1z5') && written.includes('&custom=保留') && written.includes('&inote_2'));
-    assert.equal(await run(async () => (await read('projects')).length),1);
+    assert.deepEqual(await run(async () => {
+        const records = await read('projects');
+        const item = records[0];
+        return [records.length,item.levels,item.thumbnail?.length,item.thumbnail?.[0]];
+    }),[1,(1<<2)|(1<<5),72*72*4,0x38], '最近项目持久化难度和方形曲封');
     await edit('(150){8}1,2h[4:1],3,E');
     await run(() => make('majdata.txt',editor.Example().replace('Starlight','外部编辑')));
     await shortcut('S');
@@ -109,6 +120,14 @@ await withBrowser(dir, '/editor/', async ({ call, evaluate, waitFor, url, screen
     await delay(180);
     await press(989,214);
     await screenshot('artifacts/web/parallel.png');
+    const beforeRestore = await evaluate('snapshot().text');
+    await press(1190,334);
+    await press(700,818);
+    assert.notEqual(await evaluate('snapshot().text'), beforeRestore, '并排审阅单处还原写入新版');
+    await screenshot('artifacts/web/review-undo.png');
+    await press(700,818);
+    assert.equal(await evaluate('snapshot().text'), beforeRestore, '按钮撤销只回退刚刚的还原');
+    assert.equal(await evaluate('snapshot().review.Before'), await evaluate('editor.Example()'), '原稿只读');
     await press(979,819);
     await press(1249,821);
     await fill('检查这段滑轨');

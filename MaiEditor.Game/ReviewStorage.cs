@@ -64,7 +64,7 @@ public partial class Studio
                     Msg($"已载入原稿    ·    {state.Changes.Length} 处变动");
                 }
                 if (state.Marks.Count == 0) Set();
-                else Confirm("更换原稿？", "现有批注将保留原始时间和轨道，请核对对应位置。", "更换", Set);
+                else Confirm("更换原稿？", "现有批注将保留原始时间和轨道，请核对对应位置。", "更换", Set, accent: cyan);
             });
         }));
     }

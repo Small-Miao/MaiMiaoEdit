@@ -13,6 +13,8 @@ public partial class Studio
 #endif
     const int reviewRail = 115, reviewToolbar = 64, reviewFooter = 77;
     double snippetEnd = -1, snippetReturn;
+    // 审阅面板的提示行在左侧，避免悬浮消息遮住还原、试听和批注按钮。
+    bool ReviewFooterMessage => Reviewing && welcome == null && !pending.Active && messageUntil > Clock.CurrentTime;
     ChartChange? ActiveChange => review?.Selected?.Change;
 
     void FilterReview(ReviewFilter next)
@@ -69,6 +71,21 @@ public partial class Studio
     bool CanRestore(ChartChange change) => review is { } state && !ReviewReadOnly && state.ComparedChart == chart &&
         state.Compared == doc.Text && ChartComparison.Restore(state.Previous, chart, change) != null;
 
+    // 只为刚写入的本地版本提供快捷撤销。切换难度、重载或发生其他编辑后不再展示。
+    sealed record LocalRestore(ReviewState State, Chart Chart, string Text, int Level, double Until);
+    LocalRestore? lastRestore;
+    bool CanUndoRestore => lastRestore is { } last && Reviewing && !InRoom && !ReviewReadOnly && !EditingGesture &&
+        last.State == review && last.Chart == chart && ReferenceEquals(last.Text, doc.Text) &&
+        last.Level == doc.Level && Clock.CurrentTime < last.Until;
+
+    void UndoRestore()
+    {
+        if (!CanUndoRestore) return;
+        lastRestore = null;
+        if (Playing) Toggle();
+        UndoEdit(false);
+    }
+
     void RestoreChange()
     {
         if (review is not { } state || ActiveChange is not { } change || !CanRestore(change) ||
@@ -81,7 +98,10 @@ public partial class Studio
 #endif
         {
             var result = SharedEdits.Apply(body, chart, (double)doc.FirstMilliseconds(doc.Level), [edit]);
+            var before = doc.Text;
             Commit(result.Body);
+            if (!ReferenceEquals(before, doc.Text))
+                lastRestore = new(state, chart, doc.Text, doc.Level, Clock.CurrentTime + 5000);
             Seek(edit.Time);
         }
         state.Old = false;
@@ -116,6 +136,7 @@ public partial class Studio
 
     void SyncReviewTools()
     {
+        if (lastRestore != null && !CanUndoRestore) lastRestore = null;
         if (snippetEnd >= 0)
         {
             if (!Reviewing || full) snippetEnd = -1;
@@ -140,7 +161,7 @@ public partial class Studio
     {
         readonly Studio app;
         readonly QuietAction[] modes = new QuietAction[3], tools = new QuietAction[7];
-        readonly QuietAction difficulty, original, restore, listen, annotate;
+        readonly QuietAction difficulty, original, restore, undoRestore, listen, annotate;
         readonly Container rail, context, headings;
         readonly OsuSpriteText detail, hint, status, legend;
         public ReviewTools(Studio app)
@@ -189,8 +210,10 @@ public partial class Studio
             context.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("1C2421") });
             context.Add(detail = UiText("", 20, 23, 19, bright, true));
             context.Add(hint = UiText("", 20, 52, 15, muted));
-            context.Add(restore = new QuietAction("还原这处", -435, 16, 137, 44, () => Run(app.RestoreChange), FontAwesome.Solid.Undo, bright)
-                { Anchor = Anchor.TopRight });
+            context.Add(restore = new QuietAction("还原这处", -465, 16, 150, 44, () => Run(app.RestoreChange), FontAwesome.Solid.Undo, gold)
+                { Anchor = Anchor.TopRight }.Framed(EditorTheme.Caution));
+            context.Add(undoRestore = new QuietAction("已还原 · 撤销", -465, 16, 150, 44, () => Run(app.UndoRestore), FontAwesome.Solid.Undo, cyan)
+                { Anchor = Anchor.TopRight }.Framed(EditorTheme.Current));
             context.Add(listen = new QuietAction("试听", -285, 16, 113, 44, () => Run(app.PlaySnippet), FontAwesome.Solid.Play, cyan)
                 { Anchor = Anchor.TopRight });
             context.Add(annotate = new QuietAction("写批注", -159, 16, 142, 44, () => Run(app.MarkSelection), FontAwesome.Solid.Comment, gold, 17)
@@ -214,17 +237,18 @@ public partial class Studio
             status.Text = state.Single ? app.ShowingOriginal ? "原稿   /   只读" : app.ReviewReadOnly ? "新版   /   旁观" : "新版   /   编辑" : "";
             status.Colour = Col(app.ShowingOriginal ? oldTint : cyan);
             restore.Alpha = canChange && app.ActiveChange is { } change && app.CanRestore(change) ? 1 : 0;
-            listen.Title.Text = app.snippetEnd >= 0 ? "停止" : "试听";
+            undoRestore.Alpha = restore.Alpha == 0 && app.CanUndoRestore ? 1 : 0;
+            listen.Title.Text = app.snippetEnd >= 0 ? "停止" : "试听此拍";
             listen.Symbol!.Icon = app.snippetEnd >= 0 ? FontAwesome.Solid.Stop : FontAwesome.Solid.Play;
             annotate.Alpha = app.ReviewReadOnly ? 0 : 1;
-            hint.MaxWidth = detail.MaxWidth = Width - 472;
+            hint.MaxWidth = detail.MaxWidth = Width - 502;
             var row = state.Selected;
             var note = app.focus;
             if (app.pending.Active)
             {
                 detail.Text = "正在绘制 Slide";
                 hint.Text = "Enter 完成    ·    Backspace 撤点    ·    Esc 取消";
-                restore.Alpha = listen.Alpha = annotate.Alpha = 0;
+                restore.Alpha = undoRestore.Alpha = listen.Alpha = annotate.Alpha = 0;
             }
             else if (row?.Change is { } entry)
             {
@@ -243,6 +267,8 @@ public partial class Studio
                     state.Single && app.ShowingOriginal ? "切回新版即可编辑    ·    红边虚影表示删除" :
                     "绿色描边表示改动    ·    红边虚影表示删除    ·    右键添加批注";
             }
+            hint.Colour = Col(app.ReviewFooterMessage ? gold : muted);
+            if (app.ReviewFooterMessage) hint.Text = app.message;
         }
     }
 #endif

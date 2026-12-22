@@ -167,15 +167,18 @@ export async function readSelection(items, kind = 'project') {
     const file = await asFile(chart);
     if (isToy && chart && (!file || ext(file.name) !== '.maiz')) throw Error(packageHint);
     if (file && ext(file.name) !== '.txt') {
-        return unpack(file, kind === 'compare' ? () => false : preview =>
+        const record = await unpack(file, kind === 'compare' ? () => false : preview =>
             choose('导入谱面包', preview.Title + '　·　难度 ' + preview.Level + '\n' +
                 preview.Items.map(it => (it.RelativePath ? 'Alpha　' + it.RelativePath : it.Name) + '　' + bytes(it.Bytes)).join('\n'),
             [['取消',null],['只导入谱面',false],['包含素材',true,'primary']]));
+        if (record) record.folder = file.name;
+        return record;
     }
     const result = { media: {} };
     if (file) {
         Object.assign(result, await readText(file));
         result.handle = chart.handle;
+        result.folder = chart.directory?.name || chart.path.split('/').at(-2) || file.name;
         if (kind === 'compare') return result;
     }
     const peers = !chart ? items : items.filter(i => i.directory === chart.directory &&

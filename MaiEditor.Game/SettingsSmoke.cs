@@ -193,17 +193,17 @@ public partial class Studio
         w.Do(() => w.Click(new(81, 409)));
         w.Until("预览判定定位", () => settingsDrawer!.CurrentSection == 6 &&
             Math.Abs(settingsDrawer.Scroll.Current - settingsDrawer.SectionOffset(6)) < 1);
-        w.Do(() => { w.Click(new(260, 161)); w.Click(new(260, 200)); w.Click(new(260, 239)); });
-        w.Until("独立开关判定信息、连击信息和文字", () => !cfg.ShowJudgeInfo && !cfg.ShowComboInfo && !cfg.ShowJudgeText);
-        w.Do(() => { w.Click(new(260, 161)); w.Click(new(260, 200)); w.Click(new(260, 239)); w.Click(new(460, 320)); });
-        w.Until("选择预览圆心连击", () => cfg.ShowJudgeInfo && cfg.ShowComboInfo && cfg.ShowJudgeText &&
+        w.Do(() => { w.Click(new(260, 161)); w.Click(new(260, 200)); w.Click(new(260, 239)); w.Click(new(260, 278)); });
+        w.Until("独立开关判定信息、连击信息和文字", () => cfg.DesignStats && !cfg.ShowJudgeInfo && !cfg.ShowComboInfo && !cfg.ShowJudgeText);
+        w.Do(() => { w.Click(new(260, 161)); w.Click(new(260, 200)); w.Click(new(260, 239)); w.Click(new(260, 278)); w.Click(new(460, 359)); });
+        w.Until("选择预览圆心连击", () => !cfg.DesignStats && cfg.ShowJudgeInfo && cfg.ShowComboInfo && cfg.ShowJudgeText &&
             cfg.ComboDisplay == MajdataEdit.EditorComboIndicator.Combo);
         w.Shot("judgements");
-        w.Do(() => { w.Click(new(256, 524)); w.Click(new(256, 565)); w.Click(new(256, 603)); });
+        w.Do(() => { w.Click(new(256, 563)); w.Click(new(256, 604)); w.Click(new(256, 642)); });
         w.Until("独立关闭引导线、Hit 与烟花", () => !cfg.NoteGuides && !cfg.Markers && !cfg.Effects && cfg.ShowJudgeText);
-        w.Do(() => { w.Click(new(256, 524)); w.Click(new(256, 565)); w.Click(new(256, 603)); });
+        w.Do(() => { w.Click(new(256, 563)); w.Click(new(256, 604)); w.Click(new(256, 642)); });
         w.Until("恢复引导线、Hit 与烟花", () => cfg.NoteGuides && cfg.Markers && cfg.Effects);
-        w.Do(() => w.Click(new(255, 320)));
+        w.Do(() => w.Click(new(255, 359)));
         w.Until("关闭预览圆心读数", () => cfg.ComboDisplay == MajdataEdit.EditorComboIndicator.None);
         w.Do(() => w.Press(Key.Escape));
         w.Until("退出回到原编辑页", () => page == 1 && settingsDrawer == null);
@@ -265,6 +265,29 @@ public partial class Studio
         w.Until("从完整声明返回致谢", () => dialogs.Count == 1);
         w.Do(() => w.Press(Key.Escape));
         w.Until("关闭致谢保留起始页", () => !modal && welcome != null);
+        w.Do(ShortcutDialog);
+        DialogField FindCommand() => (DialogField)dialogs.Peek().InitialFocus!;
+        osu.Game.Graphics.Containers.OsuScrollContainer Commands() => dialogs.Peek().Card.Children
+            .OfType<osu.Game.Graphics.Containers.OsuScrollContainer>().Single();
+        w.Until("快捷键搜索框获得焦点", () => modal && FindCommand().HasFocus);
+        w.Do(() => FindCommand().Text = "ALT + B");
+        w.Until("快捷键可按组合键过滤", () => Commands().ScrollableExtent == 0);
+        w.Do(() => w.InDialog(512, 219));
+        w.Until("点击组合键开始录入", () => dialogs.Peek().Status.Text.ToString().Contains("新的快捷键"));
+        w.Do(() => w.Press(Key.B));
+        w.Until("冲突提示保留原按键", () => dialogs.Peek().Status.Text.ToString().Contains("已用于"));
+        w.Shot("key-conflict");
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("Esc 仅取消录入", () => modal && dialogs.Peek().Status.Text.ToString() == "");
+        w.Do(() => { FindCommand().Text = "滑轨"; });
+        w.Until("按名称搜索快捷键", () => Commands().ScrollableExtent == 0);
+        w.Do(() => FindCommand().Text = "");
+        w.Until("清除搜索后可连续滚动", () => Commands().ScrollableExtent > 1200);
+        w.Do(() => w.Wheel(new(W / 2, H / 2), -4));
+        w.Until("快捷键列表滚动", () => Commands().Current > 50);
+        w.Shot("key-list");
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("退出不保存改动", () => !modal && Shortcut(Cmd.PathBreak) == "Alt+B");
         w.Run();
     }
 }

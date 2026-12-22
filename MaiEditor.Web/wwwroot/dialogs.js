@@ -61,7 +61,7 @@ export function choose(title, message, items, style = '') {
     });
 }
 export function confirmAction(title, message, yes = '确定') {
-    return choose(title, message, [['取消', null], [yes, true, 'primary']]);
+    return choose(title, message, [['取消', null], [yes, true, /放弃|删除|覆盖|退出|恢复默认/.test(yes) ? 'primary danger' : 'primary']]);
 }
 
 export async function credits() {
@@ -103,21 +103,47 @@ export function changelog(releases) {
 
 export function shortcuts(commands) {
     const { body, info, status, dialog, foot } = panel('快捷键', 'keymap');
-    const find = field('搜索快捷键');
+    const find = field('搜索命令或组合键，如 Alt+B');
     const prefs = JSON.parse(studio.GetPreferences());
     const key = c => prefs.Shortcuts[c.id] ?? c.key;
-    info.append(find);
-    let target;
+    const tally = node('span', '', 'tally');
+    info.append(tally, find);
+    const nav = node('nav');
+    nav.ariaLabel = '快捷键分类';
+    body.before(nav);
+    let target, group = '';
+    for (const name of new Set(['', ...commands.map(c => c.group)])) {
+        const tab = button(name || '全部  ' + commands.length, () => {
+            group = name;
+            target = null;
+            status.textContent = '';
+            body.scrollTop = 0;
+            render();
+        });
+        tab.dataset.group = name;
+        nav.append(tab);
+    }
     function render() {
+        const query = find.value.replace(/\s/g, '').toLowerCase();
+        const top = body.scrollTop;
         body.replaceChildren();
+        for (const tab of nav.children) tab.setAttribute('aria-pressed', String(tab.dataset.group === group));
         for (const c of commands) {
-            if (!(c.label + key(c)).toLowerCase().includes(find.value.toLowerCase())) continue;
-            const row = node('div');
-            row.append(node('span', c.label), button(c === target ? '请按下按键…' : key(c).replace('Number','') || '未绑定',
-                () => { target = c; render(); }, c === target ? 'primary' : ''),
-                button('清除', () => set(c, '')), button('重置', () => set(c, c.key)));
+            if (group && c.group !== group) continue;
+            const label = key(c).replace('Number', '').replace('Delete', 'Del');
+            if (!(c.label + ' ' + label + ' ' + key(c)).replace(/\s/g, '').toLowerCase().includes(query)) continue;
+            const row = node('div', '', c === target || key(c) !== c.key ? 'changed' : '');
+            const unbind = button('×', () => set(c, ''), 'minor');
+            const reset = button('↶', () => set(c, c.key), 'minor');
+            unbind.title = unbind.ariaLabel = '解除「' + c.label + '」';
+            reset.title = reset.ariaLabel = '恢复默认「' + c.label + '」';
+            row.append(node('span', c.label), button(c === target ? '请按下按键…' : label || '未绑定',
+                () => { target = c; render(); }, c === target ? 'primary' : ''), unbind, reset);
             body.append(row);
         }
+        tally.textContent = '显示 ' + body.childElementCount + ' 项';
+        if (!body.childElementCount) body.append(node('p', '没有匹配的命令'));
+        body.scrollTop = top;
     }
     function set(c, value) {
         const other = value && commands.find(x => x !== c && key(x) === value);
@@ -129,17 +155,35 @@ export function shortcuts(commands) {
         render();
     }
     dialog.addEventListener('keydown', e => {
-        if (!target || e.isComposing) return;
+        if (e.isComposing) return;
+        if (!target) {
+            if (e.key === 'Escape') { e.preventDefault(); dialog.close(); }
+            return;
+        }
         e.preventDefault();
         if (e.key === 'Escape') { target = null; render(); return; }
         if (['Control','Shift','Alt','Meta'].includes(e.key)) return;
+        if (['Backspace', 'Enter', 'NumpadEnter'].includes(e.code) || (e.altKey && e.code === 'F4')) {
+            status.textContent = '此键保留给绘制、确认或系统操作';
+            return;
+        }
         set(target, (e.ctrlKey || e.metaKey ? 'Ctrl+' : '') + (e.altKey ? 'Alt+' : '') +
             (e.shiftKey ? 'Shift+' : '') + keyName(e));
     });
-    find.oninput = render;
+    find.onfocus = () => { if (target) { target = null; render(); } };
+    find.oninput = () => { body.scrollTop = 0; render(); };
     render();
-    foot.append(button('恢复默认', () => { prefs.Shortcuts = {}; render(); }),
+    foot.prepend(button('全部恢复默认', async () => {
+        target = null;
+        render();
+        if (!await confirmAction('恢复全部快捷键？', '点击应用后才会替换现有按键。', '恢复默认')) return;
+        prefs.Shortcuts = {};
+        status.textContent = '已恢复默认，点击应用后生效';
+        render();
+    }, 'reset-bindings'));
+    foot.append(
         button('取消', () => dialog.close()), button('应用', () => {
+            if (target) { status.textContent = '请完成按键录入，或按 Esc 取消录入'; return; }
             studio.Preferences(JSON.stringify({ ...JSON.parse(studio.GetPreferences()), Shortcuts: prefs.Shortcuts }));
             dialog.close();
         }, 'primary'));

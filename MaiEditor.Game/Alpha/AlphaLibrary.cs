@@ -71,11 +71,7 @@ public partial class Studio
 
 #if !WEB
         int indexOfToken;
-        static string Short(string text, int length = 40)
-        {
-            var plain = text.Replace('\r', ' ').Replace('\n', ' ');
-            return plain.Length > length ? plain[..(length - 1)] + "…" : plain;
-        }
+        static string Short(string text, int length = 40) => Summary(text, length);
 
         void Text(Container parent, string value, float x, float y, int size = 16, string colour = bright, bool bold = false, int width = 500) =>
             parent.Add(UiText(Short(value, 100), x, y, size, colour, bold, width));
@@ -89,10 +85,11 @@ public partial class Studio
             return item;
         }
 
-        void Solid(Container parent, string label, float x, float y, int w, int h, Action click, string? accent = null)
+        void Solid(Container parent, string label, float x, float y, int w, int h, Action click, string? accent = null,
+            Anchor anchor = Anchor.TopLeft)
         {
-            var item = new StudioButton { Position = new(x, y), Size = new(w, h),
-                BackgroundColour = Col(accent ?? "394942"), Action = () => dialog.Run(click) };
+            var item = new StudioButton { Anchor = anchor, Position = new(x, y), Size = new(w, h),
+                BackgroundColour = Col(accent ?? EditorTheme.Button), Action = () => dialog.Run(click) };
             item.Set(label, 16, w, accent != null);
             parent.Add(item);
         }
@@ -102,12 +99,12 @@ public partial class Studio
         void Library()
         {
             left.Clear();
-            left.Add(Block(0, 0, 240, app.workHeight, panel));
-            left.Add(Block(0, 0, 240, 61, "2C3935"));
+            left.Add(Block(0, 0, 240, app.workHeight, SidebarColour));
+            left.Add(Block(0, 0, 240, 60, EditorTheme.Heading));
             string heading = app.page switch { 1 => "扩展物件", 2 => browsing ? "谱面事件" : "新增事件", _ => "设计事件" };
-            Text(left, heading, 18, 30, 22, cyan, true);
-            ActionButton(left, "", 185, 11, 42, 38, () => app.Input("搜索", search,
-                s => { search = s.Trim(); offset = 0; Library(); }), muted, false, icon: FontAwesome.Solid.Search);
+            Text(left, heading, 18, 30, 21, bright, true);
+            ActionButton(left, "搜索", 145, 14, 82, 32, () => app.Input("搜索事件名称或指令", search,
+                s => { search = s.Trim(); offset = 0; Library(); }), muted, false, 15, false, FontAwesome.Solid.Search).Framed(EditorTheme.Subtle);
             int y = 72;
             int[] categories = app.page switch { 1 => [0], 2 => [6, 5], _ => [1, 2, 3, 4] };
             if (search != "")
@@ -127,7 +124,7 @@ public partial class Studio
                         if (app.page == 3) app.designGroup = k;
                         offset = 0;
                         Library();
-                    }, group == k ? cyan : muted, group == k, 16);
+                    }, group == k ? cyan : muted, group == k, 16).Framed(group == k ? EditorTheme.Current : EditorTheme.Subtle);
                 }
                 y += 50;
             }
@@ -167,7 +164,10 @@ public partial class Studio
                 else
                 {
                     var button = ActionButton(left, "", 10, y, 220, 43, () => { }, size: 18, centered: false);
-                    var marker = Block(21, y + 14, 5, 15, cyan);
+                    var marker = Block(17, y + 8, 3, 26, cyan);
+                    var code = UiText("", 218, y + 21, 12, muted, true, 91);
+                    code.Origin = Anchor.CentreRight;
+                    left.Add(code);
                     var glyph = new Sprite { Origin = Anchor.Centre, Position = new(31, y + 21.5f) };
                     left.Add(marker);
                     left.Add(glyph);
@@ -179,8 +179,10 @@ public partial class Studio
                         string label = tool is { } key ? ToolName(key) : item.Label;
                         string tint = tool is { } kind ? ExtensionColour(kind) : EventTint(item.Name);
                         button.SetRow(Short(label, 80), active ? tint : bright, active, () => dialog.Run(() => Choose(item)));
-                        button.Title.X = tool != null ? 40 : 26;
-                        button.Title.MaxWidth = 214 - button.Title.X;
+                        button.Title.X = tool != null ? 40 : 17;
+                        bool showCode = tool == null && app.page == 3;
+                        button.Title.MaxWidth = showCode ? 98 : 214 - button.Title.X;
+                        code.Text = showCode ? item.Name : "";
                         marker.Colour = Col(tint);
                         marker.Alpha = tool == null ? 1 : 0;
                         glyph.Alpha = tool != null ? 1 : 0;

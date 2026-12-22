@@ -63,7 +63,7 @@ namespace osu.Game.Screens.Edit.Components
                     {
                         new OsuSpriteText
                         {
-                            Text = "Playback Speed",
+                            Text = "播放速度",
                         },
                         new PlaybackTabControl
                         {
@@ -89,7 +89,7 @@ namespace osu.Game.Screens.Edit.Components
                     tempoAdjustment.Value = 1;
                     tempoAdjustment.Disabled = true;
                     playbackSpeedControl.FadeTo(0.5f, 400, Easing.OutQuint);
-                    playbackSpeedControl.TooltipText = "Speed adjustment is unavailable in timing mode. Timing at slower speeds is inaccurate due to resampling artifacts.";
+                    playbackSpeedControl.TooltipText = "对拍时固定为原速，避免重采样影响校准。";
                 }
                 else
                 {

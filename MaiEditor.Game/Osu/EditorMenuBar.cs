@@ -13,6 +13,7 @@ using osu.Game.Graphics.Sprites;
 using osu.Game.Graphics.UserInterface;
 using osu.Game.Overlays;
 using osuTK;
+using osuTK.Graphics;
 
 namespace osu.Game.Screens.Edit.Components.Menus
 {
@@ -35,7 +36,7 @@ namespace osu.Game.Screens.Edit.Components.Menus
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider, MaiEditor.Studio studio)
         {
-            BackgroundColour = colourProvider.Background3;
+            BackgroundColour = colourProvider.Background4;
 
             TextFlowContainer text;
 
@@ -65,12 +66,7 @@ namespace osu.Game.Screens.Edit.Components.Menus
                 },
             });
 
-            text.AddText(@"Mai", t => t.Font = OsuFont.TorusAlternate);
-            text.AddText(@"Editor", t =>
-            {
-                t.Font = OsuFont.TorusAlternate;
-                t.Colour = colourProvider.Highlight1;
-            });
+            text.AddText(@"MaiEditor", t => t.Font = OsuFont.TorusAlternate);
         }
 
         protected override Framework.Graphics.UserInterface.Menu CreateSubMenu() => new SubMenu
@@ -84,6 +80,7 @@ namespace osu.Game.Screens.Edit.Components.Menus
         {
             private HoverClickSounds hoverClickSounds = null!;
             private TextContainer text = null!;
+            private Color4 selectedForeground;
 
             public DrawableEditorBarMenuItem(MenuItem item)
                 : base(item)
@@ -93,10 +90,11 @@ namespace osu.Game.Screens.Edit.Components.Menus
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider, MaiEditor.Studio studio)
             {
-                ForegroundColour = colourProvider.Light3;
-                BackgroundColour = colourProvider.Background2;
-                ForegroundColourHover = colourProvider.Content1;
-                BackgroundColourHover = colourProvider.Background1;
+                ForegroundColour = colourProvider.Light1;
+                BackgroundColour = colourProvider.Background4;
+                ForegroundColourHover = Color4.White;
+                BackgroundColourHover = colourProvider.Background3;
+                selectedForeground = colourProvider.Highlight1;
 
                 AddInternal(hoverClickSounds = new HoverClickSounds(HoverSampleSet.MenuOpen));
             }
@@ -150,7 +148,7 @@ namespace osu.Game.Screens.Edit.Components.Menus
             protected override void UpdateForegroundColour()
             {
                 if (State == MenuItemState.Selected)
-                    Foreground.FadeColour(ForegroundColourHover);
+                    Foreground.FadeColour(selectedForeground);
                 else
                     base.UpdateForegroundColour();
             }
@@ -220,7 +218,7 @@ namespace osu.Game.Screens.Edit.Components.Menus
             [BackgroundDependencyLoader]
             private void load(OverlayColourProvider colourProvider, MaiEditor.Studio studio)
             {
-                BackgroundColour = colourProvider.Background2;
+                BackgroundColour = colourProvider.Background3;
             }
 
             protected override Framework.Graphics.UserInterface.Menu CreateSubMenu() => new SubMenu
@@ -252,7 +250,7 @@ namespace osu.Game.Screens.Edit.Components.Menus
                 [BackgroundDependencyLoader]
                 private void load(OverlayColourProvider colourProvider, MaiEditor.Studio studio)
                 {
-                    BackgroundColour = colourProvider.Background2;
+                    BackgroundColour = colourProvider.Background3;
                     BackgroundColourHover = colourProvider.Background1;
 
                     Foreground.Padding = new MarginPadding { Vertical = 2 };

@@ -77,6 +77,27 @@ public partial class Studio
         w.Until("载入合成谱面与素材", () => track.IsLoaded && Duration > 4000 && Reviewing &&
             (movieFile == null ? backdrop != null : video is { Failed: false }));
         w.Until("异步音轨就绪后采用最新定位", () => Math.Abs(Time - 850) < 10);
+        FileList? Browser() => dialogs.TryPeek(out var d) ? d.Card.Children.OfType<FileList>().SingleOrDefault() : null;
+        w.Do(() =>
+        {
+            for (int i = 1; i <= 24; i++) File.WriteAllText(Path.Combine(temp.FullName, $"Starlight-{i:00}.txt"), Document.Empty);
+            File.WriteAllText(Path.Combine(temp.FullName, ".Starlight-hidden.txt"), Document.Empty);
+            OpenDialog();
+        });
+        w.Until("文件选择器已加载目录", () => Browser()?.CountEntries > 24);
+        w.Do(() => w.Press(Key.PageDown));
+        w.Until("文件窗口连续滚动", () => Browser()?.Current > 180);
+        w.Shot("file-list");
+        w.Do(() => w.Press(Key.F, true));
+        w.Until("Ctrl+F 聚焦文件筛选", () => Fields()[1].HasFocus);
+        w.Do(() => Fields()[1].Text = "starlight-");
+        w.Until("忽略大小写，默认隐藏点开头的文件", () => Browser()?.CountEntries == 24 && Browser()?.Current < 1);
+        w.Do(() => w.InDialog(790, 35));
+        w.Until("开启隐藏项会更新当前筛选结果", () => Browser()?.CountEntries == 25);
+        w.Do(() => Fields()[1].Text = "hidden");
+        w.Until("只显示文件名匹配的文件", () => Browser()?.CountEntries == 1);
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("关闭文件窗口不改变谱面", () => !modal && Reviewing && doc.Text == before.Text);
         w.Do(Export);
         w.Until("从 Review 使用 Ctrl+Shift+E 导出", Confirming);
         w.Shot("export");
@@ -144,6 +165,14 @@ public partial class Studio
                 File.ReadAllBytes(picture).SequenceEqual(File.ReadAllBytes(imagePath!)), "独立保留 PV 和回退背景图"));
         }
         w.Shot("opened");
+        if (movieFile == null)
+        {
+            w.Do(ReturnHome);
+            w.Until("最近项目显示导入项目封面和两个难度", () => welcome != null &&
+                history.Entries[0].Levels == ((1 << 4) | (1 << 5)) && history.Entries[0].Thumbnail?.Length == coverSize * coverSize * 4);
+            w.Shot("recent");
+            w.Do(EnterEditor);
+        }
         w.Do(() =>
         {
             StartDocument(new Document(), null, 1);
@@ -227,7 +256,7 @@ public partial class Studio
             w.Shot("demo");
         }
         const string repairable = "&title=打包测试\n&inote_5=(120){4}@*{8}3，*@1，2，";
-        const string invalid = "&title=错误测试\n&inote_5=(120){4}1,\nZ，";
+        const string invalid = "&title=错误测试\r\n&inote_4=(120){4}1,\r\nZ，\r\n&inote_5=(150){4}1,E";
         string repaired = Path.Combine(temp.FullName, "修正.maiz");
         string refused = Path.Combine(temp.FullName, "拒绝.maiz");
         w.Do(() => StartDocument(new Document(repairable), null, 1));
@@ -249,13 +278,29 @@ public partial class Studio
         w.Do(() => dialogs.Peek().Submit!());
         w.Do(() => Pick(refused));
         w.Until("校验失败时在导出窗口定位错误难度和行列", () => modal && dialogs.Peek().Card.Children.OfType<SpriteText>()
-            .Any(t => t.Text.ToString().Contains("inote_5 第 2 行第 1 列")));
+            .Any(t => t.Text.ToString().Contains("inote_4 第 2 行第 1 列")));
         w.Shot("export-error");
         w.Do(() =>
         {
             w.Check(doc.Text == invalid && !File.Exists(refused), "错误谱面不生成残包，不改动原文");
-            dialogs.Peek().Close();
+            w.Check(doc.Level == 5, "点击修复前保持原难度");
+            dialogs.Peek().Submit!();
         });
+        w.Until("跳转到其他难度并选中 CRLF 换行后的错误", () => !modal && doc.Level == 4 &&
+            simaiPane?.InitialFocus is CodeView code && code.HasFocus && code.TestBuffer.Selection == "Z" && doc.Text == invalid);
+        w.Shot("export-repair");
+        w.Do(() => w.Press(Key.S, true));
+        w.Until("从正文保存错误时也可以跳转", () => modal && dialogs.Peek().Submit != null);
+        w.Do(() => dialogs.Peek().Submit!());
+        w.Until("定位保留原文与选区", () => !modal && simaiPane?.InitialFocus is CodeView code &&
+            code.TestBuffer.Selection == "Z" && doc.Text == invalid);
+        w.Do(() => StartDocument(new Document("&title=尾端检查\n&inote_5=(120){1}1,,,,,,,,2,E"), song, 4));
+        w.Until("真实音轨尾端越界提示", () => page == 4 && LoadedAudioLength > 0 && FindingCount == 1);
+        w.Do(() => w.Click(new(W - 231, 297 + extraY / 2)));
+        w.Until("越界物件显示在时间轴中央，音频不越界", () => page == 1 && focus?.Time == 16000 &&
+            Math.Abs(timelineTime - 16000) < 1 && Time <= Duration && timelineHits.Any(h => h.Note == focus));
+        w.Do(() => Seek(300));
+        w.Until("主动定位后时间轴恢复跟随音频", () => Math.Abs(timelineTime - 300) < 1);
         w.Do(() => StartDocument(new Document(), null, 1));
         w.Run(() =>
         {

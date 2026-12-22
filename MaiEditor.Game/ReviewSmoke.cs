@@ -187,10 +187,11 @@ public partial class Studio
         });
         w.Do(() => w.Click(new(ReviewLeft - 362, H - 85)));
         w.Until("一次还原删除的 Hold", () => chart.Notes.Any(n => n.Raw == "8h[4:1]") && chart.Notes.Any(n => n.Raw == "B7") &&
-            review!.Removed.All(n => n.Raw != "8h[4:1]"));
-        w.Do(() => w.Press(Key.Z, true));
+            review!.Removed.All(n => n.Raw != "8h[4:1]") && CanUndoRestore && ReviewFooterMessage);
+        w.Shot("undo-restore");
+        w.Do(() => w.Click(new(ReviewLeft - 386, H - 85)));
         w.Until("撤销还原，保留其他编辑", () => chart.Notes.All(n => n.Raw != "8h[4:1]") && chart.Notes.Any(n => n.Raw == "B7") &&
-            review!.Removed.Any(n => n.Raw == "8h[4:1]"));
+            review!.Removed.Any(n => n.Raw == "8h[4:1]") && !CanUndoRestore);
         w.Do(() => { Seek(780); w.Click(new(W - 128, NoteTracks.Bottom + 31)); });
         w.Until("从列表保存审阅", () => modal && dialogs.Peek().Submit != null);
         w.Do(() => w.InDialog(120, 224));

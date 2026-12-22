@@ -56,6 +56,7 @@ public partial class Studio
 
     void ExportPackageDialog()
     {
+        scriptFlush?.Invoke();
         RequirePackageWriter();
         bool local = !InRoom || roomHost != null;
         bool canReview = review != null ? !review.HasDraft : doc.Dirty && doc.Path != null;
@@ -98,7 +99,7 @@ public partial class Studio
         var d = Popup("导出谱面包", 842, 616 + extra, FontAwesome.Solid.Archive);
         d.Caption(title, 30, 110, 23, bright, true).MaxWidth = 780;
         d.Caption("完整 maidata.txt    ·    全部难度    ·    包含当前已确认的修改", 30, 150, 16, cyan, true);
-        d.Card.Add(Block(30, 183, 782, 1, "524550"));
+        d.Card.Add(Block(30, 183, 782, 1, line));
 
         Func<string?> Option(string label, int y, string? path)
         {
@@ -127,7 +128,7 @@ public partial class Studio
             d.Caption(summary, 294, 460, 16, missing > 0 ? gold : bright).MaxWidth = 384;
             d.Button("查看清单", 688, 439, 124, 42, () => PackageAssetList(details));
         }
-        d.Card.Add(Block(30, 448 + extra, 782, 1, "524550"));
+        d.Card.Add(Block(30, 448 + extra, 782, 1, line));
         d.Caption("收件人可将 .maiz 文件拖入 MaiEditor。请只分享有权分发的谱面和素材。", 30, 483 + extra, 16);
         d.Caption("大型谱面或附带 Alpha 素材的谱面包需用新版打开。包内不含聊天或房间邀请。", 30, 513 + extra, 16);
         d.Actions("选择位置", () =>
@@ -165,7 +166,7 @@ public partial class Studio
             d.Button("复制文件路径", 30, 218, 180, 46, () => { roomClipboard.SetText(path); d.Status.Text = "已复制路径"; });
             d.Button("完成", 625, 218, 149, 46, d.Close, true);
             d.Submit = d.Close;
-        });
+        }, package.Text);
     }
 }
 #endif

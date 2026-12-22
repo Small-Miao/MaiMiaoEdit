@@ -1,8 +1,8 @@
 using System.Threading.Tasks;
+using osu.Framework.Input.Events;
 using osuTK.Input;
 using osu.Game.Graphics.Sprites;
-using osu.Game.Graphics;
-using Fill = osu.Framework.Graphics.Shapes.Box;
+using osu.Game.Graphics.Containers;
 
 namespace MaiEditor;
 
@@ -26,8 +26,7 @@ public partial class Studio
     }
     void SaveDialog(bool copy)
     {
-        if (chart.Errors.Count != 0)
-            throw new FormatException("请修复语法错误后再保存");
+        if (!ReadyToSave()) return;
         if (!copy && doc.Path != null)
             Save(doc.Path);
         else
@@ -72,14 +71,21 @@ public partial class Studio
             : save && !string.Equals(musicFolder, data, StringComparison.OrdinalIgnoreCase) ? musicFolder : null;
         string folder = new[] { current, recentFolder, home, Environment.CurrentDirectory }.First(Directory.Exists)!;
         bool Supported(string file) => extensions.Contains(Path.GetExtension(file), StringComparer.OrdinalIgnoreCase);
-        var list = new Container { Position = new(195, 161), Size = new(775, 412), Masking = true, CornerRadius = 7 };
+        bool hidden = false;
+        int version = 0;
+        BrowserEntry[] entries = [];
+        var summary = d.Caption("", 195, 605, 16);
+        DialogField address = null!, name = null!, search = null!;
+        var list = new FileList { Position = new(195, 193) };
+        address = d.Field(folder, 30, 93, 452, () => Go(), "输入文件或文件夹路径");
+        d.Button("转到", 491, 93, 72, 44, Go);
+        d.Button("上一级", 572, 93, 98, 44, () => Read(Directory.GetParent(folder)?.FullName ?? folder));
+        search = d.Field("", 682, 93, 288, () => { }, "筛选文件名    Ctrl+F");
+        d.Check("显示隐藏项", 704, 14, 212, () => hidden, value => { hidden = value; Filter(); });
+        d.Caption("名称", 207, 166, 15);
+        d.Caption("大小", 659, 166, 15);
+        d.Caption("修改日期", 757, 166, 15);
         d.Card.Add(list);
-        var summary = d.Caption("", 195, 601);
-        const int count = 10;
-        int start = 0, version = 0;
-        (string path, bool directory)[] entries = [];
-        DialogField address = null!, name = null!;
-        address = d.Field(folder, 30, 93, 698, () => Go(), "输入文件或文件夹路径");
         string suggested = mode == FileModeChoice.ExportPackage ? PackageName() :
             mode == FileModeChoice.ExportReview ? Path.GetFileName(review?.File) ?? "谱面审阅.maireview" :
             save ? Path.GetFileName(doc.Path) ?? "maidata.txt" : "";
@@ -87,87 +93,58 @@ public partial class Studio
         d.InitialFocus = save ? name : address;
         d.Caption("文件名", 30, 664, 18, bright, true);
         d.Caption(string.Join("    ", extensions).ToUpperInvariant(), 195, 703, 14);
-        d.Button("转到", 740, 93, 86, 44, Go);
-        d.Button("上一级", 838, 93, 132, 44, () => Read(Directory.GetParent(folder)?.FullName ?? folder));
         d.Actions(save ? "保存" : "打开", Choose);
-        int nav = 161;
-        void Place(string label, string path)
+        int nav = 150;
+        void Place(string label, string? path, IconUsage icon)
         {
-            if (string.IsNullOrEmpty(path))
-                return;
-            d.Button(label, 30, nav, 144, 40, () => Read(path));
-            nav += 49;
+            if (path == null) return;
+            d.Card.Add(new QuietAction(label, 24, nav, 159, 40, () => d.Run(() => Read(path)), icon, muted));
+            nav += 42;
         }
-        Place("谱面目录", current ?? "");
-        Place("主目录", home);
-        Place("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory));
-        Place("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
-        Place("下载", Path.Combine(home, "Downloads"));
-        d.Button("此电脑", 30, nav, 144, 40, () => Read(""));
+        Place("谱面目录", current, FontAwesome.Solid.Music);
+        Place("主目录", home, FontAwesome.Solid.Home);
+        Place("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), FontAwesome.Solid.Desktop);
+        Place("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), FontAwesome.Solid.File);
+        Place("下载", Path.Combine(home, "Downloads"), FontAwesome.Solid.Download);
+        Place("此电脑", "", FontAwesome.Solid.Hdd);
+        d.Caption("最近曲包目录", 34, nav + 27, 15, cyan, true);
+        nav += 49;
+        foreach (string? path in history.Entries.Select(item => Path.GetDirectoryName(item.FileName))
+                     .Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).Take(3))
+            Place(Path.GetFileName(path) is { Length: > 0 } leaf ? leaf : path!, path, FontAwesome.Solid.Folder);
         if (save)
-            d.Button("新建文件夹", 30, nav + 49, 144, 40, () => Input("新建文件夹", "", value =>
-        {
-            if (string.IsNullOrWhiteSpace(value) || value.Trim() is "." or ".." || value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                throw new FormatException("文件夹名称无效");
-            Read(Directory.CreateDirectory(Path.Combine(folder, value)).FullName);
-        }));
-        d.Button("上一页", 741, 583, 107, 36, () => ScrollBy(-count));
-        d.Button("下一页", 861, 583, 109, 36, () => ScrollBy(count));
-        d.Scroll = dir => ScrollBy(dir * 3);
-        d.Shortcut = e =>
-        {
-            if (e.Key == Key.PageDown)
-                ScrollBy(count);
-            if (e.Key == Key.PageUp)
-                ScrollBy(-count);
-            if (e.Key == Key.L && e.ControlPressed)
-                d.Focus(address);
-        };
-        void ScrollBy(int amount)
-        {
-            int next = Math.Clamp(start + amount, 0, Math.Max(0, entries.Length - count));
-            if (next == start)
-                return;
-            start = next;
-            DrawRows();
-        }
-        void DrawRows()
-        {
-            list.Clear();
-            summary.Text = entries.Length == 0 ? "此处没有匹配的文件" : $"{start + 1} – {Math.Min(start + count, entries.Length)}    /    {entries.Length}";
-            int row = 0;
-            foreach (var (path, isDir) in entries.Skip(start).Take(count))
+            d.Button("新建文件夹", 815, 585, 155, 40, () => Input("新建文件夹", "", value =>
             {
-                var fill = new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(!isDir && name.Text == Path.GetFileName(path) ? "41675A" : row % 2 == 0 ? "19211E" : "1D2622") };
-                var item = new FileRow(fill)
-                {
-                    Size = new(775, 40),
-                    Y = row++ * 41,
-                    Children = [
-                        fill,
-                        new SpriteIcon{Position=new(16,11),Size=new(18),Icon=isDir?FontAwesome.Solid.Folder:FontAwesome.Solid.File,Colour=Col(isDir?gold:cyan)},
-                        new OsuSpriteText{Position=new(48,20),Origin=Anchor.CentreLeft,Text=Path.GetFileName(path) is {Length:>0} leaf?leaf:path,Font=OsuFont.GetFont(size:18),MaxWidth=624,Colour=Col(bright)},
-                        new OsuSpriteText{Position=new(754,20),Origin=Anchor.CentreRight,Text=isDir?"›":Path.GetExtension(path).TrimStart('.').ToUpperInvariant(),Font=OsuFont.GetFont(size:16),Colour=Col(muted)}
-                    ],
-                    Action = () => d.Run(() =>
-                    {
-                        if (isDir)
-                        {
-                            Read(path);
-                            return;
-                        }
-                        if (name.Text == Path.GetFileName(path) && !save)
-                        {
-                            Choose();
-                            return;
-                        }
-                        name.Text = Path.GetFileName(path);
-                        DrawRows();
-                    })
-                };
-                ((SpriteText)item[2]).Truncate = true;
-                list.Add(item);
-            }
+                if (string.IsNullOrWhiteSpace(value) || value.Trim() is "." or ".." || value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                    throw new FormatException("文件夹名称无效");
+                Read(Directory.CreateDirectory(Path.Combine(folder, value)).FullName);
+            }));
+        bool Navigate(KeyDownEvent e)
+        {
+            if (e.Key == Key.PageDown) list.ScrollBy(350);
+            else if (e.Key == Key.PageUp) list.ScrollBy(-350);
+            else if (e.Key == Key.L && e.ControlPressed) d.Focus(address);
+            else if (e.Key == Key.F && e.ControlPressed) d.Focus(search);
+            else return false;
+            return true;
+        }
+        address.HandleShortcut = name.HandleShortcut = search.HandleShortcut = Navigate;
+        d.Shortcut = e => Navigate(e);
+        d.Scroll = dir => list.ScrollBy(dir * 100);
+        search.Current.BindValueChanged(_ => Filter());
+        name.Current.BindValueChanged(_ => list.Highlight(name.Text));
+        void Filter()
+        {
+            string query = search.Text.Trim();
+            var matches = entries.Where(item => (hidden || !item.Hidden) &&
+                item.Leaf.Contains(query, StringComparison.CurrentCultureIgnoreCase)).ToArray();
+            list.ShowEntries(matches, item => d.Run(() =>
+            {
+                if (item.Folder) Read(item.Path);
+                else if (name.Text == item.Leaf && !save) Choose();
+                else name.Text = item.Leaf;
+            }));
+            summary.Text = matches.Length == 0 ? "没有匹配的文件或文件夹" : $"共 {matches.Length} 项";
         }
         async void Read(string target)
         {
@@ -178,9 +155,20 @@ public partial class Studio
                 var result = await Task.Run(() =>
                 {
                     if (target == "")
-                        return Directory.GetLogicalDrives().Select(x => (x, true)).ToArray();
-                    return Directory.EnumerateDirectories(target).Order(StringComparer.CurrentCultureIgnoreCase).Select(x => (x, true))
-                        .Concat(Directory.EnumerateFiles(target).Where(Supported).Order(StringComparer.CurrentCultureIgnoreCase).Select(x => (x, false))).ToArray();
+                        return Directory.GetLogicalDrives().Select(x => new BrowserEntry(x, x, true, false, "", "")).ToArray();
+                    var result = new List<BrowserEntry>();
+                    foreach (var item in new DirectoryInfo(target).EnumerateFileSystemInfos())
+                    {
+                        if (item is FileInfo && !Supported(item.Name)) continue;
+                        try
+                        {
+                            bool hide = item.Name.StartsWith('.') || item.Attributes.HasFlag(FileAttributes.Hidden);
+                            result.Add(new(item.FullName, item.Name, item is DirectoryInfo, hide,
+                                item is FileInfo file ? FileSize(file.Length) : "", item.LastWriteTime.ToString("yyyy-MM-dd  HH:mm")));
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // 列举过程中被删除或变为不可读。
+                    }
+                    return result.OrderByDescending(x => x.Folder).ThenBy(x => x.Leaf, StringComparer.CurrentCultureIgnoreCase).ToArray();
                 }).ConfigureAwait(false);
                 Scheduler.Add(() =>
                 {
@@ -195,9 +183,9 @@ public partial class Studio
                     else
                         address.Text = "此电脑";
                     entries = result;
-                    start = 0;
                     d.Status.Text = "";
-                    DrawRows();
+                    search.Text = "";
+                    Filter();
                 });
             }
             catch (Exception ex)
@@ -272,13 +260,86 @@ public partial class Studio
         Read(folder);
     }
 
-    sealed partial class FileRow(Fill fill) : ClickableContainer
+    static string FileSize(long size) => size switch
     {
-        protected override bool OnHover(osu.Framework.Input.Events.HoverEvent e)
+        < 1024 => $"{size} B",
+        < 1024 * 1024 => $"{size / 1024d:0.#} KB",
+        < 1024 * 1024 * 1024 => $"{size / 1048576d:0.#} MB",
+        _ => $"{size / 1073741824d:0.#} GB"
+    };
+
+    sealed record BrowserEntry(string Path, string Leaf, bool Folder, bool Hidden, string Size, string Modified);
+
+    // 目录可有数万项，滚动时仅复用视口上下各多一行的控件。
+    sealed partial class FileList : OsuScrollContainer
+    {
+        const int rowHeight = 39;
+        readonly Container content = new() { Width = 752 };
+        readonly List<(QuietAction Button, OsuSpriteText Size, OsuSpriteText Modified)> rows = [];
+        BrowserEntry[] items = [];
+        Action<BrowserEntry> choose = null!;
+        int first = -1;
+        string selected = "";
+        public int CountEntries => items.Length;
+
+        public FileList()
         {
-            fill.FadeColour(Col("36594D"), 90);
-            return true;
+            Size = new(775, 378);
+            Masking = ScrollbarOverlapsContent = true;
+            Add(content);
+            for (int i = 0; i < 12; i++)
+            {
+                var button = new QuietAction("", 0, 0, 752, rowHeight - 1, () => { }, FontAwesome.Solid.File);
+                button.Symbol!.X = 21;
+                button.Title.MaxWidth = 403;
+                var size = UiText("", 464, 19, 15, muted, max: 81);
+                var date = UiText("", 562, 19, 15, muted);
+                button.Add(size);
+                button.Add(date);
+                rows.Add((button, size, date));
+                content.Add(button);
+            }
         }
-        protected override void OnHoverLost(osu.Framework.Input.Events.HoverLostEvent e) => fill.FadeColour(Col("1D2622"), 110);
+
+        public void ShowEntries(BrowserEntry[] entries, Action<BrowserEntry> action)
+        {
+            items = entries;
+            choose = action;
+            content.Height = items.Length * (float)rowHeight;
+            ScrollToStart(false);
+            RefreshRows(0);
+        }
+
+        public void Highlight(string name)
+        {
+            selected = name;
+            if (first >= 0) RefreshRows(first);
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            int start = Math.Max(0, (int)(Current / rowHeight) - 1);
+            if (start != first) RefreshRows(start);
+        }
+
+        void RefreshRows(int start)
+        {
+            first = start;
+            for (int i = 0; i < rows.Count; i++)
+            {
+                var (button, size, date) = rows[i];
+                int index = start + i;
+                if (index >= items.Length) { button.Alpha = 0; continue; }
+                var item = items[index];
+                button.Alpha = 1;
+                button.Y = index * rowHeight;
+                button.SetRow(item.Leaf, bright, !item.Folder && item.Leaf == selected, () => choose(item));
+                button.Symbol!.Icon = item.Folder ? FontAwesome.Solid.Folder : FontAwesome.Solid.File;
+                button.Symbol.Colour = Col(item.Folder ? gold : cyan);
+                size.Text = item.Size;
+                date.Text = item.Modified;
+            }
+        }
     }
 }

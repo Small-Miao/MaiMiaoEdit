@@ -202,12 +202,12 @@ namespace osu.Game.Screens.Edit.Timing
                 },
                 bpmText = new osu.Game.Graphics.Sprites.OsuSpriteText
                 {
-                    Font = OsuFont.Default.With(fixedWidth:true,size:17),
+                    Font = OsuFont.Default.With(size: 15), MaxWidth = 91,
                     Colour = overlayColourProvider.Content1,
                     Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, Y=-3
                 }
             };
-            interpolatedBpm.BindValueChanged(v=>bpmText.Text=v.NewValue.ToString("0.##"));
+            interpolatedBpm.BindValueChanged(v => bpmText.Text = $"{v.NewValue:0.##} BPM");
         }
         internal bool HasSamples=>tick!=null&&downbeat!=null;
         internal void Tick(bool strong, double beat, double gain)

@@ -23,27 +23,27 @@ public partial class Studio
         float left = (W - 1216) / 2f, top = (H - 622) / 2f;
         var c = new Vector2(left + 225, top + 170);
         foreach (var radius in new int[] { 395, 500, 610, 730, 880, 1040 }) Arc(c, radius, 1.6f, cyan, .06f, 0, 1);
-        Box(0, 0, W, 86, "0B1614", .43f);
+        Box(0, 0, W, 86, EditorTheme.Base);
         Draw(logo, 60, 43, 45, 45);
         Label("MaiEditor", 94, 42, 25, bright, true);
         Label(version, 228, 45, 14, muted);
-        void Link(string label, int x, int width, int icon, Action action, string colour = muted, float y = 21)
+        void Link(string label, int x, int width, int icon, Action action, float y = 21)
         {
             float hover = Hover(x, y, width, 44, 100, 150);
             if (hover > 0) Box(x, y, width, 44, bright, .08f * hover, 6);
-            Icon(icon, x + 22, y + 22, 18, colour);
+            Icon(icon, x + 22, y + 22, 18, muted);
             MixLast(bright, hover);
-            Label(label, x + 41, y + 22, 15, colour, true);
+            Label(label, x + 41, y + 22, 15, muted, true);
             if (label.Length > 0) MixLast(bright, hover);
             Hit(x, y, width, 44, action);
         }
         Link("更新日志", 305, 119, 0xf1da, () => Signal("changelog", JsonSerializer.Serialize(ReleaseNotes.All.Value, WebJson.Default.Releases)));
         Link("快捷键", 428, 108, 0xf11c, ShortcutDialog);
         Link(toy ? "云存档" : "项目目录", 540, 119, toy ? 0xf0c2 : 0xf07c,
-            () => { if (toy) Signal("cloud", ""); else Discard(() => Signal("open", "directory")); }, "FF98BD");
-        if (toy) Link("谱面包", 663, 119, 0xf07c, () => OpenDialog(), cyan);
-        else Link("打开审阅", 663, 119, 0xf086, BrowseReview, cyan);
-        Link("", 792, 44, 0xf013, OpenSettings);
+            () => { if (toy) Signal("cloud", ""); else Discard(() => Signal("open", "directory")); });
+        if (toy) Link("谱面包", 663, 119, 0xf07c, () => OpenDialog());
+        else Link("打开审阅", 663, 119, 0xf086, BrowseReview);
+        Link("设置", 785, 90, 0xf013, OpenSettings);
         int audioX = W - 439;
         Icon(cfg.Muted ? 0xf6a9 : 0xf028, audioX + 18, 43, 19, muted);
         Hit(audioX - 2, 18, 41, 50, ToggleMute);
@@ -52,9 +52,9 @@ public partial class Studio
         Dot(audioX + 43 + 138 * cfg.Master, 43, 7, bright);
         Label($"{cfg.Master:0%}", audioX + 193, 43, 13, muted);
         Hit(audioX + 42, 18, 141, 50, () => { cfg.Master = Math.Clamp((mouse.X - audioX - 43) / 138, 0, 1); cfg.Muted = false; Store(); });
-        Btn("全屏", W - 195, 22, 86, WindowModeToggle, false, 42);
-        Btn("退出", W - 97, 22, 72, () => Signal("exit", ""), false, 42);
-        if (hasProject) Btn("继续编辑", W - 587, 22, 132, () => welcome = null, true, 42);
+        Link("全屏", W - 208, 98, 0xf065, WindowModeToggle);
+        Link("退出", W - 110, 94, 0xf2f5, () => Signal("exit", ""));
+        if (hasProject) Btn("继续编辑", W - 562, 22, 114, () => welcome = null, true, 42);
         Arc(c, 138, 2, cyan, .34f, 0, 1);
         Arc(c, 161, 1, cyan, .22f, 0, 1);
         for (int i = 0; i < 64; i++)
@@ -88,10 +88,9 @@ public partial class Studio
         Box(rx + 34, top + 91, 607, 1, "395049");
         if (recent.Length == 0)
         {
-            Arc(new(rx + 337, top + 268), 59, 2, cyan, .2f, 0, 1);
-            Icon(0xf001, rx + 337, top + 268, 47, cyan);
-            Label("还没有最近项目", rx + 337, top + 375, 23, bright, true, true);
-            Label("打开或保存谱面后，就能在这里继续编辑。", rx + 337, top + 422, 15, muted, false, true);
+            Label("从示例开始，打开或保存的项目会出现在这里", rx + 34, top + 126, 15, muted);
+            ExampleCard(false, rx + 29, top + 160);
+            ExampleCard(true, rx + 347, top + 160);
         }
         else
         {
@@ -102,27 +101,63 @@ public partial class Studio
                 float y = top + 109 + i * 102;
                 Box(rx + 26, y, 623, 92, "293E38", 1, 10);
                 MixLast("38594F", Hover(rx + 26, y, 623, 92, 110, 150));
-                Icon(0xf001, rx + 61, y + 46, 22, cyan);
-                Label(r.title, rx + 95, y + 29, 20, bright, true, false, 346);
-                Label(r.artist, rx + 95, y + 62, 14, muted, false, false, 412);
-                Label(r.opened, rx + 449, y + 29, 13, muted);
+                if (r.cover) Draw(new Texture("recent:" + (recentOffset + i), 72, 72), rx + 73, y + 46, 62, 62);
+                else
+                {
+                    Box(rx + 42, y + 15, 62, 62, ink, 1, 9);
+                    Icon(0xf001, rx + 73, y + 46, 24, cyan);
+                }
+                for (int k = 1; k <= 7; k++)
+                    if ((r.levels & (1 << k)) != 0)
+                        Dot(rx + 477 + (k - 1) * 16, y + 62, 5.5f, colours[k]);
+                Label(r.title, rx + 121, y + 29, 20, bright, true, false, 346);
+                Label((r.artist.Length > 0 ? r.artist + "   ·   " : "") + r.folder, rx + 121, y + 62, 14, muted, false, false, 330);
+                Label(r.opened, rx + 475, y + 29, 13, muted);
                 Hit(rx + 26, y, 623, 92, () => Discard(() => Signal("openRecent", r.id)));
                 Btn("×", rx + 597, y + 25, 40, () => Signal("forget", r.id), false, 40);
             }
+            Btn("标准示例", rx + 29, top + 549, 182, OpenExample, false, 46);
+            Btn("Alpha 示例", rx + 223, top + 549, 160, () => OpenExample(true), false, 46);
         }
-        Btn("打开示例谱面", rx + 29, top + 549, 182, OpenExample, false, 46);
-        Btn("Alpha 示例", rx + 223, top + 549, 160, () => OpenExample(true), false, 46);
         if (recent.Length > 4) Btn(recentOffset + 4 < recent.Length ? "下一页" : "第一页", rx + 498, top + 549, 143,
             () => recentOffset = recentOffset + 4 < recent.Length ? recentOffset + 4 : 0, false, 46);
         Box(0, H - 75, W, 1, "35514A");
-        Label(Caption(toy ? "打开或拖入单个 .maiz" : "打开项目或拖入 .maiz", Cmd.Open), 42, H - 38, 15, muted);
-        Label(Caption("静音", Cmd.Mute), 362, H - 38, 15, muted);
-        Label(Caption("切换全屏", Cmd.Window), 590, H - 38, 15, muted);
-        Link("第三方致谢", 846, 162, 0xf004, () => Signal("credits", ""), muted, H - 60);
+        Icon(0xf07c, 45, H - 38, 19, muted);
+        Icon(0xf6a9, 383, H - 38, 18, muted);
+        Icon(0xf065, 591, H - 38, 18, muted);
+        Label(Caption(toy ? "打开或拖入单个 .maiz" : "打开项目或拖入 .maiz", Cmd.Open), 68, H - 38, 15, muted);
+        Label(Caption("静音", Cmd.Mute), 405, H - 38, 15, muted);
+        Label(Caption("切换全屏", Cmd.Window), 614, H - 38, 15, muted);
+        Link("第三方致谢", 846, 162, 0xf004, () => Signal("credits", ""), H - 60);
         if (hasRecovery) Btn("恢复上次编辑", W - 230, H - 60, 192, Recover, false, 44);
         float fade = OutQuint(Progress(pageStarted, 330));
         if (fade < 1)
             for (int i = content; i < used; i++) pool[i].Alpha *= fade;
+    }
+
+    void ExampleCard(bool alpha, float x, float y)
+    {
+        string tint = alpha ? violet : cyan;
+        int first = used;
+        Box(x, y, 299, 435, ink, 1, 14);
+        Box(x, y, 299, 202, tint, .07f, 14);
+        var pivot = new Vector2(x + 149, y + 101);
+        for (int i = 0; i < 3; i++) Arc(pivot, 51 + i * 18, 1.5f, tint, .45f - i * .14f, 0, 1);
+        for (int i = 0; i < 8; i++)
+        {
+            var v = Geometry.Polar((i + (alpha ? .5 : 0)) * Math.Tau / 8);
+            var p = pivot + new Vector2(v.X, v.Y) * (i % 2 == 0 ? 87 : 69);
+            Dot(p.X, p.Y, i % 2 == 0 ? 5 : 3, tint);
+        }
+        Icon(alpha ? 0xf0d0 : 0xf001, pivot.X, pivot.Y, 40, tint);
+        Label(alpha ? "Alpha 演出示例" : "标准谱面示例", x + 23, y + 238, 15, tint, true);
+        Label(alpha ? "Orbit" : "Starlight", x + 23, y + 280, 30, bright, true);
+        Label(alpha ? "字幕、镜头与滤镜" : "音符、滑轨与节奏", x + 23, y + 321, 15, muted);
+        Box(x + 23, y + 351, 253, 1, line);
+        Label(alpha ? "打开演出" : "打开编排", x + 23, y + 392, 17, tint, true);
+        Icon(0xf061, x + 264, y + 392, 19, tint);
+        ButtonFeedback(first, x, y, 299, 435, 14, Hover(x, y, 299, 435, 110, 150) * .13f);
+        Hit(x, y, 299, 435, () => OpenExample(alpha));
     }
 
     void DrawTools()

@@ -76,8 +76,6 @@ public partial class Studio
     int workHeight => H - NoteTracks.Bottom - 50;
     float extraY => H - layoutHeight + 2 * timelineExtra;
     float shiftX, shiftY;
-    const string ink = "171C1A", panel = "222A27", muted = "94C2B3", bright = "FFFFFF",
-        pink = "66FFCC", cyan = "66FFCC", gold = "FFD966", line = "394640", violet = "48C69D";
 
     Color4 Col(string color)
     {
@@ -177,7 +175,7 @@ public partial class Studio
         string accent = pink, int size = 15)
     {
         int first = used;
-        Box(x, y, w, h, active ? accent : "394942", 1, 5);
+        Box(x, y, w, h, active ? accent : EditorTheme.Button, 1, 5);
         Label(text, x + w / 2, y + h / 2, size, active ? ink : bright, true, true, w - 8);
         ButtonFeedback(first, x, y, w, h, 5, Hover(x, y, w, h) * (active ? .07f : .12f));
         Hit(x, y, w, h, action);
@@ -186,7 +184,7 @@ public partial class Studio
     {
         shiftX = x;
         shiftY = 0;
-        Box(0, NoteTracks.Bottom, w, workHeight, panel);
+        Box(0, NoteTracks.Bottom, w, workHeight, EditorTheme.Base);
         float entered = OutQuint(Progress(pageStarted, 235));
         Label(heading, 9 + (1 - entered) * 26, NoteTracks.Bottom + 22, 11, bright, true);
         Box(9, NoteTracks.Bottom + 32, 25 * entered, 1, cyan);

@@ -5,8 +5,8 @@ public partial class Studio
 {
     sealed partial class AlphaWorkbench
     {
-        const int rows = 11, fieldsPerPage = 6;
-        int group = 1, offset, fieldPage, focusField, listOffset;
+        const int rows = 11;
+        int group = 1, offset, fieldOffset, focusField, listOffset;
         string search = "";
         Entry[] library = items.Where(e => e.Group == 1).ToArray();
         Chart? bound;
@@ -35,7 +35,7 @@ public partial class Studio
             if (current == null || Active == null || current.Position != Active.Position ||
                 current.Stream != Active.Stream || current.Name != Active.Name)
             {
-                fieldPage = focusField = 0;
+                fieldOffset = focusField = foldedSections = 0;
                 modes.Clear();
             }
             Active = current;
@@ -43,7 +43,8 @@ public partial class Studio
             arguments = current == null ? [] : AlphaArgument.Parse(current.Raw);
             variants = current == null ? [] : items.FirstOrDefault(e => e.Name == current.Name)?.Variants ?? [];
             focusField = Math.Clamp(focusField, 0, Math.Max(0, arguments.Count - 1));
-            fieldPage = focusField / fieldsPerPage;
+            LayoutFields(arguments);
+            fieldOffset = Math.Min(fieldOffset, MaxFieldScroll);
             if (!reveal || current == null)
                 return;
             int index = Array.FindIndex(library, item => item.Name == current.Name);
@@ -80,14 +81,24 @@ public partial class Studio
             return Math.Clamp(lo - 2, 0, Math.Max(0, nearby.Length - 9));
         }
 
+        int panOffset;
+        public bool BeginFieldPan()
+        {
+            if (Active == null || MaxFieldScroll == 0 ||
+                !app.Over(app.W - 360, NoteTracks.Bottom + fieldTop, 360, fieldWindow)) return false;
+            panOffset = fieldOffset;
+            return true;
+        }
+
+        public void PanFields(float travel) => fieldOffset = Math.Clamp(panOffset - (int)travel, 0, MaxFieldScroll);
+
         public void ScrollShelf(bool left, int delta)
         {
             if (left)
                 offset = Math.Clamp(offset + delta, 0, Math.Max(0, library.Length - rows));
             else if (Active != null)
             {
-                fieldPage = Math.Clamp(fieldPage + Math.Sign(delta), 0, Math.Max(0, arguments.Count - 1) / fieldsPerPage);
-                focusField = fieldPage * fieldsPerPage;
+                fieldOffset = Math.Clamp(fieldOffset + delta * 24, 0, MaxFieldScroll);
             }
             else
             {
@@ -97,21 +108,12 @@ public partial class Studio
             }
         }
 
-        // 画布按钮会缩放过长文本。侧栏保留可读的摘要，点开仍编辑完整原文。
-        static string Summary(string value, int limit = 36)
-        {
-            if (value.Length <= limit)
-                return value;
-            int end = char.IsHighSurrogate(value[limit - 1]) ? limit - 1 : limit;
-            return value[..end] + "…";
-        }
-
         void Sidebar(int x, int width, string title)
         {
             app.shiftX = x;
             app.shiftY = NoteTracks.Bottom;
-            app.Box(0, 0, width, app.workHeight, panel);
-            app.Box(0, 0, width, 60, "2C3935");
+            app.Box(0, 0, width, app.workHeight, EditorTheme.Base);
+            app.Box(0, 0, width, 60, EditorTheme.Heading);
             float entry = OutQuint(app.Progress(app.pageStarted, 235));
             app.Label(title, 17 + (1 - entry) * 26, 30, 20, bright, true, false, x > 0 && Active != null ? 133 : width - 88);
             app.Box(15, app.workHeight - 65, width - 30, 1, line);
@@ -119,24 +121,25 @@ public partial class Studio
 
         void Row(float x, float y, float width, float height, string accent, bool highlighted, Action action)
         {
-            app.Box(x, y, width, height, "2B3733", 1, 6);
-            app.MixLast("3D514A", app.Hover(x, y, width, height));
-            app.MixLast("48645B", app.Emphasis(new(x + app.shiftX, y + app.shiftY, width, height), highlighted, 100, 150, 1));
-            app.Box(x + 5, y + 8, 3, height - 16, accent, 1, 1);
+            float amount = app.Emphasis(new(x + app.shiftX, y + app.shiftY, width, height), highlighted, 100, 150, 1);
+            float hover = app.Hover(x, y, width, height);
+            app.Box(x, y, width, height, accent, .14f * amount + (.1f - .03f * amount) * hover, 6);
+            app.Box(x + 7, y + 8, 3, height - 16, accent, 1, 1);
             app.Hit(x, y, width, height, action);
         }
 
         public void Design()
         {
             Sidebar(0, 240, "设计事件");
-            app.Btn("搜索", 160, 12, 66, () => app.Input("搜索事件名称或指令", search, s => Filter(group, s)), false, 36);
+            app.OutlineButton("搜索", 145, 14, 82, 32, () => app.Input("搜索事件名称或指令", search, s => Filter(group, s)), EditorTheme.Subtle);
             if (search.Length > 0)
                 app.Btn(search + "   ×", 12, 72, 216, () => Filter(group, ""), true, 38, gold);
             else
             for (int i = 1; i <= 4; i++)
             {
                 int k = i;
-                app.Btn(groups[k], 12 + (i - 1) * 55, 72, 51, () => Filter(k, ""), group == k, 38, cyan, 15);
+                app.OutlineButton(groups[k], 12 + (i - 1) * 54, 72, 51, 39, () => Filter(k, ""),
+                    group == k ? EditorTheme.Current : EditorTheme.Subtle, 16);
             }
             if (library.Length == 0)
                 app.Label("没有匹配的事件", 18, 164, 16, muted);
@@ -145,9 +148,10 @@ public partial class Studio
                 var item = library[i + offset];
                 int y = 122 + 48 * i;
                 string accent = EventTint(item.Name);
-                Row(12, y, 216, 42, accent, Active?.Name == item.Name, () => app.AddEffect(item.Name, item.Variants[0]));
-                app.Label(item.Label, 26, y + 21, 16, bright, true, false, 109);
-                app.Label(item.Name, 174, y + 21, 11, muted, true, true, 95);
+                bool current = Active?.Name == item.Name;
+                Row(10, y, 220, 43, accent, current, () => app.AddEffect(item.Name, item.Variants[0]));
+                app.Label(item.Label, 27, y + 21, 17, current ? accent : bright, true, false, 98);
+                app.Label(item.Name, 174, y + 21, 12, muted, true, true, 91);
             }
             int footer = app.workHeight - 53;
             app.Label(library.Length == 0 ? "0" : $"{offset + 1} – {Math.Min(offset + rows, library.Length)}   /   {library.Length}",
@@ -194,7 +198,7 @@ public partial class Studio
                 var token = events[first + i];
                 int y = 115 + i * 59;
                 string accent = EventColour(token);
-                Row(14, y, 332, 54, accent, false, () => app.InspectDesign(token, app.ShiftDown));
+                Row(14, y, 332, 54, accent, true, () => app.InspectDesign(token, app.ShiftDown));
                 app.Label(NameOf(token.Name), 28, y + 17, 16, accent, true, false, 180);
                 app.Label(Stamp(token.Time), 285, y + 17, 14, muted, true, true, 111);
                 app.Label(Summary(token.Raw[(token.Raw.IndexOf('*') + 1)..^1]), 28, y + 38, 14, bright, false, false, 301);
@@ -204,7 +208,7 @@ public partial class Studio
             {
                 app.Btn("复制", 16, footer, 94, () => app.DesignCommand(Cmd.Copy), false, 39);
                 app.Btn("移至当前拍", 117, footer, 123, () => app.DesignCommand(Cmd.MoveHere), false, 39);
-                app.Btn("删除", 247, footer, 97, app.DeleteEffects, false, 39);
+                app.OutlineButton("删除", 260, footer, 84, 39, app.DeleteEffects, EditorTheme.Delete);
                 return;
             }
             app.Btn("编辑 Simai", 16, footer, 159, app.ShowEditor, false, 39);

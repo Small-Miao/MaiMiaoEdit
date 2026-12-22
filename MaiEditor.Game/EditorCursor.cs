@@ -15,7 +15,6 @@ public partial class Studio
     MenuPointer? menuPointer;
     Texture? menuArrow;
     bool hidSystemCursor;
-    double lastMotion;
 
     void InitialisePointer()
     {
@@ -39,20 +38,20 @@ public partial class Studio
         var pointer = input.CurrentState.Mouse;
         bool visible = cfg.OsuCursor && window.CursorInWindow.Value && pointer.LastSource is not (null or ISourcedFromTouch);
         // 仅恢复本程序改过的 Hidden 位，不改动框架的窗口约束和原有隐藏状态。
-        if (visible && !window.CursorState.HasFlag(CursorState.Hidden))
+        bool hideSystem = visible || full && PreviewOpacity == 0 && window.CursorInWindow.Value;
+        if (hideSystem && !window.CursorState.HasFlag(CursorState.Hidden))
         {
             window.CursorState |= CursorState.Hidden;
             hidSystemCursor = true;
         }
-        else if (!visible && hidSystemCursor)
+        else if (!hideSystem && hidSystemCursor)
         {
             window.CursorState &= ~CursorState.Hidden;
             hidSystemCursor = false;
         }
         Vector2 pos = stage.ToLocalSpace(pointer.Position);
         bool pressed = pointer.Buttons.IsPressed(MouseButton.Left) || pointer.Buttons.IsPressed(MouseButton.Right);
-        if (pos != menuPointer.Position || pressed) lastMotion = Clock.CurrentTime;
-        menuPointer.Alpha = visible && (!full || Clock.CurrentTime - lastMotion < 1200) ? 1 : 0;
+        menuPointer.Alpha = visible ? full ? PreviewOpacity : 1 : 0;
         menuPointer.Display(pos, visible && pressed, cfg.CursorSize);
     }
 

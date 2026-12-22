@@ -40,7 +40,7 @@ public abstract class BrowserInput
 
 public partial class Studio : BrowserInput
 {
-    sealed record Option(string Title, Action? Run, string Hint = "", Action? Preview = null, bool Danger = false);
+    sealed record Option(string Title, Action? Run, string Hint = "", Action? Preview = null, bool Danger = false, string? Tint = null);
     public static readonly Studio Instance = new([]);
     readonly Viewport stage = new();
     sealed class Viewport
@@ -65,6 +65,21 @@ public partial class Studio : BrowserInput
         var p = new Vector2((float)x, (float)y);
         var b = button == 2 ? MouseButton.Right : button == 1 ? MouseButton.Middle : MouseButton.Left;
         app.mouse = p;
+        // 触屏先判断滑动方向，竖向拖动检查器时不触发起点下的编辑按钮。
+        if (kind == "pan")
+        {
+            if (app.modal || app.welcome != null || app.popup != null || app.full || app.EditingGesture ||
+                app.page != 3 || app.designShelf?.BeginFieldPan() != true) return false;
+            app.down = p;
+            app.drag = "inspector";
+            return true;
+        }
+        if (app.drag == "inspector" && kind != "cancel")
+        {
+            if (kind == "move") app.designShelf?.PanFields(p.Y - app.down.Y);
+            if (kind == "up") app.drag = "";
+            return true;
+        }
         if (kind == "cancel") app.pressed = null;
         if (kind == "up" && b == MouseButton.Left) app.released = Clock.CurrentTime;
         if (kind == "cancel")
@@ -97,7 +112,7 @@ public partial class Studio : BrowserInput
             app.CancelGesture();
             return true;
         }
-        if (kind == "down" && b == MouseButton.Left && app.popup == null && app.designDrag == null)
+        if (kind == "down" && !app.full && b == MouseButton.Left && app.popup == null && app.designDrag == null)
         {
             var hit = app.clicks.LastOrDefault(c => c.bounds.Contains(p.X, p.Y));
             if (hit.action != null)

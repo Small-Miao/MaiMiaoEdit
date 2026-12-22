@@ -8,11 +8,30 @@ public partial class Studio
     {
         var root = Path.GetFullPath("MaiEditor.VisualTests/changelog");
         Directory.CreateDirectory(root);
+        double homeDeadline = Clock.CurrentTime + 12000;
         void Shot(string name, Action next)
         {
             Scheduler.AddDelayed(async () =>
             {
                 using var screen = await Host.TakeScreenshotAsync();
+                if (name == "home")
+                {
+                    // 更新线程的淡入可能已经结束，绘制线程仍在提交之前的空白帧。
+                    // 只在屏幕左下区域已经绘制出薄荷色「新建项目」按钮后保存。
+                    int ready = 0;
+                    for (int y = screen.Height / 2; y < screen.Height * 9 / 10; y += 8)
+                    for (int x = 0; x < screen.Width / 2; x += 8)
+                        if (screen[x, y] is { R: < 145, G: > 185, B: > 145 }) ready++;
+                    if (ready < 20)
+                    {
+                        Scheduler.Add(() =>
+                        {
+                            if (Clock.CurrentTime >= homeDeadline) throw new TimeoutException("起始页未显示");
+                            Shot(name, next);
+                        });
+                        return;
+                    }
+                }
                 await screen.SaveAsPngAsync(Path.Combine(root, name + ".png"));
                 Scheduler.Add(next);
             }, 640);

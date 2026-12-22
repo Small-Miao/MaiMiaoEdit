@@ -61,9 +61,9 @@ public partial class Studio
             Width = reviewSide;
             Depth = -4;
             Masking = true;
-            Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(panel) });
+            Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Base) });
             Add(listing);
-            listing.Add(Block(0, 0, reviewSide, 65, "2D3935"));
+            listing.Add(Block(0, 0, reviewSide, 65, EditorTheme.Heading));
             listing.Add(title = UiText("审阅", 21, 33, 25, bright, true));
             listing.Add(detail = UiText("", 106, 33, 15, muted, false, 127));
             listing.Add(save = new QuietAction("保存", 237, 12, 108, 41, () => Run(app.SaveReviewDialog),
@@ -131,6 +131,8 @@ public partial class Studio
             bool viewer = app.ReviewReadOnly;
             title.Text = app.ReviewDirty ? "审阅  *" : "审阅";
             save.Alpha = viewer ? 0 : 1;
+            save.Active = app.ReviewDirty;
+            save.Title.Colour = Col(app.ReviewDirty ? cyan : muted);
             if (rows != state.Rows || navigation != state.Navigation)
             {
                 bool listChanged = rows != state.Rows;

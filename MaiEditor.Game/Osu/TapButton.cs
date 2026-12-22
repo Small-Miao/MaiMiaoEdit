@@ -97,7 +97,7 @@ namespace osu.Game.Screens.Edit.Timing
                         Name = @"outer masking",
                         Masking = true,
                         BorderThickness = light_padding,
-                        BorderColour = colourProvider.Background4,
+                        BorderColour = Color4Extensions.FromHex(MaiEditor.EditorTheme.Accent),
                         Children = new Drawable[]
                         {
                             new Box
@@ -131,12 +131,12 @@ namespace osu.Game.Screens.Edit.Timing
                         {
                             new Box
                             {
-                                Colour = colourProvider.Background2,
+                                Colour = Color4Extensions.FromHex("1B3B33"),
                                 RelativeSizeAxes = Axes.Both,
                             },
                             innerCircleHighlight = new Box
                             {
-                                Colour = colourProvider.Colour3,
+                                Colour = Color4Extensions.FromHex(MaiEditor.EditorTheme.Accent),
                                 Blending = BlendingParameters.Additive,
                                 RelativeSizeAxes = Axes.Both,
                                 Alpha = 0,
@@ -144,16 +144,16 @@ namespace osu.Game.Screens.Edit.Timing
                             textContainer = new Container
                             {
                                 RelativeSizeAxes = Axes.Both,
-                                Colour = colourProvider.Background1,
+                                Colour = Color4Extensions.FromHex("E9FFF7"),
                                 Children = new Drawable[]
                                 {
                                     new OsuSpriteText
                                     {
-                                        Font = OsuFont.Torus.With(size: 34, weight: FontWeight.SemiBold),
+                                        Font = OsuFont.Torus.With(size: 29, weight: FontWeight.SemiBold),
                                         Anchor = Anchor.Centre,
                                         Origin = Anchor.BottomCentre,
                                         Y = 5,
-                                        Text = "Tap",
+                                        Text = "打拍",
                                     },
                                     bpmText = new OsuSpriteText
                                     {
@@ -203,7 +203,7 @@ namespace osu.Game.Screens.Edit.Timing
                 if (IsHovered)
                     return colourProvider.Content2;
 
-                return colourProvider.Background1;
+                return colourProvider.Content1;
             }
         }
 
@@ -302,7 +302,7 @@ namespace osu.Game.Screens.Edit.Timing
 
             using (BeginDelayedSequence(tapTimings.Count > 0 ? transition_length : 0))
             {
-                Schedule(() => bpmText.Text = "the beat!");
+                Schedule(() => bpmText.Text = "(T)");
                 bpmText.FadeIn(800, Easing.OutQuint);
             }
 

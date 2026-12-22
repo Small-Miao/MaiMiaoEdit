@@ -95,8 +95,8 @@ public partial class Studio
             app.dialogScale = .94f + .06f * Elastic(t);
             if (t < 1) app.PushTransform(System.Numerics.Matrix3x2.CreateScale(app.dialogScale, new System.Numerics.Vector2(app.W / 2f, app.H / 2f)));
             app.shiftY = (app.H - height) / 2f;
-            app.Box(0, 0, width, height, "21312C", 1, 16);
-            app.Box(0, 0, width, 76, "2C4039", 1, 16);
+            app.Box(0, 0, width, height, panel, 1, 16);
+            app.Box(0, 0, width, 76, ink, 1, 16);
             app.Label(title, 30, 38, 24, bright, true, false, width - 98);
             if (Back == null) app.Btn("×", width - 60, 17, 42, Close, false, 42, cyan, 23);
             app.Box(0, height - 84, width, 1, line);
@@ -141,16 +141,6 @@ public partial class Studio
         DialogField field = null!;
         void Apply() { accept(field.Text); d.Close(); }
         d.InitialFocus = field = d.Field(current, 30, 101, 560, Apply);
-        if (canProfile && (name == "des" || name == "des_" + doc.Level))
-            d.Button("使用 B 站昵称", 30, 188, 192, 44, () =>
-            {
-                var prior = field.Text;
-                Request("profile", null, result =>
-                {
-                    if (dialogs.TryPeek(out var currentDialog) && currentDialog == d && field.Text == prior)
-                        field.Text = result;
-                });
-            });
         d.Actions("确定", Apply);
     }
 
@@ -161,11 +151,11 @@ public partial class Studio
         change(value);
     });
 
-    void Confirm(string title, string description, string label, Action then, Action? completed = null)
+    void Confirm(string title, string description, string label, Action then, Action? completed = null, string accent = EditorTheme.Danger)
     {
         var d = Popup(title, 740, 264);
         d.Caption(description, 36, 128, 18, bright);
-        d.Actions(label, () => { d.Close(); then(); completed?.Invoke(); }, gold);
+        d.Actions(label, () => { d.Close(); then(); completed?.Invoke(); }, accent);
     }
     void Discard(Action action)
     {

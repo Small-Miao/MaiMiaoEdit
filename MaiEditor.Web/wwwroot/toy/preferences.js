@@ -3,7 +3,7 @@ import { read, write } from '../local.js';
 
 // 全局音频校准和画面提前量属于当前设备。只同步明确列出的编辑、显示和声音选项。
 const toggles = ('Muted AutoSeek Each Effects OsuCursor Spin Paths Sensors Numbers Adjust DragTimecode ' +
-    'FollowNoteSpeed RhythmLines Ticks Markers NoteGuides ShowJudgeInfo ShowComboInfo ShowJudgeText ' +
+    'FollowNoteSpeed RhythmLines Ticks Markers NoteGuides DesignStats ShowJudgeInfo ShowComboInfo ShowJudgeText ' +
     'DxSkin Timing Breaks FillVideo VideoBackground Background InvertWheel').split(' ');
 const ranges = {
     Wave:[0,1], Dim:[0,1], Sfx:[0,1], Volume:[0,1], Master:[0,1], Speed:[1,20], TouchSpeed:[1,20],

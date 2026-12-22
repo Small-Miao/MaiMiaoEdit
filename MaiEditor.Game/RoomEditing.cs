@@ -187,9 +187,6 @@ public partial class Studio
         }
     }
 
-    bool EditingGesture => DrawingExtension || session != null || pending.Active || connection != null || converting != null ||
-        drag != "" || splitting || popup != null;
-
     void ApplyRoomSheet(Sheet next)
     {
         if (roomSheet == next && afterSelection == null) return;

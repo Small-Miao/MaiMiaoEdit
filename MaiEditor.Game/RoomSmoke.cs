@@ -51,6 +51,8 @@ public partial class Studio
                 visible[1].Link != visible[2].Link, "链接筛选重算消息组，连续两张卡片独立可点");
         }
 
+        public bool CrossLevel(long id) => entries.TryGetValue(id, out var row) &&
+            row.Link?.Title.Text.ToString().StartsWith("切至 ") == true;
         public bool HasExactTime(long id) => entries.TryGetValue(id, out var row) &&
             row.TimeLabel.Alpha == 1 && row.TimeLabel.Text.ToString().Length == 8;
         public void ScrollIntoGroup()
@@ -174,7 +176,7 @@ public partial class Studio
         w.Until("点击底栏重新展开并恢复输入", () => ChatTyping && chatInput!.Text == chatDraft && chatDrawer!.Y < 1);
         w.Do(() =>
         {
-            var start = new Vector2(W / 2, H - chatDrawer!.Height + 20);
+            var start = new Vector2(W / 2, H - 50 - chatDrawer!.Height + 20);
             w.Drag(start, start - new Vector2(0, 75));
         });
         w.Until("拖动顶部改变聊天高度", () => cfg.ChatHeight > .45f);
@@ -236,11 +238,31 @@ public partial class Studio
             dockChat!.CheckGrouping(w);
         });
         w.Shot("drawer");
+        w.Do(() =>
+        {
+            chatInput!.Text = "我再听一下这里的长按";
+            w.Click(new(W - 251, H - 50 - chatDrawer!.Height + 20));
+        });
+        w.Until("右侧停靠且保留底栏", () => ChatDocked && chatDrawer!.Width == 360 &&
+            chatDrawer.Height == workHeight && chatArea!.Height == H - 50 && chatInput!.Text == "我再听一下这里的长按");
+        w.Until("其他难度的链接提示切换", () => dockChat!.CrossLevel(local.Messages[^1].Serial));
+        w.Shot("docked");
+        w.Do(() => w.Click(dockChat!.LinkPosition(local.Messages[^1].Serial)));
+        w.Until("停靠时点击物件跳转但保留聊天", () => ChatDocked && focus?.Raw == "3h[4:2]" && chatInput!.Width > 150 &&
+            !dockChat!.CrossLevel(local.Messages[^1].Serial));
+        w.Do(() => w.Click(new(W - 318, NoteTracks.Bottom + 20)));
+        w.Until("点击属性返回编辑", () => !ChatVisible && chatDrawer!.Alpha < .01f);
+        w.Do(() => w.Click(new(W - 80, NoteTracks.Bottom + 23)));
+        w.Until("属性栏可直接恢复聊天", () => ChatDocked && ChatTyping && chatDrawer!.Y < 1);
+        w.Do(() => w.Click(new(W - 55, NoteTracks.Bottom + 19)));
+        w.Until("切回抽屉后草稿和消息仍可用", () => ChatVisible && !ChatDocked && chatDrawer!.Width == W && chatInput!.Text == "我再听一下这里的长按");
+        w.Do(() => { chatInput!.Text = ""; Switch(4); });
+        w.Until("等待抽屉布局复原", () => doc.Level == 4 && dockChat!.AtBottom);
         w.Do(() => w.Move(dockChat!.LinkPosition(local.Messages[^1].Serial)));
         w.Until("悬停卡片显示该条消息的秒数", () => dockChat!.HasExactTime(local.Messages[^1].Serial));
-        w.Do(() => w.Move(new(51, H - chatDrawer!.Height + 32)));
+        w.Do(() => w.Move(new(51, H - 50 - chatDrawer!.Height + 32)));
         w.Until("移开光标恢复分钟分组", () => !dockChat!.HasExactTime(local.Messages[^1].Serial));
-        w.Do(() => w.Click(new(79, H - chatDrawer!.Height + 111)));
+        w.Do(() => w.Click(new(79, H - 50 - chatDrawer!.Height + 111)));
         w.Shot("links");
         w.Do(() =>
         {
@@ -449,7 +471,7 @@ public partial class Studio
         w.Do(() => dockChat!.ScrollIntoGroup());
         w.Until("阅读合并长记录的中段仍显示发言人和时间", () => dockChat!.ReadingGroup);
         w.Shot("history");
-        w.Do(() => w.Click(new(W - 84, H - 91)));
+        w.Do(() => w.Click(new(W - 84, H - 141)));
         w.Until("点击最新消息返回底部并标记已读", () => lastUnread == 0 && dockChat!.AtBottom);
         w.Do(() => w.Press(Key.Escape));
         w.Until("收起历史记录", () => !ChatVisible);

@@ -121,8 +121,8 @@ public partial class Studio
             toolState = key;
             right.Clear();
             dialog.Status.Text = "";
-            right.Add(Block(0, 0, 360, app.workHeight, panel));
-            right.Add(Block(0, 0, 360, 61, "2C3935"));
+            right.Add(Block(0, 0, 360, app.workHeight, SidebarColour));
+            right.Add(Block(0, 0, 360, 61, EditorTheme.Heading));
             Text(right, items[(int)choice].Label, 18, 30, 22, bright, true, 228);
             ActionButton(right, "", 306, 10, 42, 41, () => app.CloseExtensions(), muted, icon: FontAwesome.Solid.Times);
             Text(right, path ? count == 0 ? "选择起点" : AlphaStroke.Next(choice, count) : title, 18, 91, 18, cyan, true, 182);

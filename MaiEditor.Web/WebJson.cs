@@ -7,15 +7,15 @@ namespace MaiEditor;
 internal sealed record BrowserFile(string name, long size);
 internal sealed record PackageResult(string text, int level, double position, ReviewData? review, ReviewMusic? reference,
     Dictionary<string, BrowserFile> media, string[]? references);
-internal sealed record BrowserRecent(string id, string title, string artist, string opened);
+internal sealed record BrowserRecent(string id, string title, string artist, string opened, string folder, int levels, bool cover);
 internal sealed record BrowserSnapshot(int project, string title, string artist, string text, int level, double position,
     bool dirty, ReviewData? review, bool reviewing, bool reviewDirty, bool chartDirty, string? baseline,
-    bool home, bool hasProject, int page, bool full, int tool, string message);
-internal sealed record TextRequest(string body, int offset, int level, string title, string source, string difficulty);
+    bool home, bool hasProject, int page, bool full, int tool, string message, int levels);
+internal sealed record TextRequest(string body, int offset, int level, string title, string source, string difficulty, bool selectError = false);
 internal sealed record BrowserRequest(int id, TextRequest? data);
-internal sealed record FieldValue(string text, int x, int y, int width, string hint);
+internal sealed record FieldValue(string text, int x, int y, int width, string hint, bool profile = false);
 internal sealed record DialogState(int id, float x, float y, int focus, FieldValue[] fields);
-internal sealed record ShortcutItem(string id, string label, string key);
+internal sealed record ShortcutItem(string id, string label, string key, string group);
 internal sealed record SyntaxError(string message, int offset);
 internal sealed record CheckResult(int count, SyntaxError[] errors);
 internal sealed record PlaybackCues(List<Cue> events, double duration, int offset);

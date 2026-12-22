@@ -16,38 +16,38 @@ namespace osu.Game.Screens.Edit.Components.Timelines.Summary
     public partial class TestGameplayButton : OsuButton
     {
         [Resolved]
-        private OsuColour colours { get; set; } = null!;
+        private OverlayColourProvider colours { get; set; } = null!;
 
         protected override SpriteText CreateText() => new OsuSpriteText
         {
             Depth = -1,
             Origin = Anchor.Centre,
             Anchor = Anchor.Centre,
-            Font = OsuFont.TorusAlternate.With(weight: FontWeight.Light, size: 24),
+            Font = OsuFont.GetFont(weight: FontWeight.Bold, size: 19),
             Shadow = false
         };
 
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider)
         {
-            BackgroundColour = colours.Orange1;
+            BackgroundColour = colours.Highlight1;
             SpriteText.Colour = colourProvider.Background6;
 
-            Content.CornerRadius = 0;
+            Content.CornerRadius = 19;
 
-            Text = "Test";
+            Text = "试玩 F5";
         }
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {
-            Background.FadeColour(colours.Orange0, 500, Easing.OutQuint);
+            Background.FadeColour(colours.Content1, 500, Easing.OutQuint);
             // don't call base in order to block scale animation
             return false;
         }
 
         protected override void OnMouseUp(MouseUpEvent e)
         {
-            Background.FadeColour(colours.Orange1, 300, Easing.OutQuint);
+            Background.FadeColour(colours.Highlight1, 300, Easing.OutQuint);
             // don't call base in order to block scale animation
         }
     }

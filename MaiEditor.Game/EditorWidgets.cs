@@ -42,6 +42,8 @@ public partial class Studio
         readonly Fill highlight;
         public readonly SpriteIcon? Symbol;
         public readonly OsuSpriteText Title;
+        Fill? surface;
+        EditorTheme.Tone tone;
         bool active;
         public bool Active
         {
@@ -70,6 +72,17 @@ public partial class Studio
             if (centred) Title.Origin = Anchor.Centre;
         }
 
+        public QuietAction Framed(EditorTheme.Tone style)
+        {
+            tone = style;
+            BorderThickness = 1;
+            BorderColour = Col(style.Edge);
+            if (surface == null)
+                Add(surface = new Fill { Depth = 1, RelativeSizeAxes = Axes.Both });
+            Emphasise(IsHovered);
+            return this;
+        }
+
         // 滚动列表复用同一行。内容改变无需重新播放鼠标移入和激活动画。
         public void SetRow(string label, string colour, bool selected, Action action)
         {
@@ -82,7 +95,18 @@ public partial class Studio
         }
 
         float Emphasis(bool over) => active ? over ? .21f : .14f : over ? .1f : 0;
-        void Emphasise(bool over) => highlight.FadeTo(Emphasis(over), over ? 70 : 240, Easing.OutQuint);
+        void Emphasise(bool over)
+        {
+            if (surface == null)
+            {
+                highlight.FadeTo(Emphasis(over), over ? 70 : 240, Easing.OutQuint);
+                return;
+            }
+            highlight.ClearTransforms();
+            highlight.Alpha = 0;
+            surface.Colour = Col(over ? tone.Hover : tone.Fill);
+            Title.Colour = Col(over ? tone.OverText : tone.Text);
+        }
         protected override bool OnHover(HoverEvent e) { Emphasise(true); return base.OnHover(e); }
         protected override void OnHoverLost(HoverLostEvent e) { Emphasise(false); base.OnHoverLost(e); }
     }

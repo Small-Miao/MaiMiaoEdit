@@ -47,12 +47,7 @@ internal sealed record PackageChart(string Text, string[] References, Chart? Sel
             bool complete = (exporting || baseline) && chart.Errors is [{ Message: Codec.MissingEnd }] &&
                 chart.Cells.LastOrDefault()?.Comma == body.Length - 1 && body[^1] is ',' or '，';
             if (!complete && chart.Errors.FirstOrDefault() is { } issue)
-            {
-                var prefix = body.AsSpan(0, Math.Clamp(issue.Position, 0, body.Length));
-                int line = prefix.Count('\n') + 1, column = prefix.Length - prefix.LastIndexOf('\n');
-                string reason = issue.Message.Length > 80 ? issue.Message[..80] + "…" : issue.Message;
-                throw new FormatException($"inote_{level} 第 {line} 行第 {column} 列，{reason}");
-            }
+                throw new ChartSyntaxException(level, body, issue.Position, issue.Message);
             if (!Sheet.InRange(chart)) throw new FormatException($"难度 {level} 的物件或时间超出允许范围");
             if (level == selectedLevel) selected = chart;
             if (chart.Alpha != null) AlphaPackage.Collect(chart, references);

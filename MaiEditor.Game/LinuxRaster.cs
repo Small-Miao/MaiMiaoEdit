@@ -143,10 +143,12 @@ public partial class Studio
         return cache[key] = UploadPixels(rgba, key == "dot" || key.StartsWith("timeline/", StringComparison.Ordinal));
     }
 
-    Texture UploadPixels(SKBitmap rgba, bool atlas = false)
+    Texture UploadPixels(SKBitmap rgba, bool atlas = false, bool cover = false)
     {
         var texture = ImageTexture(rgba.Width, rgba.Height, atlas);
-        texture.SetData(new TextureUpload(Image.LoadPixelData<Rgba32>(rgba.GetPixelSpan(), rgba.Width, rgba.Height)));
+        var image = Image.LoadPixelData<Rgba32>(rgba.GetPixelSpan(), rgba.Width, rgba.Height);
+        if (cover) CaptureCover(image);
+        texture.SetData(new TextureUpload(image));
         return texture;
     }
 }

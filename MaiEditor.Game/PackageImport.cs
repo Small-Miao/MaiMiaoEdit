@@ -52,7 +52,7 @@ public partial class Studio
         }, 100);
     });
 
-    void PackageJob<T>(string caption, Func<CancellationToken, Action<double>, T> work, Action<T> finish)
+    void PackageJob<T>(string caption, Func<CancellationToken, Action<double>, T> work, Action<T> finish, string? exportSource = null)
     {
         var d = Popup(caption, 686, 240, FontAwesome.Solid.Archive);
         var info = d.Caption("正在校验谱面与审阅…", 30, 120, 18, bright);
@@ -72,6 +72,12 @@ public partial class Studio
             cancel.Dispose();
             if (!d.Current) return;
             d.RefreshPanel = null;
+            if (error is ChartSyntaxException fault && exportSource == doc.Text)
+            {
+                d.Close();
+                ShowSyntaxProblem(fault);
+                return;
+            }
             if (error != null)
             {
                 d.Status.Text = "";
@@ -128,7 +134,7 @@ public partial class Studio
                             "放弃并打开", () => { }, WithoutMedia);
                     else WithoutMedia();
                 });
-            d.Actions(UnsavedWork ? "放弃并打开" : "导入并打开", () => { d.Close(); Import(true); });
+            d.Actions(UnsavedWork ? "放弃并打开" : "导入并打开", () => { d.Close(); Import(true); }, UnsavedWork ? EditorTheme.Danger : cyan);
         }, "正在读取 .maiz 清单与谱面…");
     }
 

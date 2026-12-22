@@ -2,7 +2,8 @@ using System.Text.Json;
 
 namespace MaiEditor;
 
-public record RecentProject(string FileName, string Title, string Artist, DateTimeOffset Opened, string? AudioFile = null);
+public record RecentProject(string FileName, string Title, string Artist, DateTimeOffset Opened, string? AudioFile = null,
+    int Levels = 0, byte[]? Thumbnail = null);
 
 public record ProjectSource(string? ChartFile, string? AudioFile)
 {
@@ -43,12 +44,12 @@ public sealed class ProjectHistory
         return new(path, audio);
     }
 
-    public void Visit(string path, string title, string artist, string? audioFile = null)
+    public void Visit(string path, string title, string artist, string? audioFile = null, int levels = 0, byte[]? thumbnail = null)
     {
         path = Path.GetFullPath(path);
         entries.RemoveAll(item => string.Equals(item.FileName, path, StringComparison.OrdinalIgnoreCase));
         string? audio = !string.IsNullOrWhiteSpace(audioFile) && ProjectSource.IsAudio(audioFile) ? Path.GetFullPath(audioFile) : null;
-        entries.Insert(0, new(path, string.IsNullOrWhiteSpace(title) ? Path.GetFileName(path) : title.Trim(), artist.Trim(), DateTimeOffset.Now, audio));
+        entries.Insert(0, new(path, string.IsNullOrWhiteSpace(title) ? Path.GetFileName(path) : title.Trim(), artist.Trim(), DateTimeOffset.Now, audio, levels, thumbnail));
         if (entries.Count > Limit)
             entries.RemoveAt(Limit);
     }

@@ -1,9 +1,12 @@
 @font-face { font-family: Minimoon; src: url('./Fonts/Minimoon.ttf') format('truetype'); }
 :root {
     color-scheme: dark;
+    --canvas: #0b1110; --ink: #131d1b; --panel: #1b2825; --heading: #263732; --muted: #a4c1b8;
+    --accent: #58e7bb; --danger: #f87171; --simai: #b9a2ff;
+    --input: #0f1715; --border: #2a3d38; --hover: #3d5952; --button: #2b403a;
     font-family: "Microsoft YaHei", "Noto Sans SC", sans-serif;
     color: #fff;
-    background: #101b19;
+    background: var(--canvas);
 }
 body { margin: 0; overflow: hidden; }
 #app {
@@ -11,6 +14,8 @@ body { margin: 0; overflow: hidden; }
     inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
 }
 #studio { width: 100%; height: 100%; outline: none; touch-action: none; display: block; }
+#studio.preview-idle { cursor: none !important; }
+#studio.preview-idle + #cursor { visibility: hidden; }
 #frame-monitor {
     position: absolute; right: 10px; bottom: max(52px, calc(58px * var(--scale, 1)));
     pointer-events: none; user-select: none; z-index: 1;
@@ -27,7 +32,7 @@ body { margin: 0; overflow: hidden; }
     background: url('./menu-cursor.png') no-repeat;
 }
 #cursor::after {
-    content: ""; position: absolute; inset: 0; background: #ff66ab;
+    content: ""; position: absolute; inset: 0; background: var(--accent);
     mask: url('./menu-cursor-additive.png') no-repeat; opacity: 0; transition: opacity .5s;
 }
 #cursor.pressed::after { opacity: .8; }
@@ -35,7 +40,7 @@ body { margin: 0; overflow: hidden; }
     position: absolute;
     inset: 0;
     overflow: hidden;
-    background: linear-gradient(90deg, #16352e, #101b19);
+    background: linear-gradient(90deg, #16352e, var(--canvas));
     user-select: none;
     --unit: min(.069444vw, .101833vh);
     --out-quint: cubic-bezier(.23, 1, .32, 1);
@@ -60,15 +65,15 @@ body { margin: 0; overflow: hidden; }
     mask: radial-gradient(closest-side, transparent 91%, #000 91% 95%, transparent 95%);
 }
 #boot .dial::after {
-    background: repeating-conic-gradient(from -.75deg, #66ffcc 0 1.5deg, transparent 1.5deg 45deg);
+    background: repeating-conic-gradient(from -.75deg, var(--accent) 0 1.5deg, transparent 1.5deg 45deg);
     mask: radial-gradient(closest-side, transparent 88%, #000 88% 98%, transparent 98%);
 }
 #boot .dial::before, #boot .dial::after { pointer-events: none; }
-#boot .dial { border-radius: 50%; outline: max(1px, calc(2 * var(--unit))) solid #66ffcc55; outline-offset: calc(19 * var(--unit)); }
+#boot .dial { border-radius: 50%; outline: max(1px, calc(2 * var(--unit))) solid #58e7bb55; outline-offset: calc(19 * var(--unit)); }
 #boot i {
     position: absolute;
     inset: -20%;
-    border: max(1px, calc(3 * var(--unit))) solid #66ffcc;
+    border: max(1px, calc(3 * var(--unit))) solid var(--accent);
     border-radius: 50%;
     opacity: 0;
 }
@@ -104,5 +109,10 @@ body { margin: 0; overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) { #cursor::after { transition: none; } }
 #inputs { position: absolute; inset: 0; pointer-events: none; }
-#inputs input { pointer-events: auto; box-sizing: border-box; background: #14231e; border: 1px solid #435a51; color: white; padding: 0 .75em; border-radius: 6px; }
-#inputs input:focus { outline: 2px solid #66ffcc; }
+.project-profile { position: absolute; z-index: 1; color: var(--accent); font-family: inherit; padding: 0; border: 0; background: var(--button); border-radius: 6px; cursor: pointer; }
+.project-profile:hover { background: var(--hover); }
+.project-profile:disabled { opacity: .6; }
+.project-field { position: absolute; z-index: 1; font-family: inherit; }
+.project-field, #inputs input { pointer-events: auto; box-sizing: border-box; background: var(--input); border: 1px solid var(--border); color: white; padding: 0 .75em; border-radius: 6px; }
+#inputs input:hover { border-color: var(--hover); }
+.project-field:focus, #inputs input:focus { outline: 2px solid var(--accent); }

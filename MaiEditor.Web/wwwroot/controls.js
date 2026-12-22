@@ -18,9 +18,10 @@ export function controls(canvas, audio, refresh, reposition) {
     canvas.after(cursor);
     function pointer(kind, e, button = e.button) {
         const b = canvas.getBoundingClientRect();
-        studio.Pointer(kind, (e.clientX-b.left-scene.x)*scene.w/(b.width*scene.zoom),
+        const handled = studio.Pointer(kind, (e.clientX-b.left-scene.x)*scene.w/(b.width*scene.zoom),
             (e.clientY-b.top-scene.y)*scene.h/(b.height*scene.zoom), button, flags(e), e.deltaY || 0);
         refresh();
+        return handled;
     }
     function locate(e) {
         const show = e.pointerType !== 'touch' && audio.settings.OsuCursor;
@@ -52,6 +53,8 @@ export function controls(canvas, audio, refresh, reposition) {
         if (drag) pointer('cancel', e, 0);
         drag = start = undefined;
     }
+    // pointerdown 已明确指定焦点，拦住兼容鼠标事件再次把焦点从新建输入框抢回画布。
+    canvas.onmousedown = e => e.preventDefault();
     canvas.onpointerdown = e => {
         audio.unlock();
         studio.Touch(e.pointerType === 'touch');
@@ -88,7 +91,8 @@ export function controls(canvas, audio, refresh, reposition) {
             if (!drag && distance(e, start) >= 6) {
                 clearTimeout(timer);
                 drag = true;
-                pointer('down', start, 0);
+                const vertical = Math.abs(e.clientY-start.clientY) > Math.abs(e.clientX-start.clientX);
+                if (!vertical || !pointer('pan',start,0)) pointer('down', start, 0);
             }
             if (drag) pointer('move', e, 0);
         }

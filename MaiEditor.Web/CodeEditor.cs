@@ -20,15 +20,16 @@ public partial class Studio
             scriptDoc = null;
             return;
         }
-        if (scriptSnapshot != doc.Text || scriptDoc != doc || scriptLevel != doc.Level)
+        if (scriptSnapshot != doc.Text || scriptDoc != doc || scriptLevel != doc.Level || repairOffset.HasValue)
         {
             scriptSnapshot = doc.Text;
             scriptDoc = doc;
             scriptLevel = doc.Level;
             scriptId = ++serial;
             scriptHidden = false;
-            int offset = chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0;
-            var data = new TextRequest(body, offset, doc.Level, title, doc.Text, levels[doc.Level] + "    " + level);
+            int offset = repairOffset ?? chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0;
+            var data = new TextRequest(body, offset, doc.Level, title, doc.Text, levels[doc.Level] + "    " + level, repairOffset.HasValue);
+            repairOffset = null;
             Signal("script-pane", JsonSerializer.Serialize(new BrowserRequest(scriptId, data), WebJson.Default.BrowserRequest));
         }
         bool hidden = full || modal || popup != null;

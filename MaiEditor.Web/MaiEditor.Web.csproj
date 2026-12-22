@@ -16,7 +16,7 @@
     <TrimmableAssembly Include="osuTK;MaiEditor.Core;MaiEditor.Simai;MaiEditor.Rulesets.Mai" />
     <PackageReference Include="ppy.osuTK.NS20" Version="1.0.211" />
     <PackageReference Include="ppy.osu.Game.Resources" Version="2026.1112.1" ExcludeAssets="all" GeneratePathProperty="true" />
-    <Compile Include="../MaiEditor.Game/Studio.cs;../MaiEditor.Game/EditorModes.cs;../MaiEditor.Game/EditorShell.cs;../MaiEditor.Game/Panels.cs;../MaiEditor.Game/Controls.cs;../MaiEditor.Game/Shortcuts.cs;../MaiEditor.Game/EditorContextMenu.cs"
+    <Compile Include="../MaiEditor.Game/Studio.cs;../MaiEditor.Game/EditorTheme.cs;../MaiEditor.Game/EditorNavigation.cs;../MaiEditor.Game/ProjectFields.cs;../MaiEditor.Game/EditorModes.cs;../MaiEditor.Game/EditorShell.cs;../MaiEditor.Game/Panels.cs;../MaiEditor.Game/Verification.cs;../MaiEditor.Game/PreviewBar.cs;../MaiEditor.Game/Controls.cs;../MaiEditor.Game/Shortcuts.cs;../MaiEditor.Game/EditorContextMenu.cs"
              Link="Editor/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/Timeline*.cs;../MaiEditor.Game/BeatDivisor*.cs;../MaiEditor.Game/DragPreview.cs;../MaiEditor.Game/PlacementSnap.cs;../MaiEditor.Game/BrushDrawing.cs;../MaiEditor.Game/Slide*.cs;../MaiEditor.Game/Touch*.cs"
              Exclude="../MaiEditor.Game/*Smoke.cs" Link="Editor/%(Filename)%(Extension)" />
@@ -27,7 +27,7 @@
     <Compile Include="../MaiEditor.Game/Alpha/AlphaCaptions.cs;../MaiEditor.Game/Alpha/AlphaFilters.cs;../MaiEditor.Game/Alpha/GlassGeometry.cs" Link="Editor/Alpha/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/DemoTrack.cs" Link="Shared/DemoTrack.cs" />
     <Compile Include="../MaiEditor.Game/DurationDialog.cs;../MaiEditor.Game/StarDialog.cs;../MaiEditor.Game/OffsetDialog.cs;../MaiEditor.Game/Alpha/AlphaNoise.cs" Link="Editor/%(Filename)%(Extension)" />
-    <Compile Include="../MaiEditor.Game/Alpha/AlphaTimelineView.cs;../MaiEditor.Game/Alpha/AlphaLibrary.cs;../MaiEditor.Game/Alpha/AlphaScene.cs;../MaiEditor.Game/Alpha/ExtensionIcons.cs;../MaiEditor.Game/RoomEditing.cs" Link="Editor/%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Game/Alpha/AlphaTimelineView.cs;../MaiEditor.Game/Alpha/InspectorLayout.cs;../MaiEditor.Game/Alpha/AlphaLibrary.cs;../MaiEditor.Game/Alpha/AlphaScene.cs;../MaiEditor.Game/Alpha/ExtensionIcons.cs;../MaiEditor.Game/RoomEditing.cs" Link="Editor/%(Filename)%(Extension)" />
     <Compile Include="../MaiEditor.Game/ReviewSession.cs;../MaiEditor.Game/ReviewDiscussion.cs;../MaiEditor.Game/ReviewPage.cs;../MaiEditor.Game/ReviewTools.cs;../MaiEditor.Game/ReviewOutline.cs"
              Link="Editor/%(Filename)%(Extension)" />
     <!-- 与桌面共用文件格式、媒体检查和严格 JSON 校验。浏览器不引用 ASP.NET 或房间服务。 -->
@@ -38,7 +38,6 @@
     <ProjectReference Include="../MaiEditor.Rulesets.Mai/MaiEditor.Rulesets.Mai.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="AlphaDemo.txt" LogicalName="AlphaDemo.txt" />
     <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaNoiseComposite.fs" LogicalName="noise.fs" />
     <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaNoiseZone.fs" LogicalName="warning.fs" />
     <EmbeddedResource Include="../MaiEditor.Game/Shaders/sh_AlphaScreen.fs" LogicalName="screen.fs" />

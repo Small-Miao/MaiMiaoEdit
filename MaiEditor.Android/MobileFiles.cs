@@ -202,6 +202,7 @@ public partial class Studio
 
     void SaveDialog(bool copy)
     {
+        if (!ReadyToSave()) return;
         string dir = ProjectFolder();
         Directory.CreateDirectory(dir);
         Save(doc.Path ?? Path.Combine(dir, "maidata.txt"));

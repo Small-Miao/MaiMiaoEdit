@@ -93,12 +93,16 @@ public partial class Studio
 #endif
     }
 
-    void DrawPreviewStats()
+    float PreviewStatsScale => Math.Clamp(backgroundArea.Width / 1120, .74f, full ? 1.18f : 1);
+
+    void DrawPreviewStats(bool sharing = false)
     {
+        // 仅收起演出编辑画布上的侧卡。谱面指令、圆心、分屏、全屏及导出预览保持原样。
+        if (!full && page == 3 && !cfg.DesignStats) return;
         var total = previewStats.Total;
         var hit = previewStats.At(VisualTime);
 
-        float scale = Math.Clamp(backgroundArea.Width / 1120, .74f, full ? 1.18f : 1);
+        float scale = PreviewStatsScale;
         float width = 184 * scale, margin = (full ? 24 : 15) * scale;
         float left = backgroundArea.X + margin, right = backgroundArea.X + backgroundArea.Width - margin - width;
         float bottom = backgroundArea.Y + backgroundArea.Height - margin;
@@ -123,13 +127,14 @@ public partial class Studio
             TextAt(x + width - 12 * scale, y, value, 15, bright, 169 - split, opacity, true);
         }
 
-        // 时间与署名独立于判定统计。Design 沿用编辑器左下角已有的播放时间。
+        // 全屏时间由控制条显示。分享画布不写入本地项目标题。
         if (full)
         {
-            long ticks = (long)Math.Floor(Math.Max(0, timelineTime) * 10);
             Box(left, bottom - 58 * scale, width, 58 * scale, "0B1213", .73f, 8);
-            TextAt(left + 12 * scale, bottom - 38 * scale, $"{ticks / 600000}:{ticks / 10000 % 60:00}.{ticks % 10000:0000}", 21, bright, 160, 1);
-            TextAt(left + 12 * scale, bottom - 15 * scale, "MaiEditor   ·   AUTO", 12, muted, 160, 1);
+            string song = sharing ? "MaiEditor" : ShortTitle(title, 20);
+            string songInfo = sharing ? "AUTO" : $"{levels[doc.Level]} {level}  ·  {chart.At(timelineTime).Bpm:0.##} BPM  ·  AUTO";
+            TextAt(left + 12 * scale, bottom - 38 * scale, song, 16, bright, 160, 1);
+            TextAt(left + 12 * scale, bottom - 15 * scale, songInfo, 12, muted, 160, 1);
         }
 
         float judge = display.JudgeInfo;

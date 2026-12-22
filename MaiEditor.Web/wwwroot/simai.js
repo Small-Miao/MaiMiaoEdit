@@ -20,6 +20,7 @@ export function openText({ id, data }, hooks) {
     input.ariaLabel = 'Simai 谱面文本';
     let current = input.value, offsets, rows, report, timer, options, choice, resolved, busy;
     let undo = [], redo = [];
+    const saveButton = docked ? button('保存', () => finish(true)) : null;
     function parse() {
         clearTimeout(timer);
         try { report = JSON.parse(studio.CheckBody(data.source, data.level, input.value)); }
@@ -38,9 +39,11 @@ export function openText({ id, data }, hooks) {
     function update() {
         if (!offsets) return;
         const [line, col] = location();
+        const dirty = docked && studio.HasChanges();
+        saveButton?.classList.toggle('primary', dirty);
         status.textContent = '行 ' + (line+1) + '　列 ' + (col+1) + '　　 /　　 ' +
             (!report ? '检查中…' : report.errors.length ? report.errors[0].message : report.count + ' 物件') +
-            (docked ? (studio.HasChanges() ? '　　 ·　 未保存' : '　　 ·　 已保存') : input.value !== initial ? '　　 ·　 已修改' : '');
+            (docked ? (dirty ? '　　 ·　 未保存' : '　　 ·　 已保存') : input.value !== initial ? '　　 ·　 已修改' : '');
         status.classList.toggle('error', !!report?.errors.length);
         const step = parseFloat(getComputedStyle(input).lineHeight);
         const from = Math.max(0, Math.floor(input.scrollTop/step)-1);
@@ -192,7 +195,13 @@ export function openText({ id, data }, hooks) {
         if (docked) { command('S', 1); return; }
         if (busy) return;
         parse();
-        if (report.errors.length) { locateError(); return; }
+        if (report.errors.length) {
+            if (!save || await confirmAction('谱面有语法错误', report.errors[0].message, '跳转并修复')) {
+                const start = report.errors[0].offset;
+                move(start, start + 1);
+            }
+            return;
+        }
         busy = resolved = true;
         studio.Reply(id, input.value);
         hooks.recover?.(null, data);
@@ -255,13 +264,14 @@ export function openText({ id, data }, hooks) {
     content.append(ink, lines, input, suggestions);
     body.append(bar, content);
     if (docked) foot.append(button('定位错误', locateError), button('从光标试听', () => locate(true)),
-        button('保存', () => finish(true), 'primary'));
+        saveButton);
     else {
         foot.append(button('保存　Ctrl S', () => finish(true)));
         foot.append(button('完成', () => finish(false), 'primary'));
     }
     changed(false);
-    move(data.body.slice(0,data.offset).replaceAll('\r\n','\n').length);
+    const start = data.body.slice(0,data.offset).replaceAll('\r\n','\n').length;
+    move(start, data.selectError ? start + (input.value.codePointAt(start) > 0xffff ? 2 : 1) : start);
     parse();
     const observer = new ResizeObserver(() => { if (docked || dialog.open) update(); });
     observer.observe(content);

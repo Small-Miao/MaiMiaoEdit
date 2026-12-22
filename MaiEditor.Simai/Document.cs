@@ -8,10 +8,53 @@ public record Patch(int Start, int Count, string Text) : IEditCommand
 {
     public string Apply(string source) => string.Concat(source.AsSpan(0, Start), Text, source.AsSpan(Start + Count));
 }
+// 保留源正文的 UTF-16 下标，界面无需从本地化后的行列提示反推光标。
+public sealed class ChartSyntaxException : FormatException
+{
+    public int Level { get; }
+    public int Position { get; }
+
+    public ChartSyntaxException(int level, string body, int position, string reason)
+        : base(Describe(level, body, position, reason))
+    {
+        Level = level;
+        Position = Math.Clamp(position, 0, body.Length);
+    }
+
+    static string Describe(int level, string body, int position, string reason)
+    {
+        var prefix = body.AsSpan(0, Math.Clamp(position, 0, body.Length));
+        int line = prefix.Count('\n') + 1, column = prefix.Length - prefix.LastIndexOf('\n');
+        return $"inote_{level} 第 {line} 行第 {column} 列，{(reason.Length > 80 ? reason[..80] + "…" : reason)}";
+    }
+}
+
 public sealed class Document
 {
     public const string Empty = "&title=Untitled\n&artist=\n&des=\n&first=0\n&lv_5=12\n&inote_5=\n(120){4},,,,E\n";
     public const string Demo = "&title=Starlight\n&artist=MaiEditor\n&des=Studio\n&first=0\n&lv_5=13+\n&inote_5=\n(150){8}1/5,2,3b,4x,5h[4:1],,7$$,8,\n1p5[4:3]*-6[4:3],,A2/B4,,Cfh[4:1],,E3/D5,,\n2w6[4:2],,7/8,,3V51[4:2],,B3f,,\n(180){4}1-4q7[2:1],2x,3b,4h[2:1],\n5/1,6/2,7/3,8/4,,,,,E\n";
+    public static string AlphaDemo
+    {
+        get
+        {
+            using var stream = typeof(Document).Assembly.GetManifestResourceStream("MaiEditor.AlphaDemo.txt")!;
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            return reader.ReadToEnd();
+        }
+    }
+
+    public int LevelMask
+    {
+        get
+        {
+            int mask = 0;
+            for (int i = 1; i <= 7; i++)
+                if (Ranges.TryGetValue("inote_" + i, out var span) && !Text.AsSpan(span).Trim().IsEmpty)
+                    mask |= 1 << i;
+            return mask;
+        }
+    }
+
     static readonly Regex fields = new(@"(?m)^[ \t]*&(?<key>[\w-]+)[ \t]*=");
     string text = "";
     Dictionary<string, Range>? ranges;
@@ -86,6 +129,16 @@ public sealed class Document
     {
         var (a, n) = Span(src, key);
         return a < 0 ? src.TrimEnd('\r', '\n') + "\n&" + key + "=" + value + "\n" : new Patch(a, n, value).Apply(src);
+    }
+    public static string WithoutField(string source, string key)
+    {
+        for (var match = fields.Match(source); match.Success; match = match.NextMatch())
+        {
+            if (!match.Groups["key"].Value.Equals(key, StringComparison.OrdinalIgnoreCase)) continue;
+            var next = match.NextMatch();
+            return source.Remove(match.Index, (next.Success ? next.Index : source.Length) - match.Index);
+        }
+        return source;
     }
     public void Change(string next)
     {

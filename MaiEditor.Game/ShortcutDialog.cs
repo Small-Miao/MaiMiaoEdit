@@ -1,4 +1,8 @@
+using osu.Framework.Input.Events;
+using osu.Game.Graphics.Containers;
+using osu.Game.Graphics.Sprites;
 using osuTK.Input;
+
 namespace MaiEditor;
 
 public partial class Studio
@@ -9,48 +13,52 @@ public partial class Studio
         var working = new Dictionary<string, string>(cfg.Shortcuts);
         int hover = cfg.HoverDelay;
         bool invert = cfg.InvertWheel;
-        const int visible = 11;
-        int offset = 0;
         Binding? capture = null;
-        var rows = new List<(osu.Game.Graphics.Sprites.OsuSpriteText Label, StudioButton Key)>();
-        var pageLabel = d.Caption("", 32, 642);
-        d.Caption("点击按键并输入组合。Esc 取消，滚轮翻页。", 32, 101, 15);
+        var rows = new List<BindingRow>();
+        var count = d.Caption("", 472, 107, 15);
+        var find = d.Field("", 32, 86, 400, () => { }, "搜索命令或组合键，如 Alt+B");
+        d.InitialFocus = find;
+        var scroll = new OsuScrollContainer { Position = new(32, 197), Size = new(768, 416), Masking = true };
+        var content = new Container { Width = 746 };
+        scroll.Add(content);
+        d.Card.Add(scroll);
         StudioButton hoverButton = null!;
         string DelayText() => hover == 0 ? "悬停列表已关" : $"悬停   {hover} ms";
-        hoverButton = d.Button(DelayText(), 458, 84, 168, 34, () =>
+        hoverButton = d.Button(DelayText(), 458, 628, 168, 34, () =>
             NumberDialog("重叠列表延时（0 关闭，最大 2000 ms）", hover, value =>
             {
                 hover = (int)Math.Round(Math.Clamp(value, 0, 2000));
                 hoverButton.Set(DelayText(), 16, 168, false);
             }));
-        d.Check("反向移轴", 651, 80, 144, () => invert, next => invert = next);
-        string[] names = ["文件", "编辑", "物件工具", "Note 修饰符", "播放与视图"];
-        Cmd[] first = [Cmd.New, Cmd.Undo, Cmd.Select, Cmd.Break, Cmd.Play];
-        var tabs = new List<StudioButton>();
+        d.Check("反向移轴", 651, 624, 144, () => invert, next => invert = next);
+        var tabs = new QuietAction[shortcutGroups.Length];
+        int group = 0;
+        static string Normalize(string text) => text.Replace(" ", "");
         void Refresh()
         {
-            int tab = Array.FindLastIndex(first, id => (int)id <= offset);
-            for (int i = 0; i < tabs.Count; i++)
+            string query = Normalize(find.Text);
+            int visible = 0;
+            foreach (var row in rows)
             {
-                tabs[i].Set(names[i], 16, 146, i == tab);
-                tabs[i].BackgroundColour = Col(i == tab ? cyan : line);
+                var b = row.Command;
+                string chord = KeyFor(b, working);
+                string label = KeyName(chord);
+                if (group != 0 && b.Group != group || !(Normalize(b.Name) + " " + label + " " + chord).Contains(query, StringComparison.OrdinalIgnoreCase))
+                {
+                    row.Alpha = 0;
+                    continue;
+                }
+                row.Alpha = 1;
+                row.Y = visible++ * BindingRow.Spacing;
+                row.Display(label, chord != b.Default, capture == b);
             }
-            for (int i = 0; i < visible; i++)
-            {
-                var b = commands[offset + i];
-                var (label, key) = rows[i];
-                string shortcut = KeyName(KeyFor(b, working));
-                label.Text = b.Name;
-                label.Colour = Col(b == capture ? cyan : bright);
-                key.Set(b == capture ? "按下组合键…" : shortcut == "" ? "未绑定" : shortcut, 16, 224, b == capture);
-                key.BackgroundColour = Col(b == capture ? cyan : shortcut == KeyName(b.Default) ? "394942" : "39635A");
-            }
-            pageLabel.Text = $"{offset + 1} – {offset + visible}   /   {commands.Length}";
+            content.Height = visible * BindingRow.Spacing;
+            foreach (var tab in tabs) tab.Framed(tab == tabs[group] ? EditorTheme.Current : EditorTheme.Subtle);
+            count.Text = visible == 0 ? "没有匹配的命令" : $"显示 {visible} 项    ·    点击按键录入，Esc 取消";
         }
-        void Page(int to)
+        void StopCapture()
         {
             capture = null;
-            offset = Math.Clamp(to, 0, commands.Length - visible);
             d.Status.Text = "";
             Refresh();
         }
@@ -69,45 +77,61 @@ public partial class Studio
             d.Status.Text = "已修改，点击保存后生效";
             Refresh();
         }
-        for (int i = 0; i < names.Length; i++)
+        void Begin(Binding b)
         {
-            int index = (int)first[i];
-            tabs.Add(d.Button(names[i], 32 + i * 155, 126, 146, 36, () => Page(index)));
+            GetContainingFocusManager()?.ChangeFocus(null);
+            capture = b;
+            d.Status.Text = "请按下新的快捷键";
+            Refresh();
         }
-        for (int i = 0; i < visible; i++)
+        foreach (var b in commands)
         {
-            int row = i, y = 181 + i * 40;
-            var label = d.Caption("", 36, y + 18, 17, bright);
-            var key = d.Button("", 304, y, 224, 36, () =>
-            {
-                capture = commands[offset + row];
-                d.Status.Text = "请按下新的快捷键";
-                Refresh();
-            });
-            rows.Add((label, key));
-            d.Button("解除", 540, y, 115, 36, () => Assign(commands[offset + row], ""));
-            d.Button("恢复默认", 666, y, 132, 36, () =>
-            {
-                var b = commands[offset + row];
-                Assign(b, b.Default);
-            });
+            var row = new BindingRow(b, () => d.Run(() => Begin(b)), value => d.Run(() => Assign(b, value)));
+            rows.Add(row);
+            content.Add(row);
         }
-        d.Button("上一页", 304, 626, 106, 35, () => Page(offset - visible));
-        d.Button("下一页", 422, 626, 106, 35, () => Page(offset + visible));
-        d.Button("全部恢复默认", 540, 626, 258, 35, () =>
+        for (int i = 0; i < tabs.Length; i++)
+        {
+            int index = i;
+            string name = i == 0 ? $"全部  {commands.Length}" : shortcutGroups[i];
+            tabs[i] = new QuietAction(name, 32 + i * 129, 145, 121, 36, () => d.Run(() =>
+            {
+                group = index;
+                StopCapture();
+                scroll.ScrollToStart(false);
+            }), centred: true);
+            d.Card.Add(tabs[i]);
+        }
+        find.Current.BindValueChanged(_ => { StopCapture(); scroll.ScrollToStart(false); });
+        find.Focused = () => { if (capture != null) StopCapture(); };
+        void ResetAll()
         {
             working.Clear();
             hover = 300;
             invert = false;
             hoverButton.Set(DelayText(), 16, 168, false);
-            Page(offset);
+            StopCapture();
             d.Status.Text = "已恢复默认，点击保存后生效";
-        });
-        d.Scroll = by => Page(offset + by * 3);
-        d.Back = () => { if (capture == null) d.Close(); else Page(offset); };
+        }
+        d.Card.Add(Block(32, 618, 766, 1, line));
+        d.Caption("操作偏好", 344, 645, 15);
+        d.Card.Add(new QuietAction("全部恢复默认", 32, 626, 186, 38, () => d.Run(() =>
+        {
+            StopCapture();
+            Confirm("恢复全部快捷键和操作偏好？", "重置按键、悬停延迟和移轴方向。点击保存后生效。", "恢复默认", ResetAll);
+        }), centred: true).Framed(EditorTheme.Delete));
+        d.Scroll = by => scroll.ScrollBy(by * 108);
+        d.Back = () => { if (capture == null) d.Close(); else StopCapture(); };
         d.Shortcut = e =>
         {
-            if (e.Repeat || capture == null || e.Key is Key.ControlLeft or Key.ControlRight or Key.AltLeft or Key.AltRight
+            if (capture == null)
+            {
+                if (e.Key == Key.PageDown) scroll.ScrollBy(368);
+                if (e.Key == Key.PageUp) scroll.ScrollBy(-368);
+                if (e.ControlPressed && e.Key == Key.F) d.Focus(find);
+                return;
+            }
+            if (e.Repeat || e.Key is Key.ControlLeft or Key.ControlRight or Key.AltLeft or Key.AltRight
                 or Key.ShiftLeft or Key.ShiftRight or Key.WinLeft or Key.WinRight or Key.Unknown)
                 return;
             if (e.Key is Key.BackSpace or Key.Enter or Key.KeypadEnter || e.AltPressed && e.Key == Key.F4)
@@ -134,5 +158,47 @@ public partial class Studio
             d.Close();
         }, true);
         Refresh();
+    }
+
+    sealed partial class BindingRow : Container
+    {
+        public const int Spacing = 46;
+        public readonly Binding Command;
+        readonly StudioButton key;
+        readonly OsuSpriteText label;
+        readonly Container actions;
+        bool modified;
+
+        public BindingRow(Binding command, Action capture, Action<string> assign)
+        {
+            Command = command;
+            Size = new(746, Spacing);
+            Add(label = UiText(command.Name, 6, 22, 18, max: 350));
+            Add(key = new StudioButton { Position = new(375, 3), Size = new(252, 38), Action = capture });
+            Add(actions = new Container
+            {
+                Position = new(639, 0), Size = new(107, 44),
+                Children = [
+                    new QuietAction("", 0, 1, 48, 42, () => assign(""), FontAwesome.Solid.Unlink, EditorTheme.Danger) { TooltipText = "解除绑定" },
+                    new QuietAction("", 56, 1, 48, 42, () => assign(command.Default), FontAwesome.Solid.Undo, cyan) { TooltipText = "恢复默认" }
+                ]
+            });
+        }
+
+        public void Display(string text, bool changed, bool capture)
+        {
+            modified = changed || capture;
+            label.Colour = Col(modified ? cyan : bright);
+            key.Set(capture ? "按下组合键…" : text == "" ? "未绑定" : text, 16, 252, capture);
+            key.BackgroundColour = Col(capture ? cyan : changed ? EditorTheme.Hover : EditorTheme.Button);
+        }
+
+        protected override bool OnHover(HoverEvent e) => false;
+
+        protected override void Update()
+        {
+            base.Update();
+            actions.Alpha = modified || IsHovered || key.IsHovered || actions.Children.Any(a => a.IsHovered) ? 1 : 0;
+        }
     }
 }

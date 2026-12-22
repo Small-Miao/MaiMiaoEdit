@@ -51,6 +51,7 @@ public partial class Studio
         if (!full) ReviewTimeline(state);
         float cell = (float)(width - left) / reviewDiscCount;
         R = Math.Max(32, Math.Min((bottom - topY - heading - 14) / 2.32f, (cell - 15) / 2.34f)) * Math.Min(1, cfg.Scale);
+        if (full) R = Math.Min(R, PreviewRadiusLimit((topY + heading + bottom) / 2f));
         int arcs = 0;
         if (!state.Single) Box(left + cell, topY + 12, 1, bottom - topY - 24, line);
         for (int i = 0; i < reviewDiscCount; i++)
@@ -61,7 +62,7 @@ public partial class Studio
             centre = new(left + (i + .5f) * cell, (topY + heading + bottom) / 2f);
             if (heading > 0)
             {
-                string label = old ? "原稿" : "新版";
+                string label = old ? "原稿 · 只读" : ReviewReadOnly || full ? "新版 · 预览" : "新版 · 可编辑";
                 label += $"    ·    {map.Notes.Count} 物件    ·    {map.At(reviewDisplayTime).Bpm:0.##} BPM";
                 if (old == previewingOld) label += "    ♪";
                 Label(label, centre.X, topY + 26, 16, old ? oldTint : cyan, true, true, cell - 30);
@@ -108,7 +109,7 @@ public partial class Studio
         if (full)
         {
             Box(0, H - 66, W, 66, ink);
-            Label(Stamp(reviewDisplayTime), 26, H - 33, 20, bright, true);
+            if (PreviewOpacity == 0) Label(Stamp(reviewDisplayTime), 26, H - 33, 20, bright, true);
             var marker = state.Threads.LastOrDefault(m => m.Time <= reviewDisplayTime + 270 && m.Time >= reviewDisplayTime - 1750);
             if (marker != null)
             {

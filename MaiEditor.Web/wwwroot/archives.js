@@ -64,7 +64,7 @@ export async function unpack(file, chooseMedia) {
     }
 }
 
-export async function pack({ text, level, position, review, reference, media }, reviewOnly = false) {
+export async function pack({ text, level, position, review, reference, media, project }, reviewOnly = false) {
     if (reviewOnly && isToy) throw Error('Toy 仅支持导出 .maiz 谱面包');
     const id = editor.BeginTransfer();
     try {
@@ -78,6 +78,10 @@ export async function pack({ text, level, position, review, reference, media }, 
         const size = editor.Pack(id, text, level, position, record ? JSON.stringify(record) : '',
             reference ? JSON.stringify(reference) : '', reviewOnly);
         return read(id, 'archive', size, reviewOnly ? 'project.maireview' : 'project.maiz');
+    } catch (error) {
+        if (!reviewOnly && Number.isInteger(project) && editor.OfferPackRepair(id, project, text))
+            throw new DOMException('请检查谱面语法', 'AbortError');
+        throw error;
     } finally {
         editor.EndTransfer(id);
     }

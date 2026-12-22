@@ -48,9 +48,85 @@ function fields(state) {
         if (state.focus === i) { field.focus(); field.select(); }
     });
 }
+// 项目页输入框与画布同坐标，窗口缩放不重设光标或输入法组合串。
+let projectEntry;
+function editProjectField(state) {
+    if (projectEntry && projectEntry.state.id !== state?.id) {
+        projectEntry.input.onblur = null;
+        projectEntry.input.remove();
+        projectEntry.profile?.remove();
+        projectEntry = undefined;
+    }
+    if (!state) return;
+    if (!projectEntry) {
+        const input = node('input', '', 'project-field');
+        const f = state.fields[0];
+        input.value = f.text;
+        input.placeholder = f.hint;
+        input.ariaLabel = f.hint;
+        input.autocomplete = 'off';
+        projectEntry = { state, input };
+        app.append(input);
+        if (toy && f.profile) {
+            const profile = projectEntry.profile = node('button', 'B 站昵称', 'project-profile');
+            profile.type = 'button';
+            profile.title = '使用 B 站昵称  Alt+N';
+            profile.tabIndex = -1;
+            profile.onpointerdown = e => e.preventDefault();
+            profile.onclick = async () => {
+                const prior = input.value;
+                profile.disabled = true;
+                try {
+                    const result = await toy.profile();
+                    if (result && projectEntry?.input === input && input.value === prior) {
+                        input.value = result;
+                        input.focus({ preventScroll: true });
+                        input.select();
+                    }
+                } finally { profile.disabled = false; }
+            };
+            app.append(profile);
+        }
+        function finish(step = 0, cancel = false, blur = false) {
+            const saved = studio.ProjectInput(state.id, input.value, step, cancel, blur);
+            if (saved && !step && !blur) canvas.focus({ preventScroll: true });
+            refresh();
+            return saved;
+        }
+        input.onkeydown = e => {
+            if (e.isComposing || e.keyCode === 229) return;
+            if (e.altKey && e.code === 'KeyN' && projectEntry.profile) projectEntry.profile.click();
+            else if (e.key === 'Tab') finish(e.shiftKey ? -1 : 1);
+            else if (e.key === 'Enter') finish();
+            else if (e.key === 'Escape') finish(0, true);
+            else if ((e.ctrlKey || e.metaKey) && e.code === 'KeyS') {
+                if (finish()) studio.Keyboard('S', e.shiftKey ? 3 : 1, true, false);
+            } else return;
+            e.preventDefault();
+            e.stopPropagation();
+        };
+        input.onblur = () => {
+            if (projectEntry?.profile?.disabled && !document.hasFocus()) return;
+            finish(0, false, true);
+        };
+        layoutProjectField();
+        input.focus({ preventScroll: true });
+        input.select();
+    } else projectEntry.state = state;
+    layoutProjectField();
+}
+function layoutProjectField() {
+    if (!projectEntry) return;
+    const { state, input, profile } = projectEntry;
+    const sx = canvas.clientWidth * scene.zoom / scene.w, sy = canvas.clientHeight * scene.zoom / scene.h;
+    input.style.cssText = 'left:' + (scene.x + state.x * sx) + 'px;top:' + (scene.y + state.y * sy) +
+        'px;width:' + (state.fields[0].width - (profile ? 88 : 0)) * sx + 'px;height:' + 40 * sy + 'px;font-size:' + 17 * sx + 'px';
+    if (profile) profile.style.cssText = 'left:' + (scene.x + (state.x + state.fields[0].width - 82) * sx) +
+        'px;top:' + (scene.y + state.y * sy) + 'px;width:' + 82 * sx + 'px;height:' + 40 * sy + 'px;font-size:' + 14 * sx + 'px';
+}
+
 async function action(name, value) {
-    if (name === 'profile' && toy) await toy.profile(value);
-    else if (name === 'cloud' && toy) await toy.showCloud();
+    if (name === 'cloud' && toy) await toy.showCloud();
     else if (name === 'share' && toy) toy.share();
     else if (name === 'fullscreen' && toy?.abilities.has('setContainerMode')) await toy.mode();
     else if (name === 'fullscreen') {
@@ -112,12 +188,14 @@ function signal(name, value) {
         if (!scriptPane.hidden) scriptFocus?.focus({ preventScroll: true });
     });
     else if (name === 'script-saved') queueMicrotask(() => scriptPane?.dispatchEvent(new Event('saved')));
+    else if (name === 'preview-idle') canvas.classList.toggle('preview-idle', value === '1');
     else if (name === 'playing') audio.update(value === '1');
     else if (name === 'seek') audio.update(audio.running, Number(value));
     else if (name === 'rate') audio.update(audio.running, audio.time, Number(value));
     else if (name === 'noise-init') queueMicrotask(() => { prepareNoise(studio); refresh(); });
     else if (name === 'filters-init') queueMicrotask(() => { prepareFilters(studio, value === 'glass'); refresh(); });
     else if (name === 'cues') audio.setCues(JSON.parse(value));
+    else if (name === 'project-field') queueMicrotask(() => editProjectField(value ? JSON.parse(value) : null));
     else if (name === 'fields') queueMicrotask(() => fields(JSON.parse(value)));
     else if (name === 'preferences') {
         const preferences = JSON.parse(value);
@@ -165,6 +243,7 @@ function draw() {
     scene.redraw = false;
     studio.Frame(performance.now(), canvas.clientWidth, canvas.clientHeight, audio.time, audio.running);
     layoutScript();
+    layoutProjectField();
     if (start && monitor.mode) monitor.sample(performance.now() - start, paintTime);
 }
 function refresh() { scene.redraw = true; }

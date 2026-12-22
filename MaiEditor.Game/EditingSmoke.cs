@@ -298,18 +298,17 @@ public partial class Studio
         }, 230);
         Do(() =>
         {
-            DialogClick(556, 143);
+            DialogClick(598, 163); // 筛选物件修饰命令。
         }, 300);
         Shot("keys");
         Do(() =>
         {
             var d = dialogs.Peek();
-            var p = (stage.Size - d.Card.Size) / 2;
-            Click(p + new Vector2(385, 199));
+            DialogClick(512, 219);
             KeyPress(Key.X);
             Check(d.Status.Text.ToString().Contains("EX"), "录入冲突提示");
             KeyPress(Key.B, true, true);
-            Click(p + new Vector2(718, 718));
+            DialogClick(718, 718);
         });
         Do(() =>
         {
@@ -331,37 +330,50 @@ public partial class Studio
             Check(popup == null, "Esc 关闭菜单");
             KeyPress(Key.K, true);
         }, 260);
+        Do(() => ((DialogField)dialogs.Peek().InitialFocus!).Text = "Break", 270);
         Do(() =>
         {
-            DialogClick(556, 143);
-            DialogClick(385, 199);
+            DialogClick(512, 219);
             KeyPress(Key.Escape);
             Check(modal, "Esc 取消按键录入而不退出配置");
-            DialogClick(602, 199);
+            DialogClick(695, 219);
             DialogClick(574, 718);
             Check(!modal && MatchKey("Ctrl+Shift+B") == Cmd.Break, "取消关闭不写入草稿按键");
             KeyPress(Key.K, true);
         }, 260);
+        Do(() => ((DialogField)dialogs.Peek().InitialFocus!).Text = "Break", 270);
         Do(() =>
         {
-            DialogClick(556, 143);
-            DialogClick(602, 199);
-            DialogClick(714, 99);
+            DialogClick(695, 219);
+            DialogClick(714, 645);
             DialogClick(718, 718);
             Check(!modal && MatchKey("Ctrl+Shift+B") == null && MatchKey("B") == null && cfg.InvertWheel, "解除快捷键并反转滚轮");
             KeyPress(Key.K, true);
         }, 270);
+        Do(() => ((DialogField)dialogs.Peek().InitialFocus!).Text = "Break", 270);
         Do(() =>
         {
-            DialogClick(556, 143);
-            DialogClick(719, 199);
+            DialogClick(751, 219);
             DialogClick(718, 718);
             Check(MatchKey("B") == Cmd.Break && cfg.InvertWheel, "单独恢复默认不改其他选项");
             KeyPress(Key.K, true);
         }, 270);
         Do(() =>
         {
-            DialogClick(648, 642);
+            DialogClick(134, 642);
+            Check(dialogs.Count == 2, "恢复全部默认需要确认");
+        }, 220);
+        Shot("reset-bindings");
+        Do(() => KeyPress(Key.Escape), 220);
+        Do(() =>
+        {
+            Check(dialogs.Count == 1 && cfg.InvertWheel, $"取消重置保留按键草稿，对话框 {dialogs.Count} 反向 {cfg.InvertWheel}");
+        }, 240);
+        Do(() => DialogClick(134, 642), 240);
+        Do(() => DialogClick(633, 217), 240);
+        Do(() =>
+        {
+            Check(dialogs.Count == 1 && cfg.InvertWheel, "确认重置后仍需保存");
             DialogClick(718, 718);
             Check(cfg.Shortcuts.Count == 0 && !cfg.InvertWheel && cfg.HoverDelay == 300, "全部恢复默认");
             Check(commands.Select((b, i) => (int)b.Id == i && (b.Default == "" || MatchKey(b.Default) == b.Id)).All(ok => ok), "所有默认命令与按键唯一对应");

@@ -4,6 +4,38 @@ public partial class Studio
 {
     const int simaiPage = 5;
     int lastVmPage = 1;
+    int? repairOffset;
+
+    bool ReadyToSave()
+    {
+#if !WEB
+        scriptFlush?.Invoke();
+#endif
+        if (chart.Errors.FirstOrDefault() is not { } issue) return true;
+        ShowSyntaxProblem(new ChartSyntaxException(doc.Level, body, issue.Position, issue.Message));
+        return false;
+    }
+
+    void ShowSyntaxProblem(ChartSyntaxException issue, Action? locateDraft = null)
+    {
+        var original = doc;
+        string source = doc.Text;
+        var d = Popup("谱面有语法错误", 788, 298);
+        d.Caption(issue.Message, 30, 114, 17, EditorTheme.Danger, true).MaxWidth = 724;
+        d.Caption($"请检查 {levels[issue.Level]} 的 Simai 正文。原文和已有文件均已保留。", 30, 164, 16);
+        d.Actions("跳转并修复", () =>
+        {
+            d.Close();
+            if (locateDraft != null) { locateDraft(); return; }
+            if (doc != original || doc.Text != source) { Msg("谱面已有更新，请重新检查"); return; }
+            if (Playing) Toggle();
+            if (page != simaiPage) ChooseEditorMode(true);
+            if (page != simaiPage) return;
+            if (doc.Level != issue.Level) Switch(issue.Level);
+            repairOffset = issue.Position;
+        });
+    }
+
     int scriptWidth => page == simaiPage && !full ? W / 2 : 0;
     bool ShowingDisc => full || page is 1 or 3 or simaiPage || alphaDesk != null;
     bool WideDisc => full || page == 1 && compact;
