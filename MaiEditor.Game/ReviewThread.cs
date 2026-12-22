@@ -34,7 +34,7 @@ public partial class Studio
             ViewerMode = app.ReviewReadOnly;
             RelativeSizeAxes = Axes.Both;
             bool creating = state.Writing;
-            Add(Block(0, 0, reviewSide, 63, "2D3935"));
+            Add(Block(0, 0, reviewSide, 63, EditorTheme.Heading));
             Add(new QuietAction("返回列表", 9, 10, 144, 43, () => app.FinishDiscussion(), FontAwesome.Solid.ChevronLeft, cyan, 17));
             if (!creating && !ViewerMode && !IsEditing)
             {
@@ -82,7 +82,7 @@ public partial class Studio
             Add(new osu.Framework.Graphics.Shapes.Box
             {
                 Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft, RelativeSizeAxes = Axes.X,
-                Height = footer, Colour = Col("29342F")
+                Height = footer, Colour = Col(EditorTheme.Base)
             });
             if (ViewerMode)
             {

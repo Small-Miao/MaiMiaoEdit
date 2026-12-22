@@ -187,6 +187,8 @@ function signal(name, value) {
         layoutScript();
         if (!scriptPane.hidden) scriptFocus?.focus({ preventScroll: true });
     });
+    else if (name === 'script-playhead') queueMicrotask(() =>
+        scriptPane?.dispatchEvent(new CustomEvent('playhead', { detail: value })));
     else if (name === 'script-saved') queueMicrotask(() => scriptPane?.dispatchEvent(new Event('saved')));
     else if (name === 'preview-idle') canvas.classList.toggle('preview-idle', value === '1');
     else if (name === 'playing') audio.update(value === '1');

@@ -111,14 +111,14 @@ public partial class Studio
             Navigation();
         else
         {
-            Box(0, 0, W, 40, EditorTheme.Base);
+            Box(0, 0, W, 40, EditorTheme.Menu);
             Label("MaiEditor    /    Slide", 16, 20, 16, cyan, true);
             Label(title + "    /    " + levels[doc.Level] + "   " + level + StreamSuffix, W / 2f, 20, 15, bright, false, true, 440);
             Label(session.Changed ? "●   草稿已修改" : "轨迹编辑模式", W - 154, 20, 15, session.Changed ? gold : muted, true);
         }
-        Box(0, 40, timelineW, NoteTracks.Height, panel, .34f);
+        Box(0, 40, timelineW, NoteTracks.Height, ink, .18f);
         Box(0, 40, timelineW, NoteTracks.RulerHeight, panel);
-        Box(0, 40, trackGutter, NoteTracks.Height, "28352F");
+        Box(0, 40, trackGutter, NoteTracks.Height, EditorTheme.Base);
         // Web 画布按顺序绘制，先铺底再画轨道翻页控件。
         Box(timelineW, 40, 25, NoteTracks.Height, EditorTheme.Button);
         Box(timelineW + 25, 40, 130, NoteTracks.Height, EditorTheme.Heading);
@@ -146,7 +146,7 @@ public partial class Studio
         Label(T("节拍细分", "Beat snap", "拍子"), W - 63, 140, 13, muted, true, true);
         if (session is { } edit)
         {
-            Box(0, H - 50, W, 50, "26332F");
+            Box(0, H - 50, W, 50, EditorTheme.Base);
             Label(Stamp(edit.Current.Time), 16, H - 25, 21, bright, true);
             Label($"{60000 / edit.Beat:0.##} BPM", 171, H - 25, 16, gold, true);
             Label($"分支 {edit.Branch + 1}    /    第 {edit.Part + 1} 段     {edit.Section.From}{SlideDraft.Token(edit.Section)}", 316, H - 25, 16, cyan, true);
@@ -163,7 +163,7 @@ public partial class Studio
 #endif
         Box(0, H - 50, 150, 50, panel);
         Box(150, H - 50, summaryW, 50, ink);
-        Box(150, H - 26, summaryW, 1, "45534D");
+        Box(150, H - 26, summaryW, 1, line);
         AlphaSummary();
         Box(W - 120, H - 50, 120, 50, ink);
         if (loopA >= 0 || loopB >= 0)

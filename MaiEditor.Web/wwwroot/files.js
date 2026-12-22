@@ -254,7 +254,7 @@ export async function copy(text) {
         const area = node('textarea');
         area.readOnly = true;
         area.value = text;
-        area.style.cssText = 'width:100%;height:430px;background:#131916';
+        area.style.cssText = 'width:100%;height:430px;background:var(--input)';
         body.append(area);
         foot.append(button('全选', () => area.select()),button('完成', () => dialog.close(), 'primary'));
         area.select();

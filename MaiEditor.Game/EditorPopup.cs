@@ -90,7 +90,7 @@ public partial class Studio
         popup = new Container
         {
             Size = new(popupWidth, h), Position = new(Math.Max(6, x), y),
-            Masking = true, CornerRadius = 10, BorderThickness = 1.5f, BorderColour = Col("507467")
+            Masking = true, CornerRadius = 10, BorderThickness = 1.5f, BorderColour = Col(EditorTheme.Border)
         };
         popupLayer.Add(popup);
         popup.Add(new Box { RelativeSizeAxes = Axes.Both, Colour = Col(panel) });
@@ -111,7 +111,7 @@ public partial class Studio
         for (int i = 0; i < count; i++)
         {
             float topY = menuTop + menuRow * i;
-            var bg = new Box { Y = topY, Width = popupWidth, Height = menuRow, Colour = Col("466458"), Alpha = 0 };
+            var bg = new Box { Y = topY, Width = popupWidth, Height = menuRow, Colour = Col(EditorTheme.Hover), Alpha = 0 };
             popup.Add(bg);
             popupRows.Add((bg, Text("", 15, topY + menuRow / 2, bright, 16),
                 Text("", popupWidth - 14, topY + menuRow / 2, muted, 14, true)));
@@ -131,7 +131,7 @@ public partial class Studio
             var (_, title, hint) = popupRows[i];
             float hintWidth = item.Hint.Length == 0 ? 0 : Math.Clamp(item.Hint.Sum(c => c > 127 ? 14 : 9), 26, 132);
             title.Text = item.Title;
-            title.Colour = Col(item.Run == null ? "72847E" : item.Danger ? EditorTheme.Danger : item.Tint ?? bright);
+            title.Colour = Col(item.Run == null ? EditorTheme.Disabled : item.Danger ? EditorTheme.Danger : item.Tint ?? bright);
             title.MaxWidth = popupWidth - 38 - hintWidth;
             hint.Text = item.Hint;
             hint.MaxWidth = Math.Max(1, hintWidth);

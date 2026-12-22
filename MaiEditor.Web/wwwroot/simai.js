@@ -1,7 +1,7 @@
 import { studio } from './core.js';
 import { panel, field, button, node, confirmAction } from './dialogs.js';
 
-const palette = ['ffffff','739c91','83d7ff','66ffcc','ffd966','8ce8d6','ff9ac8','83d7ff','ff847b','c4a1ff',
+const palette = ['ffffff','94b5a9','83d7ff','66ffcc','ffd966','8ce8d6','ff9ac8','83d7ff','ff847b','c4a1ff',
     'c4a1ff','ffd966','66ffcc','c4a1ff','ff9ac8','ffd966','83ceff','caeedc','ffce96','ff6888'];
 
 export function openText({ id, data }, hooks) {
@@ -20,6 +20,9 @@ export function openText({ id, data }, hooks) {
     input.ariaLabel = 'Simai 谱面文本';
     let current = input.value, offsets, rows, report, timer, options, choice, resolved, busy;
     let undo = [], redo = [];
+    let playing, visibleFrom, markedRow, markedNumber, manualUntil = 0, composing = false;
+    const marker = node('span', '', 'playing-cell');
+    marker.ariaHidden = 'true';
     const saveButton = docked ? button('保存', () => finish(true)) : null;
     function parse() {
         clearTimeout(timer);
@@ -36,7 +39,60 @@ export function openText({ id, data }, hooks) {
         }
         return [lo, input.selectionStart - offsets[lo]];
     }
-    function update() {
+    // 复用已着色的文本节点测量字形，制表符、中文注释和缩放不依赖假定的字符宽度。
+    function markPosition(follow = false) {
+        markedRow?.classList.remove('playing-row');
+        markedNumber?.classList.remove('playing-row');
+        marker.remove();
+        if (!playing || report?.errors.length || !input.clientWidth) return;
+        const { row, column, length } = playing;
+        if (!rows[row] || column + length > rows[row].length) return;
+        if (follow) {
+            const step = parseFloat(getComputedStyle(input).lineHeight);
+            const y = 6 + row * step;
+            if (y < input.scrollTop || y + step > input.scrollTop + input.clientHeight) {
+                input.scrollTop = Math.max(0, y - input.clientHeight / 3);
+                update(false);
+            }
+        }
+        markedRow = ink.children[row - visibleFrom];
+        markedNumber = lines.children[row - visibleFrom];
+        if (!markedRow || !markedNumber) return;
+        markedRow.classList.add('playing-row');
+        markedNumber.classList.add('playing-row');
+        const range = document.createRange();
+        function endpoint(at, start) {
+            const spans = markedRow.children;
+            let lo = 0, hi = spans.length;
+            while (lo + 1 < hi) {
+                const mid = (lo + hi) >> 1;
+                if (spans[mid].column <= at) lo = mid;
+                else hi = mid;
+            }
+            const span = spans[lo];
+            if (start) range.setStart(span.firstChild, at - span.column);
+            else range.setEnd(span.firstChild, at - span.column);
+        }
+        endpoint(column, true);
+        endpoint(column + length, false);
+        const bounds = markedRow.getBoundingClientRect(), glyphs = range.getBoundingClientRect();
+        const scale = bounds.width / markedRow.offsetWidth;
+        const x = (glyphs.left - bounds.left) / scale, width = glyphs.width / scale;
+        marker.style.left = x + 'px';
+        marker.style.width = width + 'px';
+        markedRow.append(marker);
+        if (follow && (x < input.scrollLeft || x + width + 24 > input.scrollLeft + input.clientWidth)) {
+            input.scrollLeft = Math.max(0, x - Math.max(0, (input.clientWidth - width - 24) / 3));
+            positionInk();
+        }
+    }
+    function positionInk() {
+        const top = visibleFrom * parseFloat(getComputedStyle(input).lineHeight) - input.scrollTop;
+        ink.style.setProperty('--scroll-x', input.scrollLeft + 'px');
+        ink.style.transform = 'translate(' + -input.scrollLeft + 'px,' + top + 'px)';
+        lines.style.transform = 'translateY(' + top + 'px)';
+    }
+    function update(drawMarker = true) {
         if (!offsets) return;
         const [line, col] = location();
         const dirty = docked && studio.HasChanges();
@@ -47,6 +103,7 @@ export function openText({ id, data }, hooks) {
         status.classList.toggle('error', !!report?.errors.length);
         const step = parseFloat(getComputedStyle(input).lineHeight);
         const from = Math.max(0, Math.floor(input.scrollTop/step)-1);
+        visibleFrom = from;
         const to = Math.min(rows.length, from + Math.ceil(input.clientHeight/step) + 4);
         const start = offsets[from] ?? 0, end = offsets[to] ?? input.value.length;
         const kinds = studio.Highlight(input.value, start, end-start);
@@ -61,6 +118,7 @@ export function openText({ id, data }, hooks) {
                 let q = p + 1;
                 while (q < rows[i].length && kinds[local+q] === kind) q++;
                 const span = node('span', rows[i].slice(p,q));
+                span.column = p;
                 span.style.color = '#' + palette[kind];
                 lineNode.append(span);
                 p = q;
@@ -70,9 +128,9 @@ export function openText({ id, data }, hooks) {
         }
         ink.replaceChildren(fragment);
         lines.replaceChildren(numbers);
-        const top = from*step-input.scrollTop;
-        ink.style.transform = 'translate(' + -input.scrollLeft + 'px,' + top + 'px)';
-        lines.style.transform = 'translateY(' + top + 'px)';
+        ink.style.width = input.scrollWidth + 'px';
+        positionInk();
+        if (docked && drawMarker) markPosition();
     }
     function changed(record = true) {
         let result = null;
@@ -229,6 +287,17 @@ export function openText({ id, data }, hooks) {
     if (docked) {
         input.onclick = () => locate(false);
         dialog.addEventListener('saved', update);
+        dialog.addEventListener('playhead', event => {
+            const [owner, row, column, length] = event.detail.split(',').map(Number);
+            if (owner !== id) return;
+            playing = length ? { row, column, length } : null;
+            markPosition(!composing && !options && performance.now() >= manualUntil);
+        });
+        const manual = () => { manualUntil = performance.now() + 1500; };
+        input.addEventListener('wheel', manual, { passive: true });
+        input.addEventListener('pointermove', event => { if (event.buttons) manual(); });
+        input.addEventListener('compositionstart', () => { composing = true; });
+        input.addEventListener('compositionend', () => { composing = false; });
     }
     input.onpointerdown = () => { options = null; showChoices(); };
     search.onkeydown = e => { if (e.key === 'Enter') find(); };

@@ -5,6 +5,7 @@ internal static class SimaiSyntaxTests
 {
     public static void Run(Action<bool, string> check)
     {
+        Playhead(check);
         static SimaiBuffer AtEnd(string text) => new(text, text.Length);
         static SimaiKind At(SimaiBuffer buffer, string part, int offset = 0) =>
             buffer.Syntax.At(buffer.Text.IndexOf(part, StringComparison.Ordinal) + offset);
@@ -88,5 +89,41 @@ internal static class SimaiSyntaxTests
         check(At(input, "字幕") == SimaiKind.String && At(input, "1,E") == SimaiKind.Plain, "跨行引号");
         input.Insert("内");
         check(At(input, "内") == SimaiKind.String, "修改跨行引号内部保留状态");
+    }
+    static void Playhead(Action<bool, string> check)
+    {
+        static int[] Starts(string source) => Enumerable.Range(0, source.Length + 1)
+            .Where(i => i == 0 || source[i - 1] == '\n').ToArray();
+
+        foreach (string newline in new[] { "\n", "\r\n" })
+        {
+            string body = string.Join(newline, "(120){8}1/5,|| 这里的逗号,不计拍", "  ，(240)3h[4:1],", "4,E");
+            var map = new Codec().Parse(body, 100);
+            var locator = new SimaiPlayhead(map);
+            var starts = Starts(body);
+            SimaiHighlight At(double ms) => locator.At(ms, body, starts);
+            check(map.Errors.Count == 0 && At(99) == default && At(100) == new SimaiHighlight(0, 8, 3),
+                "Simai 试听保留首拍偏移，覆盖完整同押");
+            check(At(349.999) == At(100) && At(350) == new SimaiHighlight(1, 2, 1) &&
+                locator.Locate(body.IndexOf('，'))?.Time == 350, "Simai 空拍定位到全角逗号，忽略注释");
+            check(At(600) == new SimaiHighlight(1, 8, 7) && At(725) == new SimaiHighlight(2, 0, 1),
+                "Simai 变速后按原文行列高亮 Hold 和下一格");
+            check(At(850) == default && At(200) == At(100) && At(double.NaN) == default,
+                "Simai 末格结束清空，回跳立即重新定位");
+            map.Errors.Add(new(0, "刚刚修改"));
+            check(At(100) == default && locator.Locate(9) == null, "Simai 错误草稿不沿用旧坐标");
+        }
+
+        const string alpha = "(120){4}\n@{8}7,，8,\n1,2,3,E";
+        var overlay = new SimaiPlayhead(new Codec().Parse(alpha));
+        var lines = Starts(alpha);
+        SimaiHighlight Frame(double ms) => overlay.At(ms, alpha, lines);
+        check(Frame(0) == new SimaiHighlight(2, 0, 1) &&
+            overlay.Locate(alpha.IndexOf('7'))?.Stream == 1 && Frame(0) == new SimaiHighlight(1, 4, 1),
+            "Simai 主谱和叠加流同拍时跟随试听所在流");
+        check(Frame(250) == new SimaiHighlight(1, 6, 1) && Frame(750) == new SimaiHighlight(2, 2, 1),
+            "Simai 叠加流内的空拍和结束后回到主谱");
+        check(overlay.Locate(alpha.IndexOf("1,2", StringComparison.Ordinal))?.Stream == 0 &&
+            Frame(500) == new SimaiHighlight(2, 2, 1), "Simai 回到主谱不再指向上方的叠加流");
     }
 }

@@ -18,12 +18,12 @@ public partial class Studio
         => Add(Primitive.Icon, x, y, size, size, colour, 1).Value = glyph;
     void DrawHome()
     {
-        Add(Primitive.Gradient, 0, 0, W, H, "16352E", 1);
+        Add(Primitive.Gradient, 0, 0, W, H, "334D44", 1);
         int content = used;
         float left = (W - 1216) / 2f, top = (H - 622) / 2f;
         var c = new Vector2(left + 225, top + 170);
         foreach (var radius in new int[] { 395, 500, 610, 730, 880, 1040 }) Arc(c, radius, 1.6f, cyan, .06f, 0, 1);
-        Box(0, 0, W, 86, EditorTheme.Base);
+        Box(0, 0, W, 86, EditorTheme.Menu);
         Draw(logo, 60, 43, 45, 45);
         Label("MaiEditor", 94, 42, 25, bright, true);
         Label(version, 228, 45, 14, muted);
@@ -47,7 +47,7 @@ public partial class Studio
         int audioX = W - 439;
         Icon(cfg.Muted ? 0xf6a9 : 0xf028, audioX + 18, 43, 19, muted);
         Hit(audioX - 2, 18, 41, 50, ToggleMute);
-        Box(audioX + 43, 40, 138, 6, "3C524A", 1, 3);
+        Box(audioX + 43, 40, 138, 6, EditorTheme.Hover, 1, 3);
         Box(audioX + 43, 40, 138 * cfg.Master, 6, cyan, 1, 3);
         Dot(audioX + 43 + 138 * cfg.Master, 43, 7, bright);
         Label($"{cfg.Master:0%}", audioX + 193, 43, 13, muted);
@@ -72,20 +72,20 @@ public partial class Studio
         {
             float x = left + 21, py = top + y;
             int first = used;
-            Box(x, py, 408, 66, active ? cyan : "334A43", 1, 9);
-            Icon(icon, x + 36, py + 33, 23, active ? ink : bright);
-            Label(label, x + 70, py + 33, 21, active ? ink : bright, true);
-            Label(Shortcut(cmd), x + 353, py + 33, 15, active ? "22574B" : muted, true, true, 94);
+            Box(x, py, 408, 66, active ? cyan : EditorTheme.Button, 1, 9);
+            Icon(icon, x + 36, py + 33, 23, active ? EditorTheme.Canvas : bright);
+            Label(label, x + 70, py + 33, 21, active ? EditorTheme.Canvas : bright, true);
+            Label(Shortcut(cmd), x + 353, py + 33, 15, active ? EditorTheme.Canvas : muted, true, true, 94);
             ButtonFeedback(first, x, py, 408, 66, 9, Hover(x, py, 408, 66, 40, 800) * .13f);
             Hit(x, py, 408, 66, () => RunCommand(cmd));
         }
         MainButton(462, "新建项目", 0xf067, Cmd.New, true);
         MainButton(541, toy ? "打开 .maiz 谱面包" : "打开项目", 0xf07c, Cmd.Open, false);
         float rx = left + 541 + 51 * (1 - OutQuint(Progress(pageStarted, 420)));
-        Box(rx, top, 675, 622, "20312D", 1, 19);
+        Box(rx, top, 675, 622, EditorTheme.Base, 1, 19);
         Icon(0xf1da, rx + 46, top + 49, 23, cyan);
         Label("最近项目", rx + 76, top + 49, 25, bright, true);
-        Box(rx + 34, top + 91, 607, 1, "395049");
+        Box(rx + 34, top + 91, 607, 1, EditorTheme.Border);
         if (recent.Length == 0)
         {
             Label("从示例开始，打开或保存的项目会出现在这里", rx + 34, top + 126, 15, muted);
@@ -99,8 +99,8 @@ public partial class Studio
             {
                 var r = recent[recentOffset + i];
                 float y = top + 109 + i * 102;
-                Box(rx + 26, y, 623, 92, "293E38", 1, 10);
-                MixLast("38594F", Hover(rx + 26, y, 623, 92, 110, 150));
+                Box(rx + 26, y, 623, 92, EditorTheme.Elevated, 1, 10);
+                MixLast(EditorTheme.Hover, Hover(rx + 26, y, 623, 92, 110, 150));
                 if (r.cover) Draw(new Texture("recent:" + (recentOffset + i), 72, 72), rx + 73, y + 46, 62, 62);
                 else
                 {
@@ -121,7 +121,7 @@ public partial class Studio
         }
         if (recent.Length > 4) Btn(recentOffset + 4 < recent.Length ? "下一页" : "第一页", rx + 498, top + 549, 143,
             () => recentOffset = recentOffset + 4 < recent.Length ? recentOffset + 4 : 0, false, 46);
-        Box(0, H - 75, W, 1, "35514A");
+        Box(0, H - 75, W, 1, EditorTheme.Border);
         Icon(0xf07c, 45, H - 38, 19, muted);
         Icon(0xf6a9, 383, H - 38, 18, muted);
         Icon(0xf065, 591, H - 38, 18, muted);
@@ -139,7 +139,7 @@ public partial class Studio
     {
         string tint = alpha ? violet : cyan;
         int first = used;
-        Box(x, y, 299, 435, ink, 1, 14);
+        Box(x, y, 299, 435, EditorTheme.Elevated, 1, 14);
         Box(x, y, 299, 202, tint, .07f, 14);
         var pivot = new Vector2(x + 149, y + 101);
         for (int i = 0; i < 3; i++) Arc(pivot, 51 + i * 18, 1.5f, tint, .45f - i * .14f, 0, 1);
@@ -168,8 +168,8 @@ public partial class Studio
             float y = 263 + i * 48 + extraY / 2;
             var btn = toolsUI[k];
             int first = used;
-            Box(16, y, 208, 42, "394640", 1, 5);
-            MixLast("596F68", Emphasis(new(16, y, 208, 42), btn.Selected.Value, 170, 240, 1));
+            Box(16, y, 208, 42, EditorTheme.Elevated, 1, 5);
+            MixLast(EditorTheme.Hover, Emphasis(new(16, y, 208, 42), btn.Selected.Value, 170, 240, 1));
             if (k == 0) Icon(0xf245, 36, y + 21, 18);
             else if (k <= 3)
             {

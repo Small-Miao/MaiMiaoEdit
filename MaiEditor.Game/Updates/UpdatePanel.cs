@@ -161,7 +161,7 @@ public partial class Studio
         var title = dialog.Caption("", 31, 162, 25, cyan, true);
         var description = dialog.Caption("", 31, 204, 16, bright);
         description.MaxWidth = 692;
-        dialog.Card.Add(Block(31, 233, 694, 6, "394942"));
+        dialog.Card.Add(Block(31, 233, 694, 6, EditorTheme.Button));
         var fill = Block(31, 233, 0, 6, cyan);
         dialog.Card.Add(fill);
         dialog.Check("启动时检查并自动下载更新包", 31, 262, 625, () => cfg.AutoUpdate, enabled =>

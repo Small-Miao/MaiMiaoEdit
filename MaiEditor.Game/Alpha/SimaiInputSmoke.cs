@@ -9,6 +9,8 @@ public partial class Studio
     sealed partial class CodeView
     {
         public SimaiBuffer TestBuffer => buffer;
+        public SimaiHighlight TestPlayhead => playhead;
+        public bool TestPlayheadVisible => playBar.Alpha > 0 && playLine.Alpha > 0;
         public bool TestCaretVisible => caret.Alpha > 0;
         public Vector2 TestCell(int row, int column) => new(margin + (column - left) * cell, 6 + (row - top) * height + height / 2);
         public Vector2 TestOption(int row) => suggestions.ToSpaceOfOtherDrawable(new Vector2(42, 14 + itemHeight * row), dialog.Card);

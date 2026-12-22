@@ -141,7 +141,7 @@ public partial class Studio
         if (judge > .001f)
         {
             float top = bottom - (full ? 250 : 184) * scale;
-            Box(left, top, width, 184 * scale, "0B1213", .73f * judge, 8);
+            Box(left, top, width, 184 * scale, full ? "0B1213" : ink, (full ? .73f : .86f) * judge, 8);
             void Row(int y, string name, string value, string tint) =>
                 Pair(left, top + y * scale, name, value, tint, judge, 121);
             Row(20, "Critical Perfect", hit.Total.ToString(), gold);
@@ -158,7 +158,7 @@ public partial class Studio
         if (info > .001f)
         {
             float top = bottom - 250 * scale;
-            Box(right, top, width, 250 * scale, "0B1213", .73f * info, 8);
+            Box(right, top, width, 250 * scale, full ? "0B1213" : ink, (full ? .73f : .86f) * info, 8);
             void Row(int y, string name, string value, string tint, int split = 72) =>
                 Pair(right, top + y * scale, name, value, tint, info, split);
             Row(21, "FiNALE Rate", $"{hit.Finale(total):0.00}%", gold, 98);

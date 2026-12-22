@@ -10,6 +10,7 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 - [在线网页版](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html) 通过 Bilibili Toy 运行，只用 `.maiz` 交换外部谱面。起始页的「Alpha 示例」可试听并直接编辑 Design 事件。附加素材随本机副本恢复。需要打开项目目录时，可[在本机运行网页版](wiki/Web.md#构建)。
 - 在项目、对拍、编排、演出、校验和审阅之间切换时，顶栏保留曲名、难度和未保存标记。项目页用 Tab 逐项填入歌曲信息、定数和独立谱师。编排右栏显示当前小节和物量。校验页可点判定密度曲线试听，按分类查看提示并定位到物件或原文。
+- 在 Simai 分屏按 Ctrl+Enter 从光标试听。行号色条和金色下划线跟随谱面格，编辑选区保持不动。桌面和 Web 共用 osu!lazer 制谱页的 Aquamarine 色阶。
 - 桌面版支持 [Simai Alpha](wiki/Simai-Alpha.md)。Compose 编辑物件，Design 编排字幕、滤镜与显示状态，Timing 管理谱面事件。按 Shift 多选事件，拖动片段或右键操作。拖动提示可在设置中选择拍数或时间码。
 - Windows 和 Web 版可用 Ctrl+Shift+E 导出 .maiz，拖入窗口打开。可携带自选 BGM、背景、PV、Alpha 素材与审阅。桌面和独立网页版的 Review 提供逐项对照、单处还原、侧栏讨论与 .maireview 交接。
 - 从协作面板创建 Windows 局域网房间，起始页可申请加入。F8 打开聊天，可停靠在右侧。Simai 正文聚焦时 F8 定位错误。参见[协作与审阅](wiki/协作与审阅.md)。
@@ -49,7 +50,7 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 ## 构建与测试
 
-[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.15.0) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
+[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
 
 [GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载桌面版)。
 

@@ -6,6 +6,8 @@
 
 ## 实施记录
 
+v0.16.0 采纳用户提出的 osu!lazer 制谱配色。参考 [Editor 的 Aquamarine 设置](https://github.com/ppy/osu/blob/master/osu.Game/Screens/Edit/Editor.cs)与项目内的 [OverlayColourProvider](../../MaiEditor.Game/Osu/OverlayColourProvider.cs)，将明度分为六级。普通圆盘使用 `#171C1A`，输入区为 `#222A28`，侧栏为 `#2E3835`，卡片为 `#394642`，统一顶栏和按钮为 `#45544F`，悬停为 `#5C7069`。主强调色为 `#66FFCC`。按 Gemini Neon 的八张示例图评审建议，保留全屏黑底，分开蓝色文本选区、青色行标与金色播放下划线。下文 Dark Mint 表格记录早期提案，现行取值以 [EditorTheme](../../MaiEditor.Game/EditorTheme.cs) 为准。
+
 2026 年 12 月 22 日，完成三阶段的桌面和 Web 实现。以下评估保留改动前的现状和验收目标。操作入口见[使用说明](MaiEditor-功能介绍.md)，技术细节见[编辑、预览与验证](modules/editor.md)。第二轮按 [Gemini 的 12 张示例截图评审](../history/2026-12/202612221828_editor_ui/gemini.md)继续完善演出、编排、对拍、校验、分屏、聊天、审阅和全屏控制。
 
 - 统一起始页快捷入口和编辑器顶栏。常驻菜单与曲名衔接，按悬停与展开状态高亮单项。统一设置、弹窗、输入和播放控件。语法错误支持定位修复。皮肤、音符配色和用户自选颜色独立保留。

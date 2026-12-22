@@ -14,7 +14,7 @@ public partial class Studio
         readonly Container suggestions = new()
         {
             Width = 506, Masking = true, CornerRadius = 8, Alpha = 0,
-            BorderThickness = 1, BorderColour = Col("547367")
+            BorderThickness = 1, BorderColour = Col(EditorTheme.Border)
         };
         SimaiCompletion? options;
         int choice, firstChoice;
@@ -22,7 +22,7 @@ public partial class Studio
 
         static string Ink(SimaiKind kind) => kind switch
         {
-            SimaiKind.Comment => "739C91",
+            SimaiKind.Comment => "94B5A9",
             SimaiKind.Beat or SimaiKind.DKey => "83D7FF",
             SimaiKind.Duration or SimaiKind.Command => cyan,
             SimaiKind.Modifier or SimaiKind.Directive or SimaiKind.Media => gold,
@@ -69,7 +69,7 @@ public partial class Studio
             if (y + suggestions.Height > Height - 4) y -= suggestions.Height + height;
             suggestions.Position = new(Math.Clamp(caret.X - 8, margin - 6, Width - suggestions.Width - 12), y);
             suggestions.Alpha = 1;
-            suggestions.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("212E2A") });
+            suggestions.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Elevated) });
             void Label(string value, int x, int row, float max, string color, bool strong = false)
             {
                 var text = new OsuSpriteText
@@ -88,15 +88,15 @@ public partial class Studio
                 var item = items[i];
                 int topY = row * itemHeight + 5;
                 if (i == choice)
-                    suggestions.Add(new Fill { Position = new(5, topY), Size = new(suggestions.Width - 10, itemHeight), Colour = Col("36594E") });
+                    suggestions.Add(new Fill { Position = new(5, topY), Size = new(suggestions.Width - 10, itemHeight), Colour = Col(EditorTheme.Selected) });
                 suggestions.Add(new Fill { Position = new(9, topY + 6), Size = new(3, itemHeight - 12), Colour = Col(Ink(item.Kind)) });
                 if (variants)
                 {
-                    Label(item.Example, 22, topY + itemHeight / 2, 463, i == choice ? bright : "C3D8D0");
+                    Label(item.Example, 22, topY + itemHeight / 2, 463, i == choice ? bright : EditorTheme.Code);
                     continue;
                 }
                 Label(item.Label, 22, topY + itemHeight / 2, 171, Ink(item.Kind), true);
-                Label(item.Example.TrimEnd(), 198, topY + itemHeight / 2, 289, i == choice ? bright : "C3D8D0");
+                Label(item.Example.TrimEnd(), 198, topY + itemHeight / 2, 289, i == choice ? bright : EditorTheme.Code);
             }
             if (items.Length > count)
             {

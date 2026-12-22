@@ -73,12 +73,12 @@ public partial class Studio
             float top = y + i * rowHeight;
             double time = p.Time + offset + (i - 4) * p.Beat;
             float opacity = time < p.Time || time > end ? .2f : 1;
-            if (i == 4) Box(x, top, comparisonWidth, rowHeight, "45534E", opacity);
-            var row = Add(Primitive.Wave, x, top, comparisonWidth, rowHeight, "63FFCF", opacity);
+            if (i == 4) Box(x, top, comparisonWidth, rowHeight, EditorTheme.Button, opacity);
+            var row = Add(Primitive.Wave, x, top, comparisonWidth, rowHeight, EditorTheme.Accent, opacity);
             row.Effect = 1;
             row.Value = (float)rowOffsets[i].Move(this, time + waveOffset, lockedOffset.HasValue);
             row.Detail = 300;
-            Label(Math.Round(offset / p.Beat + i - 4).ToString(), x + 5, top + rowHeight / 2, 12, "D7E6E0");
+            Label(Math.Round(offset / p.Beat + i - 4).ToString(), x + 5, top + rowHeight / 2, 12, EditorTheme.Code);
             pool[used - 1].Alpha = opacity;
         }
         Box(x + comparisonWidth / 2 - 1.5f, y, 3, comparisonHeight, "FFFFFF", 1, 1.5f);
@@ -208,12 +208,12 @@ public partial class Studio
         float press = Emphasis(bounds, tapButton.Down, 100, 800, 1);
         float pulse = 1 - OutQuint(Progress(tapButton.HitAt, 800));
         float scale = 1 - .01f * press;
-        Dot(centre.X, centre.Y, radius * scale, "2E3834");
+        Dot(centre.X, centre.Y, radius * scale, EditorTheme.Base);
         Arc(centre, radius * scale, 2.5f, cyan, 1, 0, 1);
         for (int i = 0; i < 8; i++)
         {
             bool lit = times.Count != 0 && (i - tapButton.Light) % 4 == 0;
-            Arc(centre, 67 * scale, 16, "577B70", 1, (i + 1) * 45 + 1.26f, .118f);
+            Arc(centre, 67 * scale, 16, EditorTheme.Border, 1, (i + 1) * 45 + 1.26f, .118f);
             MixLast(cyan, Emphasis(bounds, lit, 70, 300, 10 + i));
         }
         Dot(centre.X, centre.Y, 48 * (1 - .04f * press), "1B3B33");

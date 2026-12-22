@@ -124,6 +124,7 @@ public partial class Studio
     Tempo Point => timingIndex >= 0 && timingIndex < chart.Tempos.Count ? chart.Tempos[timingIndex] : chart.At(Time);
 #if !WEB
     Texture? backdrop;
+    readonly osu.Framework.Graphics.Shapes.Box discBackdrop = new();
     readonly Container backgroundArea = new() { Masking = true };
     readonly Sprite artwork = new() { RelativeSizeAxes = Axes.Both, Anchor = Anchor.Centre, Origin = Anchor.Centre, FillMode = FillMode.Fill };
     ChartVideo? video;
@@ -182,7 +183,8 @@ public partial class Studio
         Window.Title = "MaiEditor   /   Simai Studio";
 #endif
         Add(stage);
-        stage.Add(new osu.Framework.Graphics.Shapes.Box { RelativeSizeAxes = Axes.Both, Colour = Color4.Black });
+        stage.Add(new osu.Framework.Graphics.Shapes.Box { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Input) });
+        stage.Add(discBackdrop);
         PrepareAlpha();
         backgroundArea.Add(artwork);
         InitialiseWelcome();
@@ -590,6 +592,7 @@ public partial class Studio
         body = Body;
         title = doc.Get("title", "Untitled").Trim();
         level = doc.Get("lv_" + doc.Level, "—").Trim();
+        scriptPlayhead = new(fresh);
         lines = body.Split('\n');
         offsets = new int[lines.Length];
         for (int i = 1; i < lines.Length; i++)
@@ -931,6 +934,10 @@ public partial class Studio
         SyncSimaiPage();
         backgroundArea.Position = new(DiscLeft, full ? 0 : NoteTracks.Bottom);
         backgroundArea.Size = new(DiscWidth, full ? H : workHeight);
+        discBackdrop.Position = backgroundArea.Position;
+        discBackdrop.Size = backgroundArea.Size;
+        discBackdrop.Alpha = ShowingDisc ? 1 : 0;
+        discBackdrop.Colour = PlainDisc ? Col(EditorTheme.Canvas) : Color4.Black;
         SyncBackground();
         SyncAlpha();
         SyncMedia();

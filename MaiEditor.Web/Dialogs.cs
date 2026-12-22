@@ -167,7 +167,7 @@ public partial class Studio
         float amount = Emphasis(new(shiftX + x, shiftY + y, width, 42), active, 170, 170, 1);
         Label(text, x, y + 21, 15, muted, true, false, width - 59);
         MixLast(bright, Math.Max(amount, Hover(x, y, width, 42)));
-        Box(x + width - 49, y + 11, 45, 20, "3A4A44", 1, 10);
+        Box(x + width - 49, y + 11, 45, 20, EditorTheme.Hover, 1, 10);
         MixLast("3DAF8A", amount);
         Dot(shiftX + x + width - 39 + 25 * amount, shiftY + y + 21, 8, muted);
         MixLast(bright, amount);

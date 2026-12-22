@@ -176,7 +176,7 @@ public partial class Studio
             }
 
             Add(headings = new Container { RelativeSizeAxes = Axes.X, Height = reviewToolbar });
-            headings.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("222C28") });
+            headings.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Heading) });
             headings.Add(difficulty = new QuietAction("难度", 8, 10, 156, 44, () => Run(app.ReviewLevelMenu), FontAwesome.Solid.LayerGroup, bright));
             headings.Add(original = new QuietAction("原稿", 170, 10, 181, 44, () => Run(app.PickBaseline), FontAwesome.Solid.FolderOpen, muted, 16));
             headings.Add(legend = UiText("", 373, 32, 15, muted, false, 265));
@@ -207,7 +207,7 @@ public partial class Studio
                 button.Add(icon);
             }
             Add(context = new Container { RelativeSizeAxes = Axes.X, Height = reviewFooter, Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft });
-            context.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("1C2421") });
+            context.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Base) });
             context.Add(detail = UiText("", 20, 23, 19, bright, true));
             context.Add(hint = UiText("", 20, 52, 15, muted));
             context.Add(restore = new QuietAction("还原这处", -465, 16, 150, 44, () => Run(app.RestoreChange), FontAwesome.Solid.Undo, gold)

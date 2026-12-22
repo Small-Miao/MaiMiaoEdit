@@ -287,7 +287,7 @@ public partial class Studio
                 hi = Math.Max(hi, value);
                 float width = arg.Label == "暗度" ? 242 : 306;
                 float fill = (float)((value - lo) / (hi - lo)) * width;
-                app.Box(26, y + 14, width, 5, "566C62", 1, 2);
+                app.Box(26, y + 14, width, 5, EditorTheme.Border, 1, 2);
                 app.Box(26, y + 14, fill, 5, cyan, 1, 2);
                 app.Dot(app.shiftX + 26 + fill, app.shiftY + y + 16, 7, cyan);
                 app.Hit(16, y, width + 20, 34, () =>

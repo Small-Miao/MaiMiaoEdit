@@ -16,11 +16,17 @@ async function setup() {
         boxes.push({x,y,width,height,alpha:ctx.globalAlpha,scale:ctx.getTransform().a*w/canvas.width});
         return roundRect(x,y,width,height,...rest);
     };
+    const ticks = [], fill = ctx.fillRect.bind(ctx);
+    ctx.fillRect = (x,y,width,height) => {
+        if (x > 28 && width < 2 && y < 100 && height > 80)
+            ticks.push({colour:ctx.fillStyle, y, end:y+height});
+        fill(x,y,width,height);
+    };
     let now = performance.now() + 2000;
     const frame = step => {
         now += step;
         scene.redraw = false;
-        boxes.length = 0;
+        boxes.length = ticks.length = 0;
         studio.Frame(now,canvas.clientWidth,canvas.clientHeight,1120,false);
     };
     const pointer = (kind,x,y) => studio.Pointer(kind,x,y,0,0,0);
@@ -28,7 +34,7 @@ async function setup() {
     const key = name => { studio.Keyboard(name,0,true,false); studio.Keyboard(name,0,false,false); };
     const rgb = (x,y) => Array.from(ctx.getImageData(x*canvas.width/w,y*canvas.height/h,1,1).data).slice(0,3);
     const box = width => boxes.find(b => b.width === width);
-    Object.assign(window,{frame, pointer, click, key, rgb, box, studio, scene, snapshot, w, h, timingTab});
+    Object.assign(window,{frame, pointer, click, key, rgb, box, ticks, studio, scene, snapshot, w, h, timingTab});
     frame(0);
 }
 
@@ -75,10 +81,15 @@ await withBrowser(dir,'/motion/', async ({call,evaluate,waitFor,screenshot,url})
     await run('frame(130);click(820,750);');
     await waitFor('scene.duration===12000');
     await run('frame(0);frame(600);window.original=snapshot().text;');
-    const flatBar = '[30,134,190,249,309,365,420].every(x=>rgb(x,4).join() === "19,29,27")';
+    for (const colour of ['#66ccff', '#ed1121', '#ffffff']) {
+        const marks = await evaluate(`ticks.filter(t=>t.colour==='${colour}')`);
+        assert.ok(marks.some(t=>t.y===56) && marks.every(t=>(t.y===56 || colour==='#ffffff' && t.y===44) && t.end===200),
+            colour + ' 细分线应占满八条轨道，只有小节首拍可延伸至标尺');
+    }
+    const flatBar = '[30,134,190,249,309,365,420].every(x=>rgb(x,4).join() === "69,84,79")';
     await check(flatBar, '标志、快捷菜单和曲名共用顶栏底色');
     await run('pointer("move",134,20);frame(0);frame(110);');
-    const fileActive = 'rgb(134,4).join() === "27,40,37" && rgb(190,4).join() === "19,29,27"';
+    const fileActive = 'rgb(134,4).join() === "92,112,105" && rgb(190,4).join() === "69,84,79"';
     await check(fileActive, '悬停只提亮文件菜单');
     await shot('menu-hover');
     await run('click(134,20);frame(0);frame(12)');

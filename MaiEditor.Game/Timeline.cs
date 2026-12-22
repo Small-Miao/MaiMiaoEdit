@@ -51,8 +51,9 @@ public partial class Studio
                     var signature = BeatGrid.MeterAt(EditMap, p, time, meter);
                     bool downbeat = signature.Downbeat(time, p.Beat);
                     var style = BeatStyle.At(j, divisor, downbeat);
-                    float h = (NoteTracks.Height - 4) * style.Height;
-                    Box(x, NoteTracks.Bottom - h, 1.35f * style.Width, h, style.Colour, .48f);
+                    // 各级细分贯穿全部轨道，只有小节首拍延伸到标尺。
+                    float top = downbeat ? NoteTracks.MenuHeight + 4 : NoteTracks.Top;
+                    Box(x, top, 1.35f * style.Width, NoteTracks.Bottom - top, style.Colour, .48f);
                     if (downbeat && x < timelineW - 32 && (j > 0 || !cfg.Timing))
                         Label((1 + Math.Round((time - signature.Origin) / signature.Unit(p.Beat))).ToString(), RulerTextX(x), 49, 12, muted);
                 }
@@ -81,7 +82,7 @@ public partial class Studio
         {
             float edge = Math.Clamp(Tx(EditMap.Tempos[0].Time), trackGutter, timelineW);
             if (edge > trackGutter)
-                Box(trackGutter, NoteTracks.MenuHeight, edge - trackGutter, NoteTracks.Height, "0D1513", .58f);
+                Box(trackGutter, NoteTracks.MenuHeight, edge - trackGutter, NoteTracks.Height, EditorTheme.Canvas, .58f);
         }
         if (page == 3) DesignTimeline();
         else TimelineNotes();

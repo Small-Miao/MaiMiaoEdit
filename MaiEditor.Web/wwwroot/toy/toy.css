@@ -1,6 +1,6 @@
 .sheet.cloud, .sheet.share { width: 882px; }
 .sheet.cloud article, .sheet.share nav { display: flex; align-items: center; gap: 10px; }
-.sheet.cloud article { padding: 17px 0; border-bottom: 1px solid #36443e; }
+.sheet.cloud article { padding: 17px 0; border-bottom: 1px solid var(--border); }
 .sheet.cloud article div { flex: 1; min-width: 0; }
 .sheet.cloud article strong, .sheet.cloud article small { overflow-wrap: anywhere; display: block; }
 .sheet.cloud article small, .sheet.cloud .explain, .sheet.cloud .empty, .sheet.share p { color: var(--muted); font-size: 14px; line-height: 1.6; }

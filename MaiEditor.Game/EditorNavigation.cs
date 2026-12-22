@@ -127,7 +127,7 @@ public partial class Studio
     void Navigation()
     {
         bool Enabled(float left, float width) => !modal && popup == null && Over(left, 0, width, 40);
-        Box(menuEnd, 0, W - menuEnd, 40, ink);
+        Box(menuEnd, 0, W - menuEnd, 40, EditorTheme.Menu);
         float nameWidth = levelLeft - menuEnd - 34;
         if (DocumentDirty) Dot(menuEnd + 13, 20, 4, gold);
         Label(ShortTitle(title + StreamSuffix, Math.Max(8, (int)(nameWidth / 8))), menuEnd + 24, 20, 15, bright, true, false, nameWidth);
@@ -184,7 +184,7 @@ public partial class Studio
 #endif
         Box(W - 90, 5, 81, 30, Enabled(W - 90, 81) ? EditorTheme.Hover : panel, 1, 15);
         Dot(W - 76, 20, 4, InRoom ? EditorTheme.Collab : muted);
-        Label(status, W - 65, 20, 13, InRoom ? EditorTheme.Collab : muted, true, false, 50);
+        Label(status, W - 65, 20, 13, Enabled(W - 90, 81) ? bright : InRoom ? EditorTheme.Collab : muted, true, false, 50);
         Hit(W - 90, 0, 81, 40, OpenStatus);
     }
 }

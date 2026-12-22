@@ -93,10 +93,10 @@ public partial class Studio
     void DrawSensors()
     {
         float size = 2 * R * sensorExtent / sensorRadius;
-        // 黑色底板与网格分开绘制，切换工具只改变不透明度，不额外缓存大贴图。
+        // 圆盘底板与网格分开绘制，切换工具只改变不透明度，不额外缓存大贴图。
         bool touchTool = page == 1 && (tool is 4 or 5 || extensionShelf != null) || alphaDesk?.Picking == true;
-        Dot(centre.X, centre.Y, size / 2, "000000", (video != null || onAlphaSurface) && BackgroundEnabled ? .5f : 1);
-        Draw(SensorPlate(cfg.Numbers), centre.X, centre.Y, size, size, bright, touchTool ? .68f : .25f);
+        if (!PlainDisc) Dot(centre.X, centre.Y, size / 2, "000000", (video != null || onAlphaSurface) && BackgroundEnabled ? .5f : 1);
+        Draw(SensorPlate(cfg.Numbers), centre.X, centre.Y, size, size, bright, touchTool ? .68f : PlainDisc ? .34f : .25f);
         if (session != null)
             return;
         var hover = page == 1 && (DiscPointer - centre).Length <= R && !pending.Active && activeNode == null && !modal ? SensorAt(DiscPointer) : null;

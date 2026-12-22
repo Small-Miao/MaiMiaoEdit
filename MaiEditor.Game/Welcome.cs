@@ -33,7 +33,7 @@ public partial class Studio
             this.resume = resume;
             RelativeSizeAxes = Axes.Both;
             Depth = -50;
-            Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = ColourInfo.GradientHorizontal(Col("16352E"), Col("101B19")) });
+            Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = ColourInfo.GradientHorizontal(Col("334D44"), Col(EditorTheme.Input)) });
             Add(home);
             var canvas = new Container { Anchor = Anchor.Centre, Origin = Anchor.Centre, Size = new(1216, 622) };
             home.Add(canvas);
@@ -42,7 +42,7 @@ public partial class Studio
                 canvas.Add(Ring(radius * 2, 1.6f, cyan, .06f, pivot));
             var header = new Container { RelativeSizeAxes = Axes.X, Height = 86 };
             home.Add(header);
-            header.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Base) });
+            header.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Menu) });
             header.Add(new Sprite { Position = new(38, 43), Origin = Anchor.CentreLeft, Size = new(45), Texture = studio.Logo });
             header.Add(Text("MaiEditor", 94, 42, 27, bright, true));
             header.Add(Text("v" + typeof(Studio).Assembly.GetName().Version!.ToString(3), 228, 45, 16, muted));
@@ -84,7 +84,7 @@ public partial class Studio
             home.Add(notice);
             var footer = new Container { Anchor = Anchor.BottomCentre, Origin = Anchor.BottomCentre, RelativeSizeAxes = Axes.X, Height = 75 };
             home.Add(footer);
-            footer.Add(new Fill { RelativeSizeAxes = Axes.X, Height = 1, Colour = Col("35514A") });
+            footer.Add(new Fill { RelativeSizeAxes = Axes.X, Height = 1, Colour = Col(EditorTheme.Border) });
             void Tip(string label, Cmd cmd, int x, int width)
             {
                 var text = Text("", x, 37, 17, muted, max: width);
@@ -174,18 +174,18 @@ public partial class Studio
             {
                 Position = new(x, y),
                 Size = new(w, h),
-                BackgroundColour = Col(active ? cyan : "334A43"),
+                BackgroundColour = Col(active ? cyan : EditorTheme.Button),
                 Action = () => { if (app.welcome == this && !app.modal && opening == null) app.Safe(invoke); }
             };
             button.Set(icon == null ? label : "", 16, w, active);
             if (icon != null)
             {
-                var fg = active ? ink : bright;
+                var fg = active ? EditorTheme.Canvas : bright;
                 button.Add(new SpriteIcon { Position = new(25, h / 2), Origin = Anchor.CentreLeft, Size = new(23), Icon = icon.Value, Colour = Col(fg) });
                 button.Add(Text(label, 70, h / 2, 23, fg, true));
                 if (shortcut is { } id)
                 {
-                    var hint = Text("", w - 24, h / 2, 17, active ? "22574B" : muted, true, max: w - 218);
+                    var hint = Text("", w - 24, h / 2, 17, active ? EditorTheme.Canvas : muted, true, max: w - 218);
                     hint.Origin = Anchor.CentreRight;
                     button.Add(hint);
                     keyLabels.Add(() => hint.Text = app.Shortcut(id));
@@ -198,10 +198,10 @@ public partial class Studio
             recent.Clear();
             var entries = app.history.Entries;
             first = Math.Min(first, entries.Count <= 4 ? 0 : 4);
-            recent.Add(new Container { Masking = true, CornerRadius = 19, RelativeSizeAxes = Axes.Both, Child = new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("20312D") } });
+            recent.Add(new Container { Masking = true, CornerRadius = 19, RelativeSizeAxes = Axes.Both, Child = new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Base) } });
             recent.Add(new SpriteIcon { Icon = FontAwesome.Solid.History, Position = new(35, 49), Origin = Anchor.CentreLeft, Size = new(23), Colour = Col(cyan) });
             recent.Add(Text("最近项目", 76, 49, 27, bright, true));
-            recent.Add(new Fill { X = 34, Y = 91, Size = new(607, 1), Colour = Col("395049") });
+            recent.Add(new Fill { X = 34, Y = 91, Size = new(607, 1), Colour = Col(EditorTheme.Border) });
             if (entries.Count == 0)
             {
                 recent.Add(Text("从示例开始，打开或保存的项目会出现在这里", 34, 126, 17, muted));
@@ -215,7 +215,7 @@ public partial class Studio
                 {
                     var item = entries[i];
                     float y = 109 + (i - first) * 102;
-                    var bg = new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("293E38") };
+                    var bg = new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Elevated) };
                     var row = new ProjectRow(bg)
                     {
                         Position = new(26, y),
@@ -254,8 +254,8 @@ public partial class Studio
         void ExampleCard(bool alpha, float x)
         {
             string tint = alpha ? violet : cyan;
-            var bg = Block(0, 0, 299, 435, ink);
-            var card = new ProjectRow(bg, ink)
+            var bg = Block(0, 0, 299, 435, EditorTheme.Elevated);
+            var card = new ProjectRow(bg)
             {
                 Position = new(x, 160), Size = new(299, 435), Masking = true, CornerRadius = 14,
                 Action = () => { if (app.welcome == this && !app.modal) app.Safe(() => app.OpenExample(alpha)); }
@@ -281,11 +281,11 @@ public partial class Studio
             recent.Add(card);
         }
 
-        sealed partial class ProjectRow(Fill background, string normal = "293E38") : ClickableContainer
+        sealed partial class ProjectRow(Fill background, string normal = EditorTheme.Elevated) : ClickableContainer
         {
             protected override bool OnHover(HoverEvent e)
             {
-                background.FadeColour(Col("38594F"), 110);
+                background.FadeColour(Col(EditorTheme.Hover), 110);
                 return true;
             }
             protected override void OnHoverLost(HoverLostEvent e) => background.FadeColour(Col(normal), 150);

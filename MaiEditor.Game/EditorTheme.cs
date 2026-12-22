@@ -3,17 +3,20 @@ namespace MaiEditor;
 
 internal static class EditorTheme
 {
-    public const string Canvas = "0B1110", Base = "131D1B", Elevated = "1B2825", Button = "2B403A";
-    public const string Input = "0F1715", Border = "2A3D38", Hover = "3D5952";
-    public const string Accent = "58E7BB", Simai = "B9A2FF", Collab = "F08CAE";
-    public const string Success = "4ADE80", Warning = "FBBF24", Danger = "F87171";
-    public const string Secondary = "A4C1B8";
-    public const string Heading = "263732", Code = "A9C9C0";
+    // osu!lazer 制谱页的 Aquamarine（160°）。依次为 Background6 到 Background1，
+    // 同步 Web 原生控件的 studio.css，颜色来源与许可见 Osu/OverlayColourProvider.cs。
+    public const string Canvas = "171C1A", Input = "222A28", Base = "2E3835";
+    public const string Elevated = "394642", Button = "45544F", Hover = "5C7069";
+    public const string Menu = Button, Heading = Button, Border = Hover, Selected = "334D44";
+    public const string Accent = "66FFCC", Secondary = "B8E0D3", Code = "DBF0E9", Disabled = "B1BCB9";
+    public const string Simai = "CBB7FF", Collab = "88D9FF";
+    public const string Success = "88EF9F", Warning = "FFD966", Danger = "FF929B";
+    public const string PlayRow = "293D36", PlayCell = "4D3F24";
     public readonly record struct Tone(string Fill, string Edge, string Text, string Hover, string OverText = "FFFFFF");
-    public static readonly Tone Delete = new("2C1D20", "9A3F49", "F799A2", "BD3647");
-    public static readonly Tone Caution = new("32291F", "87612F", "FFD28A", "745225");
-    public static readonly Tone Current = new("1E4D42", Accent, "FFFFFF", "2B6657");
-    public static readonly Tone Subtle = new("20312D", "39534B", "C0D7CF", Hover);
+    public static readonly Tone Delete = new("522F38", "B85462", Danger, "C13B4B");
+    public static readonly Tone Caution = new("4A3F2B", "B88A32", Warning, "805B24");
+    public static readonly Tone Current = new(Selected, Accent, "FFFFFF", "476B5F");
+    public static readonly Tone Subtle = new(Base, Border, Code, Hover);
     public static readonly Tone Filled = new(Button, Button, "FFFFFF", Hover);
     public static readonly Tone Source = new(Input, Border, Code, Button);
 }
@@ -28,7 +31,7 @@ public partial class Studio
         bool over = action != null && !modal && popup == null && Over(x + shiftX, y + shiftY, width, height);
         Box(x, y, width, height, action == null ? line : tone.Edge, 1, 6);
         Box(x + 1, y + 1, width - 2, height - 2, action == null ? panel : over ? tone.Hover : tone.Fill, 1, 5);
-        Label(text, x + width / 2, y + height / 2, size, action == null ? "839C94" : over ? tone.OverText : tone.Text, true, true, width - 8);
+        Label(text, x + width / 2, y + height / 2, size, action == null ? EditorTheme.Disabled : over ? tone.OverText : tone.Text, true, true, width - 8);
         if (action != null) Hit(x, y, width, height, action);
     }
 

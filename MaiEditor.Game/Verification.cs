@@ -331,7 +331,7 @@ public partial class Studio
         bool over = Over(shiftX + 22, shiftY + y, 410, 65);
         string tint = syntax ? EditorTheme.Danger : gold;
         Box(22, y, 410, 65, picked ? cyan : line, 1, 8);
-        Box(23, y + 1, 408, 63, picked ? "1E3A33" : over ? EditorTheme.Button : panel, 1, 7);
+        Box(23, y + 1, 408, 63, picked ? EditorTheme.Selected : over ? EditorTheme.Button : panel, 1, 7);
         Box(24, y + 9, 3, 47, tint);
         Box(36, y + 8, 48, 21, tint, .14f, 5);
         Label(syntax ? "错误" : "提示", 60, y + 19, 13, tint, true, true);

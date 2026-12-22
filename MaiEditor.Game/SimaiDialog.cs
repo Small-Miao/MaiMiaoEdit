@@ -78,7 +78,7 @@ public partial class Studio
         card.CornerRadius = 0;
         card.Add(Block(0, 0, scriptWidth, workHeight, EditorTheme.Base));
         card.Add(Block(0, 0, scriptWidth, 61, EditorTheme.Heading));
-        card.Add(Block(scriptWidth - 2, 0, 2, workHeight, "435A51"));
+        card.Add(Block(scriptWidth - 2, 0, 2, workHeight, EditorTheme.Border));
         card.ChangeChildDepth(pane.Status, -1);
         pane.Caption("Simai", 21, 30, 24, violet, true);
         pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = scriptWidth - 505;
@@ -307,29 +307,18 @@ public partial class Studio
             Flush();
             if (Displayed().Errors.Count > 0)
                 return;
-            int raw = buffer.Caret + (newline.Length - 1) * buffer.Row;
-            var map = Displayed();
-            // 叠加流可以比后面的正文更晚播放。按原文偏移定位，不能用播放顺序找最近的物件。
-            var note = map.Notes.Where(n => n.Position <= raw).MaxBy(n => n.Position);
-            var token = map.Alpha?.Tokens.Where(t => t.Position <= raw).MaxBy(t => t.Position);
-            if (token != null && (note == null || note.Position < token.Position))
-            {
-                if (!InRoom)
-                {
-                    if (page == 1 && !IncludesStream(token.Stream)) ChooseStream(token.Stream);
-                    selected.Clear();
-                }
-                Seek(token.Time);
-                return;
-            }
-            if (note == null) return;
+            int row = buffer.Row;
+            int raw = side && !roomDraft && row < offsets.Length ? offsets[row] + buffer.Column
+                : buffer.Caret + (newline.Length - 1) * row;
+            var locator = side && !roomDraft ? scriptPlayhead : new SimaiPlayhead(Displayed());
+            if (locator.Locate(raw) is not { } target) return;
             if (!InRoom)
             {
-                if (page == 1 && !IncludesStream(note.Stream)) ChooseStream(note.Stream);
+                if (page == 1 && !IncludesStream(target.Stream)) ChooseStream(target.Stream);
                 selected.Clear();
-                selected.Add(note);
+                if (target.Note != null) selected.Add(target.Note);
             }
-            Seek(note.Time);
+            Seek(target.Time);
         };
         DialogField query = null!, replacement = null!;
         void Find()
@@ -441,6 +430,8 @@ public partial class Studio
         };
         if (side)
         {
+            d.RefreshPanel += () => view.SetPlayhead(pendingChanges || roomDraft && editing.Dirty
+                ? default : ScriptHighlight());
             if (roomDraft && initial.TrimEnd() != body) Changed();
             if (settings == null) d.Focus(view);
         }
@@ -468,7 +459,13 @@ public partial class Studio
         [Resolved] private TextInputSource input { get; set; } = null!;
         [Resolved] private Clipboard clipboard { get; set; } = null!;
         readonly Container content = new() { RelativeSizeAxes = Axes.Both };
-        readonly Fill caret = new() { Size = new(2, 23), Colour = Col(cyan) };
+        readonly Fill playRow = new() { Colour = Col(EditorTheme.PlayRow), Alpha = 0 };
+        readonly Fill playBar = new() { Colour = Col(cyan), Alpha = 0 };
+        readonly Fill playCell = new() { Colour = Col(EditorTheme.PlayCell), Alpha = 0 };
+        readonly Fill playLine = new() { Colour = Col(gold), Alpha = 0 };
+        readonly Fill caret = new() { Size = new(2, 23), Colour = Col("E8FFF8") };
+        SimaiHighlight playhead;
+        double manualScrollUntil;
         int top, left;
         public int Error = -1;
         public Action Changed = null!, Status = null!, Locate = null!;
@@ -485,7 +482,7 @@ public partial class Studio
             Children = [
                 new Fill{RelativeSizeAxes=Axes.Both,Colour=Col(EditorTheme.Input)},
                 new Fill{RelativeSizeAxes=Axes.Y,Width=58,Colour=Col(ink)},
-                content, caret, suggestions
+                playRow, playCell, content, playBar, playLine, caret, suggestions
             ];
         }
         protected override void OnFocus(FocusEvent e)
@@ -526,10 +523,54 @@ public partial class Studio
             Status();
             Render();
         }
+        public void SetPlayhead(SimaiHighlight next)
+        {
+            if (next == playhead) return;
+            playhead = next;
+            if (next.Length > 0 && !Suggesting && IsLoaded && !input.ImeActive && Clock.CurrentTime >= manualScrollUntil)
+            {
+                int y = top, x = left;
+                if (next.Row < top || next.Row >= top + rows)
+                    y = Math.Clamp(next.Row - rows / 3, 0, Math.Max(0, buffer.Lines.Length - rows));
+                if (next.Column < left || next.Column + next.Length > left + columns)
+                    x = Math.Max(0, next.Column - Math.Clamp(columns - next.Length, 0, columns / 4));
+                if (y != top || x != left)
+                {
+                    top = y;
+                    left = x;
+                    Render();
+                    return;
+                }
+            }
+            PositionPlayhead();
+        }
+
+        // 普通换拍只移动四个矩形，不重排文字，也不改变光标、选择或撤销记录。
+        void PositionPlayhead()
+        {
+            bool visible = playhead.Length > 0 && playhead.Row >= top && playhead.Row < top + rows;
+            playRow.Alpha = playBar.Alpha = visible ? 1 : 0;
+            int a = Math.Max(0, playhead.Column - left);
+            int b = Math.Min(columns, playhead.Column + playhead.Length - left);
+            playCell.Alpha = playLine.Alpha = visible && b > a ? 1 : 0;
+            if (!visible) return;
+            int y = 6 + (playhead.Row - top) * height;
+            playRow.Position = new(0, y);
+            playRow.Size = new(Width - 10, height);
+            playBar.Position = new(1, y);
+            playBar.Size = new(4, height);
+            if (b <= a) return;
+            playCell.Position = new(margin + a * cell, y);
+            playCell.Size = new((b - a) * cell, height);
+            playLine.Position = new(playCell.X, y + height - 2);
+            playLine.Size = new(playCell.Width, 2);
+        }
+
         public void Redraw() => Render();
         void Render()
         {
             content.Clear();
+            PositionPlayhead();
             void Rect(float x, float y, float w, float h, string colour, float alpha = 1)
             {
                 if (w > 0)
@@ -562,7 +603,7 @@ public partial class Studio
                     continue;
                 int end = Math.Min(columns, line.Length - left);
                 int a = Math.Max(0, buffer.Start - start), b = Math.Min(end + 1, buffer.End - start);
-                Rect(margin + a * cell, y, (b - a) * cell, height, cyan, .28f);
+                Rect(margin + a * cell, y, (b - a) * cell, height, "4A90E2", .38f);
                 void Run(int from, int to, string colour)
                 {
                     int u = Math.Max(from, left), v = Math.Min(to, left + end);
@@ -623,7 +664,11 @@ public partial class Studio
             return true;
         }
         protected override bool OnDragStart(DragStartEvent e) => e.Button == MouseButton.Left;
-        protected override void OnDrag(DragEvent e) => Point(ToLocalSpace(e.ScreenSpaceMousePosition), true);
+        protected override void OnDrag(DragEvent e)
+        {
+            manualScrollUntil = Clock.CurrentTime + 1500;
+            Point(ToLocalSpace(e.ScreenSpaceMousePosition), true);
+        }
         protected override bool OnScroll(ScrollEvent e)
         {
             if (options != null && ChoiceAt(e.ScreenSpaceMousePosition) >= 0)
@@ -633,6 +678,7 @@ public partial class Studio
                 return true;
             }
             HideOptions();
+            manualScrollUntil = Clock.CurrentTime + 1500;
             int delta = -Math.Sign(e.ScrollDelta.Y) * 3;
             if (e.ShiftPressed)
                 left = Math.Clamp(left + delta, 0, Math.Max(0, buffer.Lines.Max(x => x.Length) - columns));

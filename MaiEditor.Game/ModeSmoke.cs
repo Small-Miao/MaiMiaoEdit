@@ -25,10 +25,27 @@ public partial class Studio
         w.Do(() => w.InDialog(819, 561), 350);
         w.Until("向导选用 Simai 并关闭自动下载", () => !modal && cfg.EditorMode == 2 && !cfg.AutoUpdate);
         string text = "&title=Simai\n&lv_5=13\n&inote_5=\n(120){8}\n1,2,3,4,\n5,6,7,8,\n1,2,3,4,\nE";
+        CodeView View() => (CodeView)simaiPane!.InitialFocus!;
+        string distant = "(120){8}1," + new string('\n', 41) + new string(' ', 140) + "2/6,E";
+        w.Do(() => StartDocument(new Document(Document.Set(text, "inote_5", distant)), null, 1));
+        w.Until("长行测试已进入分屏", () => simaiPane?.InitialFocus?.IsLoaded == true && track.IsLoaded && body == distant);
+        w.Do(() =>
+        {
+            View().TestBuffer.Move(0);
+            View().Reveal();
+            rate.Value = .25;
+            Seek(250);
+            Toggle();
+        });
+        w.Until("跨屏与长行跟随，保留文本光标", () => View().TestPlayheadVisible &&
+            View().TestPlayhead == new SimaiHighlight(41, 140, 3) && View().TestBuffer.Caret == 0);
+        w.Do(() => Seek(0));
+        w.Until("回跳时同时恢复横纵视野", () => View().TestPlayheadVisible &&
+            View().TestPlayhead == new SimaiHighlight(0, 8, 1));
+        w.Do(() => { Toggle(); rate.Value = 1; });
         w.Do(() => { StartDocument(new Document(text), null, 1); Seek(500); });
         w.Until("文本区在左，圆盘在右", () => simaiPane != null && page == simaiPage && centre.X > scriptWidth && PreviewIndicatorsVisible && !modal);
         w.Shot("04-split");
-        CodeView View() => (CodeView)simaiPane!.InitialFocus!;
         w.Do(() =>
         {
             var view = View();
@@ -45,10 +62,27 @@ public partial class Studio
         w.Until("文本撤销", () => doc.Text == text);
         w.Do(() => w.Press(Key.Y, true));
         w.Until("文本重做", () => body.Contains("2/5,6"));
-        w.Do(() => w.Press(Key.Enter, true));
-        w.Until("从光标试听", () => Playing);
-        w.Do(() => w.Press(Key.Enter, true));
-        w.Until("再次按下暂停", () => !Playing);
+        int caret = 0;
+        w.Do(() =>
+        {
+            var buffer = View().TestBuffer;
+            caret = buffer.Text.IndexOf("2/5", StringComparison.Ordinal);
+            buffer.Move(caret + 2);
+            buffer.Move(caret, true);
+            View().Reveal();
+            w.Move(new(scriptWidth + 30, NoteTracks.Bottom + 28));
+            w.Press(Key.Enter, true);
+        });
+        w.Until("从光标试听并标出同押", () => Playing && View().TestPlayheadVisible && View().TestPlayhead.Length == 3);
+        w.Shot("05-playhead");
+        w.Until("播放标记跟随下一格", () => Playing && View().TestPlayheadVisible && View().TestPlayhead.Length == 1);
+        w.Do(() =>
+        {
+            var buffer = View().TestBuffer;
+            w.Check(buffer.Caret == caret && buffer.Selection == "2/" && buffer.Text == body, "播放不移动光标和选区");
+            w.Press(Key.Enter, true);
+        });
+        w.Until("再次按下暂停并清除标记", () => !Playing && !View().TestPlayheadVisible && View().TestPlayhead == default);
         w.Do(() => w.Press(Key.F5));
         w.Until("全屏预览收起正文", () => full && simaiPane == null && Playing);
         w.Do(() => w.Move(new(PreviewLeft + 50, PreviewY)));

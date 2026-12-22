@@ -352,7 +352,9 @@ public partial class Studio
         used = 0;
         shiftX = shiftY = 0;
         clicks.Clear();
-        Box(0, 0, W, H, "000000");
+        Box(0, 0, W, H, full ? "000000" : EditorTheme.Input);
+        if (!full && welcome == null && ShowingDisc)
+            Box(DiscLeft, NoteTracks.Bottom, DiscWidth, workHeight, PlainDisc ? EditorTheme.Canvas : "000000");
         if (welcome != null)
         {
             SyncAlphaMedia(true);

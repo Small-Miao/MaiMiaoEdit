@@ -21,6 +21,10 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
         await delay(220);
     }
     await call('Emulation.setDeviceMetricsOverride', { width:1280, height:800, deviceScaleFactor:1, mobile:false });
+    await call('Page.addScriptToEvaluateOnNewDocument', { source:`
+        const raf = requestAnimationFrame;
+        window.requestAnimationFrame = fn => raf(t => { if (!window.manual) fn(t); });
+    ` });
     await call('Page.navigate',{ url });
     const ready = 'document.documentElement.dataset.ready === "true"';
     await waitFor(ready);
@@ -67,12 +71,14 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     await evaluate(textPane + '.setSelectionRange(8,8)');
     await key('Enter',2);
     const before = (await snapshot()).position;
+    assert.ok(await evaluate('!!document.querySelector(".simai-pane .playing-cell")'), '真实试听显示当前格');
     await delay(290);
     await key('Enter',2);
     const paused = (await snapshot()).position;
     assert.ok(paused > before + 160, '从光标开始播放');
     await delay(130);
     assert.equal((await snapshot()).position, paused, '再次按 Ctrl+Enter 暂停');
+    assert.equal(await evaluate('!!document.querySelector(".simai-pane .playing-cell")'), false, '暂停清除当前格');
     await capture('valid');
     assert.equal(await saveActive(),true,'修改正文后保存按钮高亮');
     await key('F5');
@@ -128,6 +134,42 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     await key('Escape');
     await waitFor('!document.querySelector(".simai-pane").hidden');
     assert.equal((await snapshot()).text,original.text);
+    // 真实试听之外，逐帧检查同押、空拍、变速和滚动，不依赖浏览器调度速度。
+    await evaluate('window.manual=true');
+    await edit('(120){8}1/5,，\n(240)3h[4:1],4,E');
+    await evaluate(textPane + '.focus()');
+    await evaluate(textPane + '.setSelectionRange(8,11)');
+    const frame = async (ms, running=true) => evaluate(`(async () => {
+        const {studio} = await import('./core.js');
+        const c = document.querySelector('#studio'), text = ${textPane};
+        studio.Frame(performance.now(),c.clientWidth,c.clientHeight,${ms},${running});
+        await Promise.resolve();
+        const mark = document.querySelector('.simai-pane .playing-cell');
+        if (!mark) return null;
+        const r = mark.getBoundingClientRect(), view = text.getBoundingClientRect();
+        const row = document.querySelector('.simai-pane pre:nth-child(2) .playing-row').textContent;
+        return { row:Number(row), width:r.width, x:r.x,
+            inView:r.left >= view.left && r.right <= view.right && r.top >= view.top && r.bottom <= view.bottom,
+            start:text.selectionStart, end:text.selectionEnd, focus:document.activeElement === text,
+            underline:getComputedStyle(mark).boxShadow !== 'none' };
+    })()`);
+    const first = await frame(10), comma = await frame(250), hold = await frame(500), tap = await frame(625);
+    assert.deepEqual([first?.row,comma?.row,hold?.row,tap?.row],[1,1,2,2], '播放行跟随变速和换行');
+    assert.ok(first.width > tap.width * 2.9 && comma.x > first.x && hold.width > first.width * 2,
+        '标记覆盖完整同押、全角空拍和 Hold');
+    for (const hit of [first, comma, hold, tap])
+        assert.ok(hit.inView && hit.start === 8 && hit.end === 11 && hit.focus && hit.underline, '保留输入焦点和选区 ' + JSON.stringify(hit));
+    assert.equal(await frame(750), null, '末格结束隐藏');
+    await frame(550);
+    await capture('playhead');
+    await edit('(120){8}1,\n' + '\n'.repeat(40) + ' '.repeat(140) + '2/6,E');
+    await evaluate(textPane + '.setSelectionRange(0,0)');
+    const far = await frame(260);
+    assert.ok(far?.inView && far.row === 42 && far.start === 0 && far.end === 0, '跨屏和长行跟随播放，光标保留 ' + JSON.stringify(far));
+    assert.ok((await frame(0))?.inView, '回跳后可见');
+    await edit('(120){8}1z9[4:1],E');
+    assert.equal(await frame(0),null,'语法错误不沿用旧播放位置');
+    await frame(0,false);
     await reload();
     await waitFor(ready);
     await delay(450);

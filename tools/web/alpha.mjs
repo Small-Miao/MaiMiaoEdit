@@ -74,7 +74,7 @@ async function summaryTests(call, evaluate) {
     assert.equal(await evaluate('summaryChart("AB01EF",12000)'), '');
     const first = await evaluate('readSummary(0,12000)');
     assert.deepEqual(first.event,[171,1,239,255]);
-    assert.deepEqual(first.stream,[88,231,187,255]);
+    assert.deepEqual(first.stream,[102,255,204,255], '叠加流概览使用 Aquamarine 强调色');
     assert.equal(first.visible,2);
     assert.deepEqual(await evaluate('readSummary(5000,12000)'),{...first,same:true},'拖动播放头复用概览');
     await evaluate('studio.Media("Starlight.wav",6000,"","","")');

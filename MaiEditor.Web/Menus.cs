@@ -18,7 +18,7 @@ public partial class Studio
 
     void DrawShell()
     {
-        Box(0, 0, W, 40, ink);
+        Box(0, 0, W, 40, EditorTheme.Menu);
         if (cfg.Wave > 0 && audioLength > 0)
         {
             var wave = Add(Primitive.Wave, trackGutter, NoteTracks.Top, trackWidth, NoteTracks.LaneHeight * NoteTracks.Count, bright, cfg.Wave);
@@ -34,7 +34,7 @@ public partial class Studio
             int x = 114 + 58 * index;
             bool opened = popup?.Trigger == index;
             float hover = Hover(x, 0, 58, 40, 80, 80);
-            if (opened || hover > 0) Box(x, 0, 58, 40, panel, opened ? 1 : hover);
+            if (opened || hover > 0) Box(x, 0, 58, 40, EditorTheme.Hover, opened ? 1 : hover);
             Label(text, x + 29, 20, 12, opened ? cyan : muted, opened, true, 56);
             if (!opened) MixLast(bright, hover);
             Hit(x, 0, 58, 40, () =>
@@ -85,7 +85,7 @@ public partial class Studio
         {
             float y = 40 + NoteTracks.Height * i / 2f;
             float factor = i == 0 ? 1 / 1.3f : 1.3f;
-            Icon(i == 0 ? 0xf00e : 0xf010, timelineW + 12, y + NoteTracks.Height / 4, 17, "607C73");
+            Icon(i == 0 ? 0xf00e : 0xf010, timelineW + 12, y + NoteTracks.Height / 4, 17, EditorTheme.Secondary);
             MixLast(bright, Hover(timelineW, y, 25, NoteTracks.Height / 2f));
             Hit(timelineW, y, 25, NoteTracks.Height / 2f, () => SetZoom(targetZoom * factor));
         }
@@ -213,7 +213,7 @@ public partial class Studio
             float y = p.Y + 38 + (i - menuOffset) * 32;
             float amount = Emphasis(new(p.X + 4, y, p.Width - 8, 31), i == menuIndex, 70, 70, 2);
             if (amount > 0) Box(p.X + 4, y, p.Width - 8, 31, EditorTheme.Hover, amount, 5);
-            Label(row.Title, p.X + 13, y + 16, 14, row.Run == null ? "798D84" : row.Danger ? EditorTheme.Danger : row.Tint ?? bright, false, false, row.Hint == "" ? 243 : 151);
+            Label(row.Title, p.X + 13, y + 16, 14, row.Run == null ? EditorTheme.Disabled : row.Danger ? EditorTheme.Danger : row.Tint ?? bright, false, false, row.Hint == "" ? 243 : 151);
             Label(row.Hint, p.X + 211, y + 16, 12, muted, false, true, 90);
         }
     }

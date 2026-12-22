@@ -70,7 +70,7 @@ public partial class Studio
             Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = drawer ? chatColours.Background4 : chatColours.Background6 });
             if (panel != null)
             {
-                Add(Block(0, 0, w, header, "3B3234"));
+                Add(Block(0, 0, w, header, EditorTheme.Heading));
                 Add(Glyph(FontAwesome.Solid.Hashtag, 27, 31, 18, accent));
                 Add(UiText("房间聊天", 48, 31, 21, bright, true));
                 Add(count = UiText("", 155, 31, 14, light));

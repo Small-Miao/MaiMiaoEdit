@@ -1,9 +1,11 @@
 @font-face { font-family: Minimoon; src: url('./Fonts/Minimoon.ttf') format('truetype'); }
 :root {
     color-scheme: dark;
-    --canvas: #0b1110; --ink: #131d1b; --panel: #1b2825; --heading: #263732; --muted: #a4c1b8;
-    --accent: #58e7bb; --danger: #f87171; --simai: #b9a2ff;
-    --input: #0f1715; --border: #2a3d38; --hover: #3d5952; --button: #2b403a;
+    /* 与 EditorTheme 的 Aquamarine 色阶同步。 */
+    --canvas: #171c1a; --input: #222a28; --ink: #2e3835; --panel: #394642;
+    --button: #45544f; --hover: #5c7069; --heading: var(--button); --border: var(--hover);
+    --accent: #66ffcc; --muted: #b8e0d3; --warning: #ffd966; --danger: #ff929b; --simai: #cbb7ff;
+    --selected: #334d44; --play-row: #293d36; --play-cell: #4d3f24;
     font-family: "Microsoft YaHei", "Noto Sans SC", sans-serif;
     color: #fff;
     background: var(--canvas);
@@ -40,7 +42,7 @@ body { margin: 0; overflow: hidden; }
     position: absolute;
     inset: 0;
     overflow: hidden;
-    background: linear-gradient(90deg, #16352e, var(--canvas));
+    background: linear-gradient(90deg, var(--selected), var(--input));
     user-select: none;
     --unit: min(.069444vw, .101833vh);
     --out-quint: cubic-bezier(.23, 1, .32, 1);
@@ -61,7 +63,7 @@ body { margin: 0; overflow: hidden; }
     position: absolute;
     inset: -17.5%;
     border-radius: 50%;
-    background: repeating-conic-gradient(from -.4deg, #94c2b377 0 .8deg, transparent .8deg 5.625deg);
+    background: repeating-conic-gradient(from -.4deg, #b8e0d377 0 .8deg, transparent .8deg 5.625deg);
     mask: radial-gradient(closest-side, transparent 91%, #000 91% 95%, transparent 95%);
 }
 #boot .dial::after {
@@ -69,7 +71,7 @@ body { margin: 0; overflow: hidden; }
     mask: radial-gradient(closest-side, transparent 88%, #000 88% 98%, transparent 98%);
 }
 #boot .dial::before, #boot .dial::after { pointer-events: none; }
-#boot .dial { border-radius: 50%; outline: max(1px, calc(2 * var(--unit))) solid #58e7bb55; outline-offset: calc(19 * var(--unit)); }
+#boot .dial { border-radius: 50%; outline: max(1px, calc(2 * var(--unit))) solid #66ffcc55; outline-offset: calc(19 * var(--unit)); }
 #boot i {
     position: absolute;
     inset: -20%;
@@ -83,7 +85,7 @@ body { margin: 0; overflow: hidden; }
     text-align: center;
 }
 #boot strong { top: calc(50% + 150 * var(--unit)); font-size: calc(51 * var(--unit)); }
-#boot span { bottom: 5.5%; left: 10%; width: 80%; font-size: max(12px, calc(16 * var(--unit))); color: #94c2b3; overflow-wrap: anywhere; }
+#boot span { bottom: 5.5%; left: 10%; width: 80%; font-size: max(12px, calc(16 * var(--unit))); color: var(--muted); overflow-wrap: anywhere; }
 #boot.finished { opacity: 0; pointer-events: none; }
 @media (prefers-reduced-motion: no-preference) {
     #boot { transition: opacity 210ms ease-out; }

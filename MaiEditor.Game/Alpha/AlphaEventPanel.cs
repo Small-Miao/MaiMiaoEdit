@@ -71,7 +71,7 @@ public partial class Studio
             string colour = EventColour(item);
             string value = item.Raw.Replace('\r', ' ').Replace('\n', ' ');
             if (item.Command != null && value.Contains('*')) value = value[(value.IndexOf('*') + 1)..^1];
-            Box(16, y, width - 32, 39, active ? "38584D" : "2B3632", active ? 1 : .74f);
+            Box(16, y, width - 32, 39, active ? EditorTheme.Selected : EditorTheme.Elevated, active ? 1 : .74f);
             Box(16, y, 3, 39, colour);
             Label(Stamp(item.Time), 30, y + 19, 17);
             Label(AlphaWorkbench.NameOf(item.Name), 194, y + 19, 17, colour, true, false, 195);

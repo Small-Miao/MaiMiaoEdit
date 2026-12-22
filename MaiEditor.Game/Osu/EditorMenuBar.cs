@@ -36,7 +36,7 @@ namespace osu.Game.Screens.Edit.Components.Menus
         [BackgroundDependencyLoader]
         private void load(OverlayColourProvider colourProvider, MaiEditor.Studio studio)
         {
-            BackgroundColour = colourProvider.Background4;
+            BackgroundColour = colourProvider.Background2;
 
             TextFlowContainer text;
 
@@ -91,9 +91,9 @@ namespace osu.Game.Screens.Edit.Components.Menus
             private void load(OverlayColourProvider colourProvider, MaiEditor.Studio studio)
             {
                 ForegroundColour = colourProvider.Light1;
-                BackgroundColour = colourProvider.Background4;
+                BackgroundColour = colourProvider.Background2;
                 ForegroundColourHover = Color4.White;
-                BackgroundColourHover = colourProvider.Background3;
+                BackgroundColourHover = colourProvider.Background1;
                 selectedForeground = colourProvider.Highlight1;
 
                 AddInternal(hoverClickSounds = new HoverClickSounds(HoverSampleSet.MenuOpen));

@@ -62,7 +62,7 @@ public partial class Studio
     {
         var state = review!;
         int top = NoteTracks.Bottom, width = ReviewLeft, bottom = H - 50 - reviewFooter;
-        Box(0, top, width, reviewToolbar, "222C28");
+        Box(0, top, width, reviewToolbar, EditorTheme.Heading);
         Btn(levels[doc.Level], 8, top + 10, 156, ReviewLevelMenu, true, 44, colours[doc.Level]);
         Btn(state.SourceLabel, 170, top + 10, 181, PickBaseline, false, 44);
         Label($"按住 {Shortcut(Cmd.Panels)} 快速对照", 373, top + 32, 15, muted, max: width - 732);
@@ -85,7 +85,7 @@ public partial class Studio
                 Btn(tools[i], 11, y + 11 + 58 * i, 94, () => { if (!EditingGesture) RunCommand(cmd); }, tool == i, 50);
             }
         }
-        Box(0, bottom, width, reviewFooter, "1C2421");
+        Box(0, bottom, width, reviewFooter, EditorTheme.Base);
         if (pending.Active)
         {
             Label("正在绘制 Slide", 20, bottom + 23, 19, bright, true);
@@ -151,9 +151,9 @@ public partial class Studio
         {
             var row = state.Rows[i + reviewOffset];
             var y = top + 124 + i * reviewRowHeight;
-            Box(x + 12, y, 391, 73, "2C3733", 1, 6);
-            MixLast("394942", Hover(x + 12, y, 391, 73, 100, 150));
-            MixLast("42594F", Emphasis(new(x + 12, y, 391, 73), state.Selected == row, 100, 150, 1));
+            Box(x + 12, y, 391, 73, EditorTheme.Elevated, 1, 6);
+            MixLast(EditorTheme.Button, Hover(x + 12, y, 391, 73, 100, 150));
+            MixLast(EditorTheme.Selected, Emphasis(new(x + 12, y, 391, 73), state.Selected == row, 100, 150, 1));
             Box(x + 12, y + 6, 3, 61, row.Tint);
             Label(row.Title, x + 27, y + 22, 17, row.Tint, true);
             Label(Stamp(row.Time), x + 120, y + 22, 15, muted);

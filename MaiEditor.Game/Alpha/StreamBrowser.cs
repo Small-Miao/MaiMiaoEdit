@@ -80,8 +80,8 @@ public partial class Studio
             Masking = true;
             CornerRadius = 10;
             BorderThickness = 1.5f;
-            BorderColour = Col("507467");
-            Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col("1B2522") });
+            BorderColour = Col(EditorTheme.Border);
+            Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Elevated) });
             if (!node && pickTarget == null)
             {
                 Add(new QuietAction("全部", 9, 9, 84, 32, () => Open(allStreams), colour: cyan, centred: true) { Active = current == allStreams });

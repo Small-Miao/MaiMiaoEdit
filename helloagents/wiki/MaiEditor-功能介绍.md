@@ -1,8 +1,8 @@
 # MaiEditor 功能介绍
 
-**maimai 可视化谱面编辑器 · v0.15.0 · Windows 与 Linux · x64 / ARM64**
+**maimai 可视化谱面编辑器 · v0.16.0 · Windows 与 Linux · x64 / ARM64**
 
-从 [v0.15.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.15.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.15.0/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.15.0/helloagents/wiki/Android.md)。
+从 [v0.16.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Android.md)。
 
 MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境里。你可以跟着音乐在圆盘上点选物件，在时间轴上拖动调拍，再按 `F5` 检查整段演出。想精确修改某一组音符时，按 `Ctrl + T` 就能直接编辑对应的 Simai 文本。
 
@@ -16,6 +16,7 @@ MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境
 
 - **VM 可视化**　从顶栏直接去项目、对拍、编排、演出、校验或审阅，在曲名旁切换难度。紧凑窗口悬停可查看英文页名和对应的快捷键。要临时调整文本，可按 `Ctrl + T`。
 - **Simai**　左侧只编辑当前难度的正文。单击音符即可定位，按 `Ctrl + Enter` 从光标试听或暂停。按 `Ctrl + 空格` 补全、`Ctrl + F` 查找，`F8` 和 `Shift + F8` 在语法错误间跳转。需要打开完整的 `maidata.txt` 时请用「打开项目」。
+- **播放定位**　行号边的青色竖条标出正在播放的行。金色下划线覆盖当前格的音符，同押一起标出，空拍标出逗号。向下或向右播放到视野之外时，正文会自动滚动。播放不会改变光标、选区或撤销记录。暂停后标记消失。
 - **预览与历史**　文本尚未写完时，右侧保留最近一次可预览的谱面。修正错误后自动刷新。两种模式共用撤销和重做记录。按 `F5` 全屏预览，按 `Esc` 返回。分屏也可从顶栏进入项目页，修改曲目信息和难度。
 - **协作**　进入房间先显示可视化界面。主动切到 Simai 时才申请当前难度独占，编辑后点「提交」同步到房间。
 
@@ -153,7 +154,7 @@ Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构�
 
 ## 八轨时间轴与节拍校准
 
-上方八轨按起始键排列。实线表示 Hold，彩色长条表示 Touch Hold，虚线表示 Slide 实际滑动的时间。直接横拖物件头可以移动时间，拖动 Hold 尾点可以改变长度。手柄和物件头重叠时，按住 `Alt` 优先选择手柄。
+上方八轨按起始键排列。红、白、蓝等节拍线贯穿八轨，小节首拍加粗并向上延伸到标尺。实线表示 Hold，彩色长条表示 Touch Hold，虚线表示 Slide 实际滑动的时间。直接横拖物件头可以移动时间，拖动 Hold 尾点可以改变长度。手柄和物件头重叠时，按住 `Alt` 优先选择手柄。
 
 **换轨**　按住物件头约 0.3 秒，等进度条走完、轨道亮起后上下拖动。此时横移鼠标不会改拍点。重叠处也可以直接按住候选列表里的物件头。拖回原轨或在八轨外松开会取消。
 
@@ -215,7 +216,7 @@ Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构�
 在 **设置 → 编辑器 → 性能监视器** 选择「简洁」或「详细」，也可搜索 `FPS`。默认关闭，选择会保存在本机。
 
 - 桌面版的详细模式分别显示输入、音频、更新和绘制线程的耗时图。播放容易卡顿的片段，查看哪个线程的柱子升高。
-- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.15.0/helloagents/wiki/Web.md#性能监视器)。
+- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Web.md#性能监视器)。
 
 ## Simai 文本与项目管理
 

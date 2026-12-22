@@ -10,6 +10,7 @@ public partial class Studio
     Document? scriptDoc;
     int scriptLevel, scriptId;
     bool scriptHidden;
+    SimaiHighlight lastHighlight;
 
     void SyncSimaiPage()
     {
@@ -27,6 +28,7 @@ public partial class Studio
             scriptLevel = doc.Level;
             scriptId = ++serial;
             scriptHidden = false;
+            lastHighlight = default;
             int offset = repairOffset ?? chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0;
             var data = new TextRequest(body, offset, doc.Level, title, doc.Text, levels[doc.Level] + "    " + level, repairOffset.HasValue);
             repairOffset = null;
@@ -37,6 +39,12 @@ public partial class Studio
         {
             scriptHidden = hidden;
             Signal("script-hide", hidden ? "1" : "0");
+        }
+        var active = hidden ? default : ScriptHighlight();
+        if (lastHighlight != active)
+        {
+            lastHighlight = active;
+            Signal("script-playhead", $"{scriptId},{active.Row},{active.Column},{active.Length}");
         }
     }
 
@@ -86,16 +94,14 @@ public partial class Studio
         if (app.page != simaiPage || app.scriptId != id) return;
         if (play && app.Playing) { app.Toggle(); return; }
         if (app.chart.Errors.Count != 0) return;
-        var map = app.chart;
         int pos = 0;
         for (int i = 0; i < offset && pos < app.body.Length; i++)
         {
             if (app.body[pos] == '\r' && pos + 1 < app.body.Length && app.body[pos + 1] == '\n') pos++;
             pos++;
         }
-        var note = map.Notes.Where(n => n.Position <= pos).MaxBy(n => n.Position);
-        var token = map.Alpha?.Tokens.Where(t => t.Position <= pos).MaxBy(t => t.Position);
-        app.Seek(token != null && (note == null || note.Position < token.Position) ? token.Time : note?.Time ?? 0);
+        var target = app.scriptPlayhead.Locate(pos);
+        app.Seek(target?.Time ?? 0);
         if (play) app.Toggle();
     }
 

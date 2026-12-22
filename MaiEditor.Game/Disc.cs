@@ -125,7 +125,7 @@ public partial class Studio
 #endif
         if ((cfg.Sensors || extensionShelf != null || alphaDesk?.Picking == true) && !full && page != simaiPage && !PickingZones)
             DrawSensors();
-        else if (BackgroundEnabled && !onAlphaSurface)
+        else if (BackgroundEnabled && !onAlphaSurface && !PlainDisc)
             Dot(centre.X, centre.Y, R * 1.14f, "000000", .55f);
         if (PickingZones && !pending.Active)
             DrawZoneGuide();

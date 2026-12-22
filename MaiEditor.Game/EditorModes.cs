@@ -5,6 +5,10 @@ public partial class Studio
     const int simaiPage = 5;
     int lastVmPage = 1;
     int? repairOffset;
+    SimaiPlayhead scriptPlayhead = null!;
+
+    SimaiHighlight ScriptHighlight() => Playing && !full && chart.Errors.Count == 0
+        ? scriptPlayhead.At(timelineTime - cfg.GlobalOffset, body, offsets) : default;
 
     bool ReadyToSave()
     {
@@ -38,6 +42,9 @@ public partial class Studio
 
     int scriptWidth => page == simaiPage && !full ? W / 2 : 0;
     bool ShowingDisc => full || page is 1 or 3 or simaiPage || alphaDesk != null;
+    // 仅提亮无媒体的普通编排和分屏，演出、滤镜与全屏仍以黑色为合成底。
+    bool PlainDisc => !full && page is 1 or simaiPage && chart.Alpha == null &&
+        !InRoom && (!BackgroundEnabled || bgPath.Length == 0);
     bool WideDisc => full || page == 1 && compact;
     int DiscLeft => WideDisc ? 0 : scriptWidth > 0 ? scriptWidth : 240;
     int DiscWidth => WideDisc ? W : W - (scriptWidth > 0 ? scriptWidth : 600);
@@ -154,22 +161,22 @@ public partial class Studio
 #endif
         d.Caption(chosen == 0 ? "01   /   02" : "02   /   02", 750, 36, 16, cyan, true);
         Bar(840, 30, 21, 5, cyan);
-        Bar(865, 30, 21, 5, chosen == 0 ? "567367" : cyan);
+        Bar(865, 30, 21, 5, chosen == 0 ? EditorTheme.Hover : cyan);
         if (chosen == 0)
         {
             d.Caption("选择你的编辑方式", 35, 118, 26, bright, true);
             d.Caption("两种模式共用同一份谱面。可在编辑器顶部切换，或按 F6。", 36, 158, 17);
             void Card(int x, bool text)
             {
-                string color = text ? "C1ACFF" : cyan;
-                Bar(x, 193, 426, 311, "2A3C35");
+                string color = text ? EditorTheme.Simai : cyan;
+                Bar(x, 193, 426, 311, EditorTheme.Base);
                 Bar(x, 193, 426, 3, color);
-                Bar(x + 19, 215, 388, 110, "14211E");
+                Bar(x + 19, 215, 388, 110, EditorTheme.Input);
                 if (!text)
                 {
                     for (int i = 0; i < 6; i++)
                     {
-                        Bar(x + 33, 232 + i * 15, 359, 1, "32473F");
+                        Bar(x + 33, 232 + i * 15, 359, 1, EditorTheme.Button);
                         Bar(x + 47 + i * 57, 228 + (i * 5 % 6) * 15, i == 2 ? 91 : 13, 9, i == 2 ? gold : color);
                     }
                     Bar(x + 235, 215, 2, 110, bright);
@@ -179,7 +186,7 @@ public partial class Studio
                     d.Caption("(150){8}", x + 34, 239, 17, color, true);
                     d.Caption("1,2,3/4,5h[8:1],", x + 34, 268, 16, bright);
                     d.Caption("6-2[4:1],7,8,E", x + 34, 297, 16, cyan);
-                    Bar(x + 209, 224, 1, 92, "476258");
+                    Bar(x + 209, 224, 1, 92, EditorTheme.Hover);
                     for (int i = 0; i < 8; i++)
                     {
                         double angle = (i - .5) * Math.PI / 4;
@@ -202,8 +209,8 @@ public partial class Studio
         void Tip(int row, string key, string description)
         {
             int y = 174 + 78 * row;
-            Bar(36, y, 873, 64, "2B3C35");
-            Bar(36, y, 4, 64, script ? "C1ACFF" : cyan);
+            Bar(36, y, 873, 64, EditorTheme.Base);
+            Bar(36, y, 4, 64, script ? EditorTheme.Simai : cyan);
             d.Caption(key, 61, y + 32, 18, cyan, true);
             d.Caption(description, 333, y + 32, 17, bright);
         }

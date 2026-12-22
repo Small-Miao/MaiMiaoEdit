@@ -47,7 +47,7 @@ public partial class Studio
         int topY = full ? 0 : NoteTracks.Bottom + reviewToolbar;
         int bottom = full ? H - 66 : H - 50 - reviewFooter;
         int heading = state.Single && !full ? 0 : 43;
-        Box(0, topY, width, bottom - topY, "0D1211");
+        Box(0, topY, width, bottom - topY, EditorTheme.Input);
         if (!full) ReviewTimeline(state);
         float cell = (float)(width - left) / reviewDiscCount;
         R = Math.Max(32, Math.Min((bottom - topY - heading - 14) / 2.32f, (cell - 15) / 2.34f)) * Math.Min(1, cfg.Scale);

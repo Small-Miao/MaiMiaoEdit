@@ -121,6 +121,27 @@ await device(true,{}, async ({press,click,key,menu,evaluate,waitFor,screenshot})
     await delay(200);
     await press(668,613);
     await waitFor("snapshot().title === 'Starlight'");
+    const untouched = await evaluate('snapshot().text');
+    await press(1150,16);
+    const input = 'document.querySelector(".simai-pane textarea")';
+    await waitFor('!!' + input);
+    const start = await evaluate(`(() => {
+        const text = ${input}, at = text.value.indexOf('1/5');
+        text.focus();
+        text.setSelectionRange(at, at + 3);
+        return at;
+    })()`);
+    assert.ok(start >= 0);
+    await key('Enter');
+    await waitFor('!!document.querySelector(".simai-pane .playing-cell")');
+    await screenshot('artifacts/web/toy-playhead.png');
+    await key('Enter');
+    await waitFor('!document.querySelector(".simai-pane .playing-cell")');
+    assert.deepEqual(await evaluate(`[${input}.selectionStart, ${input}.selectionEnd]`), [start,start+3]);
+    assert.equal(await evaluate('snapshot().text'),untouched);
+    await press(1070,16);
+    await waitFor('snapshot().page === 1');
+    console.log('Toy 分屏试听定位、暂停与保留选区通过');
     assert.equal(await evaluate('mock.profiles'),0);
     await press(660,16);
     await waitFor('snapshot().page === 0');

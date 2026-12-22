@@ -177,7 +177,7 @@ public partial class Studio
             int k = i;
             float y = 591 + 30 * (i - start);
             if (k == row)
-                Box(14, y - 14, 332, 28, "344941", 1, 5);
+                Box(14, y - 14, 332, 28, EditorTheme.Button, 1, 5);
             Label((i + 1).ToString("00"), 19, y, 13, muted);
             string text = lines[k].TrimEnd();
             if (text.Length > 33)
@@ -329,7 +329,7 @@ public partial class Studio
             int k = i;
             var q = chart.Tempos[k];
             float y = 221 + 42 * (i - pointScroll);
-            Box(16, y, width - 32, 39, q == p ? "38584D" : "2B3632", q == p ? 1 : .74f);
+            Box(16, y, width - 32, 39, q == p ? EditorTheme.Selected : EditorTheme.Elevated, q == p ? 1 : .74f);
             Box(16, y, 3, 39, q == p ? cyan : muted);
             Label(Stamp(q.Time), 30, y + 19, 16);
             Label(Number(q.Bpm), width * .34f, y + 19, 16, gold, true);
@@ -359,7 +359,7 @@ public partial class Studio
     {
         var p = Point;
         Panel(W - 500, 500, "对拍与节拍器");
-        Box(13, 178, 474, 438, "2E3834", 1, 5);
+        Box(13, 178, 474, 438, EditorTheme.Base, 1, 5);
         void Field(string name, double val, float y, double inc, Action<double> set)
         {
             Label(name, 23, y + 18, 15, muted, true);

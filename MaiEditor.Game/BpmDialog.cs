@@ -81,7 +81,7 @@ public partial class Studio
                 foreach (var option in options)
                 {
                     bool active = option.Value == selected;
-                    option.Button.BackgroundColour = Col(active ? cyan : "394942");
+                    option.Button.BackgroundColour = Col(active ? cyan : EditorTheme.Button);
                     option.Button.Set(option.Text, 16, 192, active);
                 }
             }

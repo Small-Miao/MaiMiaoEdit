@@ -6,7 +6,7 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.15.0](https://img.shields.io/badge/tag-v0.15.0-58e7bb?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.15.0)
+[![版本 v0.16.0](https://img.shields.io/badge/tag-v0.16.0-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -26,17 +26,19 @@
 
 ## 选择编辑模式
 
-开发版首次启动时可选择编辑方式。起始页提供 **Starlight** 标准谱面和 **Orbit** 演出示例。进入编辑器后，从顶栏切换项目、对拍、编排、演出、校验和审阅，点击曲名旁的难度即可换谱。窄窗口把英文页名收进悬停提示。
+首次启动时可选择编辑方式。起始页提供 **Starlight** 标准谱面和 **Orbit** 演出示例。进入编辑器后，从顶栏切换项目、对拍、编排、演出、校验和审阅，点击曲名旁的难度即可换谱。窄窗口把英文页名收进悬停提示。
 
 点击 **可视化** 或 **Simai 分屏**，也可以按 `F6` 切换。两种方式共用谱面和撤销记录，应用会记住上次选择。
 
-- **VM 可视化**　在圆盘和八轨时间轴上放置、拖动和调整物件。按 `Ctrl + T` 仍可打开原有的文本窗口。
-- **Simai**　在左侧输入当前难度的正文，右侧实时预览。单击正文定位，按 `Ctrl + Enter` 从光标试听或暂停，按 `F8` 跳转到错误。用 `F5` 全屏预览，按 `Esc` 返回。
+- **VM 可视化**　在圆盘和八轨时间轴上放置、拖动和调整物件。彩色节拍线从第一轨贯穿到第八轨。按 `Ctrl + T` 仍可打开原有的文本窗口。
+- **Simai**　在左侧输入当前难度的正文，右侧实时预览。单击正文定位，按 `Ctrl + Enter` 从光标试听或暂停。播放时行号旁的色条跟随当前行，金色下划线标记正在播放的音符或空拍。光标和选区保持原位。按 `F8` 跳转到错误。用 `F5` 全屏预览，按 `Esc` 返回。
 
 <details>
-<summary>查看 Simai 分屏编辑和圆盘预览</summary>
+<summary>查看 Simai 分屏、播放定位和圆盘预览</summary>
 
 ![Web 端 Simai 模式，左侧编辑 Starlight，右侧同步显示圆盘、判定和连击](helloagents/wiki/images/simai-split.png)
+
+![Simai 试听时，金色下划线标记当前 Hold，蓝色选区保留在上一行](helloagents/wiki/images/simai-playhead.png)
 
 </details>
 
@@ -156,12 +158,12 @@
 
 > **图片安全提醒**　桌面版沿用 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12)，该版本存在[已知图片解码风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信来源的图片和曲包，导入陌生谱面包时可跳过素材。
 
-[MaiEditor v0.15.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.15.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.16.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Windows-x64-v0.15.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Windows-arm64-v0.15.0.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Linux-x64-v0.15.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Linux-x64-v0.15.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Linux-arm64-v0.15.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.15.0/MaiEditor-Linux-arm64-v0.15.0.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Windows-x64-v0.16.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Windows-arm64-v0.16.0.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Linux-x64-v0.16.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Linux-x64-v0.16.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Linux-arm64-v0.16.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Linux-arm64-v0.16.0.tar.gz) |
 
 - **Windows**　完整解压到新目录，双击 `MaiEditor.exe`。免安装包已包含运行时，保留同目录的 `Skin`、`SFX` 和运行库。
 - **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。ZIP 解压后进入程序目录运行 `./MaiEditor`，也可按[下方步骤](#linux)使用 tar.gz。
@@ -174,7 +176,7 @@
 
 包含更新器的 Windows 和 Linux 免安装版可在起始页或 **文件 → 检查更新** 查看 GitHub 正式版。首次引导和更新面板都可关闭启动时的自动检查与下载。下载后请先保存工作，再点击「重启并更新」。更新器会核对包大小与 SHA-256，替换前备份原文件，安装或启动失败时尝试恢复。详见[更新与故障处理](helloagents/wiki/MaiEditor-功能介绍.md#检查桌面更新)。
 
-以上编辑模式和更新器随当前源码提供。已发布的 v0.15.0 不含这些功能，首次使用需下载后续版本或自行构建。
+从不含更新器的旧版本升级时，请先下载本页的对应平台压缩包，完整解压到新目录。
 
 ## 从源码运行
 
@@ -212,7 +214,7 @@ ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.15.0.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.16.0.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 
