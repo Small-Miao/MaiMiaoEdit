@@ -166,7 +166,8 @@ public static partial class AlphaDecompiler
         foreach (var e in commands)
         {
             if (e.Tempo || e.Note) continue;
-            if (e.Name is not ("FAKE" or "COLOR" or "SIZE" or "ANGLE" or "ALPHA" or "COLORV" or "SIZEV" or "ANGLEV" or "ALPHAV")) return null;
+            if (e.Name is not ("FAKE" or "COLOR" or "SIZE" or "ANGLE" or "ALPHA" or
+                "COLORV" or "SIZEV" or "ANGLEV" or "ALPHAV" or "HS" or "SV" or "SPAWN" or "SPAWNMODE" or "DESTROY")) return null;
             string val = e.Raw[(e.Raw.IndexOf('*')+1)..^1];
             if (Split(val).Length != 1 || val.Contains(':') || val.Contains('@')) return null;
             string key = e.Name.ToLowerInvariant();
@@ -174,9 +175,11 @@ public static partial class AlphaDecompiler
             if (eq > 0)
             {
                 key += "." + val[..eq].Trim();
-                val = val[(eq+1)..];
+                val = val[(eq+1)..].Trim();
             }
-            if (!props.TryGetValue(key, out var entry)) props[key] = entry = (e.Name.EndsWith('V'), []);
+            else val = val.Trim();
+            if (val.StartsWith('(') && val.EndsWith(')') && Split(val[1..^1]).Length >= 4) return null;
+            if (!props.TryGetValue(key, out var entry)) props[key] = entry = (e.Name.EndsWith('V') || e.Name == "SV", []);
             entry.Values.Add((e.Time, val));
         }
         if (props.Count == 0) return null;

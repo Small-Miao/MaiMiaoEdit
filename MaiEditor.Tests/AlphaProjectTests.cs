@@ -256,7 +256,7 @@ static class AlphaProjectTests
         var pseudoImported = AlphaDecompiler.Import(pseudoSource);
         var pseudoPacked = AlphaCompiler.Compile(pseudoImported.Difficulty.Source);
         check(pseudoImported.Verified && pseudoPacked.Verified &&
-            pseudoImported.Difficulty.Source.Contains("D8{fake,color=FFFFFF}") &&
+            pseudoImported.Difficulty.Source.Contains("D8{hs=1000,sv=0,fake,color=FFFFFF}") &&
             pseudoImported.Difficulty.Source.Contains("@at 0.28125b D4{fake,color=FFFFFF}"),
             "伪双反引号子拍指令反编译、内联属性与等价合流往返");
         const string pseudoMain = "(120){4}1\u0060<FAKE*True>D8,E";
@@ -264,6 +264,11 @@ static class AlphaProjectTests
         var pseudoExtracted = ProjectEditing.Extract(pseudoMain, 0, [pseudoChart.Notes[0]]);
         check(new Codec().ParseAlpha(pseudoExtracted, 0).Notes.Single(n => n.Raw == "D8") is { Time: 15.625, VisualOnly: true },
             "删除或提取反引号前物件时保留后续子拍偏移");
+        var lateNotes = AlphaCompiler.Compile("(120){4}1,\n@{4}<HS*1000><FAKE*True><COLOR*FFFFFF>,,,,,,,,D8,\n" +
+            "@{4}<HS*1000><FAKE*True><COLOR*FFFFFF>,,,,,,,,,,,,,,,,D8,\n" +
+            "@{4}<HS*1000><FAKE*True><COLOR*FFFFFF>,,,,,,,,,,,,,,,,,,,,,,,,D8,\nE");
+        check(lateNotes.Verified && lateNotes.PhysicalStreams <= 1 && lateNotes.Chart.Notes.Count == 4,
+            "入画前的常量前置不应占用整段物理流 " + lateNotes.PhysicalStreams + " " + lateNotes.Notice);
         foreach (var invalid in new[] { "@sprite bad=\"../bad.png\"\n(120)1~[$bad],E","(120)1~[$missing],E","@macro a(){@use a()} @use a() E", "@repeat(999999){1}E",
             "@curve \"主谱\" SV { @at 1:1 => 1 --(missing)--> @at 2:1 => 2 } E", "@at 1:1 1/2{fake} E" })
         {

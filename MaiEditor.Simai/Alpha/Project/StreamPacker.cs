@@ -108,48 +108,111 @@ internal sealed class StreamPacker
         n.Touch ? n.IsHold ? "touchhold" : "touch" : n.IsHold ? "hold" : n.Star ? "star" : "tap";
 
     static string Payload(ScoreEvent e) => e.Raw[(e.Raw.IndexOf('*') + 1)..^1];
+    static bool ConstantPart(string part)
+    {
+        int eq = part.IndexOf('=');
+        string val = (eq > 0 ? part[(eq + 1)..] : part).Trim();
+        return !(val.StartsWith('(') && val.EndsWith(')') && Split(val[1..^1]).Length >= 4);
+    }
     static bool Constant(ScoreEvent e) => e.Name is "FAKE" or "ALPHA" or "ALPHAV" or "COLOR" or "COLORV"
-        or "ANGLE" or "ANGLEV" or "SIZE" or "SIZEV" or "HS" or "SPAWN" or "DESTROY" &&
-        !e.Raw.Contains('(') && !e.Raw.Contains(',');
+        or "ANGLE" or "ANGLEV" or "SIZE" or "SIZEV" or "HS" or "SV" or "SPAWN" or "SPAWNMODE" or "DESTROY" &&
+        Split(Payload(e)).All(ConstantPart);
+
+    static bool MainAffects(ScoreEvent m, string type)
+    {
+        string payload = Payload(m);
+        if (!payload.Contains('='))
+            return type != "blockarea" || m.Name is "SV" or "HS";
+        foreach (string part in Split(payload))
+        {
+            int eq = part.IndexOf('=');
+            if (eq <= 0) return type != "blockarea" || m.Name is "SV" or "HS";
+            string target = AlphaCommandGrammar.NormalizeTarget(part[..eq].Trim());
+            if (target.Equals(type, StringComparison.OrdinalIgnoreCase)) return true;
+            if (type != "blockarea" && (target is "break" or "each" or "mine" ||
+                target == "tapline" && type is "tap" or "star" or "hold" ||
+                target == "tap" && type == "star" && m.Name is "COLOR" or "COLORV"))
+                return true;
+        }
+        return false;
+    }
 
     Unit Describe(int id, List<ScoreEvent> content)
     {
         var u = new Unit(id);
         bool hasEach = false;
+        double noteLeft = double.PositiveInfinity;
         foreach (var n in notes[id])
         {
             double birth = player.Appearance(n);
             foreach (var s in n.Slides) birth = Math.Min(birth, player.Appearance(n,s));
+            if (n.Carrier) birth = Math.Min(birth, n.Time - 4000);
             if (!double.IsFinite(birth)) { u.Separate = true; birth = first; }
-            u.Left = Math.Min(u.Left, Math.Min(n.Time,birth));
+            noteLeft = Math.Min(noteLeft, Math.Min(n.Time,birth));
             u.Right = Math.Max(u.Right,n.End);
             hasEach |= n.StreamEach;
             u.Texture ??= AlphaDecompiler.Texture(n.Raw);
         }
         var rules = content.Where(e => !e.Note && !e.Tempo).ToList();
-        double visible = double.IsFinite(u.Left) ? Math.Max(first,u.Left - .05) : first;
-        bool changesScroll = rules.Any(r => r.Name == "SV");
+        double obstacle = noteLeft;
+        foreach (var r in rules)
+        {
+            if (r.Global || r.Directive) u.Separate = true;
+            bool neg = r.Name == "SV" && r.Raw.Contains('-');
+            bool once = r.Name == "SPAWNMODE" && r.Raw.Contains("Once",StringComparison.OrdinalIgnoreCase);
+            u.Negative |= neg;
+            u.Once |= once;
+            if (neg || once || !Constant(r)) obstacle = Math.Min(obstacle, r.Time);
+        }
+        double visible = first;
+        if (double.IsFinite(obstacle) && !u.Separate)
+        {
+            double anchorBpm = content.FirstOrDefault(e => e.Note)?.Bpm ?? rules.FirstOrDefault()?.Bpm ?? 120;
+            double step64 = 3750d / Math.Max(1, anchorBpm);
+            double rawVisible = Math.Max(first, obstacle - .5);
+            double snapped = first + Math.Floor((rawVisible - first) / step64) * step64;
+            visible = snapped >= first ? snapped : rawVisible;
+        }
+        // 入画前的重复单目标常量只保留最后生效的一条，避免长前置空拍占用整段物理流。
+        if (double.IsFinite(obstacle) && !u.Separate)
+        {
+            var lastInitial = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < rules.Count; i++)
+            {
+                var r = rules[i];
+                if (r.Time > visible || !Constant(r)) continue;
+                var parts = Split(Payload(r));
+                if (parts.Length != 1) continue;
+                int eq = parts[0].IndexOf('=');
+                string target = eq > 0 ? AlphaCommandGrammar.NormalizeTarget(parts[0][..eq].Trim()) : "";
+                lastInitial[r.Name + "/" + target] = i;
+            }
+            if (lastInitial.Count > 0)
+            {
+                var keep = lastInitial.Values.ToHashSet();
+                var filtered = new List<ScoreEvent>(rules.Count);
+                for (int i = 0; i < rules.Count; i++)
+                {
+                    var r = rules[i];
+                    if (r.Time <= visible && Constant(r) && Split(Payload(r)).Length == 1 && !keep.Contains(i)) continue;
+                    filtered.Add(r);
+                }
+                rules = filtered;
+            }
+        }
+        u.Left = double.IsFinite(obstacle) && !u.Separate ? Math.Min(noteLeft, visible) : noteLeft;
         var signature = new StringBuilder();
-        bool identical = double.IsFinite(visible) && (!each || hasEach) && rules.All(Constant);
+        bool identical = double.IsFinite(obstacle) && (!each || hasEach) && rules.All(Constant);
         if (stacked.Contains(id) && notes[id].Count()==1)
         {
             u.Frame=Math.Round(notes[id].First().Time,5);
-            // 相邻帧在入画前可能已经开关多次。只在纯常量、没有定向透明度时折叠同一通道。
-            if (identical && rules.All(r=>r.Name!="ALPHAV" || !Payload(r).Contains('=')))
-            {
-                var last = rules.LastOrDefault(r=>r.Name=="ALPHAV" && r.Time<=visible);
-                if (last!=null) rules.RemoveAll(r=>r.Name=="ALPHAV" && r.Time<=visible && r!=last);
-            }
         }
-        var seen = new HashSet<string>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var e in rules)
         {
-            if (e.Global || e.Directive) u.Separate = true;
-            u.Negative |= e.Name == "SV" && e.Raw.Contains('-');
-            u.Once |= e.Name == "SPAWNMODE" && e.Raw.Contains("Once",StringComparison.OrdinalIgnoreCase);
             var time = e.Time;
-            bool initial = time <= visible && Constant(e);
-            if (initial && !changesScroll) time = visible;
+            bool initial = !u.Separate && double.IsFinite(obstacle) && time <= visible && Constant(e);
+            if (initial) time = visible;
             double duration = 0;
             if (e.Raw.Contains('(') || e.Name == "BOUNCE")
                 foreach (var field in AlphaArgument.Parse(e.Raw))
@@ -157,8 +220,8 @@ internal sealed class StreamPacker
                         duration = Math.Max(duration, sec * 1000);
             if (identical)
             {
-                string rule = e.Name + ":" + (Payload(e).Split('=') switch { [var k,_] => k, _ => "" });
-                if (!initial || !seen.Add(rule)) signature.Append('@').Append(Chart.Number(e.Time - first));
+                string rule = e.Name + ":" + (Payload(e).Split('=') switch { [var k,_] => AlphaCommandGrammar.NormalizeTarget(k.Trim()), _ => "" });
+                if (!initial || !seen.Add(rule)) signature.Append('@').Append(Chart.Number(time - first));
                 signature.Append(e.Raw);
             }
             u.Items.Add(e with { Time = time });
@@ -170,14 +233,12 @@ internal sealed class StreamPacker
         if (identical && !u.Separate && (u.Frame!=null || !stacked.Contains(id)))
             u.Signature = (u.Frame is { } frame ? "frame"+Chart.Number(frame) : "")+"#"+signature;
         if (!double.IsFinite(u.Left)) u.Left = u.Right = first;
-        if (u.Negative || u.Once || rules.Any(e => e.Name is "SV" or "BOUNCE"))
-            u.Left = Math.Min(u.Left, rules.Select(e => e.Time).DefaultIfEmpty(first).Min());
         return u;
     }
 
-    bool CanLift(Unit u, HashSet<string> taken, string type)
+    bool CanLift(Unit u, HashSet<string> taken, string type, ScoreEvent[] mainState)
     {
-        if (type.Length == 0 || taken.Contains(type)) return false;
+        if (type.Length == 0 || taken.Contains(type) || mainState.Any(m => MainAffects(m, type))) return false;
         if (!(type == "blockarea" ? options.TypeLiftNoise : options.TypeLiftSingleType) && !intoMain) return false;
         var commands = u.Items.Where(e => !e.Note);
         if (commands.Any(e => !Constant(e) || !AlphaCommandGrammar.TryFind(e.Name,out var cmd) ||
@@ -192,11 +253,11 @@ internal sealed class StreamPacker
         foreach (string part in Split(Payload(e)))
         {
             int eq = part.IndexOf('=');
-            string target = eq > 0 ? part[..(eq+1)] : "";
+            string target = eq > 0 ? AlphaCommandGrammar.NormalizeTarget(part[..eq].Trim()) + "=" : "";
             string value = part[(eq+1)..].Trim();
             string clear = e.Name switch { "FAKE" => "False", "HS" or "SV" when eq < 0 => "1", _ => "NULL" };
             bool clean = value.Equals(clear,StringComparison.OrdinalIgnoreCase) || value.Equals("NULL",StringComparison.OrdinalIgnoreCase);
-            yield return (e.Name + "/" + target,clean ? "" : $"<{e.Name}*{target}{clear}>");
+            yield return (e.Name.ToUpperInvariant() + "/" + target,clean ? "" : $"<{e.Name}*{target}{clear}>");
         }
     }
 
@@ -206,7 +267,7 @@ internal sealed class StreamPacker
         public bool Negative, Available;
         public double End = double.NegativeInfinity;
         public string? Texture;
-        public readonly Dictionary<string,(string Raw,ScoreEvent Origin)> Dirty = [];
+        public readonly Dictionary<string,(string Raw,ScoreEvent Origin)> Dirty = new(StringComparer.OrdinalIgnoreCase);
     }
 
     static void Place(Band band,Unit u,List<ScoreEvent> packed,int[] allocation)
@@ -214,10 +275,20 @@ internal sealed class StreamPacker
         foreach (var source in u.Sources) allocation[source] = band.Index;
         if (band.Dirty.Count > 0)
         {
-            double point = Math.Min(u.Left,band.End + Math.Min(1,(u.Left - band.End) / 2));
-            foreach (var (raw, e) in band.Dirty.Values)
-                packed.Add(e with { Raw = raw, Time = point, Stream = band.Index, Offset = -1,
+            var overwritten = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var item in u.Items)
+            {
+                if (item.Note || Math.Abs(item.Time - u.Left) > .00001) continue;
+                foreach (var (key, _) in Changes(item)) overwritten.Add(key);
+            }
+            double svPoint = Math.Min(u.Left,band.End + Math.Min(1,(u.Left - band.End) / 2));
+            foreach (var (key, (raw, e)) in band.Dirty)
+            {
+                bool isSv = key.StartsWith("SV/", StringComparison.OrdinalIgnoreCase);
+                if (!isSv && overwritten.Contains(key)) continue;
+                packed.Add(e with { Raw = raw, Time = isSv ? svPoint : u.Left, Stream = band.Index, Offset = -1,
                     Source = e.Source with { Kind = "reset" } });
+            }
             band.Dirty.Clear();
         }
         foreach (var e in u.Items.OrderBy(e => e.Time))
@@ -270,8 +341,8 @@ internal sealed class StreamPacker
             if (!u.Separate && !preserve && !stacked.Contains(id))
             {
                 string type = notes[id].Select(TypeOf).Distinct().Take(2).ToArray() is [string single] ? single : "";
-                bool plain = u.Items.All(e => e.Note) && mainState.Length == 0;
-                bool lift = CanLift(u,taken,type);
+                bool plain = u.Items.All(e => e.Note) && type.Length > 0 && !mainState.Any(m => MainAffects(m, type));
+                bool lift = CanLift(u,taken,type,mainState);
                 string state = string.Concat(u.Items.Where(e => !e.Note).Select(e => e.Raw));
                 bool reuseLift = lifted.TryGetValue(type,out var existing) && state == existing;
                 if (lift || reuseLift || plain && (type != "blockarea" || options.TypeLiftNoise || intoMain))
@@ -298,9 +369,10 @@ internal sealed class StreamPacker
             }
             if (!u.Separate && u.Signature.Length > 0)
             {
-                if (shared.TryGetValue(u.Signature, out var other) && (u.Frame==null || other.Sources[^1]==id-1))
+                if (shared.TryGetValue(u.Signature, out var other) &&
+                    (u.Frame != null ? other.Sources[^1] == id - 1 : u.Left <= other.Right + 50 && other.Left <= u.Right + 50))
                 {
-                    // 真实相同的状态轨只保留一次。每个物件独立保留，不对叠加的半透明像素去重。
+                    // 真实相同且活跃窗口相邻的状态轨只保留一次。远隔段落交给空闲槽复用，避免拉长整条通道的占用窗。
                     other.Sources.Add(id);
                     if (u.Left < other.Left)
                     {
@@ -365,7 +437,8 @@ internal sealed class StreamPacker
                     while (stack.TryPop(out var candidate))
                         if (candidate.Available && candidate.Texture == path && candidate.Index>lower && candidate.Index<=limit && !(candidate.Negative && unit.Once))
                         { slot = candidate; break; }
-                slot ??= free.Values.FirstOrDefault(b => b.Index>lower && !(b.Negative && unit.Once));
+                slot ??= free.Values.FirstOrDefault(b => b.Index>lower && !b.Negative)
+                    ?? free.Values.FirstOrDefault(b => b.Index>lower && !(b.Negative && unit.Once));
             }
             if (slot == null)
             {
