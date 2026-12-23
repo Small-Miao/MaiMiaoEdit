@@ -53,6 +53,12 @@ internal static class SimaiSyntaxTests
             At(input, "blockarea") == SimaiKind.Argument, "跨行注释和未知命令");
         check(At(input, "1@", 1) == SimaiKind.Modifier && At(input, "<B8") == SimaiKind.Route &&
             At(input, "1x", 1) == SimaiKind.Modifier && At(input, "<H2>") == SimaiKind.Beat, "常规修饰、滑轨、旧式流速保留");
+        var backtickCmd = AtEnd("(120){16}<SV*0>,\u0060<FAKE*True><COLOR*FFFFFF>D8,E");
+        check(At(backtickCmd, "<FAKE") == SimaiKind.Command && At(backtickCmd, "<COLOR") == SimaiKind.Command &&
+            At(backtickCmd, "D8") == SimaiKind.Touch, "反引号子拍后的 Alpha 指令语法分类");
+        var backtickMenu = new SimaiBuffer("(120){16},\u0060<FA", 14);
+        SimaiCompletion.At(backtickMenu)!.Apply(backtickMenu, 0);
+        check(backtickMenu.Text.StartsWith("(120){16},\u0060<FAKE*"), "反引号子拍后弹出指令补全");
         foreach (var note in new[] { "2!<B8", "1<A", "A1<<B", "|| <CO", "|* <HS", "<TEXT*(\"<COL" })
             check(SimaiCompletion.At(AtEnd(note)) == null, "正文中不弹出命令补全 " + note);
 

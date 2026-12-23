@@ -11,13 +11,16 @@ public static class Edits
     {
         int a = n.Position, b = NoteEnd(src, n);
         bool adjacent(int i) => i >= 0 && i < src.Length && src[i] is >= '1' and <= '8';
+        static bool SlotEnd(char c) => c is '\0' or ',' or '，' or '\r' or '\n' or '|' or '*';
         if (raw == "")
         {
-            // 12/3d 删除 2 后仍须保留 1 与 3d 的分隔，反向连写同理。
-            if (b < src.Length && src[b] is '/' or '\u0060' && !adjacent(a - 1))
+            // 12/3d 删除 2 后仍须保留 1 与 3d 的分隔，反向连写同理；反引号代表 128 分延迟，仅在格尾无后续物件时一并清理。
+            if (b < src.Length && src[b] == '/' && !adjacent(a - 1))
                 b++;
-            else if (a > 0 && src[a - 1] is '/' or '\u0060' && !adjacent(b))
+            else if (a > 0 && src[a - 1] == '/' && !adjacent(b))
                 a--;
+            else if (a > 0 && src[a - 1] == '\u0060' && (b >= src.Length || SlotEnd(src[b])))
+                while (a > 0 && src[a - 1] == '\u0060') a--;
         }
         else if (n.Raw.Length == 1)
         {
@@ -51,8 +54,11 @@ public static class Edits
                 char left = a > 0 ? src[a - 1] : '\0';
                 if (raw.Length == 0)
                 {
-                    if (right is '/' or '\u0060' && left is not (>= '1' and <= '8')) write++;
-                    else if (left is '/' or '\u0060' && right is not (>= '1' and <= '8')) a--;
+                    static bool SlotEnd(char c) => c is '\0' or ',' or '，' or '\r' or '\n' or '|' or '*';
+                    if (right == '/' && left is not (>= '1' and <= '8')) write++;
+                    else if (left == '/' && right is not (>= '1' and <= '8')) a--;
+                    else if (left == '\u0060' && SlotEnd(right))
+                        while (a > 0 && src[a - 1] == '\u0060') a--;
                 }
                 else
                 {

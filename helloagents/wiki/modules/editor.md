@@ -238,7 +238,7 @@ ChartVideo 使用 osu!framework 的 VideoDecoder 解码画面，沿用 Video 着
 
 `Geometry` 的触区路径使用直线模板中的箭头间距，并在转折点读取入射切线。默认 Mine 箭头按 `TouchSlideSensorRoute` 分区消退。普通借轨走 `AlphaPlayback.CarrierAt`，移动进度使用所属流的 Slide SV，Hold 长度另按 Hold 速度曲线积分。触摸瓣、中心和时间圈由 `TouchParts` 统一绘制。星形和描边读取所选皮肤的原图，保留谱面指定的自定义图片轮廓。可用 `--smoke --window --alpha-audit --alpha-render` 检查，附加 `--at=80` 和本地 maidata.txt 路径可只读校验指定秒数。
 
-[操作指南](../Simai-Alpha.md)包含可直接粘贴的谱例。普通谱面使用原来的 Simai 读写路径。AlphaReader 记录流、原始命令区间、物件和指令。Compose 的扩展工具由点选和拖动生成文本，Design 时间轴只排列演出片段。Timing 管理物件规则、变速、拍号与区段。对话、拖动和多选操作使用编辑器的撤销栈。
+[操作指南](../Simai-Alpha.md)包含可直接粘贴的谱例。普通谱面使用原来的 Simai 读写路径。AlphaReader 记录流、原始命令区间、物件和指令，支持在伪双反引号 `` ` `` 拆分的 128 分子拍开头放置 Alpha 指令并按子拍时刻生效。Compose 的扩展工具由点选和拖动生成文本，Design 时间轴只排列演出片段。Timing 管理物件规则、变速、拍号与区段。对话、拖动和多选操作使用编辑器的撤销栈。
 
 `PreviewIndicatorsVisible` 在 Design、Simai 分屏和 F5 中启用，审阅时始终关闭。编排的可视化视图隐藏判定与命中动画。按设置创建默认显示状态，再按谱面覆盖判定面板、进度面板、判定文字和圆心读数。选择 Default 恢复本机设置。关闭文字不影响 Hit、烟花、物件引导线的独立开关。
 

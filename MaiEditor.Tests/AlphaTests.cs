@@ -581,8 +581,23 @@ internal static class AlphaTests
         finally { if (File.Exists(file)) File.Delete(file); }
         var textField = AlphaArgument.Parse(a.Tokens.Single(t => t.Name == "TEXT").Raw);
         check(textField[0].Value.Contains("字幕, / > ||") && textField[2].Label == "原点", "命名参数、带引号的逗号");
+        var pseudoOverlay = Read("(120){16}\n@*{8}<HS*1000>{16}<SV*0>,\u0060<FAKE*True><COLOR*FFFFFF>D8,  *@  @*{8}<HS*2>3,*@\n1,2,E");
+        var delayedD8 = pseudoOverlay.Notes.Single(n => n.Raw == "D8");
+        var pseudoPlayback = new AlphaPlayback(pseudoOverlay);
+        check(Math.Abs(delayedD8.Time - 140.625) < .0001 && delayedD8.VisualOnly && !delayedD8.Each &&
+            !pseudoOverlay.Notes.Single(n => n.Raw == "2").Each &&
+            pseudoPlayback.Style(delayedD8, 140.625).Tint == new System.Numerics.Vector4(1, 1, 1, 1),
+            "伪双反引号子拍前的 Alpha 指令按偏移拍点生效且不与主拍成 Each");
+        var splitPseudo = Read("(120){4}1\u0060<FAKE*True><COLOR*00FF00>2,\u0060\u0060<FAKE*False>3,E");
+        var splitPlayback = new AlphaPlayback(splitPseudo);
+        check(!splitPseudo.Notes[0].VisualOnly && splitPlayback.Style(splitPseudo.Notes[0], 0).Tint == default &&
+            splitPseudo.Notes[1].VisualOnly && Math.Abs(splitPseudo.Notes[1].Time - 15.625) < .0001 &&
+            splitPlayback.Style(splitPseudo.Notes[1], 15.625).Tint.Y == 1 &&
+            !splitPseudo.Notes[2].VisualOnly && Math.Abs(splitPseudo.Notes[2].Time - 531.25) < .0001,
+            "同格反引号分段隔离前后物件的指令生效时间");
         foreach (string bad in new[] { "<SV*nan>1,E", "<INVALID*1>1,E", "<COLOR*ZZ>1,E", "<TEXT*(\"不完整", "@*{4}1,E",
-                     "1~[foo.png,E", "XJ1[8:1],E", "1d-5d,E", "<AUDIO*(True,../bad.ogg)>1,E", "1<SV*1>,E" })
+                     "1~[foo.png,E", "XJ1[8:1],E", "1d-5d,E", "<AUDIO*(True,../bad.ogg)>1,E", "1<SV*1>,E",
+                     "1/<SV*1>2,E", ",\u0060<SV*nan>D8,E", ",\u0060D8<COLOR*FFFFFF>,E" })
             check(codec.Parse(bad).Errors.Count != 0, "不应静默接受 " + bad);
     }
 }

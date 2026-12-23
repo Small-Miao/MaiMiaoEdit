@@ -252,6 +252,18 @@ static class AlphaProjectTests
             "6393 流合成贴图逐物件精确校验 "+mass.PhysicalStreams+" "+mass.Notice);
         var once = AlphaCompiler.Compile("(120){4}1,\n@{4}<SV*-1>3,\n,,,,,,,,\n@{4}<SPAWNMODE*Once>5,\nE");
         check(once.PhysicalStreams == 2,"负 SV 与 Once 历史隔离");
+        const string pseudoSource = "(120){16}\n@*{8}<HS*1000>{16}<SV*0>,\u0060<FAKE*True><COLOR*FFFFFF>D8,  *@  @*{8}<HS*2>3,*@\n@{16},\u0060<FAKE*True><COLOR*FFFFFF>D4,\n1,2,E";
+        var pseudoImported = AlphaDecompiler.Import(pseudoSource);
+        var pseudoPacked = AlphaCompiler.Compile(pseudoImported.Difficulty.Source);
+        check(pseudoImported.Verified && pseudoPacked.Verified &&
+            pseudoImported.Difficulty.Source.Contains("D8{fake,color=FFFFFF}") &&
+            pseudoImported.Difficulty.Source.Contains("@at 0.28125b D4{fake,color=FFFFFF}"),
+            "伪双反引号子拍指令反编译、内联属性与等价合流往返");
+        const string pseudoMain = "(120){4}1\u0060<FAKE*True>D8,E";
+        var pseudoChart = new Codec().ParseAlpha(pseudoMain, 0);
+        var pseudoExtracted = ProjectEditing.Extract(pseudoMain, 0, [pseudoChart.Notes[0]]);
+        check(new Codec().ParseAlpha(pseudoExtracted, 0).Notes.Single(n => n.Raw == "D8") is { Time: 15.625, VisualOnly: true },
+            "删除或提取反引号前物件时保留后续子拍偏移");
         foreach (var invalid in new[] { "@sprite bad=\"../bad.png\"\n(120)1~[$bad],E","(120)1~[$missing],E","@macro a(){@use a()} @use a() E", "@repeat(999999){1}E",
             "@curve \"主谱\" SV { @at 1:1 => 1 --(missing)--> @at 2:1 => 2 } E", "@at 1:1 1/2{fake} E" })
         {

@@ -28,7 +28,7 @@ namespace MajdataCore
                     return true;
                 if (char.IsWhiteSpace(text[i]))
                     continue;
-                if (text[i] is ',' or '}' or '>' or ')')
+                if (text[i] is ',' or '，' or '\u0060' or '}' or '>' or ')')
                     return true;
                 return false;
             }

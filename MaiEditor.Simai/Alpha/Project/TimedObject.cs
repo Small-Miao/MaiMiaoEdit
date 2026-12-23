@@ -162,7 +162,7 @@ public static partial class AlphaDecompiler
         ProjectClock clock, Dictionary<string,string> sprites)
     {
         if (flow.Raw.Contains("||") || flow.Raw.Contains("|*") || note.Raw.Contains('@')) return null;
-        var props = new Dictionary<string,List<string>>();
+        var props = new Dictionary<string,(bool Live, List<(double Time, string Value)> Values)>();
         foreach (var e in commands)
         {
             if (e.Tempo || e.Note) continue;
@@ -176,17 +176,24 @@ public static partial class AlphaDecompiler
                 key += "." + val[..eq].Trim();
                 val = val[(eq+1)..];
             }
-            if (!props.TryGetValue(key, out var values)) props[key] = values = [];
-            if (Math.Abs(e.Time - flow.Time) > .000001) val += "@" + clock.Place(e.Time);
-            values.Add(val);
+            if (!props.TryGetValue(key, out var entry)) props[key] = entry = (e.Name.EndsWith('V'), []);
+            entry.Values.Add((e.Time, val));
         }
         if (props.Count == 0) return null;
         List<string> fields = [];
         if (note.Raw.Contains(':') && Math.Abs(note.Bpm - clock.Bpm(note.Time)) > .000001)
             fields.Add("bpm=" + Chart.Number(note.Bpm));
-        foreach (var (key,values) in props)
+        foreach (var (key, (live, rawValues)) in props)
         {
-            string value = values.Count == 1 && !values[0].Contains('@') ? values[0] : "[" + string.Join(',',values) + "]";
+            string value;
+            if (!live && rawValues.Count == 1 && rawValues[0].Time <= note.Time + .000001)
+                value = rawValues[0].Value;
+            else
+            {
+                var values = rawValues.Select(v => Math.Abs(v.Time - flow.Time) > .000001
+                    ? v.Value + "@" + clock.Place(v.Time) : v.Value).ToArray();
+                value = values.Length == 1 && !values[0].Contains('@') ? values[0] : "[" + string.Join(',',values) + "]";
+            }
             fields.Add(key == "fake" && value.Equals("True",StringComparison.OrdinalIgnoreCase) ? "fake" : key + "=" + value);
         }
         string raw = note.Raw;

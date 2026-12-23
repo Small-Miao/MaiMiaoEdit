@@ -58,7 +58,7 @@ public sealed class SimaiSyntax
     {
         while (--at >= 0)
         {
-            if (text[at] is '\n' or ',' or '，' or '}' or ')' or '>') return true;
+            if (text[at] is '\n' or ',' or '，' or '\u0060' or '}' or ')' or '>') return true;
             if (!char.IsWhiteSpace(text[at]) && kinds[at] != SimaiKind.Comment) return false;
         }
         return true;
