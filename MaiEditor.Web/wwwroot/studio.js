@@ -207,16 +207,7 @@ function signal(name, value) {
         toy?.changed(value);
         try { localStorage.setItem(preferencesKey, value); } catch { notice('设置仅在本次打开期间有效'); }
     }
-    else if (name === 'background') {
-        audio.select(value);
-        if (projects.item) {
-            projects.item.selected = value;
-            if (!value) {
-                delete projects.media.video;
-                delete projects.media.background;
-            }
-        }
-    }
+    else if (name === 'background') audio.select(value);
     else if (name === 'sound') {
         const { name, until } = JSON.parse(value);
         audio.sound(name, until);
@@ -256,6 +247,7 @@ function draw() {
 function refresh() { scene.redraw = true; }
 export async function start() {
     connect({ paint: drawScene, imageSize, makeTexture, summaryTexture, signal, noise, captionWidth, filters,
+        isVideoFrame: () => scene.media instanceof HTMLVideoElement,
         syncMedia: (...args) => audio.alpha.sync(...args) });
     let pref = '';
     try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }

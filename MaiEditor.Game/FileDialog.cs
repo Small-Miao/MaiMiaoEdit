@@ -10,7 +10,7 @@ public partial class Studio
 {
     enum FileModeChoice
     {
-        Chart, Audio, Background, Save, Baseline, Review, ExportReview, ExportPackage, NoteSkin, AlphaAudio, AlphaOverlay, AlphaFont
+        Chart, Audio, Background = PictureFile, Video = MovieFile, Save, Baseline, Review, ExportReview, ExportPackage, NoteSkin, AlphaAudio, AlphaOverlay, AlphaFont
     }
     string? recentFolder;
     void OpenDialog(int kind = 0)
@@ -41,7 +41,8 @@ public partial class Studio
             FileModeChoice.AlphaAudio => [".ogg", ".mp3", ".wav"],
             FileModeChoice.AlphaOverlay => [".mp4", ".png", ".jpg", ".jpeg"],
             FileModeChoice.NoteSkin => [".png", ".jpg", ".jpeg"],
-            FileModeChoice.Background => [".png", ".jpg", ".jpeg", .. videoTypes],
+            FileModeChoice.Background => [".png", ".jpg", ".jpeg"],
+            FileModeChoice.Video => videoTypes,
             FileModeChoice.Audio => [.. ProjectSource.AudioExtensions],
             FileModeChoice.Save or FileModeChoice.Baseline => [".txt"],
             FileModeChoice.Review or FileModeChoice.ExportReview => [Collaboration.ReviewFile.Extension],
@@ -54,7 +55,8 @@ public partial class Studio
             FileModeChoice.AlphaAudio => "选择附加音轨",
             FileModeChoice.AlphaOverlay => "选择叠加图片或视频",
             FileModeChoice.NoteSkin => "选择单物件贴图",
-            FileModeChoice.Background => "选择背景图片或视频",
+            FileModeChoice.Background => "选择背景图片 BG",
+            FileModeChoice.Video => "选择背景视频 PV",
             FileModeChoice.Audio => "载入音乐",
             FileModeChoice.Save => "另存为",
             FileModeChoice.Baseline => "选择旧版 maidata.txt",
@@ -236,10 +238,11 @@ public partial class Studio
                     useFile(path);
                 else if (save)
                     Save(path);
-                else if (mode == FileModeChoice.Background)
+                else if (mode is FileModeChoice.Background or FileModeChoice.Video)
                 {
-                    Background(path);
-                    ShowBackground(true);
+                    bool movie = mode == FileModeChoice.Video;
+                    SetBackdrop(movie, path);
+                    SetPreview(movie, true);
                 }
                 else if (source != null)
                     Open(source);

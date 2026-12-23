@@ -74,7 +74,9 @@ public partial class Studio
         next.PerformanceMonitor = Math.Clamp(next.PerformanceMonitor, 0, 2);
         // 更新监视器或显示设置时保留正在播放的音效及其调度位置。
         bool offsetChanged = app.cfg.GlobalOffset != next.GlobalOffset;
+        bool previewChanged = app.cfg.Background != next.Background || app.cfg.VideoBackground != next.VideoBackground;
         app.cfg = next;
+        if (previewChanged) app.SyncWebBackground();
         if (offsetChanged) app.BuildSounds();
         Signal("preferences", JsonSerializer.Serialize(next, WebJson.Default.Settings));
     }
@@ -146,8 +148,8 @@ public partial class Studio
         audioLength = 0;
         audioRevision++;
         ResetTiming();
-        audioFile = bgPath = "";
-        imagePath = moviePath = video = null;
+        audioFile = "";
+        imagePath = moviePath = null;
         extensionSkin = "";
         userTextures.Clear();
         timers.Clear();
@@ -236,7 +238,7 @@ public partial class Studio
     void OpenDialog(int type = 0)
     {
         if (type == 0) Discard(() => Signal("open", "project"));
-        else Signal("open", type == 1 ? "music" : "background");
+        else Signal("open", type == 1 ? "music" : type == MovieFile ? "video" : "background");
     }
     void SaveDialog(bool copy = false)
     {

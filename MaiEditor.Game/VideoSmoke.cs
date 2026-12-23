@@ -44,22 +44,38 @@ public partial class Studio
             page = 3;
             if (imagePath == null || moviePath == null)
                 throw new InvalidOperationException("未找到背景");
-            Background(imagePath);
-            ShowBackground(true);
-            if (video != null || backdrop == null)
-                throw new InvalidOperationException("无法切回图片");
-            Background(moviePath);
-            ShowBackground(true);
-            cfg.FillVideo = true;
-            Seek(30125);
-            Check("reload", () =>
+            var decoder = video;
+            SetPreview(false, true);
+            SetPreview(true, false);
+            SyncBackground();
+            if (video != decoder || video == null || video.Alpha != 0 || backdrop == null || artwork.Alpha != 1)
+                throw new InvalidOperationException("无法在保留视频时显示图片");
+            Scheduler.AddDelayed(async () =>
             {
-                Background(null);
-                if (video != null || backdrop != null)
-                    throw new InvalidOperationException("清除背景失败");
-                File.AppendAllText(Path.Combine(root, "video-test.txt"), $"OK Timing={timingChanges.Length}");
-                Exit();
-            });
+                using var shot = await Host.TakeScreenshotAsync();
+                await shot.SaveAsPngAsync(Path.Combine(root, "background.png"));
+                Scheduler.Add(Reenable);
+            }, 250);
+            void Reenable()
+            {
+                SetPreview(true, true);
+                cfg.FillVideo = true;
+                Seek(30125);
+                Check("reload", () =>
+                {
+                    if (video != decoder || video!.Alpha != 1 || artwork.Alpha != 0)
+                        throw new InvalidOperationException("未复用视频或底图与视频重叠");
+                    RemoveBackdrop(true);
+                    SyncBackground();
+                    if (moviePath != null || video != null || imagePath == null || backdrop == null || artwork.Alpha != 1)
+                        throw new InvalidOperationException("移除 PV 后未保留 BG");
+                    RemoveBackdrop(false);
+                    if (video != null || backdrop != null || imagePath != null)
+                        throw new InvalidOperationException("清除背景失败");
+                    File.AppendAllText(Path.Combine(root, "video-test.txt"), $"OK Timing={timingChanges.Length}");
+                    Exit();
+                });
+            }
         }
         void LoopTest()
         {

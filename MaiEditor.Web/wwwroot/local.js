@@ -130,6 +130,25 @@ function commit(db,changes,replaced) {
         } catch (e) { tx.abort(); reject(e); }
     });
 }
+// 单独更换背景时只更新媒体和封面，不读写可能很大的伴随工程，也不覆盖其他页面刚保存的谱面。
+export function saveBackdrops(id, files, thumbnail) {
+    const next = commits.then(async () => {
+        const db = await open();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(['media','projects'], 'readwrite');
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error || Error('无法保存背景素材'));
+            tx.objectStore('media').put(files, id);
+            const projects = tx.objectStore('projects');
+            const request = projects.get(id);
+            request.onsuccess = () => {
+                if (request.result) projects.put({ ...request.result, thumbnail }, id);
+            };
+        });
+    });
+    commits = next.catch(() => {});
+    return next;
+}
 export async function records() {
     const list = await read('projects');
     return list.sort((a,b) => b.opened-a.opened);

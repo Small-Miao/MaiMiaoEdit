@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import assert from 'node:assert/strict';
 import { withBrowser, openExample, waitWorkspace } from './browser.mjs';
 import { sdk, toyEntry } from './entry.mjs';
+import { movie } from './alpha-media.mjs';
 
 const dir = process.argv[2] || 'MaiEditor.Web/bin/Release/net10.0/publish/wwwroot';
 const index = await readFile(join(dir,'index.html'),'utf8');
@@ -232,6 +233,7 @@ await device(false,saved,async ({press,click,key,menu,evaluate,waitFor,screensho
 
 // 通过 Toy 的真实拖放、菜单快捷键与浏览器文件系统完成一次交接。
 await device(false,{},async ({click,key,evaluate,waitFor}) => {
+    await evaluate('(' + movie.toString() + ')().then(file => { window.testPV = file; })');
     const blocked = await evaluate(asyncCode(async () => {
         const { pack, unpack } = await import('./archives.js');
         const { readSelection, dropped } = await import('./files.js');
@@ -243,7 +245,7 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
         };
         const text = '&title=ToyPack\n&inote_5=(120){4}<PVOVERLAY*(True,fx/layer.png)>1,2,E';
         const image = new File([await (await fetch('./MaiEditor.png')).blob()], 'layer.png', {type:'image/png'});
-        const project = { text, level:5, position:250, media:{ alpha:[{path:'fx/layer.png',file:image}] } };
+        const project = { text, level:5, position:250, media:{ background:image, video:testPV, alpha:[{path:'fx/layer.png',file:image}] } };
         const file = await pack(project);
         const forbidden = ['maidata.txt','old.maireview','track.wav','renamed.maiz'].map(name => new File([text],name));
         const entry = file => ({ file, name:file.name, path:file.name });
@@ -255,7 +257,8 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
         const results = await Promise.allSettled([
             ...forbidden.map(f => readSelection([entry(f)])),
             readSelection([entry(forbidden[0])],'compare'), readSelection([entry(file),entry(file)]),
-            readSelection([entry(file)],'music'), dropped(bad), pack(project,true)
+            readSelection([entry(file)],'music'), readSelection([entry(image)],'video'), readSelection([entry(testPV)],'background'),
+            readSelection([entry(testPV)]), dropped(bad), pack(project,true)
         ]);
         window.showSaveFilePicker = async ({ suggestedName }) => {
             const root = await navigator.storage.getDirectory();
@@ -273,15 +276,18 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
             const saved = await unpack(out);
             const baseline = await readSelection([entry(out)],'compare');
             const item = saved.media.alpha[0];
-            return [out.name,saved.text === text,item.path,item.file.size === image.size,baseline.text === text,Object.keys(baseline.media)];
+            return [out.name,saved.text === text,item.path,item.file.size === image.size,
+                saved.media.background.size === image.size,saved.media.video.size === testPV.size,baseline.text === text,Object.keys(baseline.media)];
         };
         window.dispatchEvent(new DragEvent('drop',{dataTransfer:data}));
         return results.map(result => result.status);
     }));
-    assert.deepEqual(blocked,Array(9).fill('rejected'));
+    assert.deepEqual(blocked,Array(12).fill('rejected'));
     await waitFor('!!buttonByName("包含素材")');
     await click('包含素材');
     await waitFor('snapshot().title === "ToyPack" && !window.packageProjects?.busy');
+    await waitFor('packageProjects.audio.assets.video?.videoWidth > 0 && packageProjects.audio.assets.background?.naturalWidth > 0');
+    await evaluate("studio.Preferences(JSON.stringify({...prefs(),VideoBackground:false}))");
     assert.deepEqual(await evaluate('checkEdits()'), ['rejected','rejected',true], '打开后修改谱面必须重新校验语法、附件与分格');
     await key('KeyS');
     await waitFor('snapshot().message.includes("本机副本")');
@@ -292,7 +298,7 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
     await waitFor('!!buttonByName("保存 .maiz")');
     await click('保存 .maiz');
     await waitFor('snapshot().message.includes("已写入")');
-    assert.deepEqual(await evaluate('openOutput()'),['ToyPack.maiz',true,'fx/layer.png',true,true,[]]);
+    assert.deepEqual(await evaluate('openOutput()'),['ToyPack.maiz',true,'fx/layer.png',true,true,true,true,[]]);
     assert.equal(await evaluate('draftKeys().length'),0);
-    console.log('Toy 拒绝散谱、单独审阅包、伪造扩展名和多文件，单包拖放、保存、附带 Alpha 导出与原稿回读通过');
+    console.log('Toy 拒绝散谱、单独审阅包、伪造扩展名和多文件，单包拖放、保存、附带 BG、PV 和 Alpha 导出与原稿回读通过');
 });

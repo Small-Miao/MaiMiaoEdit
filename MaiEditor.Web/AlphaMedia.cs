@@ -68,7 +68,7 @@ public partial class Studio
             media.Detail = R * 2.25f;
         }
         // 新画面解码前保留上一层。两层都不可用时主背景保持原亮度。
-        if (BackgroundEnabled && bgPath.Length > 0)
+        if (BackgroundEnabled)
             Layer(0, readyLayers == 0 ? 1 : 1 - mediaFrame.Coverage);
         bool incoming = (readyLayers & 2) != 0;
         if ((readyLayers & 1) != 0)

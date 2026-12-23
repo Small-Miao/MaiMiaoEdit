@@ -269,8 +269,7 @@ public partial class Studio
             review = suspendedReview;
             suspendedReview = null;
             if (File.Exists(project.Music)) Safe(() => ChangeTrack(project.Music));
-            if (File.Exists(project.Picture)) Safe(() => Background(project.Picture));
-            if (File.Exists(project.Video)) Safe(() => Background(project.Video));
+            LoadBackgroundFiles(File.Exists(project.Picture) ? project.Picture : null, File.Exists(project.Video) ? project.Video : null);
             Seek(project.Position);
             compact = project.Compact;
             home |= project.Home;

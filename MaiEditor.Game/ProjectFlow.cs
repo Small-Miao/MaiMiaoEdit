@@ -101,7 +101,7 @@ public partial class Studio
         page = PreferredPage(targetPage);
         tool = 0;
         Reload();
-        Background(null);
+        ClearBackdrops();
         ChangeTrack(audio);
         EnterEditor();
     }

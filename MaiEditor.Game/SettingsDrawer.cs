@@ -351,7 +351,8 @@ public partial class Studio
                 () => app.T("简体中文", "English", "日本語"));
 
             SectionHeader("圆盘与背景", FontAwesome.Solid.Image);
-            Check("显示背景", () => app.BackgroundEnabled, () => app.ShowBackground(!app.BackgroundEnabled));
+            Check("显示背景图 BG", () => app.PreviewEnabled(false), () => app.SetPreview(false, !app.PreviewEnabled(false)));
+            Check("显示背景视频 PV", () => app.PreviewEnabled(true), () => app.SetPreview(true, !app.PreviewEnabled(true)));
             Check("PV 铺满画面", () => c.FillVideo, () => c.FillVideo = !c.FillVideo);
             Adjust("背景暗度", () => c.Dim * 100, v => c.Dim = v / 100, initial: 25);
             Check("触摸区域", () => c.Sensors, () => c.Sensors = !c.Sensors);
