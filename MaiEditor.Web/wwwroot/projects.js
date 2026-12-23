@@ -2,7 +2,7 @@ import { editor, studio } from './core.js';
 import { pack } from './archives.js';
 import { button, choose, confirmAction, node, panel } from './dialogs.js';
 import { pick, dropped, readSelection, pickSave, writeOriginal, download, copy } from './files.js';
-import { records, retrieve, remember, read, write, randomId, storageMessage } from './local.js';
+import { records, retrieve, remember, read, write, saveBackdrops, randomId, storageMessage } from './local.js';
 import { appendAsset, assetKey, selectedAsset } from './alpha-files.js';
 import { checkClip, prepareAlpha } from './alpha-media.js';
 import { isToy } from './platform.js';
@@ -36,9 +36,9 @@ function selectMedia(files, review, text) {
             body.append(label);
             options.push([input,slot,file]);
         }
-        for (const slot of ['music', 'background', 'video']) {
+        for (const [slot, label] of [['music','音乐'], ['background','BG'], ['video','PV']]) {
             const file = files[slot];
-            if (file && (!review || slot === 'music')) option(slot, file, file.name + '　·　' + sizeLabel(file.size));
+            if (file && (!review || slot === 'music')) option(slot, file, label + '　' + file.name + '　·　' + sizeLabel(file.size));
         }
         if (references.length) {
             const available = new Map((files.alpha || []).map(entry => [assetKey(entry.path),entry]));
@@ -190,15 +190,24 @@ export class Projects {
         // 与桌面一致，打开内置示例不写入最近项目。用户编辑后仍可恢复、保存为本机副本。
         if (!enabled) this.recover(initial, true);
     }
-    install(prepared, time, selected = '') {
+    install(prepared, time) {
         const files = this.media = prepared.files;
         this.audio.install(prepared, time);
         if (this.item) this.item.thumbnail = recentCover(prepared.background);
-        studio.Media(files.music?.name || '', this.audio.duration, files.background?.name || '', files.video?.name || '', selected);
+        studio.Media(files.music?.name || '', this.audio.duration, files.background?.name || '', files.video?.name || '', '');
         this.audio.update(false,time);
     }
     async load(record, recovery = false) {
         const prior = snapshot();
+        // 和 v0.17.0 共用浏览器存储。标准谱副本不能覆盖原工程、恢复槽或文件句柄。
+        if (record.companion || record.companionFile) {
+            if (!await confirmAction('打开标准谱副本？',
+                '此记录含 v0.17.0 工程源。本版可以单独编辑已生成的标准谱，原工程和草稿会保留。',
+                '打开标准谱副本')) return false;
+            const { text, level, position, media, review, reviewing, reviewDirty } = record;
+            record = { text, level, position, media, review, reviewing, reviewDirty, folder:'标准谱独立副本' };
+            recovery = false;
+        }
         const useExample = recovery && record.exampleMusic && !record.media?.music;
         if (useExample) record = { ...record, media: { ...record.media, music: exampleMusic() } };
         let prepared;
@@ -222,11 +231,11 @@ export class Projects {
         } catch (e) { this.audio.dispose(prepared); throw e; }
         const s = snapshot();
         this.item = { id: record.id || randomId(), project: s.project, handle: isToy ? null : record.handle,
-            stamp: isToy ? null : record.stamp, folder: record.folder, reference: record.reference, selected: record.selected || '' };
+            stamp: isToy ? null : record.stamp, folder: record.folder, reference: record.reference };
         this.#exampleId = useExample ? this.id : undefined;
         this.raw = recovery ? record.raw ?? null : null;
         this.#pending = recovery ? this.id : undefined;
-        this.install(prepared, record.position || 0, this.item.selected);
+        this.install(prepared, record.position || 0);
         if (!recovery) {
             try { await remember({ ...this.item, ...normalise(s), opened: Date.now() }, this.media); }
             catch (e) { this.problem(e); }
@@ -247,17 +256,34 @@ export class Projects {
             if (prior.review?.Marks?.length && !await confirmAction('更换原稿？','现有批注将保留原始时间和轨道，请核对对应位置。','更换')) return;
             studio.Compare(record.text);
             this.recover(snapshot(),true);
-        } else if (kind === 'music' || kind === 'background') {
+        } else if (kind === 'background' || kind === 'video') {
+            await this.changeBackdrop(kind, record.media[kind]);
+        } else if (kind === 'music') {
             const files = { ...this.media, ...record.media };
             const prepared = await this.audio.prepare(files);
             if (snapshot().project !== prior.project) { this.audio.dispose(prepared); return; }
-            this.install(prepared, prior.position, record.media.video ? 'video' : record.media.background ? 'background' : this.item.selected);
+            this.install(prepared, prior.position);
             if (record.media.music) {
                 this.item.reference = undefined;
                 this.#exampleId = undefined;
             }
             try { await write([['media',this.id,files]]); } catch (e) { this.problem(e); }
         } else await this.load(record);
+    }
+    async changeBackdrop(kind, file) {
+        const target = this.item;
+        if (!target || (kind !== 'background' && kind !== 'video')) return;
+        const media = file ? await this.audio.prepareBackdrop(kind, file) : null;
+        if (target !== this.item) { this.audio.dispose({ [kind]: media }); return; }
+        const files = { ...this.media };
+        if (file) files[kind] = file;
+        else delete files[kind];
+        this.media = files;
+        this.audio.replaceBackdrop(kind, media, files);
+        if (kind === 'background') target.thumbnail = recentCover(media);
+        studio.Backdrops(files.background?.name || '', files.video?.name || '', file ? kind : '');
+        try { await saveBackdrops(target.id, files, target.thumbnail); }
+        catch (e) { this.problem(e); }
     }
     async attach(kind, request) {
         const target = this.item;
@@ -283,6 +309,7 @@ export class Projects {
         if (name === 'recent') return this.recent();
         if (name === 'recover' || name === 'switch') return this.recover(JSON.parse(value), name === 'switch');
         if (name === 'example' || name === 'new') return this.example(name === 'example');
+        if (name === 'remove-media') return this.run(() => this.changeBackdrop(value));
         if (name === 'save') return this.run(() => this.save(value));
         return this.run(async () => {
             if (name === 'forget') {

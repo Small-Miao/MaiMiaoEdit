@@ -5,12 +5,12 @@ import { alphaTypes, assetKey, collectAssets } from './alpha-files.js';
 import { isToy } from './platform.js';
 
 const audio = ['.mp3','.ogg','.wav','.flac'];
-const video = ['.mp4','.m4v','.mov','.avi','.webm','.mkv'];
+const video = ['.mp4','.m4v','.webm','.mkv','.mov','.avi'];
 const image = ['.png','.jpg','.jpeg'];
 const project = isToy ? ['.maiz'] : ['.txt','.maiz','.maireview'];
-const extensions = { ...alphaTypes, music: audio, background: [...image,...video], compare: isToy ? project : ['.txt','.maiz'],
+const extensions = { ...alphaTypes, music: audio, background: image, video, compare: isToy ? project : ['.txt','.maiz'],
     project: isToy ? project : [...project,...audio,...image,...video,...alphaTypes.font], review: ['.maireview'] };
-const heads = { music: '载入音乐', background: '选择背景图片或视频', compare: isToy ? '选择 .maiz 原稿' : '选择旧版 maidata.txt',
+const heads = { music: '载入音乐', background: '选择背景图 BG', video: '选择背景视频 PV', compare: isToy ? '选择 .maiz 原稿' : '选择旧版 maidata.txt',
     project: isToy ? '打开 .maiz 谱面包' : '打开谱面、音乐或谱面包', review: '打开审阅包', font: '选择字幕字体',
     overlay: '选择叠加图片或视频', audio: '选择附加音轨', image: '选择单物件贴图' };
 const ext = name => name.slice(name.lastIndexOf('.')).toLowerCase();
@@ -147,18 +147,23 @@ async function readText(file) {
     if (text.includes('\0') || !/^[ \t]*&inote_[1-7][ \t]*=/im.test(text)) throw Error('未找到有效的 &inote_1 至 &inote_7 谱面字段');
     return { text, stamp: { bytes: file.size, modified: file.lastModified, text } };
 }
-function findMedia(items, types, stem, referenced) {
+function findMedia(items, types, names, referenced) {
     const list = items.filter(x => types.includes(ext(x.name)));
     const remaining = referenced ? list.filter(x => !referenced.has(assetKey(x.name))) : list;
-    return types.map(e => list.find(f => f.name.toLowerCase() === stem+e)).find(Boolean) ??
+    return names.map(name => list.find(f => f.name.toLowerCase() === name)).find(Boolean) ??
         (remaining.length === 1 ? remaining[0] : undefined);
 }
 export async function readSelection(items, kind = 'project') {
     if (!items?.length) throw Error('没有选择可用的文件');
+    if (kind === 'music' || kind === 'background' || kind === 'video') {
+        if (items.length !== 1 || !extensions[kind].includes(ext(items[0].name))) throw Error('请选择匹配的媒体文件');
+        const file = await asFile(items[0]);
+        if (!file || !extensions[kind].includes(ext(file.name))) throw Error('请选择匹配的媒体文件');
+        return { media: { [kind]: file } };
+    }
     if (isToy) {
-        if (kind === 'project' || kind === 'compare') requirePackage(items);
-        else if (kind !== 'music' && kind !== 'background') throw Error(packageHint);
-        else if (items.length !== 1 || !extensions[kind].includes(ext(items[0].name))) throw Error('请选择匹配的媒体文件');
+        if (kind !== 'project' && kind !== 'compare') throw Error(packageHint);
+        requirePackage(items);
     }
     const charts = items.filter(item => project.includes(ext(item.name)));
     const chart = charts.find(x => /^maidata\.txt$/i.test(x.name)) || charts.find(x => /^majdata\.txt$/i.test(x.name))
@@ -190,8 +195,12 @@ export async function readSelection(items, kind = 'project') {
         if (assets.entries.length) result.media.alpha = assets.entries;
         if (assets.skipped) result.skipped = assets.skipped;
     }
-    for (const [key, types, stem] of [['music',audio,'track'],['background',image,'bg'],['video',video,'pv']]) {
-        const entry = findMedia(peers,types,stem,referenced);
+    for (const [key, types, names] of [
+        ['music',audio,audio.map(e => 'track'+e)],
+        ['background',image,['bg.jpg','bg.png','bg.jpeg','maidata.png','cover.jpg']],
+        ['video',video,video.flatMap(e => ['pv'+e,'mv'+e,'bg'+e])]
+    ]) {
+        const entry = findMedia(peers,types,names,referenced);
         if (entry) result.media[key] = await asFile(entry);
     }
     if (file) return result;

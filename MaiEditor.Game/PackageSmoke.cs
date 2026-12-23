@@ -64,8 +64,8 @@ public partial class Studio
         w.Do(() =>
         {
             StartDocument(before, song, 1);
-            Background(picture);
-            if (movieFile != null) Background(movieFile);
+            SetBackdrop(false, picture);
+            if (movieFile != null) SetBackdrop(true, movieFile);
             EnterReview();
             review!.Marks.Add(mark);
             review.Changed = true;
@@ -160,9 +160,48 @@ public partial class Studio
             w.Do(() => w.Press(Key.F2));
             w.Until("导入的 PV 在编排页回到交接时刻", () => page == 1 && video?.Texture != null && Math.Abs(video.FrameTime - Time) < 90);
             w.Shot("video");
-            w.Do(EnterReview);
             w.Do(() => w.Check(File.ReadAllBytes(movieFile).SequenceEqual(File.ReadAllBytes(moviePath!)) &&
                 File.ReadAllBytes(picture).SequenceEqual(File.ReadAllBytes(imagePath!)), "独立保留 PV 和回退背景图"));
+            ChartVideo? original = null;
+            string? still = null;
+            w.Do(() =>
+            {
+                original = video;
+                still = imagePath;
+                w.Press(Key.F1);
+            });
+            w.Until("打开双素材项目信息", () => page == 0);
+            w.Shot("backgrounds");
+            w.Do(() => w.Click(new(SetupLeft - 155, 727 + extraY / 2)));
+            w.Until("单独关闭 PV 预览并保留两份素材", () => !PreviewMovie && PreviewPicture && moviePath != null && video == original);
+            w.Do(() => w.Press(Key.F2));
+            w.Until("关闭视频后显示原底图", () => page == 1 && artwork.Alpha == 1 && backgroundArea.Alpha > 0 && video?.Alpha == 0);
+            w.Shot("picture");
+            w.Do(() => w.Press(Key.F1));
+            w.Until("返回双素材项目", () => page == 0);
+            w.Do(() => w.Click(new(SetupLeft - 155, 727 + extraY / 2)), 450);
+            w.Until("重新启用 PV", () => PreviewMovie && video == original);
+            w.Do(() => w.Click(new(SetupLeft - 68, 676 + extraY / 2)));
+            w.Until("单独移除 BG 不影响视频或磁盘原件", () =>
+                imagePath == null && backdrop == null && video == original && PreviewMovie && File.Exists(still));
+            w.Do(() =>
+            {
+                SetBackdrop(false, still);
+                w.Check(video == original && PreviewPicture, "在 PV 之后选择 BG 不重启解码器");
+                w.Press(Key.F2);
+            });
+            w.Until("重新启用后 PV 优先于 BG", () => page == 1 && video?.Alpha == 1 && artwork.Alpha == 0);
+            w.Do(() =>
+            {
+                string bad = Path.Combine(temp.FullName, "broken.mp4");
+                File.WriteAllText(bad, "invalid video");
+                LoadBackgroundFiles(still, bad);
+                SyncBackground();
+                w.Check(moviePath == bad && imagePath == still && artwork.Alpha == 1 && backgroundArea.Alpha > 0,
+                    "解码失败时回退 BG 并保留 PV 文件引用");
+            });
+            w.Until("停止使用损坏的视频", () => video == null && artwork.Alpha == 1);
+            w.Do(EnterReview);
         }
         w.Shot("opened");
         if (movieFile == null)

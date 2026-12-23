@@ -170,21 +170,75 @@ export class Playback {
         this.syncVideo(false);
     }
     select(kind) {
-        if (scene.media instanceof HTMLVideoElement) scene.media.pause();
-        scene.media = this.assets[kind] || null;
-        this.syncVideo(true);
+        const enable = kind === 'both' || kind === 'video';
+        const resume = enable && !this.showVideo;
+        this.showVideo = enable;
+        this.showPicture = kind === 'both' || kind === 'background';
+        if (!enable) this.assets.video?.pause();
+        this.syncVideo(resume);
+    }
+    refreshMedia() {
+        const { video, background } = this.assets;
+        // 同步始终跟随视频本身。首帧未就绪、跳转或解码失败时，主背景只绘制底图。
+        const ready = this.showVideo && video && !video.error && !video.seeking &&
+            video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA && video.videoWidth > 0 &&
+            (!this.running || video.ended || video.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA);
+        const media = ready ? video : this.showPicture && background ? background : null;
+        if (scene.media !== media) {
+            scene.media = media;
+            scene.redraw = true;
+        }
+        if (video?.error && this.failedVideo !== video) {
+            this.failedVideo = video;
+            this.notice(media ? 'PV 无法解码，已显示 BG 并保留视频文件' : 'PV 无法解码，已保留视频文件');
+        }
     }
     syncVideo(force) {
-        const video = scene.media;
-        if (!(video instanceof HTMLVideoElement)) return;
+        const video = this.assets.video;
+        if (!this.showVideo || !video || video.error || !video.readyState || !video.duration)
+            return this.refreshMedia();
         const seconds = clamp(this.time / 1000, video.duration);
-        if (force || Math.abs(video.currentTime - seconds) > .095) video.currentTime = seconds;
+        if ((force || !video.seeking) && Math.abs(video.currentTime - seconds) > (force ? .0001 : .095))
+            video.currentTime = seconds;
         if (video.playbackRate !== this.rate) video.playbackRate = this.rate;
         if (!this.running || seconds >= video.duration) video.pause();
-        else if (video.paused && !this.resuming) {
-            this.resuming = true;
-            video.play().catch(() => this.notice('请轻触页面后播放视频')).finally(() => { this.resuming = false; });
+        else if (video.paused && this.resuming !== video) {
+            this.resuming = video;
+            video.play().catch(e => {
+                if (this.assets.video === video && this.showVideo && e.name === 'NotAllowedError')
+                    this.notice('请轻触页面后播放视频');
+            }).finally(() => { if (this.resuming === video) this.resuming = null; });
         }
+        this.refreshMedia();
+    }
+    async prepareBackdrop(kind, file) {
+        if (kind === 'background') {
+            const image = new Image();
+            image.src = URL.createObjectURL(file);
+            try {
+                await image.decode().catch(() => { throw Error('无法解码背景图片'); });
+                if (Math.max(image.width, image.height) > 16384) throw Error('背景图片尺寸过大');
+                return image;
+            } catch (e) { URL.revokeObjectURL(image.src); throw e; }
+        }
+        const v = document.createElement('video');
+        v.muted = true;
+        v.playsInline = true;
+        v.preload = 'auto';
+        v.onloadedmetadata = () => { if (this.assets.video === v) this.syncVideo(true); };
+        v.onloadeddata = v.oncanplay = v.onseeking = v.onseeked = v.onwaiting = v.onerror = () => {
+            if (this.assets.video !== v) return;
+            this.refreshMedia();
+            scene.redraw = true;
+        };
+        // PV 解码与打开工程分离，不能因为浏览器不支持某种编码而丢弃音乐或 BG。
+        v.src = URL.createObjectURL(file);
+        return v;
+    }
+    replaceBackdrop(kind, media, files) {
+        this.dispose({ [kind]: this.assets[kind] });
+        this.assets[kind] = media;
+        this.assets.files = files;
     }
     async prepare(files) {
         const next = { files };
@@ -200,36 +254,31 @@ export class Playback {
                 }
             }
             if (files.background) {
-                const img = next.background = new Image();
-                img.src = URL.createObjectURL(files.background);
-                try { await img.decode(); } catch { throw Error('无法解码背景图片'); }
-                if (Math.max(img.width, img.height) > 16384) throw Error('背景图片尺寸过大');
+                try { next.background = await this.prepareBackdrop('background', files.background); }
+                catch (error) { this.notice(error.message + '，已保留原文件'); }
             }
-            if (files.video) {
-                const v = next.video = document.createElement('video');
-                v.muted = true;
-                v.playsInline = true;
-                v.preload = 'auto';
-                v.onseeked = () => { scene.redraw = true; };
-                await new Promise((resolve, reject) => {
-                    const timeout = setTimeout(() => reject(Error('视频加载超时')), 20000);
-                    v.onloadedmetadata = () => { clearTimeout(timeout); resolve(); };
-                    v.onerror = () => { clearTimeout(timeout); reject(Error('无法解码视频，请更换视频或只加载谱面')); };
-                    v.src = URL.createObjectURL(files.video);
-                });
-            }
+            if (files.video) next.video = await this.prepareBackdrop('video', files.video);
             if (files.alpha?.length) next.alpha = await prepareAlpha(files.alpha, this.alpha.assets);
             return next;
         } catch (error) { this.dispose(next); throw error; }
     }
     dispose(assets) {
-        assets.video?.pause();
-        for (const media of [assets.video, assets.background]) if (media) URL.revokeObjectURL(media.src);
+        const v = assets.video;
+        if (v) {
+            v.onloadedmetadata = v.onloadeddata = v.oncanplay = v.onseeking = v.onseeked = v.onwaiting = v.onerror = null;
+            if (this.failedVideo === v) this.failedVideo = null;
+            v.pause();
+            URL.revokeObjectURL(v.src);
+            v.removeAttribute('src');
+            v.load();
+        }
+        if (assets.background) URL.revokeObjectURL(assets.background.src);
     }
     install(next, position) {
         this.update(false, position);
         this.dispose(this.assets);
         this.assets = next;
+        this.showVideo = this.showPicture = false;
         this.alpha.install(next.alpha);
         scene.wave = next.wave?.graph;
         scene.track = next.track;

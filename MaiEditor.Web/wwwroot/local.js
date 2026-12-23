@@ -46,6 +46,21 @@ export async function write(changes) {
         } catch (e) { tx.abort(); reject(e); }
     });
 }
+// 只改媒体和封面。在同一个读写事务里取最新的项目记录，保留其他页面刚写入的谱面。
+export async function saveBackdrops(id, files, thumbnail) {
+    const db = await open();
+    return new Promise((resolve, reject) => {
+        const tx = db.transaction(['media','projects'], 'readwrite');
+        tx.oncomplete = () => resolve();
+        tx.onabort = () => reject(tx.error || Error('无法保存背景素材'));
+        tx.objectStore('media').put(files, id);
+        const projects = tx.objectStore('projects');
+        const request = projects.get(id);
+        request.onsuccess = () => {
+            if (request.result) projects.put({ ...request.result, thumbnail }, id);
+        };
+    });
+}
 export async function records() {
     const list = await read('projects');
     return list.sort((a,b) => b.opened-a.opened);

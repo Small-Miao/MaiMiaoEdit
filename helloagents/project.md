@@ -50,7 +50,7 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 ## 构建与测试
 
-[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
+[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.1) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
 
 [GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载桌面版)。
 

@@ -232,15 +232,32 @@ public partial class Studio
         Field("通用谱师", "des", 377, "未单独指定谱师时使用");
         Field("首拍偏移（秒）", "first", 438, "0");
         Field("本难度偏移（秒）", "first_" + doc.Level, 499, "沿用首拍偏移");
-        Label("音乐与背景", 32, 593, 20, bright, true);
-        Box(32, 621, width, 1, line);
-        Btn("音乐  /  " + AudioCaption, 32, 644, width, () => OpenDialog(1), false, 42);
-        var alternate = video != null ? imagePath : moviePath;
-        string background = bgPath == "" ? "选择背景图片或视频" : "背景  /  " + Path.GetFileName(bgPath);
-        Btn(background, 32, 699, bgPath == "" ? width : width - (alternate == null ? 94 : 234), () => OpenDialog(2), false, 42);
-        if (alternate != null && bgPath != "")
-            Btn(video != null ? "切换为图片" : "切换为视频", left - 256, 699, 130, () => { Background(alternate); ShowBackground(true); }, false, 42);
-        if (bgPath != "") Btn("清除", left - 116, 699, 84, () => Background(null), false, 42);
+        Label("音乐与背景", 32, 569, 20, bright, true);
+        string hint = (imagePath != null && !PreviewPicture, moviePath != null && !PreviewMovie) switch
+        {
+            (true, true) => "两项预览均已关闭，文件仍保留",
+            (true, false) => "BG 预览已关闭，开启后可作底图",
+            (false, true) => "PV 预览已关闭，视频文件仍保留",
+            _ => imagePath != null && moviePath != null ? "PV 优先显示，未就绪时使用 BG" : "BG 和 PV 可以同时添加"
+        };
+        Label(hint, 176, 570, 14, muted);
+        Box(32, 591, width, 1, line);
+        Btn("音乐  /  " + AudioCaption, 32, 604, width, () => OpenDialog(1), false, 42);
+        void MediaRow(bool movie, string? path, float y)
+        {
+            string tag = movie ? "PV" : "BG";
+            string prompt = movie ? "选择背景视频" : "选择背景图片";
+            Label(tag, 32, y + 21, 16, cyan, true);
+            bool loaded = !string.IsNullOrEmpty(path);
+            Btn(loaded ? Path.GetFileName(path!) : prompt, 79, y, width - 47 - (loaded ? 174 : 0),
+                () => OpenDialog(movie ? MovieFile : PictureFile), false, 42);
+            if (!loaded) return;
+            bool show = PreviewEnabled(movie);
+            Btn(show ? "预览开" : "预览关", left - 198, y, 86, () => SetPreview(movie, !show), show, 42, cyan, 15);
+            Btn("移除", left - 104, y, 72, () => RemoveBackdrop(movie), false, 42, cyan, 15);
+        }
+        MediaRow(false, imagePath, 655);
+        MediaRow(true, moviePath, 706);
         Box(32, 756, width, 1, line);
         Label("谱面校正", 32, 790, 17, bright, true);
         Btn("谱面整体偏移  ·  毫秒", 150, 769, width - 118, () => OffsetDialog(false), false, 42);

@@ -47,8 +47,11 @@ public partial class Studio
         });
         steps.Enqueue(() =>
         {
-            var fields = dialogs.Peek().Card.Children.OfType<DialogField>().ToArray();
-            Check(fields[0].Text == temp.FullName && fields[1].Text == "maidata.txt", "首次保存默认音乐目录和标准谱面名");
+            var dialog = dialogs.Peek();
+            var address = dialog.Card.Children.OfType<DialogField>().First();
+            // 地址与文件名之间还有筛选框。另存为时初始焦点在文件名上。
+            Check(address.Text == temp.FullName && dialog.InitialFocus is DialogField { Text: "maidata.txt" },
+                "首次保存默认音乐目录和标准谱面名");
             dialogs.Peek().Close();
             doc.Set(doc.Key, "\n(150){4}1,2,3,4,E");
             doc.Save(standard);
@@ -92,7 +95,7 @@ public partial class Studio
             string folder = Path.GetDirectoryName(fixture)!;
             Check(!modal && doc.Path == Path.Combine(folder, "maidata.txt") && audioFile == fixture &&
                   !doc.Dirty && chart.Notes.Count > 0 && chart.Errors.Count == 0, "真实曲包通过音乐完整重开");
-            Check(bgPath == Path.Combine(folder, "bg.png") && backdrop != null, "重开曲包时同步载入背景");
+            Check(imagePath == Path.Combine(folder, "bg.png") && backdrop != null, "重开曲包时同步载入背景");
             Check(File.ReadAllText(standard) == saved, "替换与换曲没有写回原谱面");
             File.Move(standard, alias);
             ReturnHome();

@@ -1,8 +1,8 @@
 # MaiEditor 功能介绍
 
-**maimai 可视化谱面编辑器 · v0.16.0 · Windows 与 Linux · x64 / ARM64**
+**maimai 可视化谱面编辑器 · v0.17.1 · Windows 与 Linux · x64 / ARM64**
 
-从 [v0.16.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Android.md)。
+从 [v0.17.1 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.1) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.17.1/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.17.1/helloagents/wiki/Android.md)。
 
 MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境里。你可以跟着音乐在圆盘上点选物件，在时间轴上拖动调拍，再按 `F5` 检查整段演出。想精确修改某一组音符时，按 `Ctrl + T` 就能直接编辑对应的 Simai 文本。
 
@@ -21,6 +21,8 @@ MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境
 - **协作**　进入房间先显示可视化界面。主动切到 Simai 时才申请当前难度独占，编辑后点「提交」同步到房间。
 
 ## 检查桌面更新
+
+**使用过 Alpha+ 的谱师请先备份。** v0.17.1 编辑标准 Simai 和 Alpha 谱，不读取或更新 `maidata.mme`。如需保留图层和工程源码，请将 v0.17.0 与原工程另存一份。在 v0.17.0 中取消「附带工程源 .mme」并导出玩家包，使用本版导入副本继续编辑。改过的标准谱不会自动回写到原工程。
 
 Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构选择 GitHub 正式版。首次引导或 **起始页 → 检查更新**、**文件 → 检查更新** 中都可以关闭「启动时检查并自动下载更新包」。手动检查发现新版后会开始下载，可取消或切到后台继续。
 
@@ -205,7 +207,12 @@ Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构�
 | 背景视频 | 依次优先查找 `pv.mp4`、`mv.mp4`、`bg.mp4` |
 | 背景图片 | `bg.jpg`、`bg.png`、`bg.jpeg`、`maidata.png`、`cover.jpg` |
 
-在 **Setup** 页面切换图片和视频，打开 **设置 → 圆盘与背景** 调节背景暗度。PV 默认按 MajdataView 的比例居中显示，宽度约为判定圈直径的 1.308 倍。也可以打开「PV 铺满画面」。视频原有的黑边会保留。手动选择的外部背景仅在本次打开期间生效。
+在 **项目 → 音乐与背景** 分别点 **BG** 和 **PV** 旁的按钮选择图片和视频。添加顺序不限。点文件名可以替换对应的素材，点「移除」只解除这一项的关联，原文件仍在磁盘上。
+
+- 两项预览都开启时，PV 有可用画面就优先显示。关闭 PV、等待首帧、跳转到尚未解码的位置或解码失败时显示 BG。想只看底图，关闭 PV 预览即可。
+- 在 **设置 → 圆盘与背景** 可以分别开关两项预览，调整背景暗度。新配置默认两项都开。旧设置若关闭了背景图，请先打开「显示背景图 BG」。
+- 普通谱的 BG 居中铺满预览区。PV 默认按 MajdataView 的比例居中显示，宽度约为判定圈直径的 1.308 倍。也可以打开「PV 铺满画面」。视频原有的黑边会保留。
+- 关闭预览不会取消导出。桌面版保存 `maidata.txt` 时不复制外部媒体，也不写入本机路径。要保留手选的两份素材，可导出 `.maiz` 并勾选 BG 和 PV。用目录管理谱面时按上表命名，下次打开会重新识别同目录文件。
 
 视频跟随音乐暂停、定位、变速和区间循环，主 PV 静音，歌曲音轨和 Alpha 附加音轨独立播放。除 Timing 固定原速外，其他编辑页可选择 25%、50%、75% 或 100% 播放速度。物件流速、星星终点停留时间和滑过后的箭头保留时间可以分别调整。声音设置提供总音量、音乐、音效及 15 个分轨的独立控制。
 
@@ -216,7 +223,7 @@ Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构�
 在 **设置 → 编辑器 → 性能监视器** 选择「简洁」或「详细」，也可搜索 `FPS`。默认关闭，选择会保存在本机。
 
 - 桌面版的详细模式分别显示输入、音频、更新和绘制线程的耗时图。播放容易卡顿的片段，查看哪个线程的柱子升高。
-- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Web.md#性能监视器)。
+- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.17.1/helloagents/wiki/Web.md#性能监视器)。
 
 ## Simai 文本与项目管理
 

@@ -66,7 +66,7 @@ async function setup() {
         limited:[limited.entries.length, limited.skipped] };
 }
 
-async function movie() {
+export async function movie() {
     const codec = ['video/mp4;codecs=avc1.42E01E','video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
     if (!codec) throw Error('测试浏览器不支持生成 MP4');
     const c = document.createElement('canvas');

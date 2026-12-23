@@ -305,7 +305,8 @@ export function paint(data, names, w, h) {
                 if (!media) break;
                 const sw = media.videoWidth || media.naturalWidth, sh = media.videoHeight || media.naturalHeight;
                 if (!sw || !sh) break;
-                const ratio = v ? Math.max(w/sw,h/sh) : detail ? detail/sh : Math.min(w/sw,h/sh);
+                // 1 铺满画面，2 普通 PV 按宽度缩放，0 Alpha 素材按高度缩放。
+                const ratio = v === 1 ? Math.max(w/sw,h/sh) : v === 2 ? detail/sw : detail/sh;
                 ctx.drawImage(media, x+(w-sw*ratio)/2, y+(h-sh*ratio)/2, sw*ratio, sh*ratio);
                 break;
             }

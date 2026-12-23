@@ -9,8 +9,7 @@ public partial class Studio
     readonly TrackState track = new();
     double Time, audioLength, rate = 1, zoom = 6000, startZoom = 6000, targetZoom = 6000, zoomClock;
     double loopA = -1, loopB = -1;
-    string audioFile = "", bgPath = "";
-    string? video, moviePath, imagePath;
+    string audioFile = "";
     bool fastMetronome;
     bool Playing => track.IsRunning;
     // Chart.End 需要遍历所有物件，切换谱面时计算一次，避免按时间轴中的每个事件重复扫描。
@@ -18,21 +17,25 @@ public partial class Studio
     double Duration => audioLength > 0 ? audioLength : Math.Max(30000, Math.Max(chartEnd, reviewEnd) + 5000);
     string AudioCaption => audioFile.Length > 34 ? audioFile[..20] + "…" + audioFile[^11..] : audioFile;
     double VisualTime => timelineTime - cfg.GlobalOffset + cfg.Offset;
-    bool BackgroundEnabled => video != null ? cfg.VideoBackground : cfg.Background;
 
-    void ShowBackground(bool show)
+    void SyncWebBackground() => Signal("background", (PreviewPicture, PreviewMovie) switch
     {
-        if (video != null) cfg.VideoBackground = show;
-        else cfg.Background = show;
-        saveAt = Clock.CurrentTime + 500;
-    }
-    void Background(string? path)
+        (true, true) => "both",
+        (true, false) => "background",
+        (false, true) => "video",
+        _ => ""
+    });
+
+    [JSExport]
+    public static void Backdrops(string still, string clip, string changed)
     {
-        bgPath = path ?? "";
-        video = path != null && path == moviePath ? path : null;
-        if (path == null) moviePath = imagePath = null;
-        Signal("background", path == null ? "" : video != null ? "video" : "background");
+        var a = Instance;
+        a.imagePath = still == "" ? null : still;
+        a.moviePath = clip == "" ? null : clip;
+        if (changed is "background" or "video") a.SetPreview(changed == "video", true);
+        else a.SyncWebBackground();
     }
+
     [JSExport]
     public static void Media(string music, double ms, string still, string clip, string selected)
     {
@@ -41,10 +44,7 @@ public partial class Studio
         a.audioRevision++;
         a.ResetTiming();
         a.audioLength = ms;
-        a.imagePath = still == "" ? null : still;
-        a.moviePath = clip == "" ? null : clip;
-        a.Background(selected == "background" ? a.imagePath : a.moviePath ?? a.imagePath);
-        if (selected != "") a.ShowBackground(true);
+        Backdrops(still, clip, selected);
         a.BuildSounds();
     }
 

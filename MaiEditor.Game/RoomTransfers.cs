@@ -54,7 +54,7 @@ public partial class Studio
                 if (asset.Slot != MediaSlot.Music)
                 {
                     updateBackdrop = true;
-                    roomBackdrop = true;
+                    SetPreview(asset.Slot == MediaSlot.Video, true);
                 }
             });
         });
@@ -103,7 +103,12 @@ public partial class Studio
             var pick = d.Button("本机匹配", 541, y, 173, 42, () =>
             {
                 if (current is { } item)
-                    Browse(slot == MediaSlot.Music ? FileModeChoice.Audio : FileModeChoice.Background, file => Receive(item, file));
+                    Browse(slot switch
+                    {
+                        MediaSlot.Music => FileModeChoice.Audio,
+                        MediaSlot.Video => FileModeChoice.Video,
+                        _ => FileModeChoice.Background
+                    }, file => Receive(item, file));
             });
             var receive = d.Button("下载", 725, y, 192, 42, () =>
             {
@@ -112,6 +117,7 @@ public partial class Studio
                 if (current.Local != null)
                 {
                     current.Enabled = !current.Enabled;
+                    if (current.Enabled && slot != MediaSlot.Music) SetPreview(slot == MediaSlot.Video, true);
                     updateBackdrop = true;
                 }
                 else Receive(current);
@@ -170,8 +176,9 @@ public partial class Studio
         SharingOptions(d, 147, files, next => files = next);
         d.Caption("调整共享文件", 30, 236, 17, bright, true);
         d.Button("替换音乐", 30, 265, 182, 42, () => { d.Close(); OpenDialog(1); });
-        d.Button("替换 BG / PV", 224, 265, 193, 42, () => { d.Close(); OpenDialog(2); });
-        d.Button("切换到无音频房间", 430, 265, 223, 42, () =>
+        d.Button("替换 BG", 224, 265, 158, 42, () => { d.Close(); OpenDialog(PictureFile); });
+        d.Button("替换 PV", 394, 265, 158, 42, () => { d.Close(); OpenDialog(MovieFile); });
+        d.Button("切换到无音频房间", 564, 265, 250, 42, () =>
         {
             d.Close();
             HostMediaDialog(files with { Music = "", MusicMode = 0, Length = 0 });

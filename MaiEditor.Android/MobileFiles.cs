@@ -43,7 +43,7 @@ public partial class Studio
     static string NewFolder() => Path.Combine(Projects, Guid.NewGuid().ToString("N"));
     string ProjectFolder()
     {
-        foreach (var file in new[] { doc.Path, audioFile, bgPath })
+        foreach (var file in new[] { doc.Path, audioFile, imagePath, moviePath })
             if (file?.StartsWith(Projects + Path.DirectorySeparatorChar, StringComparison.Ordinal) == true)
                 return Path.GetDirectoryName(file)!;
         return NewFolder();
@@ -172,7 +172,7 @@ public partial class Studio
     {
         var intent = new Intent(Intent.ActionOpenDocument);
         intent.AddCategory(Intent.CategoryOpenable);
-        intent.SetType("*/*");
+        intent.SetType(kind switch { PictureFile => "image/*", MovieFile => "video/*", _ => "*/*" });
         var current = doc;
         WithPicker(intent, (resolver, uri) =>
         {
@@ -182,8 +182,10 @@ public partial class Studio
             {
                 0 when ext == ".txt" => "maidata.txt",
                 1 when ext is ".mp3" or ".wav" or ".ogg" or ".flac" => "track" + ext,
-                2 when ext is ".png" or ".jpeg" or ".jpg" || videoTypes.Contains(ext) => "bg" + ext,
-                _ => throw new IOException(kind == 0 ? "请选择 TXT 谱面文件" : kind == 1 ? "请选择音乐文件" : "请选择背景图片或视频")
+                PictureFile when ext is ".png" or ".jpeg" or ".jpg" => "bg" + ext,
+                MovieFile when videoTypes.Contains(ext) => "pv" + ext,
+                _ => throw new IOException(kind == 0 ? "请选择 TXT 谱面文件" :
+                    kind == 1 ? "请选择音乐文件" : kind == MovieFile ? "请选择背景视频 PV" : "请选择背景图片 BG")
             };
             CopyDocument(resolver, uri, dir, name);
             string path = Path.Combine(dir, name);
@@ -193,7 +195,7 @@ public partial class Studio
                 else if (current == doc)
                 {
                     if (kind == 1) ChangeTrack(path);
-                    else { Background(path); ShowBackground(true); }
+                    else { SetBackdrop(kind == MovieFile, path); SetPreview(kind == MovieFile, true); }
                     Msg("已载入  " + name);
                 }
             };

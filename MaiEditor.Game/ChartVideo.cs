@@ -22,6 +22,8 @@ internal partial class ChartVideo : Sprite
     public double FrameTime => current?.Time ?? -1;
     public double Length => decoder.Duration;
     public bool Failed => decoder.IsFaulted;
+    public bool Ready(double time) => current != null && !needsSeek &&
+        Math.Abs(current.Time - Math.Clamp(time, 0, Length)) <= Math.Max(350, frameMs * 3);
     public ChartVideo(IRenderer renderer, string path)
     {
         Anchor = Origin = Anchor.Centre;
@@ -51,7 +53,7 @@ internal partial class ChartVideo : Sprite
         float aspect = texture.DisplayWidth / Math.Max(1, texture.DisplayHeight);
         // Alpha 的 1080 正方形遮罩以高度为基准。普通谱面仍沿用 MajdataView 的横向缩放。
         float height = fill ? Math.Max(area.Y, area.X / aspect)
-            : alpha ? radius * (10.8f / 4.8f) : radius * (10.8f * 1.1626f / 4.8f) / aspect;
+            : alpha ? radius * (10.8f / 4.8f) : radius * Studio.VideoWidthPerRadius / aspect;
         return new(height * aspect, height);
     }
 

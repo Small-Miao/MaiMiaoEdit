@@ -44,7 +44,7 @@ public partial class Studio
     bool ShowingDisc => full || page is 1 or 3 or simaiPage || alphaDesk != null;
     // 仅提亮无媒体的普通编排和分屏，演出、滤镜与全屏仍以黑色为合成底。
     bool PlainDisc => !full && page is 1 or simaiPage && chart.Alpha == null &&
-        !InRoom && (!BackgroundEnabled || bgPath.Length == 0);
+        !InRoom && !BackgroundEnabled;
     bool WideDisc => full || page == 1 && compact;
     int DiscLeft => WideDisc ? 0 : scriptWidth > 0 ? scriptWidth : 240;
     int DiscWidth => WideDisc ? W : W - (scriptWidth > 0 ? scriptWidth : 600);

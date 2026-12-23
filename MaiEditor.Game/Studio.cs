@@ -86,10 +86,7 @@ public class Settings
         get; set;
     }
     public bool VideoBackground { get; set; } = true;
-    public bool Background
-    {
-        get; set;
-    }
+    public bool Background { get; set; } = true;
     public int Language
     {
         get; set;
@@ -121,6 +118,56 @@ public partial class Studio
     bool full, compact;
     readonly HashSet<Note> selected = [];
     Note? focus => selected.LastOrDefault();
+    const int PictureFile = 2, MovieFile = 3;
+    internal const float VideoWidthPerRadius = 10.8f * 1.1626f / 4.8f;
+    bool showingVideo;
+    string? imagePath, moviePath;
+    bool PreviewEnabled(bool movie)
+    {
+#if !ANDROID && !WEB
+        if (InRoom && roomHost == null) return movie ? roomVideo : roomBackdrop;
+#endif
+        return movie ? cfg.VideoBackground : cfg.Background;
+    }
+    bool PreviewPicture => imagePath != null && PreviewEnabled(false);
+    bool PreviewMovie => moviePath != null && PreviewEnabled(true);
+    bool BackgroundEnabled => PreviewPicture || PreviewMovie;
+
+    void SetPreview(bool movie, bool show)
+    {
+#if !ANDROID && !WEB
+        if (InRoom && roomHost == null)
+        {
+            if (movie) roomVideo = show;
+            else roomBackdrop = show;
+            return;
+        }
+#endif
+        if (movie) cfg.VideoBackground = show;
+        else cfg.Background = show;
+        saveAt = Clock.CurrentTime + 500;
+#if WEB
+        SyncWebBackground();
+#endif
+    }
+
+    void RemoveBackdrop(bool movie)
+    {
+#if !ANDROID && !WEB
+        if (InRoom)
+        {
+            if (roomHost == null || hostFiles is not { } files) MediaDialog();
+            else HostMediaDialog(movie ? files with { Video = null, SendVideo = false }
+                : files with { Background = null, SendPicture = false });
+            return;
+        }
+#endif
+#if WEB
+        Signal("remove-media", movie ? "video" : "background");
+#else
+        SetBackdrop(movie, null);
+#endif
+    }
     Tempo Point => timingIndex >= 0 && timingIndex < chart.Tempos.Count ? chart.Tempos[timingIndex] : chart.At(Time);
 #if !WEB
     Texture? backdrop;
@@ -128,8 +175,6 @@ public partial class Studio
     readonly Container backgroundArea = new() { Masking = true };
     readonly Sprite artwork = new() { RelativeSizeAxes = Axes.Both, Anchor = Anchor.Centre, Origin = Anchor.Centre, FillMode = FillMode.Fill };
     ChartVideo? video;
-    string? imagePath, moviePath;
-    string bgPath = "";
     [osu.Framework.Allocation.Resolved] private FrameworkConfigManager frameworkConfig { get; set; } = null!;
     void WindowModeToggle()
     {
@@ -156,7 +201,6 @@ public partial class Studio
             cfg.Speed = cfg.TouchSpeed = 7.5f;
             cfg.HoldSpeed = 0;
             cfg.SpeedVersion = 1;
-            cfg.Background = false;
         }
         cfg.GlobalOffset = Math.Clamp(cfg.GlobalOffset, -1000, 1000);
         cfg.CursorSize = Math.Clamp(cfg.CursorSize, .4f, 1.6f);
@@ -649,7 +693,7 @@ public partial class Studio
                 doc = blank;
                 timingIndex = -1;
                 Reload();
-                Background(null);
+                ClearBackdrops();
                 page = 0;
                 EnterEditor();
             }
@@ -686,24 +730,6 @@ public partial class Studio
 
     static readonly string[] videoTypes = [".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi"];
     static bool IsVideo(string path) => videoTypes.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
-    bool BackgroundEnabled =>
-#if !ANDROID
-        InRoom && roomHost == null ? roomBackdrop :
-#endif
-        video != null ? cfg.VideoBackground : cfg.Background;
-
-    void ShowBackground(bool show)
-    {
-#if !ANDROID
-        if (InRoom && roomHost == null) { roomBackdrop = show; return; }
-#endif
-        if (video != null)
-            cfg.VideoBackground = show;
-        else
-            cfg.Background = show;
-        saveAt = Clock.CurrentTime + 500;
-    }
-
     void LoadBackground(string dir)
     {
         string? Find(params string[] names) => names.Select(n => Path.Combine(dir, n)).FirstOrDefault(File.Exists);
@@ -716,60 +742,91 @@ public partial class Studio
 
     void LoadBackgroundFiles(string? image, string? movie)
     {
-        Background(null);
-        imagePath = image;
-        moviePath = movie;
-        bool failed = false;
-        if (moviePath != null)
+        // 独立保留原始引用。即使当前平台无法预览，也可以将有效原文件交给其他端。
+        ClearBackdrops();
+        bool pictureFailed = false, videoFailed = false;
+        if (image != null)
         {
-            try
-            {
-                Background(moviePath);
-                return;
-            }
-            catch (Exception)
-            {
-                failed = true;
-                moviePath = null;
-            }
+            try { SetBackdrop(false, image); }
+            catch (Exception) { imagePath = image; pictureFailed = true; }
         }
-        Safe(() => Background(imagePath));
-        if (failed)
-            Msg("背景视频无法解码，已改用图片或黑底");
+        if (movie != null)
+        {
+            try { SetBackdrop(true, movie); }
+            catch (Exception) { moviePath = movie; videoFailed = true; }
+        }
+        if (videoFailed || pictureFailed)
+            Msg(videoFailed && pictureFailed ? "BG 和 PV 无法预览，已保留原文件" :
+                videoFailed ? VideoFallback : "BG 无法预览，已保留原文件");
     }
+
+    string VideoFallback => PreviewPicture && backdrop != null
+        ? "PV 无法解码，已显示 BG 并保留视频文件" : "PV 无法解码，已保留视频文件";
 
     void SyncBackground()
     {
-        bool visible = BackgroundEnabled && ShowingDisc && (chart.Alpha != null || cfg.Dim < 1);
+        bool visible = ShowingDisc && (chart.Alpha != null || cfg.Dim < 1);
 #if !ANDROID
         if (Reviewing) visible = false;
 #endif
-        backgroundArea.Alpha = visible ? chart.Alpha == null ? 1 - cfg.Dim : 1 : 0;
-        if (video == null || !visible)
-            return;
-        if (video.Failed)
+        showingVideo = false;
+        if (video != null)
         {
-            moviePath = null;
-            var fallback = imagePath;
-            Background(null);
-            Safe(() => Background(fallback));
-            Msg("视频解码中断，已切换为图片或黑底");
-            return;
+            if (video.Failed)
+            {
+                // 解码器与导出引用分离。释放失败的解码器，保留已载入的底图。
+                ReleaseMovie();
+                Msg(VideoFallback);
+            }
+            else
+            {
+                if (visible && PreviewMovie)
+                {
+                    video.Sync(timelineTime, Clock.CurrentTime);
+                    showingVideo = video.Ready(timelineTime);
+                }
+                video.Alpha = showingVideo ? 1 : 0;
+            }
         }
-        video.Sync(timelineTime, Clock.CurrentTime);
+        // 只对主背景合成一次暗度与 Alpha 淡出，避免图片透过视频或叠加变暗。
+        bool picture = !showingVideo && PreviewPicture && backdrop != null;
+        artwork.Alpha = picture ? 1 : 0;
+        backgroundArea.Alpha = visible && (picture || showingVideo) ? chart.Alpha == null ? 1 - cfg.Dim : 1 : 0;
     }
 
-    void Background(string? path)
+    void ClearBackdrops()
     {
-        ChartVideo? clip = null;
+        SetBackdrop(true, null);
+        SetBackdrop(false, null);
+    }
+
+    void ReleaseMovie()
+    {
+        showingVideo = false;
+        if (video != null) backgroundArea.Remove(video, true);
+        video = null;
+    }
+
+    void SetBackdrop(bool movie, string? path)
+    {
+        if (movie)
+        {
+            // 先打开替换文件。若失败，旧的可用视频和 BG 都不能被破坏。
+            var next = path == null ? null : new ChartVideo(renderer, path) { Alpha = 0 };
+            ReleaseMovie();
+            moviePath = path;
+            video = next;
+            if (video != null) backgroundArea.Add(video);
+            return;
+        }
+
         Texture? picture = null;
-        if (path != null && IsVideo(path))
-            clip = new ChartVideo(renderer, path);
 #if !ANDROID
-        else if (path != null && Path.GetExtension(path) == ".mbg")
+        if (path != null && Path.GetExtension(path) == ".mbg")
             picture = LoadRoomPixels(path);
+        else
 #endif
-        else if (path != null)
+        if (path != null)
         {
 #if ANDROID
             picture = MobileBackground(path);
@@ -788,25 +845,11 @@ public partial class Studio
             picture = Load(encoded, cover: true);
 #endif
         }
-        if (video != null)
-            backgroundArea.Remove(video, true);
         artwork.Texture = picture;
         backdrop?.Dispose();
         backdrop = picture;
-        video = clip;
-        bgPath = path ?? "";
-        if (clip != null)
-        {
-            moviePath = path;
-            backgroundArea.Add(clip);
-        }
-        else if (picture != null)
-            imagePath = path;
-        else
-        {
-            recentCover = null;
-            moviePath = imagePath = null;
-        }
+        imagePath = path;
+        if (path == null) recentCover = null;
     }
 #endif
     void Commit(string newBody, string? source = null)

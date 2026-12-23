@@ -134,12 +134,48 @@ internal static class PackageTests
                 File.ReadAllBytes(path).SequenceEqual(original), "重复导入不覆盖旧目录或原包");
             check(two.Music == null && two.Review != null && Directory.GetFiles(Path.GetDirectoryName(two.File)!).Length == 2,
                 "仅谱面与审阅不提取媒体");
+            if (OperatingSystem.IsWindows())
+            {
+                // 在提取素材期间短暂打开已写完的谱面，模拟索引程序没有共享删除权限的读句柄。
+                Task? release = null;
+                try
+                {
+                    var retry = ChartPackage.Import(path, imports, info.Digest, true, progress: _ =>
+                    {
+                        if (release != null) return;
+                        string stage = Directory.EnumerateDirectories(imports, ".import-*").Single();
+                        var handle = File.OpenRead(Path.Combine(stage, ChartPackage.ChartName));
+                        release = Task.Delay(80).ContinueWith(_ => handle.Dispose(), TaskScheduler.Default);
+                    });
+                    check(release != null && File.Exists(retry.Background) && File.Exists(retry.Video) &&
+                        !Directory.EnumerateDirectories(imports, ".import-*").Any(), "短暂占用结束后完整导入 BG 和 PV");
+                }
+                finally { release?.GetAwaiter().GetResult(); }
+            }
             int before = Directory.GetDirectories(imports).Length;
             using (var cancel = new CancellationTokenSource())
                 Refuse(() => ChartPackage.Import(path, imports, info.Digest, true, cancel.Token, _ => cancel.Cancel()), "导入中途取消");
             using (var cancel = new CancellationTokenSource())
                 Refuse(() => project.Write(path, cancel.Token, _ => cancel.Cancel()), "写入中途取消");
             check(!Directory.EnumerateFiles(temp.FullName, "*.tmp").Any() && File.ReadAllBytes(path).SequenceEqual(original), "取消导出保留已有文件并清理临时文件");
+
+            string sourcePackage = Dir("含工程源.maiz");
+            File.Copy(path, sourcePackage);
+            using (var zip = ZipFile.Open(sourcePackage, ZipArchiveMode.Update))
+            {
+                var entry = zip.GetEntry("manifest.json")!;
+                using var stream = entry.Open();
+                var manifest = System.Text.Json.Nodes.JsonNode.Parse(stream)!;
+                manifest["Version"] = 3;
+                stream.SetLength(0);
+                stream.Position = 0;
+                JsonSerializer.Serialize(stream, manifest);
+            }
+            bool explained = false;
+            try { ChartPackage.Inspect(sourcePackage); }
+            catch (FormatException e) { explained = e.Message.Contains("v0.17.0") && e.Message.Contains("玩家包"); }
+            check(explained, "工程包提示在原版导出玩家包");
+            Refuse(() => ChartPackage.Import(sourcePackage, imports, info.Digest, false), "跳过媒体也不能打开工程包");
 
             void Corrupt(string label, Action<ZipArchive> change)
             {

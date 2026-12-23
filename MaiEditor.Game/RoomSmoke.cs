@@ -73,6 +73,7 @@ public partial class Studio
         string path = Path.Combine(temp.FullName, "maidata.txt");
         string music = DemoTrack.Create(temp.FullName);
         string bg = Path.Combine(temp.FullName, "bg.png");
+        string? pv = args.SkipWhile(a => a != "--room-video").Skip(1).FirstOrDefault();
 #if LINUX
         LinuxRaster.TestImage(bg);
 #else
@@ -104,7 +105,7 @@ public partial class Studio
         {
             dialogs.Peek().Close();
             StartDocument(source, music, 1);
-            Background(bg);
+            SetBackdrop(false, bg);
             Seek(740);
         });
         w.Do(() => w.Click(new(373, 21)), 450);
@@ -352,7 +353,7 @@ public partial class Studio
         {
             StartDocument(self, null, 1);
             review = new(doc.Text, doc.Text) { Draft = "待补充的本机批注", Writing = true };
-            var bundle = PrepareMedia(new(music, bg, null, 2, true, false, 0), default);
+            var bundle = PrepareMedia(new(music, bg, pv, 2, true, pv != null, 0), default);
             guestRoom = RoomHost.StartAsync(new RoomBoard(chartSource), bundle, IPAddress.Loopback, 0);
         });
         w.Until("新测试房间可用", () => guestRoom!.IsCompletedSuccessfully);
@@ -378,7 +379,7 @@ public partial class Studio
         });
         w.Until("重新提交新邀请", () => host.Pending.Length == 1);
         w.Do(() => host.Approve(host.Pending[0].Id, true));
-        w.Until("成员首次加入需同意接收", () => InRoom && modal && received.Count == 2 && !roomClient!.CanWrite);
+        w.Until("成员首次加入需同意接收", () => InRoom && modal && received.Count == (pv == null ? 2 : 3) && !roomClient!.CanWrite);
         w.Shot("media");
         w.Do(() =>
         {
@@ -386,6 +387,22 @@ public partial class Studio
             w.InDialog(810, 298);
         });
         w.Until("成员下载音乐并加载背景", () => roomClient!.CanWrite && audioFile != "" && backdrop != null);
+        if (pv != null)
+        {
+            w.Do(() => w.InDialog(810, 420));
+            w.Until("房间同时加载 BG 和 PV，视频优先", () => showingVideo && backdrop != null && artwork.Alpha == 0);
+            w.Shot("both");
+            w.Do(() => w.InDialog(810, 420));
+            w.Until("停用房间 PV 后显示 BG，保留视频缓存", () =>
+                video == null && artwork.Alpha == 1 && received[MediaSlot.Video].Local != null);
+            w.Do(() => w.InDialog(810, 420));
+            w.Until("重新启用缓存的房间 PV", () => showingVideo);
+            ChartVideo? decoder = null;
+            w.Do(() => { decoder = video; w.InDialog(810, 298); });
+            w.Until("停用房间 BG 不影响 PV", () => backdrop == null && showingVideo && video == decoder);
+            w.Do(() => w.InDialog(810, 298));
+            w.Until("重新启用房间 BG 不重启 PV", () => backdrop != null && showingVideo && video == decoder);
+        }
         w.Do(() =>
         {
             w.Check(backdrop!.Width == 128 && track.Length > 0 && roomClient!.Lobby!.Media.All(a => a.Shared), "合成音乐可解码，背景像素尺寸一致");
@@ -497,7 +514,8 @@ public partial class Studio
             dialogs.Peek().Submit!();
             w.Check(modal && !exitConfirmed && ReviewDirty && review?.Draft == "待补充的本机批注", "关闭程序时再次保护入房前的本机审阅");
             dialogs.Peek().Close();
-            w.Check(doc == self && audioFile == "" && backdrop == null, "离房后恢复原项目");
+            w.Check(doc == self && audioFile == "" && backdrop == null && imagePath == null && video == null && moviePath == null,
+                "离房后恢复原项目，不残留房间 BG 或 PV");
             leaving = StopServices(local, host);
         });
         w.Until("两端安全断开", () => stoppingRoom.IsCompletedSuccessfully && leaving!.IsCompletedSuccessfully);

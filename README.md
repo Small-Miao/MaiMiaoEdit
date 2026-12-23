@@ -6,7 +6,7 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.16.0](https://img.shields.io/badge/tag-v0.16.0-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0)
+[![版本 v0.17.1](https://img.shields.io/badge/tag-v0.17.1-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.1)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -88,6 +88,8 @@
 
 ## 谱面包、协作与审阅
 
+**背景图和视频**　在「项目 → 音乐与背景」分别添加 BG 和 PV。视频有画面时优先显示 PV。关闭 PV、等待视频加载或解码失败时显示已开启的 BG。两个预览开关都不影响曲包导出。
+
 **用一个文件交谱**　按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> 导出 `.maiz`。按需带上音乐、背景、PV、Alpha 素材和审阅记录。对方把文件拖入 MaiEditor 即可导入独立副本，继续编辑同一难度、查看原稿和回复批注。
 
 大型 Alpha 谱面请使用新版交接。离线包每份谱面最多 8 MiB，叠加流的空拍单独计数。导出会在副本中修复全角分格逗号和完整拍格后缺失的 `E`，其他语法错误会标出位置。详见[包内文件与限制](helloagents/wiki/协作与审阅.md#用一个文件交接整个项目)。
@@ -156,14 +158,16 @@
 
 ## 下载桌面版
 
+**从 v0.17.0 升级**　v0.17.1 回到主线，保留标准 Alpha 和 BG、PV 双素材。若你使用过 Alpha+，请先备份工程目录。在 [v0.17.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.0) 中导出 `.maiz` 时取消「附带工程源 .mme」，勾选所需素材，再用本版打开玩家包。继续编辑工程源时，请单独保留 v0.17.0。
+
 > **图片安全提醒**　桌面版沿用 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12)，该版本存在[已知图片解码风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信来源的图片和曲包，导入陌生谱面包时可跳过素材。
 
-[MaiEditor v0.16.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.17.1 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.1) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.17.1/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Windows-x64-v0.16.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Windows-arm64-v0.16.0.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Linux-x64-v0.16.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Linux-x64-v0.16.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Linux-arm64-v0.16.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/MaiEditor-Linux-arm64-v0.16.0.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.17.1/MaiEditor-Windows-x64-v0.17.1.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.17.1/MaiEditor-Windows-arm64-v0.17.1.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.17.1/MaiEditor-Linux-x64-v0.17.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.17.1/MaiEditor-Linux-x64-v0.17.1.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.17.1/MaiEditor-Linux-arm64-v0.17.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.17.1/MaiEditor-Linux-arm64-v0.17.1.tar.gz) |
 
 - **Windows**　完整解压到新目录，双击 `MaiEditor.exe`。免安装包已包含运行时，保留同目录的 `Skin`、`SFX` 和运行库。
 - **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。ZIP 解压后进入程序目录运行 `./MaiEditor`，也可按[下方步骤](#linux)使用 tar.gz。
@@ -214,7 +218,7 @@ ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.16.0.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.17.1.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 

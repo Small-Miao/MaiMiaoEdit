@@ -10,7 +10,7 @@ public partial class Studio
 {
     sealed record HostFiles(string Music, string? Background, string? Video, int MusicMode, bool SendPicture, bool SendVideo, double Length);
     HostFiles? hostFiles;
-    bool mediaChanging, roomBackdrop = true;
+    bool mediaChanging, roomBackdrop = true, roomVideo = true;
     CancellationTokenSource? mediaPublish;
 
     static MediaBundle PrepareMedia(HostFiles files, CancellationToken token)
@@ -96,12 +96,13 @@ public partial class Studio
                 return;
             }
             bool newSong = files.Music != old.Music;
-            bool newImage = files.Background != old.Background || files.Video != old.Video;
+            bool newImage = files.Background != old.Background, newVideo = files.Video != old.Video;
             double time = Time;
             try
             {
                 if (newSong) { ChangeTrack(files.Music.Length == 0 ? null : files.Music); Seek(time); }
-                if (newImage) Background(files.Video != old.Video ? files.Video : files.Background);
+                if (newImage) SetBackdrop(false, files.Background);
+                if (newVideo) SetBackdrop(true, files.Video);
                 server.ReplaceMedia(task.Result);
             }
             catch (Exception error)
@@ -109,9 +110,12 @@ public partial class Studio
                 task.Result.Dispose();
                 d.Status.Text = error.Message;
                 if (newSong) Safe(() => { ChangeTrack(old.Music.Length == 0 ? null : old.Music); Seek(time); });
-                if (newImage) Safe(() => Background(old.Video ?? old.Background));
+                if (newImage && imagePath != old.Background) Safe(() => SetBackdrop(false, old.Background));
+                if (newVideo && moviePath != old.Video) Safe(() => SetBackdrop(true, old.Video));
                 return;
             }
+            if (newImage && files.Background != null) SetPreview(false, true);
+            if (newVideo && files.Video != null) SetPreview(true, true);
             hostFiles = files;
             d.Close();
             Msg("共享范围已更新");
@@ -140,7 +144,7 @@ public partial class Studio
         mediaPublish?.Cancel();
         mediaPublish = null;
         mediaChanging = updateBackdrop = false;
-        roomBackdrop = true;
+        roomBackdrop = roomVideo = true;
         hostFiles = null;
         manifest = null;
     }
@@ -216,12 +220,17 @@ public partial class Studio
         if (updateBackdrop)
         {
             updateBackdrop = false;
-            Background(null);
             foreach (var slot in new[] { MediaSlot.Background, MediaSlot.Video })
             {
-                if (!received.TryGetValue(slot, out var value) || !value.Enabled || value.Local == null) continue;
-                try { Background(value.Local); }
-                catch { value.Status = "无法解码，已停用"; value.Enabled = false; }
+                bool movie = slot == MediaSlot.Video;
+                string? file = received.TryGetValue(slot, out var value) && value.Enabled ? value.Local : null;
+                if (file == (movie ? moviePath : imagePath)) continue;
+                try { SetBackdrop(movie, file); }
+                catch
+                {
+                    SetBackdrop(movie, null);
+                    if (value != null) { value.Status = "无法解码，已停用"; value.Enabled = false; }
+                }
             }
         }
     }

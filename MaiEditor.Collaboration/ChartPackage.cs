@@ -211,6 +211,8 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         var entry = zip.GetEntry(manifestName) ?? throw new FormatException("缺少谱面包清单");
         var bytes = PackageArchive.Read(entry, maxManifest);
         var meta = JsonSerializer.Deserialize(bytes, ArchiveJson.Strict.Manifest);
+        if (meta is { Version: 3 })
+            throw new FormatException("这是版本 3 工程包。请在 v0.17.0 中取消「附带工程源 .mme」后重新导出玩家包。");
         if (meta is not { Version: 1 or 2, Items.Length: >= 1 } || zip.Entries.Count != meta.Items.Length + 1 ||
             meta.Version == 1 && (meta.Items.Length > 5 || bytes.Length > 32768))
             throw new FormatException("谱面包版本或条目数量错误");
@@ -342,6 +344,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                     else if (item.Name.StartsWith("pv.", StringComparison.Ordinal)) video = final;
                 }
             // Windows 索引服务可能在文件关闭后短暂持有句柄。只重试同一目录的原子改名，
+            // 子文件尚未允许删除共享时，Directory.Move 也会抛出错误码为 5 的 IOException。
             // 目标已存在、源为链接或用户取消时绝不改为覆盖或逐个复制。
             for (int delay = 16; ; delay *= 2)
             {
@@ -352,7 +355,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                     break;
                 }
                 catch (Exception e) when (OperatingSystem.IsWindows() && delay <= 256 &&
-                    (e is UnauthorizedAccessException || e is IOException && (e.HResult & 0xffff) == 32) &&
+                    (e is UnauthorizedAccessException || e is IOException && (e.HResult & 0xffff) is 5 or 32) &&
                     !Directory.Exists(folder) && !File.Exists(folder))
                 {
                     token.WaitHandle.WaitOne(delay);

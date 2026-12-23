@@ -1,4 +1,5 @@
 // 浏览器端按背景、物件、屏幕滤镜、字幕的顺序合成，裁剪和命中使用同一逻辑视口。
+using System.Runtime.InteropServices.JavaScript;
 using Matrix = System.Numerics.Matrix3x2;
 
 namespace MaiEditor;
@@ -20,6 +21,8 @@ public partial class Studio
     AlphaTimeline? shownAlpha;
     AlphaScreen? screen;
     bool onAlphaSurface;
+    [JSImport("isVideoFrame", "studio")]
+    private static partial bool IsVideoFrame();
     Matrix discMatrix = Matrix.Identity, hitMatrix = Matrix.Identity;
     void SyncScene()
     {
@@ -62,10 +65,16 @@ public partial class Studio
     // 圆盘中心和半径由共用 Disc 在这里之前计算，背景和物件分别绕同一个中心变换。
     void BeginDiscLayers()
     {
+        showingVideo = !onAlphaSurface && PreviewMovie && IsVideoFrame();
         if (!onAlphaSurface || screen == null)
         {
-            if (BackgroundEnabled && bgPath.Length > 0)
-                Plane(Primitive.Media, 1 - cfg.Dim).Value = cfg.FillVideo ? 1 : 0;
+            if (BackgroundEnabled)
+            {
+                // 普通 BG 铺满预览区，PV 按判定圈宽度或用户选定的铺满模式绘制。
+                var media = Plane(Primitive.Media, 1 - cfg.Dim);
+                media.Value = !showingVideo || cfg.FillVideo ? 1 : 2;
+                media.Detail = R * VideoWidthPerRadius;
+            }
             return;
         }
         var camera = SceneCamera(screen, false);
