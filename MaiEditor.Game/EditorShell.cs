@@ -14,7 +14,7 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    int timelineW => W - 155;
+    int timelineW => MotionMode ? W-12 : W - 155;
     int trackWidth => timelineW - trackGutter;
     float playheadX => trackGutter + trackWidth / 2f;
     int summaryW => W - 490
@@ -55,8 +55,9 @@ public partial class Studio
             new MenuItem(T("文件","File","ファイル")){Items=[
                 Item("返回起始页",ReturnHome),Bound("新建项目",Cmd.New),Item("编辑模式向导", () => ModeWizard()),Bound("打开谱面",Cmd.Open),Bound("保存",Cmd.Save),
                 Bound(OperatingSystem.IsAndroid() ? "导出 maidata.txt" : "另存为",Cmd.SaveAs),
+                Bound("导出谱面包",Cmd.ExportPackage),
 #if !ANDROID
-                Bound("导出谱面包",Cmd.ExportPackage),Item("检查更新", OpenUpdates),
+                Item("检查更新", OpenUpdates),
 #endif
                 Item("打开标准示例", OpenExample), Item("打开 Alpha 示例", () => OpenExample(true)),
             ]},
@@ -91,6 +92,7 @@ public partial class Studio
     void LayoutShell()
     {
         chrome[0].X = chrome[1].X = timelineW;
+        chrome[0].Alpha = chrome[1].Alpha = MotionMode ? 0 : 1;
         chrome[2].Position = new(W - 340, H - 50);
         chrome[3].Position = new(W - 116, H - 44);
         clockLabel.Y = H - 46;
@@ -117,46 +119,49 @@ public partial class Studio
             Label(title + "    /    " + levels[doc.Level] + "   " + level + StreamSuffix, W / 2f, 20, 15, bright, false, true, 440);
             Label(session.Changed ? "●   草稿已修改" : "轨迹编辑模式", W - 154, 20, 15, session.Changed ? gold : muted, true);
         }
-        Box(0, 40, timelineW, NoteTracks.Height, ink, .18f);
-        Box(0, 40, timelineW, NoteTracks.RulerHeight, panel);
-        Box(0, 40, trackGutter, NoteTracks.Height, EditorTheme.Base);
-        // Web 画布按顺序绘制，先铺底再画轨道翻页控件。
-        Box(timelineW, 40, 25, NoteTracks.Height, EditorTheme.Button);
-        Box(timelineW + 25, 40, 130, NoteTracks.Height, EditorTheme.Heading);
-        if (page == 3) DesignGrid();
-        else for (int lane = 1; lane <= NoteTracks.Count; lane++)
+        if (!MotionMode)
         {
-            float y = NoteTracks.Centre(lane);
-            bool destination = drag == "track" && dropLane == lane && grabbed?.Zone != "C";
-            bool hover = drag != "track" && NoteTracks.At(mouse.Y) == lane && mouse.X < timelineW;
-            if (destination)
+            Box(0, 40, timelineW, NoteTracks.Height, ink, .18f);
+            Box(0, 40, timelineW, NoteTracks.RulerHeight, panel);
+            Box(0, 40, trackGutter, NoteTracks.Height, EditorTheme.Base);
+            // Web 画布按顺序绘制，先铺底再画轨道翻页控件。
+            Box(timelineW, 40, 25, NoteTracks.Height, EditorTheme.Button);
+            Box(timelineW + 25, 40, 130, NoteTracks.Height, EditorTheme.Heading);
+            if (page == 3) DesignGrid();
+            else for (int lane = 1; lane <= NoteTracks.Count; lane++)
             {
-                Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, cyan, .18f);
-                Box(0, y - NoteTracks.LaneHeight / 2, trackGutter, NoteTracks.LaneHeight, cyan);
+                float y = NoteTracks.Centre(lane);
+                bool destination = drag == "track" && dropLane == lane && grabbed?.Zone != "C";
+                bool hover = drag != "track" && NoteTracks.At(mouse.Y) == lane && mouse.X < timelineW;
+                if (destination)
+                {
+                    Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, cyan, .18f);
+                    Box(0, y - NoteTracks.LaneHeight / 2, trackGutter, NoteTracks.LaneHeight, cyan);
+                }
+                else if (hover || lane % 2 == 0)
+                    Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, hover ? cyan : bright, hover ? .087f : .025f);
+                Box(0, y - NoteTracks.LaneHeight / 2, timelineW, 1, muted, lane == 5 ? .36f : .14f);
+                Label(lane.ToString(), 14, y, 12, destination ? ink : hover ? cyan : muted, true, true);
             }
-            else if (hover || lane % 2 == 0)
-                Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, hover ? cyan : bright, hover ? .087f : .025f);
-            Box(0, y - NoteTracks.LaneHeight / 2, timelineW, 1, muted, lane == 5 ? .36f : .14f);
-            Label(lane.ToString(), 14, y, 12, destination ? ink : hover ? cyan : muted, true, true);
+            Box(trackGutter - 1, 40, 1, NoteTracks.Height, muted, .26f);
+            if (session == null)
+                Btn("1 / " + divisor, W - 112, 86, 99, () => divisor = snaps[(Array.IndexOf(snaps, divisor) + 1) % snaps.Length], false, 32, cyan, 18);
+            else
+                Label("1 / " + session.Divisor, W - 63, 103, 18, cyan, true, true);
+            Label(T("节拍细分", "Beat snap", "拍子"), W - 63, 140, 13, muted, true, true);
+            if (session is { } edit)
+            {
+                Box(0, H - 50, W, 50, EditorTheme.Base);
+                Label(Stamp(edit.Current.Time), 16, H - 25, 21, bright, true);
+                Label($"{60000 / edit.Beat:0.##} BPM", 171, H - 25, 16, gold, true);
+                Label($"分支 {edit.Branch + 1}    /    第 {edit.Part + 1} 段     {edit.Section.From}{SlideDraft.Token(edit.Section)}", 316, H - 25, 16, cyan, true);
+                Label($"等待 {edit.Path.Delay:0.##} ms    ·    滑动 {edit.Path.Duration:0.##} ms", W / 2f, H - 25, 16, bright, false, true, 352);
+                Label(pending.Active ? "Enter 采用绘制    ·    Esc 放弃绘制" : splitting || connection != null ? "Esc 返回段落" :
+                    "Enter 确认    ·    Esc 取消", W - 318, H - 25, 15, muted, true);
+                return;
+            }
+            Hit(W - 115, 126, 110, 26, CustomSnap);
         }
-        Box(trackGutter - 1, 40, 1, NoteTracks.Height, muted, .26f);
-        if (session == null)
-            Btn("1 / " + divisor, W - 112, 86, 99, () => divisor = snaps[(Array.IndexOf(snaps, divisor) + 1) % snaps.Length], false, 32, cyan, 18);
-        else
-            Label("1 / " + session.Divisor, W - 63, 103, 18, cyan, true, true);
-        Label(T("节拍细分", "Beat snap", "拍子"), W - 63, 140, 13, muted, true, true);
-        if (session is { } edit)
-        {
-            Box(0, H - 50, W, 50, EditorTheme.Base);
-            Label(Stamp(edit.Current.Time), 16, H - 25, 21, bright, true);
-            Label($"{60000 / edit.Beat:0.##} BPM", 171, H - 25, 16, gold, true);
-            Label($"分支 {edit.Branch + 1}    /    第 {edit.Part + 1} 段     {edit.Section.From}{SlideDraft.Token(edit.Section)}", 316, H - 25, 16, cyan, true);
-            Label($"等待 {edit.Path.Delay:0.##} ms    ·    滑动 {edit.Path.Duration:0.##} ms", W / 2f, H - 25, 16, bright, false, true, 352);
-            Label(pending.Active ? "Enter 采用绘制    ·    Esc 放弃绘制" : splitting || connection != null ? "Esc 返回段落" :
-                "Enter 确认    ·    Esc 取消", W - 318, H - 25, 15, muted, true);
-            return;
-        }
-        Hit(W - 115, 126, 110, 26, CustomSnap);
 #if !WEB
         clockLabel.Text = Stamp(Time);
         percent.Text = $"{Time / Duration:0.00%}";

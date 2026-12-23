@@ -180,14 +180,23 @@ export class Vault {
             const values = await this.#load();
             const m = manifest(values,drafts+id);
             if (!m || m.rev !== expected) throw conflict();
-            return { text:await decode(values,m), level:m.level, position:m.position };
+            const payload = await decode(values,m);
+            let project = { text:payload };
+            if (payload.startsWith('MaiEditor.mme/1\n')) {
+                let pair;
+                try { pair = JSON.parse(payload.slice(payload.indexOf('\n')+1)); } catch { throw broken(); }
+                if (typeof pair?.text !== 'string' || typeof pair.companion !== 'string') throw broken();
+                project = { text:pair.text, companion:pair.companion };
+            }
+            return { ...project, level:m.level, position:m.position };
         });
     }
     savePreferences(previous, text) { return this.#save(settings,previous,text,{}); }
     save(id, previous, record) {
         if (!validId(id)) throw broken();
         const {title,level,position,text} = record;
-        return this.#save(drafts+id,previous,text,{ title:Array.from(title || 'Untitled').slice(0,64).join(''),level,position });
+        const payload = record.companion ? 'MaiEditor.mme/1\n' + JSON.stringify({ text,companion:record.companion }) : text;
+        return this.#save(drafts+id,previous,payload,{ title:Array.from(title || 'Untitled').slice(0,64).join(''),level,position });
     }
     async #removeParts(store, m) {
         if (!m || !this.writable) return;

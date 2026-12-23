@@ -7,7 +7,7 @@ public partial class Studio
 {
     // Design 保留波形、拍格、时间标尺。只画效果自身的轨道，空谱显示常用轨道入口。
     const int designRows = 6, designHeight = (NoteTracks.Bottom - NoteTracks.Top) / designRows;
-    int trackGutter => page == 3 ? 112 : NoteTracks.Gutter;
+    int trackGutter => MotionMode ? 274 : page == 3 ? 112 : NoteTracks.Gutter;
     sealed record DesignRow(string Name, string Colour, string Type, AlphaClip[] Clips)
     {
         // 片段可交叠。按前缀最晚结束时间查找，保留从窗口左边延伸过来的长片段。
@@ -58,7 +58,8 @@ public partial class Studio
             foreach (var (caption, clip) in designMap.Captions.Zip(clips.Where(c => c.Token.Name == "TEXT")))
                 captionClips[caption] = clip;
         moveClips = clips.Where(c => c.Token.Name == "MOVE").ToArray();
-        foreach (var group in clips.OrderBy(RowOrder).GroupBy(c => c.Key))
+        var stops = clips.Where(c => c.Paired).Select(c => c.Stop!.Position).ToHashSet();
+        foreach (var group in clips.Where(c => !stops.Contains(c.Token.Position)).OrderBy(RowOrder).GroupBy(c => c.Key))
             rows.Add(new(AlphaWorkbench.NameOf(group.Key), EventTint(group.Key), group.Key, group.ToArray()));
         foreach (var lane in emptyLanes)
         {
@@ -104,11 +105,17 @@ public partial class Studio
             if (cfg.DesignStats && display.JudgeInfo <= .001f && display.ComboInfo <= .001f)
                 Msg("设置或当前谱面已隐藏两侧统计");
         }, cfg.DesignStats ? EditorTheme.Current : EditorTheme.Subtle);
-        bool more = designRowsCache.Length > designRows;
-        if (!more) Label("事件", 12, 48, 12, muted, true);
-        else
+        if (!InRoom)
         {
-            Label($"{designOffset + 1} – {designOffset + designRows} / {designRowsCache.Length}", 9, 48, 12, muted, true, false, 96);
+            Box(0,40,trackGutter,16,EditorTheme.Heading);
+            Hit(0,40,trackGutter,16,ToggleComposition);
+        }
+        bool more = designRowsCache.Length > designRows;
+        if (!InRoom) Label("高级模式  ›", 10, 48, 13, cyan, true);
+        if (!more && InRoom) Label("事件", 12, 48, 12, muted, true);
+        if (more)
+        {
+            if (InRoom) Label($"{designOffset + 1} – {designOffset + designRows} / {designRowsCache.Length}", 9, 48, 12, muted, true, false, 96);
             Btn("↑", W - 114, 157, 46, () => ScrollDesign(-1), false, 30, cyan, 17);
             Btn("↓", W - 60, 157, 46, () => ScrollDesign(1), false, 30, cyan, 17);
         }
@@ -131,6 +138,9 @@ public partial class Studio
         if (designDrag is { Changed: true, Coordinate: null } d)
         {
             float x = Math.Clamp(mouse.X, trackGutter + 114, timelineW - 114);
+            float edge = Tx(d.Resize ? d.Time+d.Length : d.Time);
+            if (edge >= trackGutter && edge < timelineW)
+                Box(edge-1,NoteTracks.Top,2,NoteTracks.Bottom-NoteTracks.Top,cyan,.9f);
             Box(x - 111, 41, 222, 15, ink, .98f, 3);
             Label((d.Resize ? "时长   " + DragDuration(d.Length, d.Grid.At(d.Time).Beat) : "起点   " + DragAt(d.Time, d.Grid)), x, 48, 13, cyan, true, true);
         }
@@ -244,6 +254,8 @@ public partial class Studio
         public bool Changed;
         public AlphaToken[] Selected = [], Members = [];
         public HashSet<AlphaToken> Moved = [];
+        public bool Released;
+        public Chart? Parsed;
         public string? Error;
     }
 
@@ -275,7 +287,7 @@ public partial class Studio
 
     void MoveDesign(Vector2 p)
     {
-        if (designDrag is not { } d) return;
+        if (designDrag is not { Released: false } d) return;
         if (!d.Changed && (d.Coordinate != null ? (p - d.Origin).Length : Math.Abs(p.X - d.Origin.X)) < 4) return;
         if (d.Coordinate is { } coord)
         {
@@ -304,38 +316,56 @@ public partial class Studio
         PreviewDesignMove(d, time, length);
     }
 
+    readonly PreviewQueue<Action> designPreview = new();
+
     void PreviewDesignMove(DesignDrag d, double time, double length, string? placement = null)
     {
         d.Preview = null;
-        try
+        d.Error = null;
+        double first = (double)doc.FirstMilliseconds(doc.Level);
+        int snap = divisor;
+        designPreview.Request(() =>
         {
-            double first = (double)doc.FirstMilliseconds(doc.Level);
             double delta = time - d.Clip.Start;
-            string text = d.Members.Length > 0 ? AlphaEditing.EditEvents(d.Source, d.Map, first, d.Members, delta) :
-                placement == null ? d.Clip.Write(d.Source, d.Map, first, time, length, divisor, d.Resize)
-                : AlphaEditing.Write(d.Source, d.Map, time, d.Clip.Token.Stream, placement, d.Clip.Token);
-            var next = new Codec().Parse(text, first);
+            string text = d.Members.Length > 0 ? AlphaEditing.EditEvents(d.Source,d.Map,first,d.Members,delta) :
+                placement == null ? d.Clip.Write(d.Source,d.Map,first,time,length,snap,d.Resize)
+                : AlphaEditing.Write(d.Source,d.Map,time,d.Clip.Token.Stream,placement,d.Clip.Token);
+            var next = new Codec().Parse(text,first);
             if (next.Errors.Count > 0) throw new FormatException(next.Errors[0].Message);
             var token = d.Clip.Token;
-            string expected = placement ?? (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
-            d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time - time) < .01)
+            string expected = placement ?? (d.Resize && !d.Clip.Paired && !d.Clip.MediaOn ? d.Clip.Resize(length,snap) : token.Raw);
+            var current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time-time)<.01)
                 ?? throw new FormatException("目标位置无法放置事件");
-            d.Moved = next.Alpha!.Tokens.Where(t => d.Selected.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
-                Math.Abs(t.Time - e.Time - delta) < .001)).ToHashSet();
-            UpdateDesignHighlight();
-            d.Preview = text;
-            d.Error = null;
-            UseChart(next);
-        }
-        catch (FormatException ex)
+            var moved = next.Alpha!.Tokens.Where(t => d.Selected.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
+                Math.Abs(t.Time-e.Time-delta)<.001)).ToHashSet();
+            return () =>
+            {
+                if (designDrag != d) return;
+                d.Current = current;
+                d.Moved = moved;
+                d.Preview = text;
+                d.Parsed = next;
+                UpdateDesignHighlight();
+                if (!d.Released) UseChart(next);
+            };
+        });
+    }
+
+    void PollDesignPreview()
+    {
+        if (designDrag == null && designPreview.Busy) designPreview.Cancel();
+        designPreview.Poll(apply => apply(), error =>
         {
-            d.Error = ex.Message;
-        }
+            if (designDrag is { } d) d.Error = error.Message;
+        }, designDrag is {Released:false});
+        if (designDrag is { Released:true } && !designPreview.Busy) Safe(() => EndDesignDrag());
     }
 
     void EndDesignDrag(bool cancel = false)
     {
         if (designDrag is not { } d) return;
+        if (!cancel && d.Changed && designPreview.Busy) { d.Released = true; return; }
+        designPreview.Cancel();
         designDrag = null;
         UpdateDesignHighlight();
         if (!ReferenceEquals(d.Map, chart)) UseChart(d.Map);
@@ -348,12 +378,11 @@ public partial class Studio
             return;
         }
         if (d.Preview == null || d.Source == d.Preview) return;
-        if (body == d.Source)
-        {
-            if (d.Selected.Length > 0)
-                CommitDesign(d.Preview, d.Selected.Select(t => (t.Raw, t.Time + d.Time - d.Clip.Start, t.Stream)));
-            else CommitDesign(d.Preview, [(d.Current.Raw, d.Current.Time, d.Current.Stream)]);
-        }
+        if (body != d.Source || d.Parsed == null) return;
+        var wanted = d.Selected.Length > 0
+            ? d.Selected.Select(t => (t.Raw, t.Time + d.Time - d.Clip.Start, t.Stream)).ToArray()
+            : new[] { (d.Current.Raw,d.Current.Time,d.Current.Stream) };
+        CommitDesign(d.Preview,wanted,d.Parsed);
     }
 
     sealed partial class AlphaWorkbench

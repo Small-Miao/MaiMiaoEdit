@@ -111,16 +111,17 @@ public partial class Studio
     internal static Chart? CurrentChart(string text, int level) =>
         Instance.hasProject && Instance.doc.Level == level && Instance.doc.Text == text ? Instance.chart : null;
 
-    void StartDocument(string text, int level, double position, int target, bool dirty, string? baseline = null)
+    void StartDocument(string text, int level, double position, int target, bool dirty, string? baseline = null, string? companion = null, bool workingCopy = false)
     {
         EndProjectField();
         if (text.Length > 8 * 1024 * 1024) throw new FormatException("谱面文本超过 8 MiB");
         var next = dirty ? Document.Recover(text, baseline ?? Document.Empty) : new Document(text);
         if (level is >= 1 and <= 7) next.Level = level;
+        if (companion != null) next.AttachProject(companion,workingCopy);
         var prepared = pendingImport;
         pendingImport = null;
-        var source = prepared is { } loaded && loaded.Level == next.Level && loaded.Source.Text == text ? loaded.Source : null;
-        var map = source?.Selected ?? next.Read();
+        var source = companion == null && prepared is { } loaded && loaded.Level == next.Level && loaded.Source.Text == text ? loaded.Source : null;
+        var map = source?.Selected ?? next.Reference?.Chart ?? next.Read();
         // 换曲释放上一份校验结果，编辑期间无需再保留一份大型叠加流。
         importedSource = source == null ? null : source with { Selected = null };
         CancelGesture();
@@ -161,12 +162,16 @@ public partial class Studio
     }
 
     [JSExport]
-    public static void OpenProject(string text, int level, double position, string reviewJson, string? baseline)
+    public static void OpenProject(string text, int level, double position, string reviewJson, string? baseline) =>
+        OpenWithProject(text,level,position,reviewJson,baseline,null,false);
+
+    [JSExport]
+    public static void OpenWithProject(string text, int level, double position, string reviewJson, string? baseline, string? companion, bool workingCopy)
     {
         var record = string.IsNullOrEmpty(reviewJson) ? null : JsonSerializer.Deserialize(reviewJson, ArchiveJson.Strict.ReviewData);
         record?.Validate();
         if (record != null && record.After != text) throw new FormatException("审阅新版与谱面内容不一致");
-        Instance.StartDocument(text, level, position, 1, baseline != null, baseline);
+        Instance.StartDocument(text, level, position, 1, baseline != null, baseline,companion,workingCopy);
         if (record != null) Instance.EnterReview(record);
     }
 
@@ -184,11 +189,13 @@ public partial class Studio
     public static string Snapshot(bool export)
     {
         var a = Instance;
-        if (export && a.chart.Errors.Count != 0)
+        if (export && (a.chart.Errors.Count != 0 || a.ProjectDraftError))
             throw new FormatException("请先在 Simai 文本中修复错误");
-        var result = new BrowserSnapshot(a.project, a.title, a.doc.Get("artist"), export ? a.doc.ExportText() : a.doc.Text,
+        var files = export ? a.doc.PrepareSave() : null;
+        var result = new BrowserSnapshot(a.project, a.title, a.doc.Get("artist"), files?.Standard ?? a.doc.Text,
             a.doc.Level, a.Time, a.UnsavedWork, a.CurrentReview(), a.Reviewing, a.ReviewDirty, a.doc.Dirty,
-            !export && a.doc.Dirty ? a.doc.SavedText : null, a.welcome != null, a.hasProject, a.page, a.full, a.tool, a.message, a.doc.LevelMask);
+            !export && a.doc.Dirty ? a.doc.SavedText : null, a.welcome != null, a.hasProject, a.page, a.full, a.tool, a.message, a.doc.LevelMask,
+            export ? files!.Companion : a.doc.WorkingCompanion, !export && a.doc.Project != null, a.doc.HasConflict);
         return JsonSerializer.Serialize(result, WebJson.Default.BrowserSnapshot);
     }
 
@@ -204,7 +211,7 @@ public partial class Studio
     }
 
     [JSExport]
-    public static bool HasChanges() => Instance.UnsavedWork || Instance.session?.Changed == true;
+    public static bool HasChanges() => Instance.ProjectDraftError || Instance.UnsavedWork || Instance.session?.Changed == true;
 
     [JSExport]
     public static void Saved(int project, string text, bool review)
@@ -215,7 +222,8 @@ public partial class Studio
         if (a.doc.ExportText() != text) return;
         var original = a.doc.Text;
         a.doc.AcceptExport(text);
-        if (original != text) a.Reload();
+        if (original != a.doc.Text) a.Reload();
+        if (a.doc.LastNotice.Length > 0) a.Msg(a.doc.LastNotice);
         if (a.page == simaiPage) Signal("script-saved", "");
     }
 
@@ -242,6 +250,7 @@ public partial class Studio
     void ShowEditor() => ShowEditorAt(focus?.Position ?? 0);
     void ShowEditorAt(int offset)
     {
+        if (OpenProjectEditorAt(offset)) return;
         if (Playing) Toggle();
         var original = doc;
         Request("text", new(body, offset, doc.Level, title, doc.Text, levels[doc.Level] + "   " + level), value =>
@@ -341,6 +350,7 @@ public partial class Studio
     bool previewIdle;
     void Frame()
     {
+        PollEditorJobs();
         for (int i = timers.Count - 1; i >= 0; i--)
         {
             if (timers[i].Due > Clock.CurrentTime) continue;
@@ -356,7 +366,7 @@ public partial class Studio
         clicks.Clear();
         Box(0, 0, W, H, full ? "000000" : EditorTheme.Input);
         if (!full && welcome == null && ShowingDisc)
-            Box(DiscLeft, NoteTracks.Bottom, DiscWidth, workHeight, PlainDisc ? EditorTheme.Canvas : "000000");
+            Box(DiscLeft, DiscTop, DiscWidth, DiscHeight, PlainDisc ? EditorTheme.Canvas : "000000");
         if (welcome != null)
         {
             SyncAlphaMedia(true);
@@ -396,10 +406,11 @@ public partial class Studio
         }
         SyncSimaiPage();
         DrawOverlays();
-        if (!full && messageUntil > Clock.CurrentTime && !ReviewFooterMessage)
+        JobOverlay();
+        if (!full && editorJob==null && messageUntil > Clock.CurrentTime && !ReviewFooterMessage)
         {
             float x = scriptWidth > 0 ? centre.X : W / 2f;
-            float y = pending.Active ? NoteTracks.Bottom + 31 : H - 86;
+            float y = MotionMode ? MotionTop-30 : pending.Active ? NoteTracks.Bottom + 31 : H - 86;
             Box(x - 318, y - 18, 636, 36, ink, .96f, 8);
             Label(message, x, y, 15, gold, true, true, 613);
         }

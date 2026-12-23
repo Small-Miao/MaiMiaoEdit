@@ -36,6 +36,25 @@ public sealed class MeasureMap
         }
     }
 
+    // 与 At 使用同一组变速、拍号边界。小节与拍从 1 开始，末拍可以带小数。
+    public double TimeAt(long number, double beat)
+    {
+        int lo = 0, hi = sections.Count;
+        while (lo + 1 < hi)
+        {
+            int mid = lo + (hi - lo) / 2;
+            if (sections[mid].Number <= number) lo = mid;
+            else hi = mid;
+        }
+        var section = sections[lo];
+        if (number < 1 || number > 10000000 || !double.IsFinite(beat) || beat < 1 || beat >= section.Meter.Numerator + 1)
+            throw new FormatException("小节或拍点超出范围");
+        double time = section.Start + (number - section.Number) * section.Length + (beat - 1) * section.Unit;
+        if (hi < sections.Count && time >= sections[hi].Start - .00001)
+            throw new FormatException("当前小节已被变速或拍号变化截断");
+        return time;
+    }
+
     public MeasurePosition At(double time)
     {
         int lo = 0, hi = sections.Count;

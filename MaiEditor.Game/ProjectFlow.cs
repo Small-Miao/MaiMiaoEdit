@@ -86,7 +86,7 @@ public partial class Studio
         old.Hide();
         old.Expire();
     }
-    void StartDocument(Document next, string? audio = null, int targetPage = 0)
+    void StartDocument(Document next, string? audio = null, int targetPage = 0, Chart? parsed = null)
     {
         RequireOffline();
         EndProjectField();
@@ -100,7 +100,7 @@ public partial class Studio
         full = compact = false;
         page = PreferredPage(targetPage);
         tool = 0;
-        Reload();
+        ReloadChart(parsed);
         Background(null);
         ChangeTrack(audio);
         EnterEditor();

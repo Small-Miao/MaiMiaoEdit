@@ -8,13 +8,17 @@ public partial class Studio
     SimaiPlayhead scriptPlayhead = null!;
 
     SimaiHighlight ScriptHighlight() => Playing && !full && chart.Errors.Count == 0
-        ? scriptPlayhead.At(timelineTime - cfg.GlobalOffset, body, offsets) : default;
+        ? IsProjectScript ? ProjectDraftError ? default : projectScript?.At(timelineTime - cfg.GlobalOffset) ?? default
+            : scriptPlayhead.At(timelineTime - cfg.GlobalOffset, body, offsets) : default;
 
     bool ReadyToSave()
     {
+        if (doc.EditingLocked) { Msg("正在后台处理，请稍后保存"); return false; }
 #if !WEB
         scriptFlush?.Invoke();
 #endif
+        if (doc.HasConflict || doc.ProjectWarning != null) { ShowCompanionChoice(); return false; }
+        if (!CheckProjectDraft()) return false;
         if (chart.Errors.FirstOrDefault() is not { } issue) return true;
         ShowSyntaxProblem(new ChartSyntaxException(doc.Level, body, issue.Position, issue.Message));
         return false;
@@ -46,8 +50,10 @@ public partial class Studio
     bool PlainDisc => !full && page is 1 or simaiPage && chart.Alpha == null &&
         !InRoom && (!BackgroundEnabled || bgPath.Length == 0);
     bool WideDisc => full || page == 1 && compact;
-    int DiscLeft => WideDisc ? 0 : scriptWidth > 0 ? scriptWidth : 240;
-    int DiscWidth => WideDisc ? W : W - (scriptWidth > 0 ? scriptWidth : 600);
+    int DiscTop => full ? 0 : MotionMode ? 80 : NoteTracks.Bottom;
+    int DiscHeight => full ? H : MotionMode ? MotionTop-DiscTop : workHeight;
+    int DiscLeft => WideDisc ? 0 : MotionMode && collapsedShelf ? 0 : scriptWidth > 0 ? scriptWidth : 240;
+    int DiscWidth => WideDisc ? W : MotionMode ? W-DiscLeft-(collapsedInspector?0:360) : W - (scriptWidth > 0 ? scriptWidth : 600);
 
     int PreferredPage(int suggested)
     {

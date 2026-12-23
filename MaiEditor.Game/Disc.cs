@@ -102,13 +102,13 @@ public partial class Studio
     void Disc()
     {
         centre = backgroundArea.Position + backgroundArea.Size * .5f;
-        float radius = full ? Math.Min(Math.Min(W, H) * .404f, PreviewRadiusLimit(centre.Y)) : Math.Min(workHeight * .385f, backgroundArea.Width * .40f);
+        float radius = full ? Math.Min(Math.Min(W, H) * .404f, PreviewRadiusLimit(centre.Y)) : Math.Min(DiscHeight * .385f, backgroundArea.Width * .40f);
         if (!full && page == 3 && cfg.DesignStats)
         {
             // 为右下统计框与判定外圈留出间隔，保持字幕与镜头的坐标系不变。
             float scale = PreviewStatsScale;
             float gapX = Math.Max(0, backgroundArea.Width / 2 - 199 * scale);
-            float gapY = Math.Max(0, workHeight / 2 - 265 * scale);
+            float gapY = Math.Max(0, DiscHeight / 2 - 265 * scale);
             radius = Math.Min(radius, MathF.Sqrt(gapX * gapX + gapY * gapY) / 1.25f);
         }
         R = radius * cfg.Scale;

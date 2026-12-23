@@ -136,7 +136,9 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     await evaluate('act(scene.w-63,60)');
     assert.equal(await stats(), false);
     await checkOriginal();
-    const shifted = await evaluate('drag(centre,236,span*.1,73);text()');
+    await evaluate('drag(centre,236,span*.1,73)');
+    await waitFor('text() !== ' + JSON.stringify(original));
+    const shifted = await evaluate('text()');
     assert.match(shifted, /"STARLIGHT",3\.2,0\.1,-0\.35,38/);
     assert.match(shifted, /"Simai Alpha",3\.2,0,0\.45,24/);
     await rewind();
@@ -198,6 +200,7 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     assert.doesNotMatch(await evaluate('text()'), /"STARLIGHT",3\.2|"Simai Alpha",3\.2/);
     await rewind();
     await evaluate('esc();act(right+100,342);drag(centre+span*.08,565,span*.1,-73)');
+    await waitFor('text() !== ' + JSON.stringify(original));
     assert.match(await evaluate('text()'), /MOVE\*\(True,0\.18,0\.1,0\.6,False\)/);
     await rewind();
     await evaluate('esc();act(centre,236)');
@@ -205,6 +208,7 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     await evaluate('studio.OpenProject(' + JSON.stringify(overlap) + ',5,1120,"",null);frame();press("F3")');
     await waitWorkspace(waitFor, 3);
     await evaluate('frame();drag(centre,236,span*.1,73)');
+    await waitFor('text() !== ' + JSON.stringify(overlap));
     assert.equal(await evaluate('text()'), overlap.replace('"Simai Alpha",3.2,0,-0.45','"Simai Alpha",3.2,0.1,-0.35'),
         '重叠字幕应优先选中最上层');
     assert.equal(await evaluate('filterBackend()'), backend);

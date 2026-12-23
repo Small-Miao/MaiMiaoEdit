@@ -38,6 +38,44 @@ public sealed partial class Codec
         readonly List<Note> legacy = [];
         readonly Dictionary<string, SimaiNote> taps = new(StringComparer.Ordinal);
         readonly Chart chart = new();
+        // 帧动画会反复使用少量开关、角度和透明度。只复用已验证的常量，记录仍按拍点分别创建。
+        readonly Dictionary<string,(AlphaToken Token, object Value)> constants = new(StringComparer.Ordinal);
+        AlphaToken ReadCommand(string raw, int position, int stream, double ms, float bpm)
+        {
+            if (constants.TryGetValue(raw,out var cached))
+            {
+                double time = ms / 1000;
+                switch (cached.Value)
+                {
+                    case AlphaChange a:
+                        timeline.Opacities.Add(new() { time = time, streamIndex = stream, sourcePosition = position,
+                            alpha = a.alpha, noteType = a.noteType, live = a.live, reset = a.reset });
+                        break;
+                    case AngleChange a:
+                        timeline.Angles.Add(new() { time = time, streamIndex = stream, sourcePosition = position,
+                            angle = a.angle, noteType = a.noteType, live = a.live, reset = a.reset });
+                        break;
+                    case FakeChange a:
+                        timeline.Fakes.Add(new() { time = time, streamIndex = stream, sourcePosition = position,
+                            enabled = a.enabled, noteType = a.noteType, reset = a.reset });
+                        break;
+                }
+                return cached.Token with { Position = position, Stream = stream, Time = ms };
+            }
+            var token = SimaiProcess.ReadCommand(timeline,raw,position,stream,ms,bpm);
+            if (constants.Count < 2048 && raw.Length <= 96 && raw.AsSpan().IndexOfAny('(',',') < 0)
+            {
+                object? value = token.Name switch
+                {
+                    "ALPHA" or "ALPHAV" when timeline.Opacities.LastOrDefault() is { transition:null } a && a.sourcePosition == position => a,
+                    "ANGLE" or "ANGLEV" when timeline.Angles.LastOrDefault() is { transition:null } a && a.sourcePosition == position => a,
+                    "FAKE" when timeline.Fakes.LastOrDefault() is { } a && a.sourcePosition == position => a,
+                    _ => null
+                };
+                if (value != null) constants.Add(raw,(token,value));
+            }
+            return token;
+        }
         int streams;
         bool ended;
 
@@ -207,18 +245,7 @@ public sealed partial class Codec
                     }
                     if (text[i] == '<')
                     {
-                        int close = AlphaCommandBoundary.FindClose(text, i);
-                        if (close < 0 || close >= end) throw new FormatException("Alpha 指令缺少 > 或引号未闭合");
-                        i = close + 1;
-                        string raw = text[position..i];
-                        if (raw.StartsWith("<H", StringComparison.Ordinal) && !raw.Contains('*'))
-                        {
-                            double speed = Num(raw.AsSpan(2, raw.Length - 3), true);
-                            timeline.Speeds.Add(new() { time = ms / 1000, streamIndex = stream,
-                                sourcePosition = position, multiplier = (float)speed });
-                            timeline.Tokens.Add(new(position, raw, ms, stream, "HS"));
-                        }
-                        else timeline.Tokens.Add(SimaiProcess.ReadCommand(timeline, raw, position, stream, ms, (float)bpm));
+                        ParseAngleCommand(position, ref i, end, stream, ms, bpm);
                         continue;
                     }
                 }
@@ -255,6 +282,24 @@ public sealed partial class Codec
             timeline.Continuations[stream] = new((double)clock, 0, division, append, 0, "") { Stream = stream };
         }
 
+        void ParseAngleCommand(int position, ref int i, int end, int stream, double ms, double bpm)
+        {
+            int close = AlphaCommandBoundary.FindClose(text, i);
+            if (close < 0 || close >= end) throw new FormatException("Alpha 指令缺少 > 或引号未闭合");
+            i = close + 1;
+            string raw = text[position..i];
+            if (raw.StartsWith("<H", StringComparison.Ordinal) && !raw.Contains('*'))
+            {
+                double speed = Num(raw.AsSpan(2, raw.Length - 3), true);
+                timeline.Speeds.Add(new() { time = ms / 1000, streamIndex = stream,
+                    sourcePosition = position, multiplier = (float)speed });
+                timeline.Tokens.Add(new(position, raw, ms, stream, "HS"));
+            }
+            else timeline.Tokens.Add(ReadCommand(raw, position, stream, ms, (float)bpm));
+            if (limits != null && timeline.Tokens.Count + chart.Tempos.Count + timeline.OverlayTempos.Count > limits.Events)
+                throw new InvalidDataException($"事件与变速点超过 {limits.Events} 个");
+        }
+
         static readonly System.Buffers.SearchValues<char> simple = System.Buffers.SearchValues.Create("12345678ABCDExbhfm$/");
 
         // 无注释、错位、嵌套括号或跨行文本的常规格，直接使用原文位置。
@@ -284,6 +329,7 @@ public sealed partial class Codec
         int ReadComplexSlot(ref int i, int end, double ms, double bpm, int stream)
         {
             int last = i, start = i, depth = 0;
+            bool hasNote = false;
             var raw = new StringBuilder();
             List<int> positions = [];
             while (i < end)
@@ -298,18 +344,42 @@ public sealed partial class Codec
                 {
                     Flush();
                     if (ch is ',' or '，') break;
-                    if (ch == '\u0060') ms += 1875d / bpm;
+                    if (ch == '\u0060')
+                    {
+                        ms += 1875d / bpm;
+                        hasNote = false;
+                    }
                     last = ++i;
                     continue;
                 }
-                if (ch == '<' && depth == 0 && i + 1 < end && char.IsLetter(text[i + 1]))
+                if (ch == '<' && depth == 0)
                 {
-                    int close = AlphaCommandBoundary.FindClose(text, i);
-                    if (close >= 0 && close < end && AlphaCommandGrammar.TryReadCommand(text[(i + 1)..close], out _))
+                    if (raw.Length == 0 && !hasNote)
                     {
-                        Error(i, "Alpha 指令须放在本格物件之前");
-                        i = close + 1;
+                        int cmd = i;
+                        try
+                        {
+                            ParseAngleCommand(cmd, ref i, end, stream, ms, bpm);
+                            last = i;
+                        }
+                        catch (FormatException ex)
+                        {
+                            Error(cmd, ex.Message);
+                            if (limits != null && chart.Errors.Count > 100) throw new InvalidDataException("语法错误过多");
+                            last = cmd == i ? i = Boundary(cmd, end) : i;
+                        }
                         continue;
+                    }
+                    if (i + 1 < end && char.IsLetter(text[i + 1]))
+                    {
+                        int close = AlphaCommandBoundary.FindClose(text, i);
+                        if (close >= 0 && close < end && AlphaCommandGrammar.TryReadCommand(text[(i + 1)..close], out _))
+                        {
+                            Error(i, "Alpha 指令须放在本格物件之前");
+                            if (limits != null && chart.Errors.Count > 100) throw new InvalidDataException("语法错误过多");
+                            i = close + 1;
+                            continue;
+                        }
                     }
                 }
                 if (ch == '[') depth++;
@@ -334,6 +404,7 @@ public sealed partial class Codec
             void Flush()
             {
                 if (raw.Length == 0) return;
+                hasNote = true;
                 string value = raw.ToString();
                 if (value.Length > 1 && value.All(c => c is >= '1' and <= '8'))
                 {

@@ -10,7 +10,7 @@ public sealed record PackageItem(string Name, long Bytes, string Sha256, string?
 public sealed record PackagePreview(string Title, int Level, double Position, int? Comments, PackageItem[] Items, string Digest)
 {
     internal PackageChart? Validation { get; init; }
-    public bool HasMedia => Items.Any(i => i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName));
+    public bool HasMedia => Items.Any(i => i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName or CompanionStore.FileName));
 }
 
 public sealed record ImportedChart(string File, string? Music, int Level, double Position, ReviewData? Review)
@@ -25,6 +25,9 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
     string? Music = null, string? Background = null, string? Video = null, IReadOnlyList<PackageAsset>? Alpha = null)
 {
     public const string Extension = ".maiz";
+    // 版本 3 仅用于携带工程源码。普通玩家包沿用版本 1/2。
+    public string? Companion { get; init; }
+    public bool CompiledProject { get; init; }
     public const string ChartName = "maidata.txt";
     public const string ReviewName = "review.maireview";
     const string manifestName = "manifest.json";
@@ -41,6 +44,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
     {
         ChartName => MaxChartBytes,
         ReviewName => maxReview,
+        CompanionStore.FileName => CompanionStore.MaxBytes,
         "track.ogg" or "track.mp3" or "track.wav" or "track.flac" => MediaInfo.MaxBytes(MediaSlot.Music),
         "bg.png" or "bg.jpg" or "bg.jpeg" => MediaInfo.MaxBytes(MediaSlot.Background),
         "pv.mp4" or "pv.m4v" or "pv.mov" or "pv.avi" or "pv.webm" or "pv.mkv" => MediaInfo.MaxBytes(MediaSlot.Video),
@@ -86,7 +90,15 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         token.ThrowIfCancellationRequested();
         CheckPosition(Level, Position);
         if (Review != null) CheckReview(Text, Level, Position, Review);
-        var validated = PackageChart.Prepare(Text, ImportedSource);
+        var validated = Companion == null && !CompiledProject ? PackageChart.Prepare(Text, ImportedSource) : PackageChart.Check(Text);
+        if (Companion != null)
+        {
+            var project = CompanionStore.Decode(Companion);
+            var document = new Document(Text);
+            if (project.Difficulties.Any(pair => CompanionStore.Digest(document.Get("inote_" + pair.Key)) != pair.Value.CompiledSha256))
+                throw new FormatException("伴随工程与导出谱面不匹配，请重新编译");
+        }
+        byte[]? companion = Companion == null ? null : utf8.GetBytes(Companion);
         string exported = validated.Text;
         byte[] chart = utf8.GetBytes(exported);
         byte[]? review = Review == null ? null : ReviewFile.WithoutMusic(Review with { After = exported });
@@ -146,7 +158,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             CheckDestinations(assets.Select(a => a.RelativePath ?? a.Name).Append(ChartName).Append(ReviewName));
         }
         long total = assets.Sum(a => a.Bytes), done = 0;
-        if (total + chart.Length + (review?.Length ?? 0) > MaxArchiveBytes)
+        if (total + chart.Length + (review?.Length ?? 0) + (companion?.Length ?? 0) > MaxArchiveBytes)
             throw new FormatException("谱面包合计超过 1364 MiB，请减少素材");
         void Advance(int n) => progress?.Invoke((double)(done += n) / total);
 
@@ -163,6 +175,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                     items.Add(new(name, bytes.Length, Hash(bytes)));
                 }
                 Put(ChartName, chart, CompressionLevel.Optimal);
+                if (companion != null) Put(CompanionStore.FileName, companion, CompressionLevel.Optimal);
                 if (review != null) Put(ReviewName, review, CompressionLevel.NoCompression);
                 foreach (var asset in assets)
                 {
@@ -173,7 +186,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
                     string digest = Copy(input, output, asset.Bytes, token, Advance);
                     items.Add(new(asset.Name, asset.Bytes, digest, asset.RelativePath));
                 }
-                var metadata = new Manifest(alphaCount > 0 ? 2 : 1, Level, Position, [.. items]);
+                var metadata = new Manifest(companion != null ? 3 : alphaCount > 0 ? 2 : 1, Level, Position, [.. items]);
                 using var manifest = zip.CreateEntry(manifestName, CompressionLevel.Fastest).Open();
                 JsonSerializer.Serialize(manifest, metadata, ArchiveJson.Strict.Manifest);
             }
@@ -186,7 +199,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
     }
 
     static ZipArchive Open(string path) =>
-        PackageArchive.Open(File.OpenRead(path), MaxArchiveBytes, 6 + AlphaPackage.MaxFiles, 64 * 1024);
+        PackageArchive.Open(File.OpenRead(path), MaxArchiveBytes, 7 + AlphaPackage.MaxFiles, 64 * 1024);
 
     static void CheckDestinations(IEnumerable<string> paths)
     {
@@ -204,14 +217,14 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         }
     }
 
-    sealed record Contents(PackagePreview Preview, byte[] Chart, byte[]? Sidecar, ReviewData? Review);
+    sealed record Contents(PackagePreview Preview, byte[] Chart, byte[]? Sidecar, ReviewData? Review, byte[]? Companion);
 
     static Contents Read(ZipArchive zip, PackagePreview? inspected = null)
     {
         var entry = zip.GetEntry(manifestName) ?? throw new FormatException("缺少谱面包清单");
         var bytes = PackageArchive.Read(entry, maxManifest);
         var meta = JsonSerializer.Deserialize(bytes, ArchiveJson.Strict.Manifest);
-        if (meta is not { Version: 1 or 2, Items.Length: >= 1 } || zip.Entries.Count != meta.Items.Length + 1 ||
+        if (meta is not { Version: 1 or 2 or 3, Items.Length: >= 1 } || zip.Entries.Count != meta.Items.Length + 1 ||
             meta.Version == 1 && (meta.Items.Length > 5 || bytes.Length > 32768))
             throw new FormatException("谱面包版本或条目数量错误");
         CheckPosition(meta.Level, meta.Position);
@@ -222,13 +235,13 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         {
             if (i == null || string.IsNullOrEmpty(i.Name) || i.Bytes < 1 || i.Bytes > MaxArchiveBytes ||
                 i.Sha256 is not { Length: 64 } || !i.Sha256.All(char.IsAsciiHexDigit) ||
-                !parts.Add(Path.GetFileNameWithoutExtension(i.Name)) || zip.GetEntry(i.Name)?.Length != i.Bytes)
+                !parts.Add(i.Name == CompanionStore.FileName ? CompanionStore.FileName : Path.GetFileNameWithoutExtension(i.Name)) || zip.GetEntry(i.Name)?.Length != i.Bytes)
                 throw new FormatException("谱面包项目缺失、重复或超出大小限制");
             total += i.Bytes;
             if (total > MaxArchiveBytes) throw new FormatException("谱面包解压大小超限");
             if (i.RelativePath is { } path)
             {
-                if (meta.Version != 2 || path != AlphaPackage.Normalize(path) || alphaCount >= AlphaPackage.MaxFiles ||
+                if (meta.Version < 2 || path != AlphaPackage.Normalize(path) || alphaCount >= AlphaPackage.MaxFiles ||
                     i.Name != AlphaPackage.Entry(alphaCount++, path) || i.Bytes < 12 ||
                     i.Bytes > AlphaPackage.Limit(Path.GetExtension(path)) || (alphaBytes += i.Bytes) > AlphaPackage.MaxBytes)
                     throw new FormatException("Alpha 素材名称、路径或大小不正确");
@@ -236,6 +249,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             else if (i.Bytes > Limit(i.Name))
                 throw new FormatException(i.Name == ChartName ? "谱面正文超过 8 MiB" : "谱面包项目大小超限");
         }
+        if ((meta.Version == 3) != parts.Contains(CompanionStore.FileName)) throw new FormatException("工程包清单与伴随工程不匹配");
         if (meta.Version == 2 && alphaCount == 0) throw new FormatException("扩展谱面包缺少 Alpha 素材");
         CheckDestinations(meta.Items.Select(i => i.RelativePath ?? i.Name));
         byte[] Verified(string name)
@@ -245,6 +259,8 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
             if (Hash(data) != item.Sha256) throw new FormatException(name + " 内容校验失败");
             return data;
         }
+        byte[]? companion = meta.Version == 3 ? Verified(CompanionStore.FileName) : null;
+        if (companion != null) CompanionStore.Decode(utf8.GetString(companion));
         var chart = Verified(ChartName);
         string text = utf8.GetString(chart);
         byte[]? sidecar = null;
@@ -270,7 +286,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         var title = new Document(text).Get("title", "Untitled");
         var preview = new PackagePreview(title, meta.Level, meta.Position, review?.Marks.Length, meta.Items, Hash(bytes))
             { Validation = validated };
-        return new(preview, chart, sidecar, review);
+        return new(preview, chart, sidecar, review, companion);
     }
 
     public static PackagePreview Inspect(string path)
@@ -298,7 +314,7 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         var directories = new HashSet<string>();
         var alpha = new List<PackageAsset>();
         string? music = null, background = null, video = null;
-        var assets = preview.Items.Where(i => i.Name is not (ChartName or ReviewName)).ToArray();
+        var assets = preview.Items.Where(i => i.Name is not (ChartName or ReviewName or CompanionStore.FileName)).ToArray();
         long total = assets.Sum(i => i.Bytes), done = 0;
         void Advance(int n) => progress?.Invoke((double)(done += n) / total);
         if (Directory.CreateDirectory(staging).Attributes.HasFlag(FileAttributes.ReparsePoint))
@@ -322,6 +338,8 @@ public sealed record ChartPackage(string Text, int Level, double Position, Revie
         try
         {
             using (var file = Create(ChartName)) file.Write(contents.Chart);
+            if (contents.Companion != null)
+                using (var file = Create(CompanionStore.FileName)) file.Write(contents.Companion);
             if (contents.Sidecar != null)
                 using (var file = Create(ReviewName)) file.Write(contents.Sidecar);
 

@@ -181,10 +181,11 @@ public partial class Studio
         int firstLabel = labelCount, firstButton = buttonCount;
 #endif
         Panels();
+        if (MotionMode) CompositionPanels();
 #if WEB
         if (page == 1 && !compact && session == null && extensionShelf == null) DrawTools();
         if (page == 2 && alphaDesk == null) DrawTiming();
-        if (page == 3 || extensionShelf != null || alphaDesk != null) DrawWorkbenches();
+        if (page == 3 && !MotionMode || extensionShelf != null || alphaDesk != null) DrawWorkbenches();
 #else
         if (simaiPane != null) simaiPane.Card.X = DrawerOffset(0);
         if (hiddenFraction > 0)

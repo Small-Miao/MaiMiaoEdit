@@ -58,6 +58,19 @@ public partial class Studio
     {
         scriptFlush?.Invoke();
         RequirePackageWriter();
+        if (doc.HasConflict || doc.ProjectWarning!=null) { ShowCompanionChoice(); return; }
+        if (doc.Project == null || InRoom) { PreparedExport(null); return; }
+        if (!ReadyToSave()) return;
+        var copy = doc.WorkCopy();
+        RunJob("准备工程包", job =>
+        {
+            var files = copy.PrepareSave(job.Progress,job.Token);
+            return () => PreparedExport(files);
+        });
+    }
+
+    void PreparedExport(ProjectFiles? files)
+    {
         bool local = !InRoom || roomHost != null;
         bool canReview = review != null ? !review.HasDraft : doc.Dirty && doc.Path != null;
         bool includeReview = canReview && review != null;
@@ -95,7 +108,8 @@ public partial class Studio
             }
         }
         bool includeAlpha = !InRoom && attached.Count > 0;
-        int extra = details.Count > 0 ? 58 : 0;
+        bool canProject = files != null, includeProject = false;
+        int extra = (details.Count > 0 ? 58 : 0) + (canProject ? 58 : 0);
         var d = Popup("导出谱面包", 842, 616 + extra, FontAwesome.Solid.Archive);
         d.Caption(title, 30, 110, 23, bright, true).MaxWidth = 780;
         d.Caption("完整 maidata.txt    ·    全部难度    ·    包含当前已确认的修改", 30, 150, 16, cyan, true);
@@ -120,13 +134,18 @@ public partial class Studio
         d.Caption(review == null ? canReview ? "以上次保存为原稿，与当前版本对照" : "尚无对照，可从 Review 创建"
             : review.HasDraft ? "有未发送的草稿，请先发送或清空" : $"含原稿、{review.Marks.Count} 条批注和全部回复",
             294, 402, 16, canReview ? bright : muted);
-        if (extra != 0)
+        if (details.Count > 0)
         {
             d.Check("Alpha 素材", 30, 439, 226, () => includeAlpha, value => includeAlpha = value, attached.Count > 0);
             string summary = $"{attached.Count} 个    ·    " + (attachedBytes > 0 ? PackageSize(attachedBytes) : "0 KiB");
             if (missing != 0) summary += $"    ·    {missing} 个未附带";
             d.Caption(summary, 294, 460, 16, missing > 0 ? gold : bright).MaxWidth = 384;
             d.Button("查看清单", 688, 439, 124, 42, () => PackageAssetList(details));
+        }
+        if (canProject)
+        {
+            d.Check("附带工程源 .mme", 30, 381 + extra, 240, () => includeProject, value => includeProject = value, true);
+            d.Caption("供谱师继续编辑，关闭时导出玩家包", 294, 402 + extra, 16, cyan);
         }
         d.Card.Add(Block(30, 448 + extra, 782, 1, line));
         d.Caption("收件人可将 .maiz 文件拖入 MaiEditor。请只分享有权分发的谱面和素材。", 30, 483 + extra, 16);
@@ -139,9 +158,12 @@ public partial class Studio
                 throw new InvalidOperationException("Alpha 素材合计超过 768 MiB，请减少素材或取消勾选");
             double position = Time;
             var snapshot = includeReview ? review != null ? AuditSnapshot() :
-                new ReviewData(doc.SavedText, doc.Text, [], doc.Level, position) : null;
-            var package = new ChartPackage(doc.Text, doc.Level, snapshot?.Position ?? position, snapshot,
-                musicFile(), picture(), movie(), includeAlpha ? attached : null);
+                new ReviewData(doc.SavedStandard, files?.Standard ?? doc.Text, [], doc.Level, position) : null;
+            string exported = files?.Standard ?? doc.Text;
+            if (snapshot != null) snapshot = snapshot with { After = exported };
+            var package = new ChartPackage(exported, doc.Level, snapshot?.Position ?? position, snapshot,
+                musicFile(), picture(), movie(), includeAlpha ? attached : null)
+                { Companion = includeProject ? files?.Companion : null, CompiledProject = canProject };
             d.Close();
             Browse(FileModeChoice.ExportPackage, path => Scheduler.Add(() => Safe(() => WritePackage(path, package))));
         });

@@ -159,6 +159,7 @@ public partial class Studio
 
         public void Layout()
         {
+            PollFieldPreview();
             if (!Scrubbing && (sliderPending != null && app.Clock.CurrentTime >= nextSlide || (sliderPending != null || changing) && bar?.IsDragged != true)) FlushBar();
             dialog.Card.Size = new(app.W, app.H);
             if (dialog.Docked)
@@ -266,7 +267,9 @@ public partial class Studio
 
         void Preview()
         {
-            if (dialog.Docked && !changing) { CommitFieldEdit(); return; }
+            if (changing) { QueueFieldPreview(); return; }
+            CancelFieldPreview();
+            if (dialog.Docked) { CommitFieldEdit(); return; }
             preview = null;
             try
             {

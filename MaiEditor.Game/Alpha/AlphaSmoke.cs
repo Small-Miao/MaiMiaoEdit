@@ -9,6 +9,39 @@ public partial class Studio
 {
     void AlphaSmoke()
     {
+        if (args.Contains("--motion-audit"))
+        {
+            var test = new WindowChecks(this,"motion");
+            test.Do(() =>
+            {
+                StartDocument(new Document("&title=Motion\n&lv_5=10\n&inote_5=(120){4}1,2,3,4,5,6,7,8,1,2,3,4,E"),null,3);
+                Seek(3000);
+            });
+            test.Do(() => test.Click(new(47,48)));
+            test.Until("合成入口与异步反编译",()=>MotionMode && doc.IsProject && !doc.EditingLocked);
+            test.Do(() => test.Drag(new(62,120),new(MotionX(3000),MotionTracks+16)));
+            test.Until("拖入八流点列",()=>doc.ProjectLevel?.Instances.Length==1 && chart.Notes.Count(n=>n.VisualOnly)==8);
+            test.Do(() => test.Click(new(196,125)));
+            test.Until("同一源的第二个引用",()=>doc.ProjectLevel is {Instances.Length:2,Motions.Length:1});
+            test.Do(() => test.Click(new(W-278,255)));
+            test.Until("解除关联后保留两个实例",()=>doc.ProjectLevel is {Instances.Length:2,Motions.Length:2});
+            test.Do(()=>test.Drag(new(MotionX(500),MotionBottom-16),new(MotionX(1000),MotionBottom-16)));
+            test.Until("拖动关键帧仅影响独立副本",()=>doc.ProjectLevel is {} d &&
+                d.Motions[1].Keys[1].Beat==-4 && d.Motions[0].Keys[1].Beat==-5);
+            test.Do(()=>{messageUntil=0; test.Move(new(460,73));});
+            test.Shot("composition");
+            test.Do(()=>test.Click(new(188,MotionTop+20)));
+            test.Until("源合成逐流展开",()=>insideSource);
+            test.Shot("source");
+            test.Do(() => test.Click(new(W-428,61)));
+            test.Until("返回事件轨道",()=>!MotionMode);
+            test.Do(()=>test.Press(Key.F6));
+            test.Until("F6 打开 Alpha+ 源码",()=>simaiPane!=null && projectScript?.Text.Contains("@place")==true);
+            test.Do(()=>test.Click(new(203,NoteTracks.Bottom+30)));
+            test.Until("后台合流后显示只读标准谱",()=>StandardPreview && !doc.EditingLocked && !projectScript!.Text.Contains("@place"));
+            test.Run();
+            return;
+        }
         if (args.Contains("--alpha-text"))
         {
             var textChecks = new WindowChecks(this, "alpha-text");
@@ -258,12 +291,14 @@ public partial class Studio
         w.Until("右键保留组选择", () => popup != null && designSelection.Count == 2 && doc.Text == before);
         w.Shot("context");
         w.Do(() => MenuItem("复制"));
-        w.Until("菜单复制一组事件", () => popup == null && copiedEffects.Length == 2 && doc.Text == before);
+        w.Until("菜单复制一组事件", () => popup == null && copiedEffects.Length == 2 && copiedMembers.Length == 3 &&
+            copiedMembers.Any(t=>t.Name=="INVERT" && AlphaClip.State(t)==false) && doc.Text == before);
         w.Do(() => w.Click(new(Tx(1000), NoteTracks.Bottom - 7), MouseButton.Right));
         w.Until("空轨打开粘贴菜单", () => popup != null && menuItems[0].Title == "粘贴到此拍");
         w.Do(() => MenuItem("粘贴到此拍"));
         w.Until("右键粘贴跟随鼠标拍格", () => designSelection.Count == 2 && designSelection[0].Time == 1000 &&
-            designSelection[1].Time == 3500 && chart.Alpha!.Captions.Count == 2);
+            designSelection[1].Time == 3500 && chart.Alpha!.Captions.Count == 2 &&
+            chart.Alpha.Tokens.Any(t=>t.Name=="INVERT" && t.Time==5000 && AlphaClip.State(t)==false));
         w.Do(() => w.Press(Key.Z, true));
         w.Until("整组粘贴仅撤销一次", () => doc.Text == before);
         w.Do(() => { ClearEffects(); designOffset = 0; Seek(730); });

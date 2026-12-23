@@ -216,6 +216,8 @@ public partial class Studio
             if (SeekingPreview) DragPreview();
             return true;
         }
+        if (carry != null) return true;
+        if (drag=="motion-seek") { SeekMotion(); return true; }
         if (drag == "list-scroll")
         {
             trackChange?.Invoke(activeTrack.First(mouse.Y, trackGrab));
@@ -283,6 +285,7 @@ public partial class Studio
                 drag = "";
             return true;
         }
+        if (MotionMode && e.Button==MouseButton.Right && mouse.Y>=40) { carry=null; drag=""; return true; }
         if (e.Button == MouseButton.Right)
         {
             if (connection != null || splitting || drag is "hold" or "range" or "box" or "seek" or "summary")
@@ -357,6 +360,7 @@ public partial class Studio
             Seek((down.X - 150) * Duration / summaryW);
             return true;
         }
+        if (MotionMode) return true;
         if (Over(trackGutter, 40, trackWidth, NoteTracks.Height))
         {
             if (track.IsRunning)
@@ -466,6 +470,8 @@ public partial class Studio
         if (modal || welcome != null)
             return;
         UpdateMouse(e);
+        if (carry != null) { Safe(DropMotion); return; }
+        if (drag=="motion-seek") { SeekMotion(); drag=""; return; }
         if (full)
         {
             if (e.Button == MouseButton.Left && SeekingPreview)
@@ -566,9 +572,10 @@ public partial class Studio
             Step(e.ScrollDelta.Y > 0 ^ cfg.InvertWheel ? -1 : 1);
             return true;
         }
-        if (page == 3 && mouse.Y < NoteTracks.Bottom && (mouse.X < trackGutter || e.ShiftPressed))
+        if (page == 3 && (MotionMode ? mouse.Y>=MotionTop : mouse.Y < NoteTracks.Bottom) && (mouse.X < trackGutter || e.ShiftPressed))
         {
-            ScrollDesign(-Math.Sign(e.ScrollDelta.Y));
+            if (MotionMode) ScrollComposition(-Math.Sign(e.ScrollDelta.Y));
+            else ScrollDesign(-Math.Sign(e.ScrollDelta.Y));
             return true;
         }
         if (session != null && !pending.Active)
@@ -615,6 +622,13 @@ public partial class Studio
     }
     protected override bool OnKeyDown(KeyDownEvent e)
     {
+        if (e.Key == Key.Escape && carry != null) { carry=null; return true; }
+        if (editorJob != null && !modal && welcome == null)
+        {
+            if (e.Key == Key.Escape) editorJob.Cancel();
+            else if (e.Key == Key.Space && !e.Repeat) Toggle();
+            return true;
+        }
         if (drag == "list-scroll")
         {
             if (e.Key == Key.Escape) StopListScroll();

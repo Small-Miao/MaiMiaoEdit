@@ -5,7 +5,7 @@ namespace MaiEditor;
 public partial class Studio
 {
     readonly List<AlphaToken> designSelection = [];
-    AlphaToken[] copiedEffects = [];
+    AlphaToken[] copiedEffects = [], copiedMembers = [];
 #if !WEB
     bool ShiftDown => GetContainingInputManager()?.CurrentState.Keyboard is { } kb &&
         (kb.Keys.IsPressed(Key.ShiftLeft) || kb.Keys.IsPressed(Key.ShiftRight));
@@ -46,10 +46,24 @@ public partial class Studio
         CommitDesign(text, [(initial, time, 0)]);
     }
 
-    void CommitDesign(string text, IEnumerable<(string Raw, double Time, int Stream)> wanted)
+    void CommitDesign(string text, IEnumerable<(string Raw, double Time, int Stream)> wanted, Chart? parsed = null, AlphaBuild? rewritten = null)
     {
         var remember = wanted.ToArray();
-        var map = new Codec().Parse(text, (double)doc.FirstMilliseconds(doc.Level));
+        if (text!=body && rewritten==null && !InRoom && doc.Reference is {} previous)
+        {
+            var presets=doc.Project!.Presets;
+            double first=MotionFirst;
+            RunJob("校验事件修改",job =>
+            {
+                var trial=parsed ?? new Codec().Parse(text,first);
+                if (trial.Errors.Count>0) throw new FormatException(trial.Errors[0].Message);
+                var build=ProjectEditing.RewriteEvents(previous,trial,first,presets)
+                    ?? throw new FormatException("该事件属于合成，请在合成中修改");
+                return ()=>CommitDesign(text,remember,build.Chart,build);
+            });
+            return;
+        }
+        var map = parsed ?? new Codec().Parse(text, (double)doc.FirstMilliseconds(doc.Level));
         if (map.Errors.Count != 0) throw new FormatException(map.Errors[0].Message);
         var candidates = map.Alpha?.Tokens.Where(AlphaClip.IsDesignEvent).ToList() ?? [];
         var keep = new List<AlphaToken>();
@@ -60,13 +74,15 @@ public partial class Studio
             keep.Add(candidates[i]);
             candidates.RemoveAt(i);
         }
-        if (text != body) Commit(text);
-        if (text == body) SetDesignSelection(keep, true);
+        if (rewritten != null) InstallMotion(rewritten);
+        else if (text != body && parsed != null && !InRoom) ApplySource(Document.Set(doc.Text,doc.Key,text),parsed:map);
+        else if (text != body) Commit(text);
+        if (rewritten != null || text == body) SetDesignSelection(keep, true);
     }
 
     void ClearEffects() => SetDesignSelection([]);
 
-    // 媒体的起止必须一起平移或删除。若结束点本身也被选中，只处理一次。
+    // 区间的起止必须一起平移或删除。若结束点本身也被选中，只处理一次。
     AlphaToken[] WithMediaEnds(IEnumerable<AlphaToken> selection)
     {
         var active = selection.ToHashSet();
@@ -83,13 +99,13 @@ public partial class Studio
         CommitDesign(text, []);
     }
 
-    void CopyDesignTo(AlphaToken[] items, double start)
+    void CopyDesignTo(AlphaToken[] items, double start, IEnumerable<AlphaToken>? visible = null)
     {
         if (items.Length == 0) return;
         double delta = start - items.Min(t => t.Time);
         double first = (double)doc.FirstMilliseconds(doc.Level);
         var updated = AlphaEditing.PasteEvents(body, chart, first, items, delta);
-        CommitDesign(updated, items.Select(t => (t.Raw, t.Time + delta, t.Stream)));
+        CommitDesign(updated, (visible ?? designSelection).Select(t => (t.Raw, t.Time + delta, t.Stream)));
     }
 
     void DesignMenu()
@@ -98,7 +114,7 @@ public partial class Studio
         if (Playing) Toggle();
         var hit = DesignHitAt(mouse);
         double at = mouse.X < trackGutter ? Snap(Time) : Snap(Ms(mouse.X));
-        Option paste = new("粘贴到此拍", copiedEffects.Length > 0 ? () => CopyDesignTo(copiedEffects, at) : null, Shortcut(Cmd.Paste));
+        Option paste = new("粘贴到此拍", copiedEffects.Length > 0 ? () => CopyDesignTo(copiedMembers, at, copiedEffects) : null, Shortcut(Cmd.Paste));
         if (hit.Clip != null)
         {
             var t = hit.Clip.Token;
@@ -142,16 +158,17 @@ public partial class Studio
         switch (cmd)
         {
             case Cmd.All:
-                SetDesignSelection(chart.Alpha?.Tokens.Where(AlphaClip.IsDesignEvent) ?? []);
+                SetDesignSelection(designRowsCache.SelectMany(r=>r.Clips).Select(c=>c.Token));
                 return true;
             case Cmd.Delete: DeleteEffects(); return true;
             case Cmd.Cut:
             case Cmd.Copy:
                 if (designSelection.Count == 0) return true;
-                copiedEffects = WithMediaEnds(designSelection);
+                copiedEffects = designSelection.ToArray();
+                copiedMembers = WithMediaEnds(designSelection);
                 if (cmd == Cmd.Cut) DeleteEffects();
                 return true;
-            case Cmd.Paste: CopyDesignTo(copiedEffects, Snap(Time)); return true;
+            case Cmd.Paste: CopyDesignTo(copiedMembers, Snap(Time), copiedEffects); return true;
             case Cmd.Duplicate:
                 if (designSelection.Count > 0)
                 {
@@ -207,6 +224,7 @@ public partial class Studio
             changing = false;
             bar = null;
             sliderPending = null;
+            CancelFieldPreview();
             dialog.Status.Text = "";
             preview = null;
             if (token == null)
@@ -276,8 +294,10 @@ public partial class Studio
             if (raw == "") { app.DeleteEffects(); return; }
             try
             {
-                string updated = AlphaEditing.Write(source, original, time, stream, raw, token);
-                app.CommitDesign(updated, [(raw, time, stream)]);
+                if (preview!=null && trialMap!=null && trialValue==raw)
+                    app.CommitDesign(preview, [(raw,time,stream)],trialMap);
+                else
+                    app.CommitDesign(AlphaEditing.Write(source, original, time, stream, raw, token), [(raw,time,stream)]);
             }
             catch
             {

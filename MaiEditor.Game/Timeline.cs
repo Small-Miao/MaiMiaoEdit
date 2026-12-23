@@ -31,6 +31,7 @@ public partial class Studio
         if (TrackHoldReady)
             Safe(UpdateObjectDrag);
         ShellFrame();
+        if (MotionMode) return;
         rulerMarks.Clear();
         if (chart.Alpha != null) rulerMarks.AddRange(GroupMarkers());
         if (cfg.Ticks)

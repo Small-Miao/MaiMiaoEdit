@@ -414,13 +414,14 @@ public partial class Studio
                 Status();
                 nextSlide = app.Clock.CurrentTime + 45;
             }
-            if (changing && !Scrubbing && bar?.IsDragged != true)
+            if (changing && !Scrubbing && !fieldQueue.Busy && bar?.IsDragged != true)
             {
                 changing = false;
                 if (dialog.Docked)
                 {
                     app.UseChart(original);
-                    dialog.Run(CommitFieldEdit);
+                    if (preview!=null) dialog.Run(CommitFieldEdit);
+                    else { app.Msg(hint); SelectEffect(false); }
                 }
                 else app.Scheduler.Add(() => { if (dialog.Current && !changing) Properties(); });
             }

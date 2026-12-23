@@ -117,14 +117,28 @@ internal static partial class SimaiProcess
         if (changes.Count == 0)
             return;
 
+        // 同一轨的状态按时间和源码顺序生效。按类型、流编号建一次索引，避免每个物件整表过滤和排序。
+        var states = new Dictionary<string,Dictionary<int,List<FakeChange>>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var change in changes.OrderBy(c => c.time).ThenBy(c => c.sourcePosition))
+        {
+            string key = change.noteType ?? string.Empty;
+            if (!states.TryGetValue(key, out var streams)) states[key] = streams = new();
+            if (!streams.TryGetValue(change.streamIndex, out var track)) streams[change.streamIndex] = track = new();
+            track.Add(change);
+        }
+
         FakeChange? Latest(int stream, string type, double time)
-            => changes
-                .Where(change => change.streamIndex == stream && change.time <= time + 0.000001d &&
-                                 string.Equals(change.noteType ?? string.Empty, type,
-                                     StringComparison.OrdinalIgnoreCase))
-                .OrderBy(change => change.time)
-                .ThenBy(change => change.sourcePosition)
-                .LastOrDefault();
+        {
+            if (!states.TryGetValue(type, out var streams) || !streams.TryGetValue(stream, out var track)) return null;
+            int low = 0, high = track.Count;
+            while (low < high)
+            {
+                int middle = low + (high - low) / 2;
+                if (track[middle].time <= time + 0.000001d) low = middle + 1;
+                else high = middle;
+            }
+            return low == 0 ? null : track[low - 1];
+        }
 
         bool Resolve(SimaiTimingPoint timing, string baseType, bool isBreak)
         {

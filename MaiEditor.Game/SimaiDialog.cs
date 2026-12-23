@@ -28,7 +28,7 @@ public partial class Studio
         bool visible = page == simaiPage && !full && welcome == null;
         if (modal) return;
         // 协作时其他难度的提交也会更换 Document，不能因此关闭本地正文草稿。
-        bool same = scriptLevel == doc.Level && scriptRoom == InRoom &&
+        bool same = scriptLevel == doc.Level && scriptRoom == InRoom && SameScriptRevision &&
             (scriptDoc == doc && scriptSnapshot == doc.Text || InRoom && scriptDoc?.Get(doc.Key) == body);
         if (simaiPane != null && (!visible || !same || repairOffset.HasValue || simaiPane.Card.Width != scriptWidth || simaiPane.Card.Height != workHeight))
             simaiPane.Close();
@@ -49,14 +49,17 @@ public partial class Studio
         }
         if (!same)
         {
-            scriptCaret = chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0;
+            OpenProjectScript();
+            int at = focus?.Position ?? chart.Notes.LastOrDefault(n => n.Time <= Time)?.Position ?? 0;
+            scriptCaret = projectScript?.FromReference(at) ?? at;
             scriptDraft = null;
         }
         scriptDoc = doc;
         scriptLevel = doc.Level;
         scriptSnapshot = doc.Text;
         scriptRoom = InRoom;
-        int? repair = repairOffset;
+        int? repair = repairOffset.HasValue && projectScript != null
+            ? projectScript.FromReference(repairOffset.Value) : repairOffset;
         repairOffset = null;
         try { ShowEditorAt(repair ?? scriptCaret, true, repair.HasValue); }
         catch (InvalidOperationException error) when (InRoom)
@@ -80,8 +83,11 @@ public partial class Studio
         card.Add(Block(0, 0, scriptWidth, 61, EditorTheme.Heading));
         card.Add(Block(scriptWidth - 2, 0, 2, workHeight, EditorTheme.Border));
         card.ChangeChildDepth(pane.Status, -1);
-        pane.Caption("Simai", 21, 30, 24, violet, true);
-        pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = scriptWidth - 505;
+        if (!IsProjectScript)
+        {
+            pane.Caption("Simai", 21, 30, 24, violet, true);
+            pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = scriptWidth - 505;
+        }
         stage.Add(pane);
         pane.Show();
         return simaiPane = pane;
@@ -89,6 +95,7 @@ public partial class Studio
 
     void ShowEditorAt(int position, bool side = false, bool selectError = false)
     {
+        if (!side && OpenProjectEditorAt(position)) return;
         if (!side && InRoom && simaiPane != null)
         {
             simaiPane.Focus(simaiPane.InitialFocus);
@@ -97,23 +104,25 @@ public partial class Studio
         var editing = InRoom ? new Document(doc.Text) { Level = doc.Level } : doc;
         Chart? draftChart = null;
         Chart Displayed() => draftChart ?? chart;
-        string TextBody() => editing.Get(editing.Key);
+        bool project = side && IsProjectScript;
+        bool readOnly = project && StandardPreview;
+        string TextBody() => project && projectScript != null ? projectScript!.Text : editing.Get(editing.Key);
 #if !ANDROID
         if (InRoom) Reserve(null);
 #endif
         var d = side ? OpenScriptPane() : Popup($"Simai    /    {levels[doc.Level]}    {level}", 1160, 864);
-        var newline = doc.Text.Contains("\r\n") ? "\r\n" : "\n";
+        var newline = (project ? TextBody() : doc.Text).Contains("\r\n") ? "\r\n" : "\n";
         // 文档的换行符可能是 CRLF，文本控件和语法器统一使用 LF 坐标。
         static int Offset(string source, int index)
         {
             var prefix = source.AsSpan(0, Math.Clamp(index, 0, source.Length));
             return prefix.Length - prefix.Count('\r');
         }
-        string initial = side && scriptDraft != null ? scriptDraft.ReplaceLineEndings(newline) : body;
+        string initial = side && scriptDraft != null ? scriptDraft.ReplaceLineEndings(newline) : TextBody();
         var buffer = new SimaiBuffer(initial, Offset(initial, position));
         void SelectProblem(int raw)
         {
-            int start = Offset(TextBody(), raw);
+            int start = Offset(project ? buffer.Text.ReplaceLineEndings(newline) : TextBody(), raw);
             buffer.Move(start);
             if (start < buffer.Text.Length) buffer.Move(start + (char.IsSurrogatePair(buffer.Text, start) ? 2 : 1), true);
         }
@@ -122,7 +131,7 @@ public partial class Studio
         bool rejectedField = false;
         int x = side ? 16 : 30;
         var view = new CodeView(buffer, d, side ? scriptWidth - 32 : 1100, side ? workHeight - 216 : 572)
-        { Position = new(x, side ? 129 : 159) };
+        { Position = new(x, side ? 129 : 159), ReadOnly = readOnly, Plus = project };
         d.Card.Add(view);
         d.InitialFocus = view;
         var summary = d.Caption("", x, side ? workHeight - 25 : 812, side ? 15 : 17, muted);
@@ -147,10 +156,10 @@ public partial class Studio
                 from = offset;
             }
         }
-        IndexErrors(body);
+        IndexErrors(initial);
         int revision = 0, checking = 0;
         bool pendingChanges = false;
-        Task<(string Source, Chart Parsed)>? worker = null;
+        Task<(string Source, Chart Parsed, AlphaBuild? Build)>? worker = null;
         var roomDraft = InRoom;
         StudioButton? inlineSave = null;
         void Refresh()
@@ -166,39 +175,52 @@ public partial class Studio
             summary.Text = $"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      {state}";
             d.Status.Text = err == null ? side ? "Ctrl + 空格 补全    ·    点击正文定位    ·    Ctrl + Enter 试听" : "" :
                 $"{currentError + 1} / {errors.Count}    {err.Message}" + (side ? "    ·    预览上一有效版本" : "");
+            if (project && err == null && !pendingChanges)
+                d.Status.Text = projectScript!.Summary + (readOnly ? "    ·    只读" : "    ·    Ctrl + 空格 补全");
             if (rejectedField) d.Status.Text = "这里只能编辑当前难度正文，完整谱面请使用「打开项目」";
             view.Error = err?.Position ?? -1;
         }
 
         // 后台只解析不可变的文本快照。窗口线程是唯一能修改文档、撤销栈和当前谱面的地方。
-        Func<(string Source, Chart Parsed)> Snapshot()
+        Func<(string Source, Chart Parsed, AlphaBuild? Build)> Snapshot()
         {
             string source = editing.Text, key = editing.Key, draft = buffer.Text;
             int difficulty = editing.Level;
+            if (project)
+            {
+                var previous = editing.ProjectLevel!;
+                var presets = editing.Project!.Presets;
+                double first = (double)editing.FirstMilliseconds(editing.Level);
+                return () => ExpandDraft(draft.ReplaceLineEndings(newline),first,previous,presets);
+            }
             return () =>
             {
                 var value = draft.TrimEnd().ReplaceLineEndings(newline);
                 var next = Document.Set(source, key, value);
-                return (next, new Document(next) { Level = difficulty }.Read());
+                return (next, new Document(next) { Level = difficulty }.Read(), null);
             };
         }
         void Flush()
         {
             if (!pendingChanges) return;
-            if (side && !roomDraft && (editing.Text != scriptSnapshot || editing != doc || editing.Level != scriptLevel))
+            if (side && !roomDraft && (editing.Text != scriptSnapshot || editing != doc || editing.Level != scriptLevel || !SameScriptRevision))
             {
                 pendingChanges = false;
                 worker = null;
                 return;
             }
-            var (next, parsed) = checking == revision && worker != null ? worker.GetAwaiter().GetResult() : Snapshot()();
+            var (next, parsed, build) = checking == revision && worker != null ? worker.GetAwaiter().GetResult() : Snapshot()();
             worker = null;
             pendingChanges = false;
-            editing.Change(next);
-            if (side && !roomDraft) scriptSnapshot = next;
             draftChart = parsed;
-            if (!roomDraft) ApplyScriptSnapshot(parsed);
-            IndexErrors(TextBody());
+            if (project) ApplyProjectDraft(parsed,build);
+            else
+            {
+                editing.Change(next);
+                if (side && !roomDraft) scriptSnapshot = next;
+                if (!roomDraft) ApplyScriptSnapshot(parsed);
+            }
+            IndexErrors(project ? next : TextBody());
             Refresh();
         }
 
@@ -225,6 +247,7 @@ public partial class Studio
         }
         void Changed()
         {
+            if (editing.EditingLocked) { buffer.Restore(accepted); return; }
             rejectedField = side && Document.ContainsField(buffer.Text);
             if (rejectedField)
             {
@@ -234,15 +257,21 @@ public partial class Studio
             accepted = buffer.Text;
             pendingChanges = true;
             int version = ++revision;
-            if (buffer.Text.Length <= 32768) Flush();
+            if (!project && buffer.Text.Length <= 32768) Flush();
             else Scheduler.AddDelayed(() => CheckLater(version), 180);
         }
         void UndoText(bool redo)
         {
             Flush();
-            editing.Undo(redo);
+            if (readOnly) return;
+            if (!project || !ProjectDraftError) editing.Undo(redo);
+            if (project)
+            {
+                OpenProjectScript();
+                if (!IsProjectScript) scriptDoc = null;
+            }
             if (side && !roomDraft) scriptSnapshot = editing.Text;
-            draftChart = editing.Read();
+            draftChart = project ? editing.Reference?.Chart ?? editing.Read() : editing.Read();
             if (!roomDraft) ApplyScriptSnapshot(draftChart);
             string text = TextBody();
             buffer.Restore(text);
@@ -272,7 +301,7 @@ public partial class Studio
             Flush();
             if (Displayed().Errors.FirstOrDefault() is { } issue)
             {
-                ShowSyntaxProblem(new ChartSyntaxException(editing.Level, TextBody(), issue.Position, issue.Message), () =>
+                ShowSyntaxProblem(new ChartSyntaxException(editing.Level, project ? buffer.Text.ReplaceLineEndings(newline) : TextBody(), issue.Position, issue.Message), () =>
                 {
                     SelectProblem(issue.Position);
                     view.Reveal();
@@ -307,6 +336,7 @@ public partial class Studio
             Flush();
             if (Displayed().Errors.Count > 0)
                 return;
+            if (project) { LocateProjectScript(buffer.Caret); return; }
             int row = buffer.Row;
             int raw = side && !roomDraft && row < offsets.Length ? offsets[row] + buffer.Column
                 : buffer.Caret + (newline.Length - 1) * row;
@@ -333,6 +363,7 @@ public partial class Studio
         }
         void Replace()
         {
+            if (readOnly) return;
             int count = buffer.ReplaceAll(query.Text, replacement.Text);
             if (count > 0)
             {
@@ -345,22 +376,44 @@ public partial class Studio
         }
         if (side)
         {
-            int fieldWidth = (scriptWidth - 298) / 2;
+            void SwitchText(bool preview)
+            {
+                if (preview == readOnly) { d.Focus(view); return; }
+                Flush();
+                if (!CheckProjectDraft()) { LocateError(false); return; }
+                SwitchProjectScript(buffer.Caret,preview,next =>
+                {
+                    d.Close();
+                    scriptCaret = next;
+                    scriptDraft = null;
+                });
+            }
+            if (project)
+            {
+                d.Button("Alpha+ 编辑",x,12,118,37,() => SwitchText(false),!readOnly);
+                d.Button("标准 Simai 预览",x+124,12,151,37,() => SwitchText(true),readOnly);
+            }
+            int fieldWidth = readOnly ? scriptWidth-160 : (scriptWidth - 298) / 2;
             query = d.Field("", x, 73, fieldWidth, Find, "查找    Ctrl + F");
-            replacement = d.Field("", x + fieldWidth + 8, 73, fieldWidth, Find, "替换为");
-            query.Cancel = replacement.Cancel = () => d.Focus(view);
-            d.Button("查找下一个", scriptWidth - 262, 73, 119, 44, Find);
-            d.Button("全部替换", scriptWidth - 135, 73, 119, 44, Replace);
-            d.Button("撤销", scriptWidth - 377, 12, 74, 37, () => { UndoText(false); d.Focus(view); });
-            d.Button("重做", scriptWidth - 295, 12, 74, 37, () => { UndoText(true); d.Focus(view); });
-            d.Button("定位  F8", scriptWidth - 213, 12, 99, 37, () => LocateError(false));
+            query.Cancel = () => d.Focus(view);
+            d.Button("查找下一个", scriptWidth - (readOnly ? 135 : 262), 73, 119, 44, Find);
+            if (!readOnly)
+            {
+                replacement = d.Field("", x + fieldWidth + 8, 73, fieldWidth, Find, "替换为");
+                replacement.Cancel = query.Cancel;
+                d.Button("全部替换", scriptWidth - 135, 73, 119, 44, Replace);
+                d.Button("撤销", scriptWidth - 377, 12, 74, 37, () => { UndoText(false); d.Focus(view); });
+                d.Button("重做", scriptWidth - 295, 12, 74, 37, () => { UndoText(true); d.Focus(view); });
+                d.Button("定位  F8", scriptWidth - 213, 12, 99, 37, () => LocateError(false));
+            }
+            else d.Caption("只读    ·    点击反查图层", scriptWidth-312,31,16,cyan,true);
             inlineSave = d.Button(InRoom ? "提交" : "保存", scriptWidth - 106, 12, 90, 37, () => SaveText(false), InRoom || doc.Dirty);
             d.Button("从光标试听", scriptWidth - 154, workHeight - 55, 138, 40, PlayHere);
             scriptFlush = Flush;
             d.Closed += () =>
             {
                 scriptCaret = buffer.Caret + (newline.Length - 1) * buffer.Row;
-                scriptDraft = buffer.Text;
+                scriptDraft = project && !pendingChanges && !ProjectDraftError ? null : buffer.Text;
                 scriptFlush = null;
                 simaiPane = null;
             };
@@ -432,7 +485,7 @@ public partial class Studio
         {
             d.RefreshPanel += () => view.SetPlayhead(pendingChanges || roomDraft && editing.Dirty
                 ? default : ScriptHighlight());
-            if (roomDraft && initial.TrimEnd() != body) Changed();
+            if (roomDraft && initial.TrimEnd() != body || project && !readOnly && initial != TextBody()) Changed();
             if (settings == null) d.Focus(view);
         }
         view.Reveal();
@@ -517,8 +570,11 @@ public partial class Studio
                 return;
             Scheduler.Add(() => { if (HasFocus) dialog.Run(() => Edit(() => buffer.Insert(value), true)); });
         }
+        public bool ReadOnly { get; init; }
+        public bool Plus { get; init; }
         void Edit(Action action, bool offer = false)
         {
+            if (ReadOnly) return;
             action();
             Changed();
             Reveal(offer);

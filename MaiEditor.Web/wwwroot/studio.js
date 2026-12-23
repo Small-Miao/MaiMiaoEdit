@@ -170,7 +170,8 @@ function openScript(value) {
     const request = JSON.parse(value);
     const dialog = scriptPane = node('aside', '', 'sheet code simai-pane');
     const head = node('header'), info = node('span'), status = node('span'), body = node('section'), foot = node('footer');
-    head.append(node('strong', 'Simai    /    ' + request.data.difficulty), info);
+    if (!request.data.plus) head.append(node('strong', 'Simai    /    ' + request.data.difficulty));
+    head.append(info);
     status.role = 'status';
     foot.append(status);
     dialog.append(head, body, foot);
@@ -253,8 +254,32 @@ function draw() {
     if (start && monitor.mode) monitor.sample(performance.now() - start, paintTime);
 }
 function refresh() { scene.redraw = true; }
+let stopWorker;
+function decompile(text,first) {
+    if (isToy || typeof Worker === 'undefined') return Promise.resolve('');
+    return new Promise(resolve => {
+        let worker;
+        try { worker = new Worker(new URL('./motion-worker.js',import.meta.url), {type:'module'}); }
+        catch { resolve(''); return; }
+        const finish = source => {
+            worker.terminate();
+            stopWorker = null;
+            resolve(source);
+            refresh();
+        };
+        stopWorker = () => finish('');
+        worker.onerror = () => finish('');
+        worker.onmessage = ({data}) => {
+            if (data.title) {
+                studio.WorkerStatus(data.title,data.done,data.total);
+                refresh();
+            } else finish(data.source ?? '');
+        };
+        worker.postMessage({text,first});
+    });
+}
 export async function start() {
-    connect({ paint: drawScene, imageSize, makeTexture, summaryTexture, signal, noise, captionWidth, filters,
+    connect({ decompile, stopDecompile: () => stopWorker?.(), paint: drawScene, imageSize, makeTexture, summaryTexture, signal, noise, captionWidth, filters,
         syncMedia: (...args) => audio.alpha.sync(...args) });
     let pref = '';
     try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }

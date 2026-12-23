@@ -2,6 +2,8 @@
 
 **Simai Alpha 语法作者**　[Jian04](https://github.com/Jian04)
 
+需要把多条叠加流做成片段时，进入 **演出 → 高级模式**。参见[主合成、源合成与工程保存](Alpha-Motion.md)。
+
 在 **Compose** 画物件，在 **Design** 编排画面，在 **Timing** 管理整张谱面的事件。按 `F5` 可在同一播放位置查看全屏演示。
 
 | 想做什么 | 在哪里操作 |

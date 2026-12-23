@@ -96,23 +96,40 @@ public sealed partial class AlphaPlayback
     {
         object obj = (object?)slide ?? n;
         if (motions.TryGetValue(obj, out var old)) return old;
+        return motions[obj] = CreateMotion(n,slide);
+    }
+
+    // 拖动临时值只采样当前物件。不要修改正式的入画时刻或单次出生记忆。
+    public AlphaPosition PreviewPosition(Note n,double ms,float? rate = null,float? spawn = null,float? destroy = null) =>
+        Sample(n,ms,CreateMotion(n,null,rate,spawn,destroy));
+
+    MotionData CreateMotion(Note n,Slide? slide,float? rateOverride = null,float? spawnOverride = null,float? destroyOverride = null)
+    {
         var target = Target.For(n, slide);
         double at = target.Time;
         bool pad = slide == null && n.Touch;
         float unit = slide != null ? ringSpeed : pad ? touchSpeed : n.IsHold ? holdSpeed : ringSpeed;
-        var hs = slide == null ? speeds.At(target) : speeds.Find(n.Stream, "slide", at);
-        float rate = hs?.transition?.from ?? hs?.multiplier ?? 1;
+        var hs = rateOverride.HasValue ? null : slide == null ? speeds.At(target) : speeds.Find(n.Stream, "slide", at);
+        float rate = rateOverride ?? hs?.transition?.from ?? hs?.multiplier ?? 1;
         float speed = unit * rate;
-        var spawn = spawns.At(target);
-        var destroy = destroys.At(target);
-        float from = spawn?.transition?.from ?? spawn?.radius ?? AlphaVisualTiming.DefaultSpawnRadius;
-        float to = destroy?.transition?.from ?? destroy?.radius ?? AlphaVisualTiming.DefaultDestroyRadius;
+        var spawn = spawnOverride.HasValue ? null : spawns.At(target);
+        var destroy = destroyOverride.HasValue ? null : destroys.At(target);
+        float from = spawnOverride ?? spawn?.transition?.from ?? spawn?.radius ?? AlphaVisualTiming.DefaultSpawnRadius;
+        float to = destroyOverride ?? destroy?.transition?.from ?? destroy?.radius ?? AlphaVisualTiming.DefaultDestroyRadius;
         float bounce = bounces.At(target)?.duration ?? 0;
         string key = ScrollKey(target);
         double lead = slide?.Alpha?.suppressSlideGuideStarFade == true ? 0 : 3.926913 / Math.Max(.001, Math.Abs(unit));
         double appeared = slide != null ? at - lead / Math.Max(.001, Math.Abs(rate))
             : pad ? at - sv.GetTouchWarningLead(at, speed, key) : sv.GetRingAppearanceTime(at, speed, from, to, key);
-        if (hs?.transition is { } curve)
+        if (hs?.transition != null && (spawnOverride.HasValue || destroyOverride.HasValue))
+        {
+            // 动画流速复用原积分曲线。释放手柄时按新半径重新积分，避免每帧创建永久曲线。
+            var previous = Motion(n,slide);
+            key = previous.Key;
+            appeared = previous.Birth;
+            speed = previous.Speed;
+        }
+        else if (hs?.transition is { } curve)
         {
             double distance = slide != null ? lead : pad ? AlphaVisualTiming.GetTouchMotionDuration(unit)
                 : (Math.Abs(to - from) + AlphaVisualTiming.SpawnScaleDistance) / Math.Max(unit, .001f);
@@ -120,7 +137,7 @@ public sealed partial class AlphaPlayback
             speed = unit;
         }
         double takeoff = bounce > 0 ? sv.GetBounceStartTime(at, bounce, rate, key) : at;
-        return motions[obj] = new()
+        return new()
         {
             Key = key, Speed = speed, Rate = rate, Spawn = from, Destroy = to,
             SpawnCurve = spawn?.transition, DestroyCurve = destroy?.transition,

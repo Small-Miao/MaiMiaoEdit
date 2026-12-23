@@ -346,8 +346,7 @@ public partial class Studio
             : "恢复副本会作为未保存的谱面打开，原文件不会被覆盖。";
         Confirm("打开恢复副本？", warning, "打开副本", () =>
         {
-            var next = new Document();
-            next.Change(recovered);
+            var next = Document.RecoverCopy(recovered);
             StartDocument(next, null, 1);
         }, accent: UnsavedWork ? EditorTheme.Danger : cyan);
     }

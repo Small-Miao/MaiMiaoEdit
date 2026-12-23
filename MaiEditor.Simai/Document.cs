@@ -29,7 +29,7 @@ public sealed class ChartSyntaxException : FormatException
     }
 }
 
-public sealed class Document
+public sealed partial class Document
 {
     public const string Empty = "&title=Untitled\n&artist=\n&des=\n&first=0\n&lv_5=12\n&inote_5=\n(120){4},,,,E\n";
     public const string Demo = "&title=Starlight\n&artist=MaiEditor\n&des=Studio\n&first=0\n&lv_5=13+\n&inote_5=\n(150){8}1/5,2,3b,4x,5h[4:1],,7$$,8,\n1p5[4:3]*-6[4:3],,A2/B4,,Cfh[4:1],,E3/D5,,\n2w6[4:2],,7/8,,3V51[4:2],,B3f,,\n(180){4}1-4q7[2:1],2x,3b,4h[2:1],\n5/1,6/2,7/3,8/4,,,,,E\n";
@@ -67,24 +67,25 @@ public sealed class Document
     }
     public int Level = 5;
     public string Key => "inote_" + Level;
-    public bool Dirty => Text != saved;
+    public bool Dirty => Text != saved || Project != savedProject;
     public string SavedText => saved;
     public string? Path
     {
         get; private set;
     }
     string saved;
-    readonly List<string> undo = [], redo = [];
+    readonly List<Revision> undo = [], redo = [];
     public Document(string source = Empty, string? path = null)
     {
         Text = saved = source;
         Path = path;
+        if (path != null) diskText = source;
         if (Get(Key) == "")
             Level = Enumerable.Range(1, 7).LastOrDefault(i => Get("inote_" + i) != "", 5);
     }
     // 恢复副本没有可重放的历史。保留上次保存的原文用于脏状态与审阅对比。
     public static Document Recover(string source, string savedText) => new(source) { saved = savedText };
-    public static Document Open(string path) => new(File.ReadAllText(path, new UTF8Encoding(false, true)), path);
+    public static Document Open(string path) => CompanionStore.Open(path);
     static IEnumerable<(string Key, int Start, int Length)> Fields(string source)
     {
         for (var match = fields.Match(source); match.Success;)
@@ -140,25 +141,17 @@ public sealed class Document
         }
         return source;
     }
-    public void Change(string next)
-    {
-        if (next == Text)
-            return;
-        redo.Clear();
-        undo.Add(Text);
-        if (undo.Count > 150)
-            undo.RemoveAt(0);
-        Text = next;
-    }
+    public void Change(string next) => ApplyStandard(next);
     public void Set(string key, string value) => Change(Set(Text, key, value));
     public void Undo(bool forward = false)
     {
+        CheckEditLock();
         var from = forward ? redo : undo;
         var to = forward ? undo : redo;
         if (from.Count == 0)
             return;
-        to.Add(Text);
-        Text = from[^1];
+        to.Add(Snapshot);
+        Restore(from[^1]);
         from.RemoveAt(from.Count - 1);
     }
     // 整体平移只改起始时间，保持难度间的差值以及未声明覆盖值的继承关系。
@@ -208,7 +201,8 @@ public sealed class Document
         return chart;
     }
     // 文件保存和谱面包共用同一份输出，只有成功保存文件才更新文档和撤销栈。
-    public string ExportText()
+    public string ExportText() => PrepareSave().Standard;
+    string StandardExport()
     {
         if (!Text.Contains("{#", StringComparison.Ordinal)) return Text;
         var output = new StringBuilder(Text.Length);
@@ -227,23 +221,44 @@ public sealed class Document
     }
     public void Save(string path)
     {
-        string exported = ExportText();
-        string temp = path + "." + Guid.NewGuid() + ".tmp";
-        File.WriteAllText(temp, exported, new UTF8Encoding(false));
-        if (File.Exists(path))
-            File.Replace(temp, path, path + "." + DateTime.Now.ToString("yyyyMMddHHmmssfff") + ".bak");
-        else
-            File.Move(temp, path);
-        AcceptExport(exported);
+        var files = PrepareSave();
+        bool same = Path != null && string.Equals(System.IO.Path.GetFullPath(path),System.IO.Path.GetFullPath(Path),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        string other = CompanionStore.PathFor(path);
+        if (same && (Project != null || diskCompanion != null))
+        {
+            if (diskText != null && (!File.Exists(path) || File.ReadAllText(path) != diskText) ||
+                File.Exists(other) != (diskCompanion != null) || diskCompanion != null && File.ReadAllText(other) != diskCompanion)
+                throw new IOException("磁盘上的谱面或工程已更改，请重新打开进行对比或另存");
+        }
+        else if (File.Exists(other))
+            throw new IOException("目标旁已有伴随工程，请另选文件名");
+        CompanionStore.Commit(path,files,same && diskCompanion != null);
+        AcceptExport(files.Standard);
         Path = path;
     }
 
     // 浏览器文件提交是异步的。只有已持久化的内容仍等于当前导出文本，才清除修改标记。
     public void AcceptExport(string exported)
     {
-        if (exported != Text && exported != ExportText())
-            throw new InvalidOperationException("谱面在保存过程中发生了变化");
-        Change(exported);
+        if (Project == null)
+        {
+            if (exported != Text && exported != ExportText())
+                throw new InvalidOperationException("谱面在保存过程中发生了变化");
+            Change(exported);
+            diskCompanion = null;
+        }
+        else
+        {
+            var files = PrepareSave();
+            if (exported != files.Standard) throw new InvalidOperationException("工程在保存过程中发生了变化");
+            diskCompanion = files.Companion;
+            Project = preparedProject!;
+            draftJson = null;
+            LastNotice = files.Notice;
+        }
+        diskText = exported;
+        savedProject = Project;
         saved = Text;
     }
 }

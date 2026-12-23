@@ -168,7 +168,7 @@ public partial class Studio : IPreviewClock
     void UpdateWave()
     {
         zoom = targetZoom + (startZoom - targetZoom) * Math.Pow(Math.Max(0, 1 - (Clock.CurrentTime - zoomClock) / 200), 5);
-        waveClip.Alpha = full || wave == null ? 0 : 1;
+        waveClip.Alpha = full || MotionMode || wave == null ? 0 : 1;
         trackGraph.Alpha = cfg.Wave;
         trackGraph.Width = (float)(Duration / zoom * trackWidth);
         trackGraph.X = (float)((.5 - (timelineTime + WaveformVisualOffset) / zoom) * trackWidth);

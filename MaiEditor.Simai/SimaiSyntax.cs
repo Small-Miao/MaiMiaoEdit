@@ -58,7 +58,7 @@ public sealed class SimaiSyntax
     {
         while (--at >= 0)
         {
-            if (text[at] is '\n' or ',' or '，' or '}' or ')' or '>') return true;
+            if (text[at] is '\n' or ',' or '，' or '\u0060' or '}' or ')' or '>') return true;
             if (!char.IsWhiteSpace(text[at]) && kinds[at] != SimaiKind.Comment) return false;
         }
         return true;
@@ -76,6 +76,41 @@ public sealed class SimaiSyntax
             case '|' when next == '*':
                 int close = text.IndexOf("*|", i + 2, StringComparison.Ordinal);
                 Mark(close < 0 ? text.Length : close + 2, SimaiKind.Comment);
+                return;
+            case '@' when char.IsAsciiLetter(next):
+                int nameEnd = i+2;
+                while (nameEnd < text.Length && Name(text[nameEnd])) nameEnd++;
+                if (SimaiCompletion.PlusWord(text.AsSpan(i,nameEnd-i)))
+                {
+                    Mark(nameEnd,SimaiKind.Stream);
+                    return;
+                }
+                if (SlotStart(i) && EditorDirectiveScanner.TryRead(text,i,out var metadata))
+                {
+                    int note = text.IndexOf("||", i, metadata.length, StringComparison.Ordinal);
+                    Mark(note >= 0 ? note : i+metadata.length,SimaiKind.Directive);
+                    return;
+                }
+                break;
+            case '"' when i > 0 && text[i-1] is ' ' or '=':
+                int quoted = text.IndexOf('"',i+1);
+                if (quoted > 0 && quoted <= EndOfLine(i)) { Mark(quoted+1,SimaiKind.String); return; }
+                break;
+            case '{' when char.IsAsciiLetter(next):
+                int brace = text.IndexOf('}',i+1);
+                if (brace < 0 || brace-i > 16384 || text.AsSpan(i,brace-i).Contains('\n'))
+                { Mark(i+1,SimaiKind.Argument); return; }
+                Mark(i+1,SimaiKind.Argument);
+                for (int at = i+1; at < brace; at++)
+                {
+                    if (text[at] == '=') { Mark(at,SimaiKind.Display); Mark(at+1,SimaiKind.Argument); }
+                    else if (text[at] == ',') { Mark(at,SimaiKind.Value); Mark(at+1,SimaiKind.Argument); }
+                }
+                Mark(brace,SimaiKind.Value);
+                Mark(brace+1,SimaiKind.Argument);
+                return;
+            case '{' when char.IsWhiteSpace(next) || next == '@':
+                Mark(i+1,SimaiKind.Stream);
                 return;
             case '@' when next == '{':
                 Mark(i + 1, SimaiKind.Stream);

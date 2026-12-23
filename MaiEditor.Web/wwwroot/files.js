@@ -9,7 +9,7 @@ const video = ['.mp4','.m4v','.mov','.avi','.webm','.mkv'];
 const image = ['.png','.jpg','.jpeg'];
 const project = isToy ? ['.maiz'] : ['.txt','.maiz','.maireview'];
 const extensions = { ...alphaTypes, music: audio, background: [...image,...video], compare: isToy ? project : ['.txt','.maiz'],
-    project: isToy ? project : [...project,...audio,...image,...video,...alphaTypes.font], review: ['.maireview'] };
+    project: isToy ? project : [...project,'.mme',...audio,...image,...video,...alphaTypes.font], review: ['.maireview'] };
 const heads = { music: '载入音乐', background: '选择背景图片或视频', compare: isToy ? '选择 .maiz 原稿' : '选择旧版 maidata.txt',
     project: isToy ? '打开 .maiz 谱面包' : '打开谱面、音乐或谱面包', review: '打开审阅包', font: '选择字幕字体',
     overlay: '选择叠加图片或视频', audio: '选择附加音轨', image: '选择单物件贴图' };
@@ -178,6 +178,7 @@ export async function readSelection(items, kind = 'project') {
     if (file) {
         Object.assign(result, await readText(file));
         result.handle = chart.handle;
+        result.directory = chart.directory;
         result.folder = chart.directory?.name || chart.path.split('/').at(-2) || file.name;
         if (kind === 'compare') return result;
     }
@@ -185,6 +186,14 @@ export async function readSelection(items, kind = 'project') {
         i.path.slice(0,-i.name.length) === chart.path.slice(0,-chart.name.length));
     let referenced;
     if (file) {
+        const sideName = file.name.replace(/\.txt$/i,'.mme').toLowerCase();
+        const side = peers.find(item => item.name.toLowerCase() === sideName);
+        if (side) {
+            const f = await asFile(side);
+            if (f.size > 64 * 1024 * 1024) throw Error('伴随工程超过 64 MiB');
+            result.companion = new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
+            result.sideStamp = { bytes:f.size,modified:f.lastModified,text:result.companion };
+        }
         const assets = await collectAssets(studio.AlphaAssetNames(result.text), items, chart);
         referenced = assets.referenced;
         if (assets.entries.length) result.media.alpha = assets.entries;
@@ -228,12 +237,73 @@ export async function writeOriginal(handle, blob, expected) {
     catch (error) { await writer.abort?.().catch(() => {}); throw error; }
     const actual = await handle.getFile();
     if (actual.size !== blob.size) throw Error('写入后长度校验失败，请另存为');
-    if (ext(handle.name) === '.txt') {
+    if (['.txt','.mme'].includes(ext(handle.name))) {
         const text = await actual.text();
         if (text !== await blob.text()) throw Error('写入后内容校验失败，请另存为');
         return { bytes: actual.size, modified: actual.lastModified, text };
     }
     return true;
+}
+// File System Access 没有跨文件提交。先核对两个版本，再备份原文；任一写入失败则还原本次已写入的文件。
+export async function writeProjectPair(handle,directory,chart,companion,expected,expectedSide) {
+    if (isToy || !directory) throw Error('请从项目文件夹打开或导出带工程源的 .maiz');
+    const name = handle.name.replace(/\.txt$/i,'.mme');
+    const read = async h => {
+        const file = await h.getFile();
+        return { bytes:file.size, modified:file.lastModified, text:await file.text() };
+    };
+    const same = (a,b) => a?.bytes === b?.bytes && a?.modified === b?.modified && a?.text === b?.text;
+    const before = await read(handle);
+    if (expected && !same(before,expected)) return null;
+    let side = null, old = null;
+    try { side = await directory.getFileHandle(name); old = await read(side); }
+    catch (e) { if (e.name !== 'NotFoundError') throw e; }
+    if (!same(old,expectedSide)) return null;
+    if (directory.requestPermission && await directory.requestPermission({mode:'readwrite'}) !== 'granted')
+        throw Error('需要文件夹写入权限才能同时保存标准谱和工程源');
+    const suffix = '.' + Date.now() + '-' + crypto.randomUUID().slice(0,8) + '.bak';
+    const saveBackup = async (name,file) => {
+        const backup = await directory.getFileHandle(name+suffix,{create:true});
+        await writeOriginal(backup,file);
+        return backup.getFile();
+    };
+    const backupChart = await saveBackup(handle.name,await handle.getFile());
+    const backupSide = old ? await saveBackup(name,await side.getFile()) : null;
+    let attempt = false, attemptSide = false, created = false, sideBefore = old;
+    try {
+        if (!side) {
+            side = await directory.getFileHandle(name,{create:true});
+            sideBefore = await read(side);
+            if (sideBefore.bytes !== 0) return null;
+            created = true;
+        }
+        attempt = true;
+        const stamp = await writeOriginal(handle,chart,before);
+        if (!stamp) {
+            if (created && !(await side.getFile()).size) await directory.removeEntry(name);
+            return null;
+        }
+        attemptSide = true;
+        const sideStamp = await writeOriginal(side,new Blob([companion],{type:'application/json'}),sideBefore);
+        if (!sideStamp) throw Error('工程文件已在外部改变');
+        return { stamp,sideStamp };
+    } catch (e) {
+        const undo = async (file, expectedText, previous) => {
+            const current = await read(file);
+            if (current.text !== expectedText) return;
+            if (!await writeOriginal(file,previous,current)) throw Error('恢复前文件再次发生变化');
+        };
+        const restores = [];
+        if (attempt) restores.push(undo(handle,await chart.text(),backupChart));
+        if (old && attemptSide) restores.push(undo(side,companion,backupSide));
+        if (created) restores.push((async () => {
+            const pending = await read(side);
+            if (!pending.bytes || pending.text === companion) await directory.removeEntry(name);
+        })());
+        const result = await Promise.allSettled(restores);
+        if (result.some(r => r.status === 'rejected')) throw Error('恢复失败，请使用同目录备份 ' + suffix);
+        throw e;
+    }
 }
 export function download(blob, name) {
     requireExportName(name);

@@ -572,6 +572,12 @@ public partial class Studio
     void Reload() => ReloadChart(null);
     void ReloadChart(Chart? parsed)
     {
+        carry=null;
+        originalMap=null;
+        ClearMotionPreview();
+        motionMap=null;
+        motionClock=null;
+        designPreview.Cancel();
         designDrag = null;
         if (page != 3) designOffset = 0;
         alphaDesk?.Discard();
@@ -580,7 +586,7 @@ public partial class Studio
         ResetPicks();
         if (ObjectDrag)
             ClearObjectDrag();
-        var fresh = parsed ?? doc.Read();
+        var fresh = parsed ?? doc.Reference?.Chart ?? doc.Read();
 #if !WEB
         if (alphaFolder != SongRoot)
         {
@@ -657,13 +663,26 @@ public partial class Studio
                 ChangeTrack(path);
             return;
         }
-        var next = Document.Open(source.ChartFile);
-        string dir = Path.GetDirectoryName(source.ChartFile)!;
+        string file = source.ChartFile;
+        if (smoke) { FinishOpen(source, Document.Open(file), null); return; }
+        RunJob("正在读取谱面与工程", job =>
+        {
+            var next = Document.Open(file);
+            job.Progress("解析谱面",1,2);
+            var parsed = next.Reference?.Chart ?? next.Read();
+            job.Progress("载入时间轴",2,2);
+            return () => FinishOpen(source,next,parsed);
+        });
+    }
+
+    void FinishOpen(ProjectSource source, Document next, Chart? parsed)
+    {
+        string dir = Path.GetDirectoryName(source.ChartFile!)!;
         ClearReview();
         doc = next;
         chart = new();
         timingIndex = -1;
-        Reload();
+        ReloadChart(parsed);
         if (welcome != null || cfg.EditorMode == 2)
         {
             page = PreferredPage(1);
@@ -841,7 +860,7 @@ public partial class Studio
         Commit(next, src);
     }
 #if !WEB
-    void Save(string path)
+    void Save(string path, Action? completed = null)
     {
 #if !ANDROID
         if (InRoom)
@@ -852,6 +871,29 @@ public partial class Studio
 #endif
         if (chart.Errors.Count > 0)
             throw new FormatException("请修复语法错误后再保存");
+        if (!smoke)
+        {
+            var copy = doc.WorkCopy();
+            var prior = copy.Text;
+            RunJob("合流与等价校验", job =>
+            {
+                prior = copy.RecoveryText();
+                copy.PrepareSave(job.Progress,job.Token);
+                job.Writing();
+                copy.Save(path);
+                return () =>
+                {
+                    bool reload = doc.Text != copy.Text;
+                    doc.AcceptSavedCopy(copy);
+                    if (reload) Reload();
+                    Remember();
+                    if (File.Exists(recovery) && File.ReadAllText(recovery) == prior) File.Delete(recovery);
+                    Msg("已保存  " + Path.GetFileName(path) + " " + copy.LastNotice);
+                    completed?.Invoke();
+                };
+            });
+            return;
+        }
         string original = doc.Text;
         doc.Save(path);
         if (doc.Text != original) Reload();
@@ -859,6 +901,7 @@ public partial class Studio
         if (File.Exists(recovery) && File.ReadAllText(recovery) == original)
             File.Delete(recovery);
         Msg("已保存  " + Path.GetFileName(path));
+        completed?.Invoke();
     }
     void Store()
     {
@@ -867,12 +910,13 @@ public partial class Studio
         cfg.Volume = (float)music.Value;
         File.WriteAllText(config, JsonSerializer.Serialize(cfg));
         if (!InRoom && doc.Dirty)
-            File.WriteAllText(recovery, doc.Text);
+            File.WriteAllText(recovery, doc.RecoveryText());
         saveAt = 0;
     }
     protected override void Update()
     {
         base.Update();
+        PollEditorJobs();
 #if !ANDROID
         if (measureFrame != null)
         {
@@ -933,8 +977,8 @@ public partial class Studio
         if (saveAt > 0 && Clock.CurrentTime >= saveAt)
             Safe(Store);
         SyncSimaiPage();
-        backgroundArea.Position = new(DiscLeft, full ? 0 : NoteTracks.Bottom);
-        backgroundArea.Size = new(DiscWidth, full ? H : workHeight);
+        backgroundArea.Position = new(DiscLeft, DiscTop);
+        backgroundArea.Size = new(DiscWidth, DiscHeight);
         discBackdrop.Position = backgroundArea.Position;
         discBackdrop.Size = backgroundArea.Size;
         discBackdrop.Alpha = ShowingDisc ? 1 : 0;
@@ -968,14 +1012,15 @@ public partial class Studio
         if (!full && InRoom) DrawRoomPointers();
 #endif
         UpdatePopup();
-        bool showNotice = !full && messageUntil > Clock.CurrentTime;
+        JobOverlay();
+        bool showNotice = !full && editorJob==null && messageUntil > Clock.CurrentTime;
 #if !ANDROID
         showNotice &= !ReviewFooterMessage;
 #endif
         if (showNotice)
         {
             float x = scriptWidth > 0 || page is 1 or 3 && !compact ? centre.X : W / 2f;
-            float y = pending.Active ? NoteTracks.Bottom + 31 : H - 76;
+            float y = MotionMode ? MotionTop-30 : pending.Active ? NoteTracks.Bottom + 31 : H - 76;
             Box(x - 236, y - 18, 472, 36, ink, .96f, 8);
             Label(message, x, y, 15, gold, true, true, 452);
         }

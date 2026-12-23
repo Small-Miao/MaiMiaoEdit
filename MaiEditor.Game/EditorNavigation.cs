@@ -28,11 +28,12 @@ public partial class Studio
     Vector2 TabCentre(int target) => new(tabLeft + (Array.FindIndex(workspaces, t => t.Index == target) + .5f) * tabWidth, 20);
 
     bool EditingGesture => DrawingExtension || session != null || pending.Active || connection != null || converting != null ||
-        designDrag != null || drag != "" || splitting || popup != null;
+        carry != null || designDrag != null || drag != "" || splitting || popup != null;
 
     bool CanNavigate()
     {
         if (modal || full || session != null) return false;
+        if (doc.EditingLocked) { Msg("正在后台处理，仍可试听和浏览"); return false; }
 #if !WEB
         if (designShelf?.Scrubbing == true) return false;
 #endif
@@ -44,7 +45,7 @@ public partial class Studio
 #if !WEB
         scriptFlush?.Invoke();
 #endif
-        return true;
+        return CheckProjectDraft();
     }
 
     void Navigate(int target)

@@ -11,7 +11,7 @@ public partial class Studio
 
     void SyncDesign()
     {
-        if (page != 3 || full || alphaDesk != null)
+        if (page != 3 || full || alphaDesk != null || MotionMode)
         {
             CloseDesign();
             skipDesignEntry = false;

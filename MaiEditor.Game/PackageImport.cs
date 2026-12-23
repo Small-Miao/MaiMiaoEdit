@@ -99,8 +99,15 @@ public partial class Studio
         DocumentTask("打开谱面包", () => ChartPackage.Inspect(path), preview =>
         {
             void Import(bool media) => PackageJob("导入谱面包",
-                (token, progress) => ChartPackage.Import(path, importRoot, preview.Digest, media, token, progress, preview),
-                LoadImport);
+                (token, progress) =>
+                {
+                    var imported=ChartPackage.Import(path, importRoot, preview.Digest, media, token, progress, preview);
+                    token.ThrowIfCancellationRequested();
+                    var next=Document.Open(imported.File);
+                    next.Level=imported.Level;
+                    return (imported,next,parsed:next.Reference?.Chart ?? next.Read());
+                },
+                ready=>LoadImport(ready.imported,ready.next,ready.parsed));
 
             if (!preview.HasMedia && !UnsavedWork)
             {
@@ -111,8 +118,9 @@ public partial class Studio
             d.Caption(preview.Title, 30, 112, 23, bright, true).MaxWidth = 760;
             d.Caption(levels[preview.Level] + "    ·    " + Stamp(preview.Position) + "    ·    " +
                 (preview.Comments is int n ? $"含原稿与 {n} 条批注" : "无审阅记录"), 30, 153, 17, cyan, true);
-            var media = preview.Items.Where(i => i.RelativePath == null && i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName))
+            var media = preview.Items.Where(i => i.RelativePath == null && i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName or CompanionStore.FileName))
                 .Select(i => i.Name + "   " + PackageSize(i.Bytes)).ToList();
+            if (preview.Items.Any(i => i.Name == CompanionStore.FileName)) media.Add("Alpha+ 伴随工程 · 图层与预设");
             var alpha = preview.Items.Where(i => i.RelativePath != null).ToArray();
             if (alpha.Length > 0)
             {
@@ -138,11 +146,9 @@ public partial class Studio
         }, "正在读取 .maiz 清单与谱面…");
     }
 
-    void LoadImport(ImportedChart project)
+    void LoadImport(ImportedChart project,Document next,Chart parsed)
     {
-        var next = Document.Open(project.File);
-        next.Level = project.Level;
-        StartDocument(next, null, 1);
+        StartDocument(next, null, 1,parsed);
         if (project.Music != null) Safe(() => ChangeTrack(project.Music));
         string folder = Path.GetDirectoryName(project.File)!;
         LoadBackgroundFiles(project.Background, project.Video);

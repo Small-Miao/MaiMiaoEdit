@@ -10,15 +10,36 @@ export function openText({ id, data }, hooks) {
     const input = node('textarea'), lines = node('pre'), ink = node('pre'), bar = node('div', '', 'find');
     const search = field('查找　Ctrl + F'), replace = field('替换为'), content = node('div', '', 'source');
     const suggestions = node('div', '', 'suggestions');
-    info.textContent = 'Alpha 补全　Ctrl + 空格　　·　　定位错误　F8';
+    const preview = docked && data.preview;
+    if (docked && data.plus) {
+        const tabs = node('div', '', 'source-tabs');
+        for (const [label, standard] of [['Alpha+ 编辑',false],['标准 Simai 预览',true]]) {
+            const tab = button(label, () => {
+                flushDraft();
+                if (standard === preview) { input.focus(); return; }
+                if (report?.errors.length) { locateError(); return; }
+                studio.ScriptView(id, input.selectionStart, standard);
+            }, standard === preview ? 'primary' : '');
+            tab.setAttribute('aria-pressed', String(standard === preview));
+            tabs.append(tab);
+        }
+        dialog.querySelector('header').prepend(tabs);
+        dialog.classList.add('project-code');
+        info.textContent = data.summary;
+        info.title = data.difficulty;
+    } else info.textContent = 'Alpha 补全　Ctrl + 空格　　·　　定位错误　F8';
     const initial = data.body.replaceAll('\r\n','\n');
     input.value = hooks.restore ?? initial;
+    input.readOnly = !!preview;
     input.spellcheck = false;
     input.autocapitalize = 'off';
     input.setAttribute('autocorrect', 'off');
     input.wrap = 'off';
     input.ariaLabel = 'Simai 谱面文本';
     let current = input.value, offsets, rows, report, timer, options, choice, resolved, busy;
+    const batchProject = docked && data.plus && !preview;
+    const lifetime = new AbortController();
+    let pending = false, committed = current, highlighted;
     let undo = [], redo = [];
     let playing, visibleFrom, markedRow, markedNumber, followTimer, composing = false;
     let knownTop = 0, knownLeft = 0;
@@ -46,7 +67,7 @@ export function openText({ id, data }, hooks) {
     const saveButton = docked ? button('保存', () => finish(true)) : null;
     function parse() {
         clearTimeout(timer);
-        try { report = JSON.parse(studio.CheckBody(data.source, data.level, input.value)); }
+        try { report = JSON.parse(data.plus ? studio.ScriptReport(id) : studio.CheckBody(data.source, data.level, input.value)); }
         catch (e) { report = { errors: [{ message: e.message, offset: 0 }] }; }
         update();
     }
@@ -117,7 +138,8 @@ export function openText({ id, data }, hooks) {
     function update(drawMarker = true) {
         if (!offsets) return;
         const [line, col] = location();
-        const dirty = docked && studio.HasChanges();
+        if (data.plus && report?.summary) info.textContent = report.summary;
+        const dirty = docked && (pending || studio.HasChanges());
         saveButton?.classList.toggle('primary', dirty);
         status.textContent = '行 ' + (line+1) + '　列 ' + (col+1) + '　　 /　　 ' +
             (!report ? '检查中…' : report.errors.length ? report.errors[0].message : report.count + ' 物件') +
@@ -128,7 +150,10 @@ export function openText({ id, data }, hooks) {
         visibleFrom = from;
         const to = Math.min(rows.length, from + Math.ceil(input.clientHeight/step) + 4);
         const start = offsets[from] ?? 0, end = offsets[to] ?? input.value.length;
-        const kinds = studio.Highlight(input.value, start, end-start);
+        // 同一视区只需按文本变化重新着色，保留跨行注释和引号的完整语境。
+        if (highlighted?.start !== start || highlighted.end !== end)
+            highlighted = { start, end, kinds: studio.Highlight(current, start, end-start) };
+        const kinds = highlighted.kinds;
         const fragment = document.createDocumentFragment(), numbers = document.createDocumentFragment();
         for (let i = from; i < to; ++i) {
             const lineNode = node('div'), num = node('div', i + 1);
@@ -154,24 +179,33 @@ export function openText({ id, data }, hooks) {
         positionInk();
         if (docked && drawMarker) markPosition();
     }
-    function changed(record = true) {
-        let result = null;
-        if (docked && record) {
-            result = JSON.parse(studio.ScriptChanged(id, input.value));
-            if (!result) {
-                const at = Math.max(0, input.selectionStart + current.length - input.value.length);
-                input.value = current;
-                report = { errors: [{ message: '这里只能编辑当前难度正文，完整谱面请使用「打开项目」', offset: at }] };
-                move(at);
-                return;
-            }
+    function flushDraft() {
+        if (!pending) return;
+        clearTimeout(timer);
+        const result = JSON.parse(studio.ScriptChanged(id, current));
+        pending = false;
+        if (!result) {
+            const at = Math.max(0, input.selectionStart + committed.length - current.length);
+            input.value = committed;
+            changed(false);
+            report = { errors: [{ message: '这里只能编辑当前难度正文，完整谱面请使用「打开项目」', offset: at }] };
+            move(at);
+            return;
         }
+        committed = current;
+        report = result;
+        hooks.refresh();
+        update();
+    }
+    function changed(record = true) {
+        if (preview && record) { input.value = current; return; }
         if (!docked && record && input.value !== current) {
             undo.push({ text: current, at: input.selectionStart + current.length - input.value.length });
             if (undo.length > 150) undo.shift();
             redo = [];
         }
         current = input.value;
+        highlighted = null;
         rememberScroll();
         rows = current.split('\n');
         let offset = 0;
@@ -180,8 +214,12 @@ export function openText({ id, data }, hooks) {
         report = null;
         clearTimeout(timer);
         if (docked) {
-            report = result;
-            hooks.refresh();
+            pending = record;
+            if (!record) committed = current;
+            else if (batchProject && Math.max(current.length,committed.length) >= 32768) {
+                // 大谱只在连续输入停顿后展开一次。切页、定位、保存与撤销会先同步最后一笔。
+                if (!composing) timer = setTimeout(flushDraft, 240);
+            } else { flushDraft(); return; }
         } else timer = setTimeout(parse, 180);
         update();
     }
@@ -193,7 +231,9 @@ export function openText({ id, data }, hooks) {
         update();
     }
     function history(forward = false) {
+        if (preview) return;
         if (docked) {
+            flushDraft();
             const next = studio.ScriptHistory(id, forward).replaceAll('\r\n', '\n');
             if (next === current) return;
             // 使用整份文档的撤销栈，光标跟随发生变化的正文。
@@ -231,6 +271,7 @@ export function openText({ id, data }, hooks) {
         move(at);
     }
     function locateError(previous = false) {
+        flushDraft();
         parse();
         const err = previous === true
             ? report.errors.findLast(e => e.offset < input.selectionStart) || report.errors.at(-1)
@@ -238,7 +279,8 @@ export function openText({ id, data }, hooks) {
         if (err) move(err.offset, err.offset+1);
     }
     function suggest(manual) {
-        options = JSON.parse(studio.Complete(input.value, input.selectionStart, input.selectionEnd, manual));
+        if (preview) return;
+        options = JSON.parse(studio.Complete(manual ? input.value : null, input.selectionStart, input.selectionEnd, manual));
         choice = 0;
         showChoices();
     }
@@ -263,18 +305,24 @@ export function openText({ id, data }, hooks) {
         input.focus();
     }
     function command(code, flags = 0) {
+        flushDraft();
         studio.Keyboard(code, flags, true, false);
         studio.Keyboard(code, flags, false, false);
         hooks.refresh?.();
     }
     function locate(play) {
+        flushDraft();
         if (play) hooks.unlock();
         studio.ScriptLocate(id, input.selectionStart, play);
         if (play && report?.errors.length) locateError();
         hooks.refresh();
     }
     async function finish(save) {
-        if (docked) { command('S', 1); return; }
+        if (docked) {
+            flushDraft();
+            if (data.plus && report?.errors.length) { locateError(); return; }
+            command('S', 1); return;
+        }
         if (busy) return;
         parse();
         if (report.errors.length) {
@@ -324,7 +372,18 @@ export function openText({ id, data }, hooks) {
         input.addEventListener('wheel', manualScroll, { passive: true });
         input.addEventListener('pointermove', event => { if (event.buttons) manualScroll(); });
         input.addEventListener('compositionstart', () => { composing = true; });
-        input.addEventListener('compositionend', () => { composing = false; });
+        input.addEventListener('compositionend', () => {
+            composing = false;
+            if (pending) { clearTimeout(timer); timer = setTimeout(flushDraft, 240); }
+        });
+        if (batchProject) {
+            const capture = { capture:true, signal:lifetime.signal };
+            input.addEventListener('blur', flushDraft);
+            input.addEventListener('paste', flushDraft);
+            window.addEventListener('pointerdown', e => { if (!dialog.contains(e.target)) flushDraft(); }, capture);
+            for (const name of ['drop','beforeunload','pagehide']) window.addEventListener(name, flushDraft, capture);
+            document.addEventListener('visibilitychange', () => { if (document.hidden) flushDraft(); }, capture);
+        }
     }
     input.onpointerdown = () => { options = null; showChoices(); };
     search.onkeydown = e => { if (e.key === 'Enter') find(); };
@@ -355,11 +414,14 @@ export function openText({ id, data }, hooks) {
         e.preventDefault();
         if (docked) e.stopPropagation();
     });
-    bar.append(search, replace, button('查找下一个', find), button('全部替换', replaceAll),
+    if (preview) {
+        bar.classList.add('read-only');
+        bar.append(search, button('查找下一个',find), node('span','只读　·　点击反查图层'));
+    } else bar.append(search, replace, button('查找下一个', find), button('全部替换', replaceAll),
         button('撤销', () => history()), button('重做', () => history(true)));
     content.append(ink, lines, input, suggestions);
     body.append(bar, content);
-    if (docked) foot.append(button('定位错误', locateError), button('从光标试听', () => locate(true)),
+    if (docked) foot.append(...(preview ? [] : [button('定位错误', locateError)]), button('从光标试听', () => locate(true)),
         saveButton);
     else {
         foot.append(button('保存　Ctrl S', () => finish(true)));
@@ -372,5 +434,5 @@ export function openText({ id, data }, hooks) {
     const observer = new ResizeObserver(() => { if (docked || dialog.open) update(); });
     observer.observe(content);
     dialog.addEventListener('close', () => observer.disconnect(), { once: true });
-    return () => { observer.disconnect(); clearTimeout(timer); clearTimeout(followTimer); dialog.remove(); };
+    return () => { lifetime.abort(); observer.disconnect(); clearTimeout(timer); clearTimeout(followTimer); dialog.remove(); };
 }

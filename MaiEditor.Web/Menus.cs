@@ -19,7 +19,7 @@ public partial class Studio
     void DrawShell()
     {
         Box(0, 0, W, 40, EditorTheme.Menu);
-        if (cfg.Wave > 0 && audioLength > 0)
+        if (!MotionMode && cfg.Wave > 0 && audioLength > 0)
         {
             var wave = Add(Primitive.Wave, trackGutter, NoteTracks.Top, trackWidth, NoteTracks.LaneHeight * NoteTracks.Count, bright, cfg.Wave);
             wave.Value = (float)(timelineTime + waveOffset);
@@ -83,7 +83,7 @@ public partial class Studio
 
     void DrawPlayback()
     {
-        for (int i = 0; i < 2; i++)
+        for (int i = 0; !MotionMode && i < 2; i++)
         {
             float y = 40 + NoteTracks.Height * i / 2f;
             float factor = i == 0 ? 1 / 1.3f : 1.3f;

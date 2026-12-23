@@ -23,8 +23,8 @@ public partial class Studio
     Matrix discMatrix = Matrix.Identity, hitMatrix = Matrix.Identity;
     void SyncScene()
     {
-        captionLayer.Position = backgroundArea.Position = new(DiscLeft, full ? 0 : NoteTracks.Bottom);
-        captionLayer.Size = backgroundArea.Size = new(DiscWidth, full ? H : workHeight);
+        captionLayer.Position = backgroundArea.Position = new(DiscLeft, DiscTop);
+        captionLayer.Size = backgroundArea.Size = new(DiscWidth, DiscHeight);
         if (shownAlpha != chart.Alpha)
         {
             shownAlpha = chart.Alpha;
@@ -44,7 +44,7 @@ public partial class Studio
             display = screen.Display;
         }
         SyncAlphaMedia();
-        if (page == 3) (designShelf ??= new(this)).SyncDesign();
+        if (page == 3 && !MotionMode) (designShelf ??= new(this)).SyncDesign();
         else if (!full && designShelf != null)
         {
             designShelf = null;

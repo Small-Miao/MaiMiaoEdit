@@ -28,6 +28,7 @@ internal static class PackageTests
         }
         try
         {
+            AlphaProjectTests.Files(check,Directory.CreateDirectory(Dir("工程")).FullName);
             string legacy = "&title={#0.25}\r\n&inote_4=(128){#2.109375}{#0.234375}1,2,E\r\n&inote_5=(120){#0.25}1,2,E";
             string expected = "&title={#0.25}\r\n&inote_4=(128){8}1,2,E\r\n&inote_5=(120){8}1,2,E";
             var input = new Document(legacy);

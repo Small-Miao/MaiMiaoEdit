@@ -10,6 +10,11 @@ void Check(bool ok, string name)
     passed++;
 }
 void Equal(double a, double b, string name) => Check(Math.Abs(a - b) < .0001, $"{name} {a} != {b}");
+if (args is ["--alpha-bench", var songPath, var outputDir])
+{
+    AlphaProjectTests.Benchmark(songPath, outputDir);
+    return;
+}
 if (args is ["--perf"] or ["--perf", _])
 {
     PerformanceTests.Run(args.Length == 2 ? args[1] : null);
@@ -34,7 +39,9 @@ if (args.Length == 0 || args[0] == "--updates")
         return;
     }
 }
+PreviewQueueTests.Run(Check);
 AlphaTests.Run(Check);
+AlphaProjectTests.Run(Check);
 if (args.Contains("--alpha"))
 {
     Console.WriteLine($"Alpha 测试通过 {passed} 项断言");

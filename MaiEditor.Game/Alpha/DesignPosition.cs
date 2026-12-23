@@ -29,9 +29,12 @@ public partial class Studio
 
     void DrawMoveHandle()
     {
-        if (Playing) return;
+        if (Playing || MotionMode) return;
         var clip = moveClips.FirstOrDefault(c => designSelection.Contains(c.Token) || c.Token == designDrag?.Current);
         if (clip == null || AlphaCoordinate.Read(clip.Token) is not { Move: true } coord) return;
+        if (designDrag is { Coordinate.Move:true, LastPlacement:{} placement } drag &&
+            AlphaCoordinate.Read(drag.Clip.Token with { Raw=placement }) is { } immediate)
+            coord = immediate;
         var target = centre + new Vector2((float)coord.X, -(float)coord.Y) * backgroundArea.Size;
         var p = Vector2.ComponentMax(backgroundArea.Position + new Vector2(20),
             Vector2.ComponentMin(backgroundArea.Position + backgroundArea.Size - new Vector2(20), target));
