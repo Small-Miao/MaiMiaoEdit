@@ -1,6 +1,7 @@
 # 编辑器概览
 
 - [项目和操作](../project.md)
+- [Alpha+ 工程、反编译与合流](Alpha-Project.md)
 - [Simai Alpha 编辑、预览与判定示例](Simai-Alpha.md)
 - [模块说明](modules/editor.md)
 - [架构和来源](arch.md)
@@ -8,9 +9,9 @@
 - [变更记录](../CHANGELOG.md)
 - [历史方案](../history/index.md)
 
-## 桌面版 0.16.0
+## 桌面版 0.17.0
 
-- [Windows 与 Linux 便携包](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.16.0/SHA256SUMS.txt)
+- [Windows 与 Linux 便携包](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.17.0/SHA256SUMS.txt)
 - [网页版与 Bilibili Toy](Web.md) · [性能监视器](Web.md#性能监视器) · [Android 测试版](Android.md)
 - [设计事件、扩展物件与预览](Simai-Alpha.md) · [Alpha 兼容性检查](Alpha-audit.md) · [独立编辑叠加流](Simai-Alpha.md#单独编辑一条叠加流)
 

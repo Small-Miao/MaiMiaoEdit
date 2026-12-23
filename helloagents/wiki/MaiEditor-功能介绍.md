@@ -1,8 +1,8 @@
 # MaiEditor 功能介绍
 
-**maimai 可视化谱面编辑器 · v0.16.0 · Windows 与 Linux · x64 / ARM64**
+**maimai 可视化谱面编辑器 · v0.17.0 · Windows 与 Linux · x64 / ARM64**
 
-从 [v0.16.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.16.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Android.md)。
+从 [v0.17.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.0) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.17.0/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.17.0/helloagents/wiki/Android.md)。
 
 MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境里。你可以跟着音乐在圆盘上点选物件，在时间轴上拖动调拍，再按 `F5` 检查整段演出。想精确修改某一组音符时，按 `Ctrl + T` 就能直接编辑对应的 Simai 文本。
 
@@ -44,6 +44,14 @@ Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构�
 同目录有多个文件时，先找 `maidata.txt`，再找 `majdata.txt`。两者都不存在时，编辑器会查本机最近八个项目，尝试恢复与这首歌关联的自定义谱面。打开时始终使用你选中的音乐，背景从谱面目录读取。OGG、WAV 和 FLAC 也支持此流程。
 
 只想换曲时，请用 **Setup** 中的 **载入音乐**，当前谱面会保留。使用 **打开谱面** 选择音乐时，如果找到另一份谱面并且当前有未保存的更改，编辑器会先请你确认。
+
+## 从标准谱开始编辑 Alpha+ 工程
+
+1. 选择难度，打开 **编排 → 图层 / Alpha+ → 升级为 Alpha+ 工程**。只转换当前难度，保存前可以撤销。普通谱直接打开和保存时不会自动升级。
+2. 按 `F6` 进入文本模式，在「Alpha+ 编辑」和「标准 Simai 预览」之间切换。点选预览里的物件或指令可反查源码。图层面板可以查找共用贴图、调整外观和检查合流。
+3. 按 `Ctrl + S` 同时保存 `maidata.mme` 和 `maidata.txt`。播放器读取标准谱。下次继续编辑工程时，请将两份文件放在同一目录。
+
+交给玩家时使用默认曲包。给另一位谱师继续编辑时，导出时勾选「附带工程源 .mme」及需要的素材，接收方使用 v0.17.0 或更高版本。详见 [Alpha+ 工程指南](Alpha-Project.md)。
 
 ## 交接、审阅和一起编谱
 
@@ -221,7 +229,7 @@ Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构�
 在 **设置 → 编辑器 → 性能监视器** 选择「简洁」或「详细」，也可搜索 `FPS`。默认关闭，选择会保存在本机。
 
 - 桌面版的详细模式分别显示输入、音频、更新和绘制线程的耗时图。播放容易卡顿的片段，查看哪个线程的柱子升高。
-- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.16.0/helloagents/wiki/Web.md#性能监视器)。
+- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.17.0/helloagents/wiki/Web.md#性能监视器)。
 
 ## Simai 文本与项目管理
 
