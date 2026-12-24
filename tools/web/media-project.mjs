@@ -119,9 +119,20 @@ await withBrowser(root,'/create/',async ({ call, url, evaluate, waitFor, screens
     await waitFor('!projects.busy && projects.id!==initial');
     assert.ok(await evaluate('snapshot().text.includes("&first=0.06")'));
     await evaluate('('+movie.toString()+')(true).then(f=>{window.film=f})');
+    // 明确覆盖元数据事件先到，下一次读取才能拿到画面尺寸的浏览器。
+    await evaluate(`{
+        const proto = HTMLVideoElement.prototype;
+        const original = Object.getOwnPropertyDescriptor(proto,"videoWidth");
+        // 只注入一次，不把浏览器原型对象序列化到测试进程。
+        void Object.defineProperty(proto,"videoWidth",{ configurable:true, get() {
+            Object.defineProperty(proto,"videoWidth",original);
+            window.sawPendingWidth = true;
+            return 0;
+        } });
+    }`);
     await pick('film','cut.mp4',true);
     await waitFor('!projects.busy && audio.assets.video?.readyState>=2');
-    assert.ok(await evaluate('projects.media.music.name==="track.wav" && projects.media.video.name==="pv.mp4" && audio.assets.video.muted && !audio.running && audio.duration>1500 && !projects.media.background'));
+    assert.ok(await evaluate('sawPendingWidth && projects.media.music.name==="track.wav" && projects.media.video.name==="pv.mp4" && audio.assets.video.muted && !audio.running && audio.duration>1500 && !projects.media.background'));
     assert.ok(await evaluate('roundtrip()'));
     await delay(400);
     await screenshot('artifacts/web/source-video.png');

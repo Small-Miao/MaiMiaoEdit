@@ -16,7 +16,7 @@ function videoInfo(file, signal) {
         function done(error) {
             clearTimeout(timer);
             signal.removeEventListener('abort', cancel);
-            clip.onerror = clip.onloadedmetadata = null;
+            clip.onerror = clip.onloadedmetadata = clip.onloadeddata = null;
             const duration = clip.duration;
             clip.removeAttribute('src');
             clip.load();
@@ -29,7 +29,12 @@ function videoInfo(file, signal) {
         clip.playsInline = true;
         clip.preload = 'metadata';
         clip.onerror = () => done(Error('无法读取视频，请选择浏览器支持的编码'));
-        clip.onloadedmetadata = () => done(clip.videoWidth && clip.videoHeight ? null : Error('所选文件没有视频画面'));
+        // 封装信息先到而宽高尚不可用时，等首帧数据再区分纯音频文件。
+        clip.onloadedmetadata = () => {
+            if (clip.videoWidth && clip.videoHeight) done();
+            else clip.preload = 'auto';
+        };
+        clip.onloadeddata = () => done(clip.videoWidth && clip.videoHeight ? null : Error('所选文件没有视频画面'));
         clip.src = url;
     });
 }

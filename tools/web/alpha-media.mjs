@@ -95,17 +95,24 @@ export async function movie(withAudio = false) {
             recorder.onstop = resolve;
             recorder.onerror = e => reject(e.error);
         });
-        recorder.start(200);
+        // 短片一次封装，避免机器繁忙时第一个时间片只有音频。
+        const video = stream.getVideoTracks()[0];
+        recorder.start();
         for (let i = 0; i < 60; i++) {
             g.fillStyle = i < 10 ? '#eebb00' : '#00bbee';
             g.fillRect(0,0,c.width,c.height);
             g.fillStyle = '#777';
             g.fillRect(i,0,1,1);
+            video.requestFrame?.();
             await new Promise(resolve => setTimeout(resolve,40));
         }
         recorder.stop();
         await finished;
-        return new File(chunks,'cut.mp4',{ type:'video/mp4' });
+        const result = new File(chunks,'cut.mp4',{ type:'video/mp4' });
+        const boxes = await result.text();
+        if (!boxes.includes('vide') || withAudio && !boxes.includes('soun'))
+            throw Error('测试录制未生成所需的 MP4 视频轨或声音轨');
+        return result;
     } finally {
         for (const track of stream.getTracks()) track.stop();
         if (context) await context.close();

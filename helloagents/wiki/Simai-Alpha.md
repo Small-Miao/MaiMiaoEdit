@@ -199,7 +199,7 @@ Design 和 F5 的圆心标题与数字支持 [Minimoon](https://www.dafont.com/m
 
 Alpha 默认按判定圈直径的 1.125 倍设定背景高度，保持图片与视频的原始宽高比。开启「PV 铺满画面」会等比填满视口。切片中途加入新的过渡时，前一片段从此时的透明度继续淡出。字幕位置按画面宽高的比例指定，字号与阴影偏移使用输出像素。
 
-[查看 56 类指令的验证范围与已知差异](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.17.1/helloagents/wiki/Alpha-audit.md)
+[查看 56 类指令的验证范围与已知差异](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.18.0/helloagents/wiki/Alpha-audit.md)
 
 桌面或 Web 版导出 `.maiz` 时，勾选「Alpha 素材」并查看清单，可携带所有难度引用的附加音轨、叠加媒体、字幕字体与物件贴图。接收者用新版编辑器导入时选择包含素材，即可恢复相对路径。请只分享有权分发的文件。协作房间仍只传选定的主音乐、背景与 PV。
 
