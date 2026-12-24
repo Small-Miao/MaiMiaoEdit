@@ -10,6 +10,15 @@ void Check(bool ok, string name)
     passed++;
 }
 void Equal(double a, double b, string name) => Check(Math.Abs(a - b) < .0001, $"{name} {a} != {b}");
+if (args is [] or ["--media-project"] or ["--package"])
+{
+    MediaProjectTests.Run(Check);
+    if (args is ["--media-project"])
+    {
+        Console.WriteLine($"素材建谱测试通过 {passed} 项断言");
+        return;
+    }
+}
 if (args is ["--perf"] or ["--perf", _])
 {
     PerformanceTests.Run(args.Length == 2 ? args[1] : null);

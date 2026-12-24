@@ -10,7 +10,7 @@ public partial class Studio
 {
     enum FileModeChoice
     {
-        Chart, Audio, Background = PictureFile, Video = MovieFile, Save, Baseline, Review, ExportReview, ExportPackage, NoteSkin, AlphaAudio, AlphaOverlay, AlphaFont
+        Chart, Audio, Background = PictureFile, Video = MovieFile, Save, Baseline, Review, ExportReview, ExportPackage, NoteSkin, AlphaAudio, AlphaOverlay, AlphaFont, Osz, VideoProject
     }
     string? recentFolder;
     void OpenDialog(int kind = 0)
@@ -42,12 +42,13 @@ public partial class Studio
             FileModeChoice.AlphaOverlay => [".mp4", ".png", ".jpg", ".jpeg"],
             FileModeChoice.NoteSkin => [".png", ".jpg", ".jpeg"],
             FileModeChoice.Background => [".png", ".jpg", ".jpeg"],
-            FileModeChoice.Video => videoTypes,
+            FileModeChoice.Video or FileModeChoice.VideoProject => videoTypes,
+            FileModeChoice.Osz => [".osz"],
             FileModeChoice.Audio => [.. ProjectSource.AudioExtensions],
             FileModeChoice.Save or FileModeChoice.Baseline => [".txt"],
             FileModeChoice.Review or FileModeChoice.ExportReview => [Collaboration.ReviewFile.Extension],
             FileModeChoice.ExportPackage => [Collaboration.ChartPackage.Extension],
-            _ => [".txt", Collaboration.ChartPackage.Extension, Collaboration.ReviewFile.Extension, .. ProjectSource.AudioExtensions]
+            _ => [".txt", Collaboration.ChartPackage.Extension, Collaboration.ReviewFile.Extension, ".osz", .. ProjectSource.AudioExtensions, .. videoTypes]
         };
         string heading = mode switch
         {
@@ -57,13 +58,15 @@ public partial class Studio
             FileModeChoice.NoteSkin => "选择单物件贴图",
             FileModeChoice.Background => "选择背景图片 BG",
             FileModeChoice.Video => "选择背景视频 PV",
+            FileModeChoice.VideoProject => "从视频新建项目",
+            FileModeChoice.Osz => "从 .osz 新建项目",
             FileModeChoice.Audio => "载入音乐",
             FileModeChoice.Save => "另存为",
             FileModeChoice.Baseline => "选择旧版 maidata.txt",
             FileModeChoice.Review => "打开审阅包",
             FileModeChoice.ExportReview => "保存审阅包",
             FileModeChoice.ExportPackage => "导出谱面包",
-            _ => "打开谱面、音乐或谱面包"
+            _ => "打开谱面、曲包或音视频"
         };
         var d = Popup(heading, 1000, 798);
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -226,7 +229,7 @@ public partial class Studio
                 throw new FormatException("不支持此文件格式");
             if (!save && !File.Exists(path))
                 throw new FileNotFoundException("找不到所选文件");
-            bool package = mode == FileModeChoice.Chart && IsPackage(path);
+            bool package = mode == FileModeChoice.Chart && (IsPackage(path) || ProjectInput(path));
             var source = mode == FileModeChoice.Chart && !package ? history.Resolve(path) : null;
             void Apply()
             {

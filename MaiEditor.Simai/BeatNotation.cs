@@ -55,6 +55,14 @@ public sealed partial class Codec
         // 各流拥有独立分拍。跳过嵌入的完整命令、标记和独立流，避免重排它们内部的逗号。
         if (chart.Alpha != null && chart.Cells.Any(c => c.Comma >= source.Length)) return source;
         string masked = comment.Replace(source, m => new string(' ', m.Length));
+        // 拍号、特效命令和叠加流可以放在分拍之前。只在查找分拍时跳过它们，写回时保留原文。
+        if (chart.Alpha is { Tokens.Count: > 0 } alpha)
+        {
+            var lookup = masked.ToCharArray();
+            foreach (var token in alpha.Tokens)
+                lookup.AsSpan(token.Position, token.Raw.Length).Fill(' ');
+            masked = new string(lookup);
+        }
         var output = new StringBuilder(source.Length);
         int cursor = 0, tempo = 0;
         double bpm = 120;
@@ -67,6 +75,13 @@ public sealed partial class Codec
             int copy = cursor;
             for (int i = cursor; i < end;)
             {
+                if (masked.AsSpan(i, end - i).StartsWith("|*", StringComparison.Ordinal))
+                {
+                    int close = masked.IndexOf("*|", i + 2, end - i - 2, StringComparison.Ordinal);
+                    if (close < 0) break;
+                    i = close + 2;
+                    continue;
+                }
                 var token = head.Match(masked, i);
                 if (!token.Success) break;
                 if (token.Groups["d"].Success)

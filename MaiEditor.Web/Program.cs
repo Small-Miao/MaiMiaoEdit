@@ -28,7 +28,7 @@ public static partial class WebEditor
     public static bool IsBuiltinExample(string source) => source == Document.Demo || source == Document.AlphaDemo;
 
     [JSExport]
-    public static string NewSong(string name) => Document.Set(Document.Empty, "title", name.ReplaceLineEndings(" "));
+    public static string NewSong(string name) => ProjectTemplate.Create(name, "");
 
     [JSExport]
     public static byte[] ExampleAudio() => File.ReadAllBytes(DemoTrack.Create(Path.GetTempPath()));

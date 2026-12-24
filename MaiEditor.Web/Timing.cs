@@ -256,7 +256,7 @@ public partial class Studio
         var d = Popup("分析 BPM", 660, 382);
         d.Caption((loop ? "循环区间" : "整首音频") + $"    {Stamp(start)}  –  {Stamp(end)}", 30, 108);
         var label = d.Caption("", 30, 161, 28, cyan, true);
-        d.Caption($"目标控制点    {Stamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM", 30, 268, 17, bright);
+        d.Caption($"目标控制点    {PointStamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM", 30, 268, 17, bright);
         if (estimate is not { } bpm)
         {
             label.Text = "未检测到稳定节拍";

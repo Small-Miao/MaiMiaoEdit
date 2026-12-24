@@ -174,35 +174,6 @@ public partial class Studio
         Hit(x, y, width, 42, change);
     }
 
-    void NewDoc()
-    {
-        var d = Popup("新建项目", 650, 425);
-        d.Caption("曲名", 30, 121, 18, bright);
-        d.Caption("艺术家", 30, 185, 18, bright);
-        d.Caption("初始 BPM", 30, 249, 18, bright);
-        DialogField song = null!, artist = null!, tempo = null!;
-        d.InitialFocus = song = d.Field("", 166, 99, 454, () => d.Focus(artist), "未命名谱面");
-        artist = d.Field("", 166, 163, 454, () => d.Focus(tempo), "选填");
-        tempo = d.Field("120", 166, 227, 454, Create);
-        d.Caption("创建后可在 Setup 页面载入音乐和背景。", 30, 306);
-        d.Actions("创建项目", Create);
-        void Create()
-        {
-            if (!double.TryParse(tempo.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var bpm) ||
-                !double.IsFinite(bpm) || bpm is < 1 or > 1000)
-                throw new FormatException("BPM 范围为 1 至 1000");
-            var text = Document.Set(Document.Empty, "title", string.IsNullOrWhiteSpace(song.Text) ? "未命名谱面" : song.Text.Trim());
-            text = Document.Set(text, "artist", artist.Text.Trim());
-            text = Document.Set(text, "inote_5", "\n(" + Number(bpm) + "){4},,,,E");
-            Discard(() =>
-            {
-                d.Close();
-                if (hasProject && UnsavedWork) Signal("switch", Snapshot(false));
-                StartDocument(text, 5, 0, 0, true);
-                Signal("new", "");
-            });
-        }
-    }
     void CopyLevel(int id)
     {
         void Copy() => ApplySource(Document.Set(doc.Text, "inote_" + id, body), id);

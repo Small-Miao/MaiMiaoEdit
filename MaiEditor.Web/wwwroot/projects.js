@@ -190,15 +190,22 @@ export class Projects {
         // 与桌面一致，打开内置示例不写入最近项目。用户编辑后仍可恢复、保存为本机副本。
         if (!enabled) this.recover(initial, true);
     }
-    install(prepared, time) {
+    install(prepared, time, selected = '') {
         const files = this.media = prepared.files;
         this.audio.install(prepared, time);
         if (this.item) this.item.thumbnail = recentCover(prepared.background);
-        studio.Media(files.music?.name || '', this.audio.duration, files.background?.name || '', files.video?.name || '', '');
+        studio.Media(files.music?.name || '', this.audio.duration, files.background?.name || '', files.video?.name || '', selected);
         this.audio.update(false,time);
     }
+    // 选择难度和准备波形都可能跨越多次 UI 操作。除已解析的正文外也要保护还没应用的输入。
+    guard(prior) {
+        const { raw, item } = this;
+        return now => item === this.item && raw === this.raw && prior.project === now.project &&
+            prior.text === now.text && prior.reviewDirty === now.reviewDirty &&
+            JSON.stringify(prior.review?.Marks) === JSON.stringify(now.review?.Marks);
+    }
     async load(record, recovery = false) {
-        const prior = snapshot();
+        const prior = snapshot(), unchanged = this.guard(prior);
         // 和 v0.17.0 共用浏览器存储。标准谱副本不能覆盖原工程、恢复槽或文件句柄。
         if (record.companion || record.companionFile) {
             if (!await confirmAction('打开标准谱副本？',
@@ -211,15 +218,14 @@ export class Projects {
         const useExample = recovery && record.exampleMusic && !record.media?.music;
         if (useExample) record = { ...record, media: { ...record.media, music: exampleMusic() } };
         let prepared;
-        try { prepared = await this.audio.prepare(record.media || {}); }
+        try { prepared = await this.audio.prepare(record.media || {}, record.track); }
         catch (error) {
+            if (record.fromSource) throw error;
             if (!await confirmAction('素材无法读取',error.message + '。要保留素材并仅打开谱面吗？','打开谱面')) return false;
             prepared = await this.audio.prepare({});
             prepared.files = record.media;
         }
-        const now = snapshot();
-        if (prior.project !== now.project || prior.text !== now.text || prior.reviewDirty !== now.reviewDirty ||
-            JSON.stringify(prior.review?.Marks) !== JSON.stringify(now.review?.Marks)) {
+        if (!unchanged(snapshot())) {
             this.audio.dispose(prepared);
             throw Error('等待期间当前谱面已变化，请重新选择文件');
         }
@@ -235,10 +241,16 @@ export class Projects {
         this.#exampleId = useExample ? this.id : undefined;
         this.raw = recovery ? record.raw ?? null : null;
         this.#pending = recovery ? this.id : undefined;
-        this.install(prepared, record.position || 0);
+        const selected = record.fromSource && (record.media.video ? 'video' : record.media.background ? 'background' : '');
+        this.install(prepared, record.position || 0, selected || '');
         if (!recovery) {
-            try { await remember({ ...this.item, ...normalise(s), opened: Date.now() }, this.media); }
-            catch (e) { this.problem(e); }
+            try {
+                await remember({ ...this.item, ...normalise(s), opened: Date.now() }, this.media);
+                if (record.notice) this.notice(record.notice);
+            } catch (e) {
+                if (record.fromSource) this.notice('已新建，无法保留本机副本，' + storageMessage(e));
+                else this.problem(e);
+            }
         }
         if (this.raw != null) studio.PreferenceCommand('text');
         else if (record.reference && !record.reference.Included && !record.media?.music)
@@ -248,10 +260,12 @@ export class Projects {
         return true;
     }
     async open(files, kind = 'project') {
-        const prior = snapshot();
+        const prior = snapshot(), unchanged = this.guard(prior);
         const record = await readSelection(files,kind);
         if (!record) return;
-        if (snapshot().project !== prior.project) throw Error('当前项目已经改变，请重新选择文件');
+        const now = snapshot();
+        if (now.project !== prior.project || record.fromSource && !unchanged(now))
+            throw Error('当前项目已经改变，请重新选择文件');
         if (kind === 'compare') {
             if (prior.review?.Marks?.length && !await confirmAction('更换原稿？','现有批注将保留原始时间和轨道，请核对对应位置。','更换')) return;
             studio.Compare(record.text);

@@ -122,6 +122,16 @@
 .prefs .monitor-modes { grid-template-columns: 1.35fr repeat(3,1fr); align-items: center; padding: 6px 0; }
 .prefs .monitor-modes span { grid-column: auto; }
 
+.sheet.source-project { width: 896px; }
+.source-project section { max-height: 478px; }
+.source-project section p { margin: 0 0 10px; color: var(--muted); }
+.source-project section button {
+    display: grid; width: 100%; padding: 14px 18px; text-align: left; gap: 6px;
+    margin-bottom: 8px; overflow-wrap: anywhere;
+}
+.source-project section button strong { font-size: 17px; }
+.source-project section button span { font-size: 15px; color: var(--muted); font-weight: 400; }
+
 .sheet.browser { width: 1000px; height: 798px; }
 .browser section {
     height: 628px; display: grid; grid-template-columns: 143px 1fr; grid-template-rows: 44px 408px 42px 40px 18px;

@@ -12,12 +12,17 @@ public static partial class WebEditor
     {
         public readonly DirectoryInfo Root = Directory.CreateTempSubdirectory("MaiEditor-");
         public PackagePreview? Preview;
+        public OszArchive? Source;
         public ChartSyntaxException? Problem;
         public readonly Dictionary<string, string> Files = [];
         public readonly Dictionary<string, PackageAsset> Alpha = [];
         public long AlphaBytes;
         public string PathFor(string name) => Path.Combine(Root.FullName, name);
-        public void Dispose() => Root.Delete(true);
+        public void Dispose()
+        {
+            Source?.Dispose();
+            Root.Delete(true);
+        }
     }
     static readonly Dictionary<int, Transfer> transfers = [];
     static int nextTransfer;
@@ -58,6 +63,7 @@ public static partial class WebEditor
         long max = slot switch
         {
             "archive" when extension == ".maiz" => ChartPackage.MaxArchiveBytes,
+            "osz" when extension == ".osz" && transfer.Source == null => OszArchive.MaxBytes,
             "archive" when extension == ReviewFile.Extension && !Studio.PackageOnly => ChartPackage.MaxArchiveBytes,
             "music" when extension is ".wav" or ".flac" or ".mp3" or ".ogg" => MediaInfo.MaxBytes(MediaSlot.Music),
             "background" when extension is ".jpg" or ".jpeg" or ".png" => MediaInfo.MaxBytes(MediaSlot.Background),
@@ -85,6 +91,45 @@ public static partial class WebEditor
         var chunk = new byte[Math.Min(1024 * 1024, input.Length - offset)];
         input.ReadExactly(chunk);
         return chunk;
+    }
+
+    // 选择时即校验容器，避免浏览器能播放、保存 .maiz 时才发现扩展名错误。
+    [JSExport]
+    public static void CheckVideoHeader(string extension, byte[] bytes)
+    {
+        if (bytes.Length != 12) throw new FormatException("视频文件头不完整");
+        using var input = new MemoryStream(bytes, false);
+        MediaInfo.CheckHeader(input, extension, bytes.Length);
+    }
+
+    [JSExport]
+    public static double MovieAudioDelay(byte[] movie, double decodedSeconds)
+    {
+        using var input = new MemoryStream(movie, false);
+        return MovieTiming.AudioDelay(input, decodedSeconds);
+    }
+
+    [JSExport]
+    public static string OszChoices(int id)
+    {
+        var transfer = transfers[id];
+        transfer.Source ??= OszArchive.Open(transfer.Files["osz"]);
+        return JsonSerializer.Serialize(transfer.Source.Options, WebJson.Default.OszOptionArray);
+    }
+
+    [JSExport]
+    public static string CreateFromOsz(int id, int index)
+    {
+        var transfer = transfers[id];
+        var source = transfer.Source ?? throw new FormatException("请先读取 .osz 难度");
+        using var project = source.Create(transfer.Root.FullName, index);
+        transfer.Files["music"] = project.Music;
+        if (project.Background != null) transfer.Files["background"] = project.Background;
+        var media = transfer.Files.Where(x => x.Key is "music" or "background").ToDictionary(x => x.Key,
+            x => new BrowserFile(Path.GetFileName(x.Value), new FileInfo(x.Value).Length));
+        project.Keep();
+        return JsonSerializer.Serialize(new PackageResult(File.ReadAllText(project.Chart), 5, 0, null, null, media, null),
+            WebJson.Default.PackageResult);
     }
 
     [JSExport]

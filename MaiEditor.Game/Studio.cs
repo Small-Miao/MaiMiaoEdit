@@ -271,6 +271,11 @@ public partial class Studio
             AlphaSmoke();
             return;
         }
+        if (smoke && args.Contains("--source-audit"))
+        {
+            SourceSmoke();
+            return;
+        }
         if (smoke && args.Contains("--package-audit"))
         {
             PackageSmoke();
@@ -663,6 +668,11 @@ public partial class Studio
 #if !WEB
     void Open(string path)
     {
+        if (ProjectInput(path))
+        {
+            FromSource(Path.GetFileName(path), _ => File.OpenRead(path));
+            return;
+        }
 #if !ANDROID
         if (path.EndsWith(Collaboration.ChartPackage.Extension, StringComparison.OrdinalIgnoreCase))
         {

@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { withBrowser, openExample, waitWorkspace } from './browser.mjs';
 import { sdk, toyEntry } from './entry.mjs';
 import { movie } from './alpha-media.mjs';
+import { osz } from './source-fixture.mjs';
 
 const dir = process.argv[2] || 'MaiEditor.Web/bin/Release/net10.0/publish/wwwroot';
 const index = await readFile(join(dir,'index.html'),'utf8');
@@ -233,7 +234,8 @@ await device(false,saved,async ({press,click,key,menu,evaluate,waitFor,screensho
 
 // 通过 Toy 的真实拖放、菜单快捷键与浏览器文件系统完成一次交接。
 await device(false,{},async ({click,key,evaluate,waitFor}) => {
-    await evaluate('(' + movie.toString() + ')().then(file => { window.testPV = file; })');
+    await evaluate('(' + movie.toString() + ')(true).then(file => { window.testPV = file; })');
+    await evaluate('window.testOsz = new File([Uint8Array.from(atob(' + JSON.stringify(osz()) + '),c=>c.charCodeAt(0))],"maps.osz")');
     const blocked = await evaluate(asyncCode(async () => {
         const { pack, unpack } = await import('./archives.js');
         const { readSelection, dropped } = await import('./files.js');
@@ -258,8 +260,14 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
             ...forbidden.map(f => readSelection([entry(f)])),
             readSelection([entry(forbidden[0])],'compare'), readSelection([entry(file),entry(file)]),
             readSelection([entry(file)],'music'), readSelection([entry(image)],'video'), readSelection([entry(testPV)],'background'),
-            readSelection([entry(testPV)]), dropped(bad), pack(project,true)
+            readSelection([entry(testPV)]), dropped(bad), pack(project,true), readSelection([entry(testOsz)])
         ]);
+        // Toy 仅在明确新建时复用本地素材，普通打开和导出仍限 .maiz。
+        const map = await readSelection([entry(testOsz)],'osz');
+        const video = await readSelection([entry(testPV)],'video-project');
+        if (!map.fromSource || !map.text.includes('&first=-0.12525') || !map.media.background ||
+            !video.fromSource || video.media.video.size !== testPV.size || video.media.music.name !== 'track.wav')
+            throw Error('Toy 新建项目素材或时间点不完整');
         window.showSaveFilePicker = async ({ suggestedName }) => {
             const root = await navigator.storage.getDirectory();
             return window.output = await root.getFileHandle(suggestedName, { create:true });
@@ -282,7 +290,7 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
         window.dispatchEvent(new DragEvent('drop',{dataTransfer:data}));
         return results.map(result => result.status);
     }));
-    assert.deepEqual(blocked,Array(12).fill('rejected'));
+    assert.deepEqual(blocked,Array(13).fill('rejected'));
     await waitFor('!!buttonByName("包含素材")');
     await click('包含素材');
     await waitFor('snapshot().title === "ToyPack" && !window.packageProjects?.busy');

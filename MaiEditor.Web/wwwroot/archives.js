@@ -8,10 +8,11 @@ const mime = {
 };
 
 const block = 1024 * 1024;
-async function put(id, slot, file) {
+async function put(id, slot, file, signal) {
     const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
     if (!file.size) throw Error('文件为空');
     for (let pos = 0; pos < file.size; pos += block) {
+        signal?.throwIfAborted();
         const chunk = await file.slice(pos, pos + block).arrayBuffer();
         editor.Append(id, slot, extension, new Uint8Array(chunk));
     }
@@ -26,6 +27,25 @@ function read(id, slot, size, name) {
     }
     const type = mime[name.split('.').pop().toLowerCase()] || 'application/octet-stream';
     return new File(chunks, name, { type });
+}
+
+// 与 .maiz 的读写入口分开，.osz 只提供新谱面的素材和节拍。
+export async function fromOsz(file, select, signal) {
+    if (file.size > 512 * block) throw Error('.osz 超过 512 MiB');
+    const id = editor.BeginTransfer();
+    try {
+        await put(id, 'osz', file, signal);
+        signal.throwIfAborted();
+        const options = JSON.parse(editor.OszChoices(id));
+        const index = options.length === 1 ? 0 : await select(options);
+        signal.throwIfAborted();
+        const project = JSON.parse(editor.CreateFromOsz(id, index));
+        for (const [slot, info] of Object.entries(project.media))
+            project.media[slot] = read(id, slot, info.size, info.name);
+        project.notice = options[index].MissingBackground ? '已读入音频和节拍，未找到可用的 BG' :
+            '已从 .osz 新建　·　' + options[index].Points + ' 个 BPM 点　·　首拍 ' + options[index].Offset + ' ms';
+        return project;
+    } finally { editor.EndTransfer(id); }
 }
 
 // 打开和导出都在独立的临时目录里完成。只有成功导入才能替换工作区。

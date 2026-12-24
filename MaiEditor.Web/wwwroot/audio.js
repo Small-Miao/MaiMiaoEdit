@@ -240,7 +240,7 @@ export class Playback {
         this.assets[kind] = media;
         this.assets.files = files;
     }
-    async prepare(files) {
+    async prepare(files, decoded) {
         const next = { files };
         try {
             if (files.music) {
@@ -248,7 +248,7 @@ export class Playback {
                     next.track = this.assets.track;
                     next.wave = this.assets.wave;
                 } else {
-                    try { next.track = await this.init().decodeAudioData(await files.music.arrayBuffer()); }
+                    try { next.track = decoded ?? await this.init().decodeAudioData(await files.music.arrayBuffer()); }
                     catch { throw Error('无法解码音乐，请选择浏览器支持的音频文件'); }
                     next.wave = { frames:analyse(next.track), graph:await analyseWaveform(next.track) };
                 }

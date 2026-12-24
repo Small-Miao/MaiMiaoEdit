@@ -1,7 +1,5 @@
-using System.Globalization;
 using osu.Framework.Audio;
 using osu.Framework.Bindables;
-using osuTK.Input;
 
 namespace MaiEditor;
 
@@ -104,39 +102,6 @@ public partial class Studio
         ClearBackdrops();
         ChangeTrack(audio);
         EnterEditor();
-    }
-    void CreateProject()
-    {
-        RequireOffline();
-        var d = Popup("新建项目", 650, 425);
-        d.Caption("曲名", 30, 121, 18, bright);
-        d.Caption("艺术家", 30, 185, 18, bright);
-        d.Caption("初始 BPM", 30, 249, 18, bright);
-        DialogField song = null!, artist = null!, tempo = null!;
-        d.InitialFocus = song = d.Field("", 166, 99, 454, () => d.Focus(artist), "未命名谱面");
-        artist = d.Field("", 166, 163, 454, () => d.Focus(tempo), "选填");
-        tempo = d.Field("120", 166, 227, 454, Create);
-        d.Caption("创建后可在 Setup 页面载入音乐和背景。", 30, 306);
-        d.Actions("创建项目", Create);
-        void Create()
-        {
-            if (!double.TryParse(tempo.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double bpm) ||
-               !double.IsFinite(bpm) || bpm < 1 || bpm > 1000)
-                throw new FormatException("BPM 范围为 1 至 1000");
-            var next = new Document();
-            string src = Document.Set(next.Text, "title", string.IsNullOrWhiteSpace(song.Text) ? "未命名谱面" : song.Text.Trim());
-            src = Document.Set(src, "artist", artist.Text.Trim());
-            next.Change(Document.Set(src, next.Key, "\n(" + Number(bpm) + "){4},,,,E"));
-            if (next.Read().Errors.Count != 0)
-                throw new FormatException("请检查初始 BPM");
-            if (UnsavedWork)
-                Confirm("放弃未保存的更改？", title + "  ·  当前谱面有未保存的内容。", "放弃并新建", () => StartDocument(next), d.Close);
-            else
-            {
-                StartDocument(next);
-                d.Close();
-            }
-        }
     }
     void OpenExample() => OpenExample(false);
     void OpenExample(bool alpha) => Discard(() =>

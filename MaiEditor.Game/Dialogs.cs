@@ -332,7 +332,6 @@ public partial class Studio
         else
             Confirm("覆盖已有难度？", $"将 {levels[doc.Level]} 的谱面复制到 {levels[id]}。", "覆盖", Copy);
     }
-    void NewDoc() => CreateProject();
     void Recover()
     {
         RequireOffline();

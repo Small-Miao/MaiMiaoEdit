@@ -33,7 +33,7 @@ public partial class Studio
         var d = Popup("分析 BPM", 660, 382);
         d.Caption((loop ? "循环区间" : "整首音频") + $"    {Stamp(start)}  –  {Stamp(end)}", 30, 108);
         var result = d.Caption("正在分析节拍…", 30, 161, 28, cyan, true);
-        d.Caption($"目标控制点    {Stamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM", 30, 268, 17, bright);
+        d.Caption($"目标控制点    {PointStamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM", 30, 268, 17, bright);
         d.Button("关闭", 344, 312, 128, 46, d.Close);
         var cancellation = new CancellationTokenSource();
         d.Closed = () =>

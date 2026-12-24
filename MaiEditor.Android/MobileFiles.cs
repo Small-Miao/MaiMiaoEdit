@@ -117,6 +117,51 @@ public partial class Studio
         });
     }
 
+    // Android 文档提供方可返回不可定位的管道。仅 ZIP 需要中央目录，使用关闭后删除的有界副本。
+    void PickProjectSource(bool video)
+    {
+        var intent = new Intent(Intent.ActionOpenDocument);
+        intent.AddCategory(Intent.CategoryOpenable);
+        intent.SetType(video ? "video/*" : "*/*");
+        var current = doc;
+        string before = doc.Text;
+        WithPicker(intent, (resolver, uri) =>
+        {
+            using var row = resolver.Query(uri, ["_display_name"], null, null, null);
+            string name = (row?.MoveToFirst() == true ? row.GetString(0) : uri.LastPathSegment) ?? "";
+            if (video ? !IsVideo(name) : !name.EndsWith(".osz", StringComparison.OrdinalIgnoreCase))
+                throw new IOException(video ? "请选择支持的视频文件" : "请选择 .osz 曲包");
+            Stream Read(CancellationToken token)
+            {
+                var file = resolver.OpenInputStream(uri) ?? throw new IOException("无法读取所选文件");
+                if (video) return file;
+                using (file)
+                {
+                    var copy = new FileStream(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()),
+                        FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 65536, FileOptions.DeleteOnClose);
+                    try
+                    {
+                        var buffer = new byte[128 * 1024];
+                        for (int n; (n = file.Read(buffer, 0, buffer.Length)) > 0;)
+                        {
+                            token.ThrowIfCancellationRequested();
+                            if (copy.Position + n > Collaboration.OszArchive.MaxBytes) throw new IOException(".osz 超过 512 MiB");
+                            copy.Write(buffer, 0, n);
+                        }
+                        copy.Position = 0;
+                        return copy;
+                    }
+                    catch { copy.Dispose(); throw; }
+                }
+            }
+            return () =>
+            {
+                if (current != doc || before != doc.Text || modal) throw new IOException("项目已变化，请重新选择素材");
+                FromSource(name, Read);
+            };
+        });
+    }
+
     void OpenDialog(int kind = 0)
     {
         if (kind != 0)

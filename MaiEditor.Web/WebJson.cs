@@ -27,6 +27,7 @@ internal sealed record SampleRequest(string name, double until);
 [JsonSerializable(typeof(BrowserRecent[]))]
 [JsonSerializable(typeof(PackagePreview))]
 [JsonSerializable(typeof(PackageResult))]
+[JsonSerializable(typeof(OszOption[]))]
 [JsonSerializable(typeof(BrowserRequest))]
 [JsonSerializable(typeof(DialogState))]
 [JsonSerializable(typeof(ShortcutItem[]))]

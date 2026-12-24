@@ -351,7 +351,7 @@ public partial class Studio
             float y = 221 + 42 * (i - pointScroll);
             Box(16, y, width - 32, 39, q == p ? EditorTheme.Selected : EditorTheme.Elevated, q == p ? 1 : .74f);
             Box(16, y, 3, 39, q == p ? cyan : muted);
-            Label(Stamp(q.Time), 30, y + 19, 16);
+            Label(PointStamp(q.Time), 30, y + 19, 16);
             Label(Number(q.Bpm), width * .34f, y + 19, 16, gold, true);
             Label(Number(Math.Round(q.Beat, 2)) + " ms", width * .56f, y + 19, 16);
             var signature = BeatGrid.MeterAt(chart, q, q.Time, meter);

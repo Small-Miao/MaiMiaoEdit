@@ -13,6 +13,13 @@ public partial class Studio
         long ms = (long)Math.Clamp(t, 0, 3.6e8);
         return $"{ms / 60000:00}:{ms / 1000 % 60:00}.{ms % 1000:000}";
     }
+    // 控制点可以早于音频起点，也可以落在两个整数毫秒之间。播放时钟仍限于可播放区间。
+    static string PointStamp(double time)
+    {
+        long us = (long)Math.Round(Math.Abs(time) * 1_000);
+        string sign = time < 0 && us > 0 ? "-" : "";
+        return FormattableString.Invariant($"{sign}{us / 60_000_000:00}:{us % 60_000_000 / 1_000_000m:00.000###}");
+    }
     readonly List<(double Start, double End)> breaks = [];
     double timelineTime;
     float Tx(double t) => playheadX + (float)((t - timelineTime) / zoom * trackWidth);

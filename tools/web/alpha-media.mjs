@@ -66,8 +66,9 @@ async function setup() {
         limited:[limited.entries.length, limited.skipped] };
 }
 
-export async function movie() {
-    const codec = ['video/mp4;codecs=avc1.42E01E','video/mp4'].find(t => MediaRecorder.isTypeSupported(t));
+export async function movie(withAudio = false) {
+    const types = withAudio ? ['video/mp4;codecs="avc1.42001E,mp4a.40.2"'] : ['video/mp4;codecs=avc1.42E01E','video/mp4'];
+    const codec = types.find(t => MediaRecorder.isTypeSupported(t));
     if (!codec) throw Error('测试浏览器不支持生成 MP4');
     const c = document.createElement('canvas');
     c.width = 160;
@@ -75,7 +76,18 @@ export async function movie() {
     const g = c.getContext('2d',{alpha:false});
     g.fillRect(0,0,160,120);
     const stream = c.captureStream(30);
+    const context = withAudio && new AudioContext({ sampleRate:48000 });
     try {
+        if (context) {
+            // 只录制全零缓冲区。输出给录制器，不连接扬声器。
+            await context.resume();
+            const out = context.createMediaStreamDestination();
+            const silence = context.createBufferSource();
+            silence.buffer = context.createBuffer(2, 48000 * 4, 48000);
+            silence.connect(out);
+            silence.start();
+            stream.addTrack(out.stream.getAudioTracks()[0]);
+        }
         const recorder = new MediaRecorder(stream, { mimeType:codec });
         const chunks = [];
         recorder.ondataavailable = e => chunks.push(e.data);
@@ -94,7 +106,10 @@ export async function movie() {
         recorder.stop();
         await finished;
         return new File(chunks,'cut.mp4',{ type:'video/mp4' });
-    } finally { for (const track of stream.getTracks()) track.stop(); }
+    } finally {
+        for (const track of stream.getTracks()) track.stop();
+        if (context) await context.close();
+    }
 }
 
 export async function mediaTests({ evaluate, waitFor, screenshot }) {

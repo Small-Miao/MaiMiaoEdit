@@ -21,7 +21,7 @@
     <Compile Include="../MaiEditor.Game/**/*.cs" Exclude="../MaiEditor.Game/FileDialog.cs;../MaiEditor.Game/AudioProjectSmoke.cs;../MaiEditor.Game/bin/**;../MaiEditor.Game/obj/**" Link="Game/%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- 与离线包共用素材格式、大小和文件头检查，无需引用房间服务。 -->
     <Using Include="System.Threading" />
-    <Compile Include="../MaiEditor.Collaboration/AlphaPackage.cs;../MaiEditor.Collaboration/Media.cs" Link="Media/%(Filename)%(Extension)" />
+    <Compile Include="../MaiEditor.Collaboration/AlphaPackage.cs;../MaiEditor.Collaboration/Media.cs;../MaiEditor.Collaboration/PackageArchive.cs;../MaiEditor.Collaboration/OszArchive.cs;../MaiEditor.Collaboration/MediaProject.cs" Link="Media/%(Filename)%(Extension)" />
     <EmbeddedResource Include="../MaiEditor.Game/Shaders/*.fs;../MaiEditor.Game/Shaders/*.vs" LogicalName="$(AssemblyName).Shaders.%(Filename)%(Extension)" />
     <ProjectReference Include="../MaiEditor.Core/MaiEditor.Core.csproj" />
     <ProjectReference Include="../MaiEditor.Simai/MaiEditor.Simai.csproj" />

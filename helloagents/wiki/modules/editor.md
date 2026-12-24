@@ -170,6 +170,18 @@ ProjectHistory.Resolve 在确认替换之前解析一次 ProjectSource。选择�
 
 音频总线通过 Audio.AddAdjustment 设置共享增益，F10 静音时保留原始总音量。Master 与 Muted 写入 studio.json，默认总音量为 100%。界面音、节拍器、音乐和打击音均受此增益控制，保持原来的分轨设置。
 
+## 从素材新建
+
+`ProjectDialog` 在桌面、Android 与 Web 共用三个入口。空谱和视频使用 `ProjectTemplate` 的默认正文。曲包从 `OszArchive` 读取 .osu 元数据、相对音源、BG 与非继承的 TimingPoints，按时间排序，同一时刻使用最后的有效红线。难度的主音频、BG 和计时序列一致时自动选第一份。原谱物件和故事板不进入新项目。
+
+`ProjectTemplate` 将首拍毫秒写成秒制 first，后续按间隔写分拍或精确秒数，回读核对控制点和空谱。保存时先遮蔽已解析的 Alpha 命令及拍号，再处理主流分拍。对拍列表与 BPM 分析目标使用 PointStamp 显示有符号时间，播放时钟仍限于音轨范围。
+
+桌面把新副本放在本机 Imports，Android 使用应用内 projects，目录和文件名均由程序生成。任务持有输入流，完成时核对当前文档，失败和取消清理临时文件。视频保留容器，主音轨写 16 位 PCM WAV。桌面用 BASS 或本机 FFmpeg，Android 用 MediaExtractor 和 MediaCodec，Web 用离线音频上下文。Web 在切换前比对项目、正文、待应用文本和批注，将新副本写入本机存储。Toy 专用新建入口与普通谱面包打开分开。
+
+MP4 的起始静音由 `MovieTiming` 读取首条声音轨的编辑表，依据实际样本数补偿。仅支持明确的开头留空和随后一段正常内容。WebM 在浏览器中按首个声音块的簇时间、相对时间和编码延时计算。参见[技术设计](../../history/2026-12/202612241649_media_project/how.md#音轨时间)。
+
+`dotnet run --project MaiEditor.Tests -c Release -- --media-project` 验证解析、落键和交接。桌面可用 `--smoke --window --source-audit <带静音轨的视频> --no-audio-video <无音轨视频>` 验证新建、取消、选择、定位及错误保护。Web 发布后用 `node tools/web/media-project.mjs` 与 `node tools/web/toy.mjs` 验证本机副本及曲包限制。
+
 ## 圆盘
 
 `TouchArtwork` 按 MajdataView 的方向布置四片与中心点。Touch 从正上方开始每 90° 放一片，同押使用黄色贴图。Touch Hold 从右上角开始按橙、黄、绿、蓝顺时针排列。两个工具栏与时间轴用静态间距，圆盘按命中时间收拢，Touch Hold 的进度贴图由着色器从十二点方向顺时针填充，拖动虚影复用完整图形。

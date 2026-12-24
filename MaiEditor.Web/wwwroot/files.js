@@ -1,5 +1,6 @@
 import { choose, panel, button, node, field } from './dialogs.js';
 import { unpack } from './archives.js';
+import { createFromFile } from './project-source.js';
 import { editor, studio } from './core.js';
 import { alphaTypes, assetKey, collectAssets } from './alpha-files.js';
 import { isToy } from './platform.js';
@@ -8,9 +9,9 @@ const audio = ['.mp3','.ogg','.wav','.flac'];
 const video = ['.mp4','.m4v','.webm','.mkv','.mov','.avi'];
 const image = ['.png','.jpg','.jpeg'];
 const project = isToy ? ['.maiz'] : ['.txt','.maiz','.maireview'];
-const extensions = { ...alphaTypes, music: audio, background: image, video, compare: isToy ? project : ['.txt','.maiz'],
-    project: isToy ? project : [...project,...audio,...image,...video,...alphaTypes.font], review: ['.maireview'] };
-const heads = { music: '载入音乐', background: '选择背景图 BG', video: '选择背景视频 PV', compare: isToy ? '选择 .maiz 原稿' : '选择旧版 maidata.txt',
+const extensions = { ...alphaTypes, osz:['.osz'], 'video-project':video, music: audio, background: image, video, compare: isToy ? project : ['.txt','.maiz'],
+    project: isToy ? project : [...project,'.osz',...audio,...image,...video,...alphaTypes.font], review: ['.maireview'] };
+const heads = { osz:'从 .osz 新建项目', 'video-project':'从视频新建项目', music: '载入音乐', background: '选择背景图 BG', video: '选择背景视频 PV', compare: isToy ? '选择 .maiz 原稿' : '选择旧版 maidata.txt',
     project: isToy ? '打开 .maiz 谱面包' : '打开谱面、音乐或谱面包', review: '打开审阅包', font: '选择字幕字体',
     overlay: '选择叠加图片或视频', audio: '选择附加音轨', image: '选择单物件贴图' };
 const ext = name => name.slice(name.lastIndexOf('.')).toLowerCase();
@@ -155,6 +156,15 @@ function findMedia(items, types, names, referenced) {
 }
 export async function readSelection(items, kind = 'project') {
     if (!items?.length) throw Error('没有选择可用的文件');
+    const first = ext(items[0].name);
+    if (kind === 'osz' || kind === 'video-project' ||
+        (!isToy && kind === 'project' && items.length === 1 && (first === '.osz' || video.includes(first)))) {
+        const osz = kind === 'osz' || kind === 'project' && first === '.osz';
+        const file = items.length === 1 && await asFile(items[0]);
+        if (!file || !(osz ? first === '.osz' : video.includes(first)) || ext(file.name) !== first)
+            throw Error(osz ? '请选择一个 .osz 曲包' : '请选择一个带音轨的视频');
+        return createFromFile(file, osz);
+    }
     if (kind === 'music' || kind === 'background' || kind === 'video') {
         if (items.length !== 1 || !extensions[kind].includes(ext(items[0].name))) throw Error('请选择匹配的媒体文件');
         const file = await asFile(items[0]);

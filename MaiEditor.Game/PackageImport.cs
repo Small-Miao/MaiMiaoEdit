@@ -41,13 +41,13 @@ public partial class Studio
         Scheduler.AddDelayed(() =>
         {
             queuedDrop = null;
-            if (multipleDrops) { multipleDrops = false; Msg("一次请只拖入一个谱面包"); return; }
+            if (multipleDrops) { multipleDrops = false; Msg("一次请只拖入一个文件"); return; }
             if (modal || settings != null || full || EditingGesture || InRoom)
             {
-                Msg(InRoom ? "请先离开协作房间，再打开谱面包" : "请先结束当前操作，再拖入谱面包");
+                Msg(InRoom ? "请先离开协作房间，再打开文件" : "请先结束当前操作，再拖入文件");
                 return;
             }
-            if (!IsPackage(path)) { Msg("请拖入 .maiz 谱面包或 .maireview 审阅包"); return; }
+            if (!IsPackage(path) && !ProjectInput(path)) { Msg("请拖入 .maiz、.maireview、.osz 或视频文件"); return; }
             Safe(() => Open(path));
         }, 100);
     });
