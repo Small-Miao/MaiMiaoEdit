@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612252137_release_0_18_1](2026-12/202612252137_release_0_18_1/task.md) · [v0.18.1](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.18.1) 发布，圆盘支持圆外起拖，八轨时间轴支持按物件头中心框选。
+
 - [202612252011_note_box_selection](2026-12/202612252011_note_box_selection/task.md) · 圆盘允许从圆周外起拖，时间轴按物件头中心二维框选。
 
 - [202612241744_release_0_18_0](2026-12/202612241744_release_0_18_0/task.md) · [v0.18.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.18.0) 发布，支持从 .osz 和视频新建项目。
