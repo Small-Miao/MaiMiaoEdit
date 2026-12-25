@@ -14,6 +14,7 @@ node tools/web/smoke.mjs
 node tools/web/home.mjs
 node tools/web/modes.mjs
 node tools/web/editor.mjs
+node tools/web/selection.mjs
 node tools/web/media-project.mjs
 node tools/web/backdrops.mjs
 node tools/web/waveform.mjs
@@ -99,6 +100,8 @@ node tools/web/compare.mjs artifacts/noise MaiEditor.VisualTests/noise - compari
 服务默认仅监听 [127.0.0.1:56383](http://127.0.0.1:56383/)，可以通过环境变量 `PORT` 更改。新建项目后选择「文件 → 打开标准示例」进入 Starlight。按空格播放或暂停，F5 切换全屏预览。移动鼠标或轻触画面显示控制条，静止两秒后收起，首次触碰只唤醒。编排页的「独立文本」或顶栏的「Simai 分屏」支持高亮、查找替换、撤销重做、Ctrl+空格补全和 F8 定位错误。播放时可拖动正文右侧的滚动条，停止操作约 1.5 秒后恢复跟随。分屏圆盘沿用触摸区域和按键编号的显示设置。部分系统会优先处理 Ctrl+T 等快捷键，可从菜单或面板进入对应功能。
 
 从顶栏切换工作区或难度。项目页直接编辑曲名、曲师、首拍偏移、各难度的定数与谱师。按 Tab 或 Shift+Tab 切换字段，Enter 或离开字段提交，Esc 放弃当前输入。校验页按秒显示判定密度。点击曲线或提示时间定位试听，点击说明在编排中选中物件。保存或导出发现语法错误时，可跳到出错难度修复正文。
+
+**框选物件**　在编排页按 `1`，从中间区域的空白处拖动，起点和终点都可以在圆周外。上方八轨用 `Shift` 加左键拖动，只有框住物件头中心才选中。普通左键拖空白仍可定位。详见[八轨时间轴](MaiEditor-功能介绍.md#八轨时间轴与节拍校准)。
 
 桌面与手机使用相同的工作区。两指缩放或移动画面，长按呼出右键操作。选中 Slide 的「触摸区」后依次轻点 A1、B2、C，按「采用预览」可写入 `1z5`。编辑测试在临时浏览器中检查该流程，界面截图写入本地 `artifacts/web/`。
 

@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612252011_note_box_selection](2026-12/202612252011_note_box_selection/task.md) · 圆盘允许从圆周外起拖，时间轴按物件头中心二维框选。
+
 - [202612241744_release_0_18_0](2026-12/202612241744_release_0_18_0/task.md) · [v0.18.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.18.0) 发布，支持从 .osz 和视频新建项目。
 
 - [202612241649_media_project](2026-12/202612241649_media_project/task.md) · 支持从 .osz 或视频创建独立项目，复用节拍、音源与背景，保留音轨前的空档。见[操作说明](../wiki/MaiEditor-功能介绍.md#从曲包或视频新建)。

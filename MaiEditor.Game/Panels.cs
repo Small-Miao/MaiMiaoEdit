@@ -45,10 +45,21 @@ public partial class Studio
                 break;
         }
         shiftX = shiftY = 0;
-        if (drag is "range" or "box")
-            Box(Math.Min(down.X, mouse.X), drag == "range" ? 40 : Math.Min(down.Y, mouse.Y), Math.Abs(mouse.X - down.X), drag == "range" ? NoteTracks.Height : Math.Abs(mouse.Y - down.Y), cyan, .2f);
         if (drag == "hold")
             Box(mouse.X, 40, 2, NoteTracks.Height, gold);
+    }
+    void DrawNoteBox()
+    {
+        if (Vector2.Distance(mouse, down) < 4) return;
+        var rect = NoteBox(drag == "track-box");
+        // 缩小窗口时也保留至少一个屏幕像素的边线。
+        float edge = Math.Max(1, 1 / stage.Scale.X);
+        float x = rect.X, y = rect.Y, w = Math.Max(edge, rect.Width), h = Math.Max(edge, rect.Height);
+        Box(x, y, w, h, cyan, .18f);
+        Box(x, y, w, edge, cyan, .9f);
+        Box(x, y + h - edge, w, edge, cyan, .9f);
+        Box(x, y, edge, h, cyan, .9f);
+        Box(x + w - edge, y, edge, h, cyan, .9f);
     }
     void Compose()
     {

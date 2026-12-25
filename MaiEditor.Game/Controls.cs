@@ -202,6 +202,36 @@ public partial class Studio
         }
         return hit;
     }
+    D.RectangleF discSelectArea;
+    bool SelectingNotes => drag is "box" or "track-box";
+
+    // 绘制和松手共用屏幕矩形。拖出圆周仍有效，跨面板时只保留起拖区内的部分。
+    D.RectangleF NoteBox(bool timeline)
+    {
+        D.RectangleF area = timeline ? new(trackGutter, NoteTracks.MenuHeight, trackWidth, NoteTracks.Height) : discSelectArea;
+        return D.RectangleF.Intersect(area, new(Math.Min(down.X, mouse.X), Math.Min(down.Y, mouse.Y),
+            Math.Abs(mouse.X - down.X), Math.Abs(mouse.Y - down.Y)));
+    }
+
+    void SelectInBox(bool timeline)
+    {
+        var box = NoteBox(timeline);
+        // 缩放后的屏幕坐标往返会有浮点误差。中心落在任一条边上也算框内。
+        box.Inflate(.001f, .001f);
+        selected.Clear();
+        if (timeline)
+        {
+            // 同拍同轨也可能分行，按已绘制的物件头中心判断，长条和尾点不参与。
+            foreach (var hit in timelineHits)
+                if (box.Contains(hit.X, hit.Y)) selected.Add(hit.Note);
+        }
+        else
+        {
+            foreach (var (point, note) in targets)
+                if (box.Contains(point.X, point.Y)) selected.Add(note);
+        }
+    }
+
     void UpdateMouse(MouseEvent e) => mouse = stage.ToLocalSpace(e.ScreenSpaceMousePosition);
     protected override bool OnMouseMove(MouseMoveEvent e)
     {
@@ -277,7 +307,7 @@ public partial class Studio
                 ClearObjectDrag();
             return true;
         }
-        if (drag == "brush")
+        if (drag == "brush" || SelectingNotes)
         {
             if (e.Button == MouseButton.Right)
                 drag = "";
@@ -285,7 +315,7 @@ public partial class Studio
         }
         if (e.Button == MouseButton.Right)
         {
-            if (connection != null || splitting || drag is "hold" or "range" or "box" or "seek" or "summary")
+            if (connection != null || splitting || drag is "hold" or "seek" or "summary")
             {
                 CancelDrawing();
                 return true;
@@ -382,8 +412,13 @@ public partial class Studio
                 BeginExtensionTrack();
                 return true;
             }
-            if (!BeginTimelineDrag(e.ControlPressed, e.AltPressed))
-                drag = e.ShiftPressed ? "range" : "seek";
+            if (e.ShiftPressed)
+            {
+                ResetPicks();
+                drag = "track-box";
+            }
+            else if (!BeginTimelineDrag(e.ControlPressed, e.AltPressed))
+                drag = "seek";
             return true;
         }
 #if !ANDROID
@@ -406,7 +441,13 @@ public partial class Studio
                 Safe(BeginExtension);
             return true;
         }
-        if (!ComposeSurface || Vector2.Distance(centre, DiscPointer) > R * 1.18f)
+        if (!ComposeSurface)
+            return true;
+        if (tool == 0 && session == null && activeNode == null)
+        {
+            if (!discSelectArea.Contains(mouse.X, mouse.Y)) return true;
+        }
+        else if (Vector2.Distance(centre, DiscPointer) > R * 1.18f)
             return true;
         if (onAlphaSurface && !Over(backgroundArea.X, backgroundArea.Y, backgroundArea.Width, backgroundArea.Height))
             return true;
@@ -445,10 +486,7 @@ public partial class Studio
                 BeginObjectDrag(pick, "lane", extend: e.ControlPressed);
             }
             else
-            {
-                selected.Clear();
                 drag = "box";
-            }
         }
         else if (tool is 2 or 5)
             BeginHold();
@@ -463,7 +501,7 @@ public partial class Studio
             if (e.Button == MouseButton.Left) StopListScroll();
             return;
         }
-        if (modal || welcome != null)
+        if (modal || welcome != null || SelectingNotes && e.Button != MouseButton.Left)
             return;
         UpdateMouse(e);
         if (full)
@@ -518,6 +556,11 @@ public partial class Studio
             {
                 if (op == "seek")
                     Seek(Snap(Ms(mouse.X)));
+                else if (op == "box")
+                    selected.Clear();
+                // Shift 仅在拖动时改为框选，单击物件仍沿用普通点选和轮选规则。
+                else if (op == "track-box" && BeginTimelineDrag(e.ControlPressed, e.AltPressed) && ObjectDrag)
+                    FinishObjectDrag();
                 return;
             }
             switch (op)
@@ -526,14 +569,8 @@ public partial class Studio
                     SetDesignSelection(designSelection.Concat(designHits.Where(h => h.Left <= Math.Max(down.X, mouse.X) && h.Right >= Math.Min(down.X, mouse.X) &&
                         h.Y >= Math.Min(down.Y, mouse.Y) - 11 && h.Y <= Math.Max(down.Y, mouse.Y) + 11).Select(h => h.Clip.Token)));
                     break;
-                case "range":
-                    selected.Clear();
-                    foreach (var n in EditMap.Notes.Where(n => Tx(n.Time) >= Math.Min(down.X, mouse.X) && Tx(n.Time) <= Math.Max(down.X, mouse.X)))
-                        selected.Add(n);
-                    break;
-                case "box":
-                    foreach (var a in targets.Where(a => (a.p.X - down.X) * (a.p.X - mouse.X) <= 0 && (a.p.Y - down.Y) * (a.p.Y - mouse.Y) <= 0))
-                        selected.Add(a.n);
+                case "track-box" or "box":
+                    SelectInBox(op == "track-box");
                     break;
             }
         });
@@ -648,7 +685,7 @@ public partial class Studio
                 ClearObjectDrag();
             return true;
         }
-        if (drag == "brush")
+        if (drag == "brush" || SelectingNotes)
         {
             if (e.Key == Key.Escape)
                 drag = "";

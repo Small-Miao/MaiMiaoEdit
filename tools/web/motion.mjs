@@ -81,7 +81,7 @@ await withBrowser(dir,'/motion/', async ({call,evaluate,waitFor,screenshot,url})
     await evaluate('document.querySelector(".prefs").close()');
     await waitFor('!document.querySelector(".prefs")');
     await run('click(310,626);frame(0);frame(50);');
-    await check('!!document.querySelector("#inputs input") && box(650).scale!==1 && box(650).alpha<1 && scene.redraw',
+    await check('!!document.querySelector("#inputs input") && box(704)?.scale!==1 && box(704)?.alpha<1 && scene.redraw',
         '新建弹窗与输入框进入');
     await shot('dialog');
     await run('frame(400); key("Escape"); frame(1);');

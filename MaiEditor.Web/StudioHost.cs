@@ -388,6 +388,7 @@ public partial class Studio
             shiftX = shiftY = 0;
             SyncReviewTools();
             if (full) DrawPreviewBar();
+            else if (SelectingNotes) DrawNoteBox();
             else NavigationHint();
         }
         bool idle = full && PreviewOpacity == 0 && welcome == null;

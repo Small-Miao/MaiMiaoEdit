@@ -101,6 +101,7 @@ public partial class Studio
 #endif
     void Disc()
     {
+        if (!full) discSelectArea = new(DiscLeft, NoteTracks.Bottom, DiscWidth, workHeight);
         centre = backgroundArea.Position + backgroundArea.Size * .5f;
         float radius = full ? Math.Min(Math.Min(W, H) * .404f, PreviewRadiusLimit(centre.Y)) : Math.Min(workHeight * .385f, backgroundArea.Width * .40f);
         if (!full && page == 3 && cfg.DesignStats)

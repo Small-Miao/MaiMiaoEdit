@@ -271,6 +271,11 @@ public partial class Studio
             AlphaSmoke();
             return;
         }
+        if (smoke && args.Contains("--selection-audit"))
+        {
+            SelectionSmoke();
+            return;
+        }
         if (smoke && args.Contains("--source-audit"))
         {
             SourceSmoke();
@@ -1016,6 +1021,7 @@ public partial class Studio
         }
         shiftX = shiftY = 0;
         if (full) DrawPreviewBar();
+        else if (SelectingNotes) DrawNoteBox();
         else NavigationHint();
 #if !ANDROID
         if (!full && InRoom) DrawRoomPointers();

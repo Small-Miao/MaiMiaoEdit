@@ -93,6 +93,7 @@ public partial class Studio
                 originalHits.AddRange(targets);
             }
             if (!interactive) continue;
+            discSelectArea = new(left + i * cell, topY + heading, cell, bottom - topY - heading);
             if (pending.Active || drag == "brush" || activeNode != null) Dot(centre.X, centre.Y, R * 1.13f, "000000", .66f);
             DrawPlacementSnap();
             if (PickingZones && pending.Active) DrawZoneGuide();
