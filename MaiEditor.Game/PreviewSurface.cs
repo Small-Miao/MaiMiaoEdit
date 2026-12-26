@@ -32,20 +32,23 @@ internal sealed partial class PreviewSurface(osu.Framework.Threading.Scheduler d
         Invalidate(Invalidation.DrawNode);
     }
 
-    void ReadAfterSubmit(PreviewEncoder.Request request)
+    void ReadAfterDraw(PreviewEncoder.Request request)
     {
-        drawScheduler.Add(() =>
-        {
-            if (request.Result.Task.IsCompleted) return;
-            try
-            {
-                var image = reader!.Read(buffers.MainBuffer)
-                    ?? throw new IOException(Ui.Tr("当前图形后端无法读取渲染画面"));
-                if (!request.Result.TrySetResult(image)) image.Dispose();
-            }
-            catch (Exception ex) { request.Result.TrySetException(ex); }
-        });
+        if (reader!.ReadDuringDraw) ReadFrame(request);
+        else drawScheduler.Add(() => ReadFrame(request));
         request.Submitted = true;
+    }
+
+    void ReadFrame(PreviewEncoder.Request request)
+    {
+        if (request.Result.Task.IsCompleted) return;
+        try
+        {
+            var image = reader!.Read(buffers.MainBuffer)
+                ?? throw new IOException(Ui.Tr("当前图形后端无法读取渲染画面"));
+            if (!request.Result.TrySetResult(image)) image.Dispose();
+        }
+        catch (Exception ex) { request.Result.TrySetException(ex); }
     }
 
     protected override DrawNode CreateDrawNode() => new Node(this);
@@ -81,9 +84,8 @@ internal sealed partial class PreviewSurface(osu.Framework.Threading.Scheduler d
         {
             base.DrawContents(renderer);
             if (frame is not { Submitted: false } request || request.Result.Task.IsCompleted) return;
-            // 当前帧结束时 Veldrid 才提交命令。在绘制线程的下一轮开始时读取，先于下次覆盖缓冲。
-            // 这里捕获本次请求，后续更新可以立即准备下一帧，无需把同一场景再绘制一次。
-            owner.ReadAfterSubmit(request);
+            // OpenGL 在本次绘制中同步读取。Veldrid 在帧末提交，下一轮开始时读回。
+            owner.ReadAfterDraw(request);
         }
     }
 }

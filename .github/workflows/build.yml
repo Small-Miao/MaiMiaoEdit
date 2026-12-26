@@ -142,7 +142,7 @@ jobs:
               # 仅摘录本步合成谱面的进度与异常。保留原始失败状态，不把导出中止当作通过。
               local last detail
               last=$(grep '^OK ' "$result" 2>/dev/null | tail -n 1 || true)
-              detail=$(grep -hE '^(FAIL |Unhandled exception|Fatal error|System\.|terminate called|Out of memory|[[:space:]]+at MaiEditor\.)' "$result" movie-output.log 2>/dev/null | head -n 6 | cut -c1-360 || true)
+              detail=$(grep -hE '^(FAIL |Unhandled exception|Fatal error|System\.|terminate called|Out of memory|[[:space:]]+at (MaiEditor|osuTK|osu\.Framework|SixLabors)\.)' "$result" movie-output.log 2>/dev/null | head -n 6 | cut -c1-360 || true)
               detail="${last:-无已完成步骤}"$'\n'"${detail:-请查看视频回归日志}"
               detail=${detail//'%'/'%25'}
               detail=${detail//$'\r'/'%0D'}

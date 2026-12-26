@@ -1,11 +1,17 @@
 // MaiEditor 离线导出专用。直接使用项目固定版本的 Veldrid 后端，其他格式回退到框架的标准读回。
 using System;
 using System.Runtime.InteropServices;
+using osu.Framework.Graphics.OpenGL;
 using osu.Framework.Graphics.Rendering;
 using osu.Framework.Graphics.Veldrid;
 using osu.Framework.Graphics.Veldrid.Textures;
 using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Memory;
 using SixLabors.ImageSharp.PixelFormats;
+using GL = osuTK.Graphics.ES30.GL;
+using GLName = osuTK.Graphics.ES30.GetPName;
+using GLFormat = osuTK.Graphics.ES30.PixelFormat;
+using GLType = osuTK.Graphics.ES30.PixelType;
 using Veldrid;
 
 namespace MaiEditor;
@@ -17,9 +23,38 @@ public sealed class PreviewReadback(IRenderer renderer) : IDisposable
     CommandList? commands;
     Fence? fence;
 
-    // 与帧缓冲共用绘制线程。固定的 RGBA8 输出只需要一份暂存纹理和一次 CPU 拷贝。
+    // OpenGL 在 BeginFrame 才重新绑定当前上下文，不能推迟到下一轮绘制前的调度器。
+    public bool ReadDuringDraw => renderer is GLRenderer;
+
+    // 画面已经在同一上下文内绘制完成。固定连续的接收区，读完后把所有权直接移交给编码线程。
+    static unsafe Image<Rgba32>? ReadOpenGL(IFrameBuffer buffer)
+    {
+        int width = buffer.Texture.Width, height = buffer.Texture.Height;
+        int alignment = GL.GetInteger(GLName.PackAlignment);
+        // 不允许 GL 将接收指针解释为缓冲区偏移，也不能让驱动写出目标像素行。
+        if (width <= 0 || height <= 0 || alignment <= 0 || (long)width * 4 % alignment != 0 ||
+            GL.GetInteger(GLName.PixelPackBufferBinding) != 0 || GL.GetInteger(GLName.PackRowLength) != 0 ||
+            GL.GetInteger(GLName.PackSkipPixels) != 0 || GL.GetInteger(GLName.PackSkipRows) != 0) return null;
+
+        var pixels = MemoryAllocator.Default.Allocate<Rgba32>(checked(width * height), AllocationOptions.Clean);
+        try
+        {
+            buffer.Bind();
+            try
+            {
+                using var pin = pixels.Memory.Pin();
+                GL.ReadPixels(0, 0, width, height, GLFormat.Rgba, GLType.UnsignedByte, (IntPtr)pin.Pointer);
+            }
+            finally { buffer.Unbind(); }
+            return Image.WrapMemory<Rgba32>(pixels, width, height);
+        }
+        catch { pixels.Dispose(); throw; }
+    }
+
+    // Direct3D 11 与帧缓冲共用绘制线程。固定的 RGBA8 输出只需要一份暂存纹理和一次 CPU 拷贝。
     public Image<Rgba32>? Read(IFrameBuffer buffer)
     {
+        if (ReadDuringDraw) return ReadOpenGL(buffer);
         if (renderer is not IVeldridRenderer backend || backend.Device.BackendType != GraphicsBackend.Direct3D11 ||
             buffer.Texture.NativeTexture is not VeldridTexture native ||
             native.GetResourceList() is not [{ Texture: var source }] ||
