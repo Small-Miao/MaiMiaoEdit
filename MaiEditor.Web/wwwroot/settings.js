@@ -136,6 +136,7 @@ export function settings(audio, value, scroll = 0) {
     toggle(tr('时间控制点'),'Timing');
     toggle(tr('休息区间'),'Breaks');
     toggle(tr('放置时自动定位'),'AutoSeek');
+    toggle(tr('时间轴跟随 Simai 文字'),'FollowSimai');
     toggle(tr('调整 BPM 时移动已有物件'),'Adjust');
     range(tr('波形透明度'),'Wave',0,100,1,'%',25);
     choices(tr('性能监视器'),'PerformanceMonitor',[[0,tr('关')],[1,tr('简洁')],[2,tr('详细')]]);

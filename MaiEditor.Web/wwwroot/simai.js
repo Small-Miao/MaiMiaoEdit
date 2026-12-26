@@ -22,7 +22,7 @@ export function openText({ id, data }, hooks) {
     let current = input.value, offsets, rows, report, timer, options, choice, resolved, busy;
     let undo = [], redo = [];
     let playing, visibleFrom, markedRow, markedNumber, followTimer, composing = false;
-    let knownTop = 0, knownLeft = 0;
+    let knownTop = 0, knownLeft = 0, knownCaret = -1;
     function rememberScroll() {
         knownTop = input.scrollTop;
         knownLeft = input.scrollLeft;
@@ -51,14 +51,25 @@ export function openText({ id, data }, hooks) {
         catch (e) { report = { errors: [{ message: e.message, offset: 0 }] }; }
         update();
     }
+    // 选区的活动端跟随 Shift 和反向拖选。行列由 .NET 映射回含 CRLF 的谱面原文。
+    function caret() {
+        return input.selectionDirection === 'backward' ? input.selectionStart : input.selectionEnd;
+    }
     function location() {
+        const pos = caret();
         let lo = 0, hi = offsets.length;
         while (lo + 1 < hi) {
             const mid = (lo + hi) >> 1;
-            if (offsets[mid] > input.selectionStart) hi = mid;
+            if (offsets[mid] > pos) hi = mid;
             else lo = mid;
         }
-        return [lo, input.selectionStart - offsets[lo]];
+        return [lo, pos - offsets[lo]];
+    }
+    function reportCaret() {
+        if (!docked || !offsets || knownCaret === caret()) return;
+        knownCaret = caret();
+        studio.ScriptCaret(id, ...location());
+        hooks.refresh();
     }
     // 复用已着色的文本节点测量字形，制表符、中文注释和缩放不依赖假定的字符宽度。
     function markPosition(follow = false) {
@@ -117,6 +128,7 @@ export function openText({ id, data }, hooks) {
     }
     function update(drawMarker = true) {
         if (!offsets) return;
+        reportCaret();
         const [line, col] = location();
         const dirty = docked && studio.HasChanges();
         saveButton?.classList.toggle('primary', dirty);
@@ -173,6 +185,7 @@ export function openText({ id, data }, hooks) {
             redo = [];
         }
         current = input.value;
+        knownCaret = -1;
         rememberScroll();
         rows = current.split('\n');
         let offset = 0;
@@ -285,7 +298,7 @@ export function openText({ id, data }, hooks) {
     }
     function locate(play) {
         if (play) hooks.unlock();
-        studio.ScriptLocate(id, input.selectionStart, play);
+        studio.ScriptLocate(id, ...location(), play);
         if (play && report?.errors.length) locateError();
         hooks.refresh();
     }
@@ -325,8 +338,9 @@ export function openText({ id, data }, hooks) {
     };
     input.onscroll = input.onselect = input.onkeyup = update;
     if (docked) {
+        input.addEventListener('selectionchange', reportCaret);
         input.onclick = e => {
-            if (e.offsetX < input.clientWidth && e.offsetY < input.clientHeight) locate(false);
+            if (input.selectionStart === input.selectionEnd && e.offsetX < input.clientWidth && e.offsetY < input.clientHeight) locate(false);
         };
         input.addEventListener('scroll', detectScroll);
         dialog.addEventListener('saved', update);

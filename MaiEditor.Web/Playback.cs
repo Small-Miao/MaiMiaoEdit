@@ -69,6 +69,7 @@ public partial class Studio
     void Seek(double time)
     {
         outsideTrack = null;
+        outsideScript = null;
         Time = Math.Clamp(time, 0, Duration);
         previousPlaybackTime = Time - cfg.GlobalOffset - .01;
         Signal("seek", Number(Time));

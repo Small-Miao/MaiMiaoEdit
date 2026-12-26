@@ -14,7 +14,11 @@ public partial class Studio
         public bool TestCaretVisible => caret.Alpha > 0;
         public int TestTop => top;
         public int TestLast => Math.Max(0, buffer.Lines.Length - rows);
-        public Vector2 TestRail(float fraction) => new(Width - 8, 6 + (Height - 12) * fraction);
+        public Vector2 TestRail(float fraction) => new(Width - 8, scrollbar.Y + scrollbar.Height * fraction);
+        public Vector2 TestHorizontal(float fraction) => new(horizontal.X + horizontal.Width * fraction, horizontal.Y + 8);
+        public int TestLeft => left;
+        public int TestLastColumn => lastColumn;
+        public bool TestHorizontalVisible => horizontal.Alpha > 0;
         public Vector2 TestCell(int row, int column) => new(margin + (column - left) * cell, 6 + (row - top) * height + height / 2);
         public Vector2 TestOption(int row) => suggestions.ToSpaceOfOtherDrawable(new Vector2(42, 14 + itemHeight * row), dialog.Card);
         public void TestTyping(string value) => Type(value);

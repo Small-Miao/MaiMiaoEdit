@@ -11,23 +11,27 @@ public partial class Studio
     {
         if (welcome == null || modal) return;
         var d = Popup(Ui.Tr("第三方致谢"), 846, 692);
-        int y = 87;
+        int y = 83;
         void Source(string name, string contribution, string url)
         {
-            d.Caption(name, 32, y + 20, 21, bright, true);
-            d.Caption(contribution, 32, y + 49, 17);
-            d.Button(Ui.Tr("复制链接"), 692, y + 13, 124, 42, () =>
+            d.Caption(name, 32, y + 17, 19, bright, true);
+            d.Caption(contribution, 32, y + 41, 15).MaxWidth = 640;
+            d.Button(Ui.Tr("复制链接"), 692, y + 8, 124, 42, () =>
             {
                 roomClipboard.SetText(url);
                 d.Status.Text = Ui.Tr("链接已复制");
             });
-            d.Card.Add(Block(32, y + 70, 784, 1, muted, .17f));
-            y += 74;
+            d.Card.Add(Block(32, y + 57, 784, 1, muted, .17f));
+            y += 58;
         }
         Source("re-poem/MajdataViewX  ·  9c7100c", Ui.Tr("判定与命中特效  ·  minepig 和 MajdataViewX 团队  ·  烟花  青山散人"),
             "https://github.com/re-poem/MajdataViewX");
         Source("Jian04/MajdataViewAlpha  ·  82573f7", Ui.Tr("Simai Alpha 语法、轨迹与演出时间轴"),
             "https://github.com/Jian04/MajdataViewAlpha");
+        Source("Team-MiaCode/MiaCode  ·  5af1192", Ui.Tr("无理检测规则、难度卡布局与入场时序"),
+            "https://github.com/Team-MiaCode/MiaCode");
+        Source("CiRCLE   /   PRiSM   /   UNiVERSE", Ui.Tr("视频转场素材  ·  哔哩哔哩 UID 270027147"),
+            "https://space.bilibili.com/270027147");
         Source("MajdataView", Ui.Tr("滑轨几何、物件运动和背景视频布局"), "https://github.com/LingFeng-bbben/MajdataView");
         Source("MajdataEdit", Ui.Tr("音效事件与播放时序"), "https://github.com/LingFeng-bbben/MajdataEdit");
         Source("osu!  ·  ppy Pty Ltd", Ui.Tr("编辑器交互、控件、字体与界面资源"), "https://github.com/ppy/osu");

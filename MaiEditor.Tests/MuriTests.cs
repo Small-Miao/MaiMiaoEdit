@@ -67,6 +67,21 @@ static class MuriTests
             Has("(120){4}1-5[4:2]/3-7[4:2],1h[119:1]/3h[119:1],,,,", ChartWarning.MultiTouch), "短 Hold 复用启动动作的临界时长");
         check(Has("(120){4}2h[384:1]/3/4,", ChartWarning.MultiTouch), "独立短 Hold 仍占手");
 
+        check(!Has("(140){4}1w5[16:1],D5f/A5f/D6f/E5f/E6f/B1f/B4f/B5f/B6f/Cf/1b,,", ChartWarning.MultiTouch) &&
+            !Has("(140){4}5w1[16:1],D1/A1/D2/E1/E2/B5/B8/B1/B2/C/5b,,", ChartWarning.MultiTouch),
+            "正反 Wi-Fi 配同拍烟花 Touch 和同键 Break 不多算手");
+        check(!Has("(120){4}B6/B7/E7,B4h[4:2]/E5h[4:1]/B5h[4:2]/3,,", ChartWarning.MultiTouch),
+            "与 MiaCode 默认规则一致，Touch 组与 Touch Hold 不增加多押手数");
+        check(Has("(120){4}1w5[4:1],3/C/B1,", ChartWarning.MultiTouch) &&
+            Has("(120){4}1/2/3/B4/E5,", ChartWarning.MultiTouch), "Touch 不掩盖独立三押或 Wi-Fi 之外的独立按键");
+        check(!Has("(140){4}4h[4:1],7/5,", ChartWarning.MultiTouch) &&
+            !Has("(140){4}6<2[4:1],2<6[4:1],5h[4:1],", ChartWarning.MultiTouch),
+            "长按或前一段轨迹结束时换手，尾部判定余量不再占手");
+        check(Has("(140){4}4h[16:5],7/5,", ChartWarning.MultiTouch) &&
+            Has("(140){4}6<2[16:5],2<6[4:1],5h[4:1],", ChartWarning.MultiTouch),
+            "跨过下一拍的长按或轨迹仍然占手");
+        check(Has("(120){4}B2h[4:2],B2,", ChartWarning.Overlap), "Touch 不计多押仍检查同区重叠");
+
         var mixed = Timed(("1-5[4:1]", -500), ("1", 60), ("6", 1e10), ("1", 1e10), ("2", 1e10));
         mixed.Notes[1] = mixed.Notes[1] with { Stream = 2 };
         var stats = new AutoPreview(mixed.Notes);

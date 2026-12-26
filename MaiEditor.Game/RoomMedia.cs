@@ -58,6 +58,7 @@ public partial class Studio
         var pixels = new byte[w * h * 4];
         stream.ReadExactly(pixels);
         var image = SixLabors.ImageSharp.Image.LoadPixelData<Rgba32>(pixels, w, h);
+        movieCoverScale = CoverScale(image);
         var texture = renderer.CreateTexture(w, h);
         texture.SetData(new TextureUpload(image));
         return texture;

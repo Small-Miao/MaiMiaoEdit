@@ -190,6 +190,7 @@ function signal(name, value) {
         layoutScript();
         if (!scriptPane.hidden) scriptFocus?.focus({ preventScroll: true });
     });
+    else if (name === 'script-focus') queueMicrotask(() => scriptPane?.querySelector('textarea')?.focus({ preventScroll:true }));
     else if (name === 'script-playhead') queueMicrotask(() =>
         scriptPane?.dispatchEvent(new CustomEvent('playhead', { detail: value })));
     else if (name === 'script-saved') queueMicrotask(() => scriptPane?.dispatchEvent(new Event('saved')));

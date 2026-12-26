@@ -362,6 +362,7 @@ public partial class Studio
             Check(Ui.Tr("时间控制点"), () => c.Timing, () => c.Timing = !c.Timing);
             Check(Ui.Tr("休息区间"), () => c.Breaks, () => c.Breaks = !c.Breaks);
             Check(Ui.Tr("放置时自动定位"), () => c.AutoSeek, () => c.AutoSeek = !c.AutoSeek);
+            Check(Ui.Tr("时间轴跟随 Simai 文字"), () => c.FollowSimai, () => c.FollowSimai = !c.FollowSimai);
             Check(Ui.Tr("调整 BPM 时移动已有物件"), () => c.Adjust, () => c.Adjust = !c.Adjust);
             Adjust(Ui.Tr("波形透明度"), () => c.Wave * 100, v => c.Wave = v / 100, initial: 25);
             var monitor = new Container { Width = inner, Height = 51 };

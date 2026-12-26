@@ -51,6 +51,7 @@ public class Settings
         get; set;
     }
     public bool AutoSeek { get; set; } = true;
+    public bool FollowSimai { get; set; } = true;
     public bool Each { get; set; } = true;
     public bool Effects { get; set; } = true;
     public bool OsuCursor { get; set; } = true;
@@ -87,6 +88,9 @@ public class Settings
         get; set;
     }
     public bool VideoBackground { get; set; } = true;
+#if !ANDROID && !WEB
+    public string MovieWipe { get; set; } = "";
+#endif
     public bool Background { get; set; } = true;
     public int Language
     {
@@ -229,7 +233,7 @@ public partial class Studio
             frameworkConfig.SetValue(FrameworkSetting.WindowedSize, new D.Size(1280, 800));
             frameworkConfig.SetValue(FrameworkSetting.WindowMode, WindowMode.Windowed);
         }
-        Window.Title = "MaiEditor   /   Simai Studio";
+        Window.Title = "MaiEditor";
 #endif
         Add(stage);
         stage.Add(new osu.Framework.Graphics.Shapes.Box { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Input) });
@@ -665,14 +669,9 @@ public partial class Studio
             alphaFolder = SongRoot;
         }
 #endif
-        body = Body;
+        IndexScript(fresh);
         title = doc.Get("title", "Untitled").Trim();
         level = doc.Get("lv_" + doc.Level, "—").Trim();
-        scriptPlayhead = new(fresh);
-        lines = body.Split('\n');
-        offsets = new int[lines.Length];
-        for (int i = 1; i < lines.Length; i++)
-            offsets[i] = offsets[i - 1] + lines[i - 1].Length + 1;
         selected.Clear();
         shapes.Clear();
         pending.Clear();

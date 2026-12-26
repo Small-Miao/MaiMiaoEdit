@@ -6,6 +6,21 @@ public partial class Studio
     int lastVmPage = 1;
     int? repairOffset;
     SimaiPlayhead scriptPlayhead = null!;
+    double? scriptCaretTime;
+
+    void IndexScript(Chart parsed)
+    {
+        body = Body;
+        scriptCaretTime = null;
+        scriptPlayhead = new(parsed);
+        lines = body.Split('\n');
+        offsets = new int[lines.Length];
+        for (int i = 1; i < lines.Length; i++)
+            offsets[i] = offsets[i - 1] + lines[i - 1].Length + 1;
+    }
+
+    int ScriptPosition(int row, int column) => (uint)row < offsets.Length
+        ? Math.Min(body.Length, offsets[row] + Math.Max(0, column)) : body.Length;
 
     SimaiHighlight ScriptHighlight() => Playing && !full && chart.Errors.Count == 0
         ? scriptPlayhead.At(timelineTime - cfg.GlobalOffset, body, offsets) : default;
@@ -96,7 +111,7 @@ public partial class Studio
             ReloadChart(parsed);
             return;
         }
-        body = Body;
+        IndexScript(parsed);
         chart.Errors.Clear();
         chart.Errors.AddRange(parsed.Errors);
         saveAt = Clock.CurrentTime + 1000;

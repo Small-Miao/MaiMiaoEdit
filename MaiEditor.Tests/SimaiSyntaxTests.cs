@@ -6,6 +6,12 @@ internal static class SimaiSyntaxTests
     public static void Run(Action<bool, string> check)
     {
         Playhead(check);
+        var longLine = new SimaiBuffer("12\r\n3456789\n");
+        check(longLine.LongestLine == 7 && longLine.At(1, int.MaxValue) == 10, "Simai 横向滚动范围按最长行计算");
+        longLine.Move(3);
+        longLine.Move(10, true);
+        longLine.Insert("4");
+        check(longLine.LongestLine == 2, "Simai 删除长行后水平范围收缩");
         static SimaiBuffer AtEnd(string text) => new(text, text.Length);
         static SimaiKind At(SimaiBuffer buffer, string part, int offset = 0) =>
             buffer.Syntax.At(buffer.Text.IndexOf(part, StringComparison.Ordinal) + offset);
@@ -110,6 +116,11 @@ internal static class SimaiSyntaxTests
                 "Simai 变速后按原文行列高亮 Hold 和下一格");
             check(At(850) == default && At(200) == At(100) && At(double.NaN) == default,
                 "Simai 末格结束清空，回跳立即重新定位");
+            check(locator.CaretTime(0) == 100 && locator.CaretTime(body.IndexOf(',')) == 100 &&
+                locator.CaretTime(body.IndexOf(',') + 1) == 350 && locator.CaretTime(body.IndexOf("这里", StringComparison.Ordinal)) == 350 &&
+                locator.CaretTime(body.IndexOf('，') + 1) == 600 && locator.CaretTime(body.IndexOf('[')) == 600 &&
+                locator.CaretTime(body.Length) == 850, "Simai 编辑标记在逗号后进一格，识别注释、变速、换行、尾格和偏移");
+            check(locator.Locate(body.IndexOf('，') + 1)?.Time == 600, "在变速前缀点击和打字落在同一拍");
             map.Errors.Add(new(0, "刚刚修改"));
             check(At(100) == default && locator.Locate(9) == null, "Simai 错误草稿不沿用旧坐标");
         }
@@ -121,6 +132,18 @@ internal static class SimaiSyntaxTests
         check(Frame(0) == new SimaiHighlight(2, 0, 1) &&
             overlay.Locate(alpha.IndexOf('7'))?.Stream == 1 && Frame(0) == new SimaiHighlight(1, 4, 1),
             "Simai 主谱和叠加流同拍时跟随试听所在流");
+        check(overlay.CaretTime(alpha.IndexOf('8', alpha.IndexOf('7'))) == 500 &&
+            overlay.CaretTime(alpha.IndexOf("2,3", StringComparison.Ordinal)) == 500 &&
+            overlay.CaretTime(alpha.IndexOf('7')) == 0 && Frame(0).Row == 1,
+            "Simai 移动编辑指针不切换正在试听的流");
+        const string multi = "(120){4}1,\n@*{8}3,,4,*@\n@{16}7,8,\n<COLOR*FF0000>2,,E";
+        var cursor = new SimaiPlayhead(new Codec().Parse(multi));
+        check(cursor.CaretTime(multi.IndexOf("4,*", StringComparison.Ordinal)) == 1000 &&
+            cursor.CaretTime(multi.IndexOf("8,", StringComparison.Ordinal)) == 625 &&
+            cursor.CaretTime(multi.IndexOf("COLOR", StringComparison.Ordinal)) == 500 &&
+            cursor.CaretTime(multi.Length) == 1500, "Simai 块流、行流与后续主谱各自定位");
+        var draft = new SimaiPlayhead(new Codec().Parse("(120){8}1,2,3h["));
+        check(draft.CaretTime(15) == 500, "Simai 未完成的当前格使用本次草稿时间");
         check(Frame(250) == new SimaiHighlight(1, 6, 1) && Frame(750) == new SimaiHighlight(2, 2, 1),
             "Simai 叠加流内的空拍和结束后回到主谱");
         check(overlay.Locate(alpha.IndexOf("1,2", StringComparison.Ordinal))?.Stream == 0 &&

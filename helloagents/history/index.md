@@ -2,6 +2,10 @@
 
 ## 2026 年 12 月
 
+- [202612270106_release_0_19_2](2026-12/202612270106_release_0_19_2/task.md) · [v0.19.2](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.2) 桌面和网页标题统一为 MaiEditor，更新三语版本日志、使用指南和下载入口。
+- [202612270036_simai_caret](2026-12/202612270036_simai_caret/task.md) · Simai 时间轴显示编辑位置，支持边缘标签跳转、文字跟随开关与横向滚动。
+- [202612270013_banner_transitions](2026-12/202612270013_banner_transitions/task.md) · 按 MiaCode 布局制作动态难度卡，接入三套无声转场并处理细绿边和 BG 黑边。
+- [202612270002_touch_muri](2026-12/202612270002_touch_muri/task.md) · 校正 Touch 和长按交接的多押误报，保留叠键和抢判提示。
 - [202612262314_muri_difficulty_card](2026-12/202612262314_muri_difficulty_card/task.md) · 校验页新增五类无理警告与关联定位，视频导出可选三秒静音 BG 难度卡，保留原版式精简 README。
 - [202612262027_ffmpeg_downloads](2026-12/202612262027_ffmpeg_downloads/task.md) · [v0.19.1](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.1) 导出视频增加统计框、离线渲染加速和 ETA，补全 FFmpeg 下载提示。点击左上角返回时可保存或放弃，Setup 自动复制 BG 和 PV。
 - [202612261542_preview_mp4](2026-12/202612261542_preview_mp4/task.md) · [v0.19.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.0) 新增离线预览视频、Design 分流事件和曲线自动化，完善三语界面、Simai 排版和项目目录。

@@ -13,6 +13,9 @@ public partial class Studio
     // 复用实际打开的背景，缓存固定大小的 RGBA 像素。起始页不需要再访问用户的文件或解码整张图片。
     void CaptureCover(Image<Rgba32> source)
     {
+#if !ANDROID
+        movieCoverScale = CoverScale(source);
+#endif
         using var thumb = source.Clone(context => context.Resize(new ResizeOptions
         {
             Size = new(coverSize, coverSize), Mode = ResizeMode.Crop

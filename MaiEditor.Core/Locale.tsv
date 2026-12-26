@@ -3016,8 +3016,27 @@ Windows 默认图形后端复用画面回读缓冲，减少每帧的分配和拷
 内无 · 滑轨提前完成	Slide judged early	内無理・早取り
 多押 · 需要 {0} 只手	Needs {0} hands	多重押し・{0} 本の手が必要
 显示难度卡	Difficulty card	難易度カードを表示
-片头增加 3 秒静音难度卡，使用 BG。	Add a 3-second silent intro using the BG image.	BG を使った無音のカードを冒頭に 3 秒間追加します。
-片头增加 3 秒静音难度卡。未设置 BG，将使用纯色背景。	Add a 3-second silent intro on a solid color (no BG).	冒頭に 3 秒の無音カードを追加。BG 未設定時は単色になります。
+使用 BG 展示 3 秒难度卡，完整转场结束后开始播放。	The card uses the BG for 3 seconds. Playback starts after the transition.	BG を背景に 3 秒間カードを表示し、トランジション後に再生します。
+未设置 BG。使用纯色背景展示 3 秒难度卡，完整转场结束后开始播放。	No BG. The card uses a solid color for 3 seconds. Playback starts after the transition.	BG がないため単色で 3 秒間カードを表示し、トランジション後に再生します。
 点时间试听，点说明进入编排，点 ↔ 查看关联物件	Time to seek, reason to edit, ↔ for the related note	時刻で移動、説明で編集、↔ で関連ノーツを確認
 在编排中查看选中项	Show selected note in Compose	選択したノーツを配置画面で表示
 当前 FFmpeg 缺少片头滤镜 {0}，可关闭难度卡后重试。	FFmpeg lacks the {0} filter. You can export without the difficulty card.	FFmpeg に {0} フィルターがありません。難易度カードをオフにして再試行できます。
+勾选后可选择转场样式	Enable to choose a transition	オンにするとトランジションを選択できます
+不能覆盖转场素材，请另选文件名	Choose a different file to avoid overwriting a transition.	トランジション素材を上書きできません。別のファイル名を選んでください。
+找不到转场素材 {0}，请修复安装或关闭难度卡。	Transition {0} is missing. Repair your installation or turn off the difficulty card.	トランジション {0} がありません。再インストールするか難易度カードをオフにしてください。
+无理检测规则、难度卡布局与入场时序	Muri detection rules, difficulty card layout and intro timing	無理押しの検出ルール、難易度カードの配置と登場タイミング
+视频转场素材  ·  哔哩哔哩 UID 270027147	Video transitions  ·  Bilibili UID 270027147	動画トランジション素材  ·  Bilibili UID 270027147
+时间轴跟随 Simai 文字	Seek when clicking Simai text	Simai 本文のクリックで再生位置を移動
+Ctrl + 空格 补全    ·    紫线指示编辑位置    ·    Ctrl + Enter 试听	Ctrl + Space suggestions    ·    Purple line marks the caret    ·    Ctrl + Enter to play	Ctrl + Space 補完    ·    紫の線は編集位置    ·    Ctrl + Enter 試聴
+界面与 Simai 文本编辑	Interface and Simai editing	画面と Simai テキスト編集
+桌面窗口和网页标签页的标题统一为 MaiEditor，保留 Simai 分屏编辑。	The desktop window and browser tab now show just MaiEditor. Simai split view is still available.	デスクトップのウィンドウとブラウザーのタブのタイトルを MaiEditor に統一しました。Simai の分割編集は引き続き使えます。
+时间轴用紫线标出光标所在的拍格，标签显示小节与拍数。超出视野时，悬停边缘标签查看时间，点击可直接跳转。	A purple line marks the text cursor on the timeline. Its label shows the measure and beat. When it is off screen, hover over the edge label to see the time or click to jump there.	タイムライン上の紫の線がテキストカーソルの位置を示し、ラベルに小節と拍を表示します。画面外にあるときは端のラベルにマウスを重ねると時刻を確認でき、クリックでその位置に移動できます。
+「设置 → 编辑器」新增「时间轴跟随 Simai 文字」。关闭后，点击正文不会移动播放位置，仍可从光标试听。	Turn off “Seek when clicking Simai text” in Settings → Editor to keep the playhead in place while you edit. You can still play from the cursor.	設定 → エディターで「Simai 本文のクリックで再生位置を移動」をオフにすると、本文をクリックしても再生位置が変わりません。カーソル位置からの試聴は引き続き使えます。
+长行支持拖动底部滚动条，滚动时保留行号、选区和光标。	Drag the bottom scrollbar to read long lines. Line numbers stay visible, and the selection and cursor stay in place.	下部のスクロールバーをドラッグして長い行を確認できます。行番号は表示されたままで、選択範囲やカーソル位置も変わりません。
+校验与导出	Verification and export	検証と書き出し
+校验页新增内无、外无、撞尾、叠键和多押检测。可筛选无理警告并定位关联物件，警告不影响保存、打包或导出。	Verify now checks for early slide judgments, early hits at the start, slide path clashes, overlaps and notes requiring extra hands. Filter Muri warnings and jump to related notes. Warnings never block saving, packaging or export.	検証に内無理、外無理、終点巻き込み、重複、多重押しの検出を追加しました。無理押しの警告を絞り込み、関連するノーツに移動できます。警告があっても保存、パッケージ作成、書き出しは可能です。
+修正多押误报。Touch 与 Touch Hold 不单独计手，长按或滑轨结束当拍可以换手。保留同区叠键和滑轨抢判检测。	Fixed false positives for extra hands. Touch and Touch Hold notes no longer count as separate hands. A hand is free on the beat a hold or slide ends. Overlaps on the same pad and early slide judgments are still checked.	多重押しの誤検出を修正しました。タッチとタッチホールドは個別の手として数えず、ホールドやスライドの終了と同じ拍で手を使い回せます。同一センサーの重複やスライドの早取りは引き続き検出します。
+桌面导出视频可勾选「显示难度卡」。用 BG 展示 3 秒动态难度卡，任选 CiRCLE、PRiSM 或 UNiVERSE 完整转场。片头无声，曲目、打击音、附加音轨与谱面在转场结束后同步开始。	Enable “Difficulty card” in desktop video export to show an animated card over the BG for three seconds, then play the full CiRCLE, PRiSM or UNiVERSE transition. After the silent intro, the song, hit sounds, extra audio and chart start together.	デスクトップの動画書き出しで「難易度カードを表示」を選ぶと、BG 上に動くカードを 3 秒間表示し、CiRCLE、PRiSM、UNiVERSE のいずれかのトランジションを最後まで再生します。無音のイントロが終わると、曲、打鍵音、追加音声、譜面が同時に始まります。
+难度卡自动裁去 BG 成对的窄黑边。三套转场单独处理透明度，减少细线和半透明图形的绿边。	The difficulty card crops narrow black bars on opposite edges of the BG. Separate opacity masks reduce green fringes on fine lines and translucent shapes in all three transitions.	難易度カードでは BG の向かい合う辺にある細い黒帯を自動的に取り除きます。3 種類のトランジションで透過度を個別に処理し、細い線や半透明の図形に残る緑の縁を抑えました。
+修复无音轨且全部物件都在零拍时无法导出视频的问题。	Fixed video export for charts with no audio and all notes on beat zero.	音声がなく、すべてのノーツが 0 拍目にある譜面でも動画を書き出せるようにしました。
+精简 README，保留章节、截图、下载表和详细指南入口。	Shortened the README while keeping its sections, screenshots, download table and links to the full guides.	章立て、スクリーンショット、ダウンロード一覧、詳しいガイドへのリンクを残して README を簡潔にしました。

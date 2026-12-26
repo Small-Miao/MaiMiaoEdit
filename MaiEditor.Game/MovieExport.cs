@@ -25,7 +25,7 @@ public partial class Studio
         public readonly PreviewSurface Surface = new(drawScheduler) { RelativeSizeAxes = Axes.Both, Depth = -90 };
         public readonly Container Statistics = new() { RelativeSizeAxes = Axes.Both, Depth = -1 };
         public readonly List<OsuSpriteText> Labels = [];
-        public Container? Intro;
+        public MovieCard? Intro;
         public readonly CancellationTokenSource Cancel = new();
         public Task Worker = null!;
         public PreviewEncoder.Request? Rendering;
@@ -108,7 +108,8 @@ public partial class Studio
         bool song = audioFile.Length > 0, hits = true;
         bool extra = chart.Alpha?.Media.Any(item => item.enabled && item.kind == "audio") == true;
         bool card = false;
-        var d = Popup(Ui.Tr("导出预览视频"), 790, 572);
+        var wipe = MovieTransition.All.FirstOrDefault(s => s.Name == cfg.MovieWipe) ?? MovieTransition.All[0];
+        var d = Popup(Ui.Tr("导出预览视频"), 790, 608);
         string difficulty = levels[doc.Level] + "  " + level + (chart.Alpha != null ? "    ·    Alpha" : "");
         var titleLabel = d.Caption(title, 30, 114, 22, bright, true);
         titleLabel.MaxWidth = 422;
@@ -117,7 +118,7 @@ public partial class Studio
         badge.Origin = Anchor.CentreRight;
         badge.MaxWidth = 288;
         ((SpriteText)badge).Truncate = true;
-        string Format() => $"MP4    ·    1920 × 1080    ·    60 FPS    ·    H.264    ·    {Stamp(PreviewEncoder.Milliseconds(count) + (card ? PreviewEncoder.CardSeconds * 1000 : 0))}";
+        string Format() => $"MP4    ·    1920 × 1080    ·    60 FPS    ·    H.264    ·    {Stamp(PreviewEncoder.Milliseconds(count + (card ? wipe.Total : 0)))}";
         var format = d.Caption(Format(), 30, 154, 17, cyan, true);
         d.Card.Add(Block(30, 186, 730, 1, line));
         d.Caption(Ui.Tr("混入音频"), 30, 222, 18, bright, true);
@@ -126,21 +127,47 @@ public partial class Studio
         d.Check(Ui.Tr("Alpha 附加音轨"), 518, 250, 242, () => extra, v => extra = v, extra);
         d.Caption(Ui.Tr("沿用音乐和各音效的音量。全部关闭可导出无声视频。"), 30, 316, 16);
         d.Card.Add(Block(30, 345, 730, 1, line));
-        d.Check(Ui.Tr("显示难度卡"), 30, 365, 212, () => card, value =>
+        var choices = new List<(MovieTransition Style, QuietAction Button)>();
+        var hint = d.Caption(Ui.Tr("勾选后可选择转场样式"), 267, 386, 17);
+        string description = backdrop != null ? Ui.Tr("使用 BG 展示 3 秒难度卡，完整转场结束后开始播放。") :
+            Ui.Tr("未设置 BG。使用纯色背景展示 3 秒难度卡，完整转场结束后开始播放。");
+        d.Caption(description, 30, 433, 16).MaxWidth = 730;
+        void RefreshCard()
         {
-            card = value;
             format.Text = Format();
-        });
-        d.Caption(backdrop != null ? Ui.Tr("片头增加 3 秒静音难度卡，使用 BG。") :
-            Ui.Tr("片头增加 3 秒静音难度卡。未设置 BG，将使用纯色背景。"), 267, 386, 16).MaxWidth = 493;
-        d.Caption(Ui.Tr("离线渲染当前难度及统计框。导出时请勿最小化窗口，按 Esc 可取消。"), 30, 449, 16);
+            hint.Alpha = card ? 0 : 1;
+            foreach (var (style, button) in choices)
+            {
+                button.Alpha = card ? 1 : 0;
+                string colour = style.Colour;
+                button.Framed(style == wipe
+                    ? new EditorTheme.Tone(colour, colour, "151C24", colour, "151C24")
+                    : new EditorTheme.Tone(ink, line, colour, EditorTheme.Hover));
+            }
+        }
+        d.Check(Ui.Tr("显示难度卡"), 30, 365, 212, () => card, value => { card = value; RefreshCard(); });
+        foreach (var style in MovieTransition.All)
+        {
+            var button = new QuietAction(style.Name, 267 + 168 * choices.Count, 365, 157, 42, () =>
+            {
+                if (!card) return;
+                wipe = style;
+                cfg.MovieWipe = style.Name;
+                saveAt = Clock.CurrentTime + 500;
+                RefreshCard();
+            }, centred: true, size: 18);
+            choices.Add((style, button));
+            d.Card.Add(button);
+        }
+        RefreshCard();
+        d.Caption(Ui.Tr("离线渲染当前难度及统计框。导出时请勿最小化窗口，按 Esc 可取消。"), 30, 480, 16);
         bool checking = false;
         d.Actions(Ui.Tr("选择位置"), () =>
         {
             if (checking) return;
             var command = findFFmpeg();
             if (command == null) { ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置")); return; }
-            var options = (song, hits, extra, card);
+            var options = (song, hits, extra, card, wipe);
             checking = true;
             d.Status.Text = Ui.Tr("正在检查 FFmpeg 编码器…");
             var cancel = new CancellationTokenSource();
@@ -157,17 +184,17 @@ public partial class Studio
                     checking = false;
                     if (!d.Current) return;
                     d.Status.Text = "";
-                    if (options != (song, hits, extra, card)) { d.Submit!(); return; }
+                    if (options != (song, hits, extra, card, wipe)) { d.Submit!(); return; }
                     if (problem != null) { ShowFFmpegHelp(problem); return; }
                     d.Close();
                     Browse(FileModeChoice.ExportMovie, path => Scheduler.Add(() => Safe(() =>
-                        StartMovieExport(path, song, hits, extra, card))));
+                        StartMovieExport(path, options.song, options.hits, options.extra, options.card ? options.wipe : null))));
                 });
             });
         });
     }
 
-    void StartMovieExport(string path, bool song, bool hits, bool extra, bool card = false)
+    void StartMovieExport(string path, bool song, bool hits, bool extra, MovieTransition? transition = null)
     {
         RequireOffline();
         if (movieExport != null || modal || full) throw new InvalidOperationException(Ui.Tr("请先结束当前操作"));
@@ -176,14 +203,16 @@ public partial class Studio
         string target = Path.GetFullPath(path);
         bool SameFile(string? source) => source != null &&
             string.Equals(target, Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);
+        if (MovieTransition.All.Any(t => SameFile(t.FilePath)))
+            throw new IOException(Ui.Tr("不能覆盖转场素材，请另选文件名"));
         if (SameFile(moviePath) || chart.Alpha?.Media.Any(m => SameFile(AlphaAssets.Resolve(alphaFolder, m.path, ".mp4"))) == true)
             throw new IOException(Ui.Tr("不能覆盖正在使用的 PV 或 Alpha 视频，请另选文件名"));
 
         int.TryParse(doc.Get("clock_count"), out int clocks);
         var mix = new PreviewAudio(song ? audioFile : null, (float)music.Value, Path.Combine(AssetRoot, "SFX"),
             hits ? SoundSchedule.Build(chart, clocks) : [], Gain, cfg.GlobalOffset, extra ? chart.Alpha : null, alphaFolder);
-        var encoder = new PreviewEncoder(command, target, MovieFrames(), mix, card);
-        var intro = card ? MovieDifficultyCard() : null;
+        var encoder = new PreviewEncoder(command, target, MovieFrames(), mix, transition);
+        var intro = transition != null ? MovieDifficultyCard() : null;
         if (Playing) Toggle();
         StopSounds();
         ReleaseAlphaAudio();
@@ -286,6 +315,7 @@ public partial class Studio
                 if (request == null) return;
                 if (request.Index < 0)
                 {
+                    job.Intro.ShowFrame(MovieTransition.CardTime(request.Index));
                     job.Surface.Capture(request);
                     return;
                 }

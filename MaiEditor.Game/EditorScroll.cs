@@ -56,7 +56,8 @@ public partial class Studio
 #if !WEB
     sealed partial class RowScrollbar : Container
     {
-        readonly Fill thumb;
+        readonly Fill rail, thumb;
+        readonly bool horizontal;
         readonly Action<int> change;
         readonly Action<bool>? engage;
         RowTrack track;
@@ -64,25 +65,35 @@ public partial class Studio
         float grab;
         public bool Held { get; private set; }
 
-        public RowScrollbar(float x, float y, float length, Action<int> change, Action<bool>? engage = null)
+        public RowScrollbar(float x, float y, float length, Action<int> change, Action<bool>? engage = null, bool horizontal = false)
         {
             this.change = change;
             this.engage = engage;
+            this.horizontal = horizontal;
             Position = new(x, y);
-            Size = new(railWidth, length);
+            Size = horizontal ? new(length, railWidth) : new(railWidth, length);
             Alpha = 0;
-            Add(Block(6, 0, 4, length, line, .36f));
-            Add(thumb = Block(5, 0, 6, 1, muted, .68f));
+            Add(rail = horizontal ? Block(0, 6, length, 4, line, .36f) : Block(6, 0, 4, length, line, .36f));
+            Add(thumb = horizontal ? Block(0, 5, 1, 6, muted, .68f) : Block(5, 0, 6, 1, muted, .68f));
         }
 
         public void Sync(int total, int rows, int offset)
         {
-            track = new(total, rows, Height);
+            track = new(total, rows, horizontal ? Width : Height);
             first = offset;
             Alpha = track.Last > 0 ? 1 : 0;
             if (track.Last == 0) Release();
-            thumb.Y = track.Top(first);
-            thumb.Height = track.Thumb;
+            if (horizontal)
+            {
+                thumb.X = track.Top(first);
+                thumb.Width = track.Thumb;
+            }
+            else
+            {
+                rail.Height = Height;
+                thumb.Y = track.Top(first);
+                thumb.Height = track.Thumb;
+            }
         }
 
         void Highlight(bool hot)
@@ -94,26 +105,32 @@ public partial class Studio
         protected override bool OnHover(HoverEvent e) { Highlight(true); return true; }
         protected override void OnHoverLost(HoverLostEvent e) { Highlight(Held); base.OnHoverLost(e); }
 
+        float Coordinate(Vector2 screen)
+        {
+            var p = ToLocalSpace(screen);
+            return horizontal ? p.X : p.Y;
+        }
+
         protected override bool OnMouseDown(MouseDownEvent e)
         {
             if (e.Button != MouseButton.Left || track.Last == 0) return true;
-            float y = ToLocalSpace(e.ScreenSpaceMousePosition).Y;
-            grab = track.Grab(y, first);
+            float position = Coordinate(e.ScreenSpaceMousePosition);
+            grab = track.Grab(position, first);
             Held = true;
             engage?.Invoke(true);
             Highlight(true);
-            MoveThumb(y);
+            MoveThumb(position);
             return true;
         }
 
-        void MoveThumb(float y)
+        void MoveThumb(float position)
         {
-            int next = track.First(y, grab);
+            int next = track.First(position, grab);
             if (Held && next != first) change(next);
         }
 
         protected override bool OnDragStart(DragStartEvent e) => Held && e.Button == MouseButton.Left;
-        protected override void OnDrag(DragEvent e) => MoveThumb(ToLocalSpace(e.ScreenSpaceMousePosition).Y);
+        protected override void OnDrag(DragEvent e) => MoveThumb(Coordinate(e.ScreenSpaceMousePosition));
         protected override bool OnClick(ClickEvent e) => true;
         protected override void OnMouseUp(MouseUpEvent e)
         {

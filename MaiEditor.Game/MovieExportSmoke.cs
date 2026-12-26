@@ -87,13 +87,14 @@ public partial class Studio
 
         void CheckCard()
         {
-            const int frameSize = 160 * 90 * 3, audioStart = 3 * 48000 * 2;
+            const int frameSize = 160 * 90 * 3;
+            int lead = last!.Encoder.IntroFrames, audioStart = lead * 800 * 2;
             byte[] Frames(string path) => Decode(path, "-an", "-vf", "scale=160:90:flags=area", "-vsync", "0",
                 "-threads:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo");
             var plainVideo = Frames(alpha);
             var cardVideo = Frames(intro);
-            w.Check(cardVideo.Length == frameSize * count && cardVideo.Length - plainVideo.Length == frameSize * 180,
-                "解码确认成片多出 180 帧，正文长度不变");
+            w.Check(cardVideo.Length == frameSize * count && cardVideo.Length - plainVideo.Length == frameSize * lead,
+                $"解码确认成片多出 {lead} 帧，正文长度不变");
             double Difference(int i, byte[] reference, int j)
             {
                 int delta = 0;
@@ -101,16 +102,19 @@ public partial class Studio
                     delta += Math.Abs(cardVideo[i * frameSize + p] - reference[j * frameSize + p]);
                 return (double)delta / frameSize;
             }
-            // BG 上红下蓝，PV 是彩条。最后一张卡与首张同画面，下一帧与独立导出的原始正文对齐。
-            w.Check(cardVideo[0] > 140 && cardVideo[2] < 50 && cardVideo[frameSize - 1] > cardVideo[frameSize - 3] + 20 &&
-                Difference(179, cardVideo, 0) < 3 && Difference(180, cardVideo, 0) > 15, "片头独占 BG，静止三秒整");
+            // BG 上红下蓝，PV 是彩条。出场时切入转场，完全遮挡后等待谱面首帧揭开。
+            w.Check(cardVideo[0] > 65 && cardVideo[2] < 50 && cardVideo[frameSize - 1] > cardVideo[frameSize - 3] + 20 &&
+                Difference(26, cardVideo, 0) > 8 && Difference(179, cardVideo, 26) < 3 &&
+                Difference(9, cardVideo, 26) > 1, "片头独占 BG，卡片入场后保持至三秒");
+            w.Check(Difference(200, cardVideo, 179) > 12 && Difference(250, cardVideo, 0) > 55 &&
+                Difference(lead - 12, plainVideo, 0) < 6, "完整转场覆盖后静止在正文第 0 帧，无绿幕残留");
             double error = 0;
-            for (int i = 180; i < count; i++)
-                error = Math.Max(error, Difference(i, plainVideo, i - 180));
-            w.Check(error < 6, $"从第 181 帧逐帧比对原始 PV、Alpha 和统计，最大平均色差 {error:0.00}");
+            for (int i = lead; i < count; i++)
+                error = Math.Max(error, Difference(i, plainVideo, i - lead));
+            w.Check(error < 6, $"从第 {lead + 1} 帧逐帧比对原始 PV、Alpha 和统计，最大平均色差 {error:0.00}");
             var a = MemoryMarshal.Cast<byte, short>(Decode(alpha, "-vn", "-f", "s16le").AsSpan());
             var b = MemoryMarshal.Cast<byte, short>(Decode(intro, "-vn", "-f", "s16le").AsSpan());
-            int length = (count - 180) * 2 * 800;
+            int length = (count - lead) * 2 * 800;
             w.Check(a.Length >= length && b.Length >= length + audioStart &&
                 !b[..(audioStart - 2048)].ContainsAnyExcept((short)0), "片头无声，保留 AAC 边界的一个编码块");
             for (int channel = 0; channel < 2; channel++)
@@ -122,7 +126,7 @@ public partial class Studio
                     energy += x * x;
                     delta += d * d;
                 }
-                w.Check(energy > 0 && delta / energy < .08, $"声道 {channel + 1} 按 144000 个采样对齐曲目、打击音和附加音轨");
+                w.Check(energy > 0 && delta / energy < .08, $"声道 {channel + 1} 按 {audioStart / 2} 个采样对齐曲目、打击音和附加音轨");
             }
         }
 
@@ -161,6 +165,11 @@ public partial class Studio
                 for (int y = 90; y < 180; y++)
                     for (int x = 0; x < 320; x++)
                         art[x, y] = new Rgba32(25, 55, 180);
+                w.Check(CoverScale(art) == 1, "无黑边封面不裁切");
+                for (int x = 0; x < art.Width; x++) art[x, 0] = new Rgba32(1, 1, 1);
+                w.Check(CoverScale(art) == 1, "单侧深色内容不裁切");
+                for (int x = 0; x < art.Width; x++) art[x, art.Height - 1] = new Rgba32(1, 1, 1);
+                w.Check(Math.Abs(CoverScale(art) - 180f / 176) < .0001f, "仅为片头裁去成对窄黑边及插值留量");
                 art.SaveAsPng(bg);
             }
             using (var video = new PreviewProcess(command, true, default, "-f", "lavfi", "-i", "testsrc2=s=320x180:r=30",
@@ -186,13 +195,15 @@ public partial class Studio
             w.Check(PreviewEncoder.MissingEncoders(new StringReader(aac), false) == "libx264" &&
                 PreviewEncoder.MissingEncoders(new StringReader(" V....D libx264rgb libx264\n A..... libfdk_aac AAC"), true) == "libx264 + AAC",
                 "不误识别名称相似的编码器");
-            const string pad = " ... tpad  V->V  Temporarily pad video frames.\n";
-            const string delay = " T.. adelay  A->A  Delay audio.\n";
-            w.Check(PreviewEncoder.MissingCardFilters(new StringReader(pad), false) == null &&
-                PreviewEncoder.MissingCardFilters(new StringReader(pad), true) == "adelay" &&
-                PreviewEncoder.MissingCardFilters(new StringReader(delay), true) == "tpad" &&
-                PreviewEncoder.MissingCardFilters(new StringReader(pad + delay), true) == null,
-                "难度卡单独检查 tpad，只有混音才检查 adelay");
+            const string videoFilters = " ... settb V->V\n ... setpts V->V\n ... fps V->V\n ... format V->V\n ... overlay VV->V\n";
+            const string key = " ... alphamerge VV->V\n", delay = " T.. adelay A->A\n";
+            w.Check(PreviewEncoder.MissingCardFilters(new StringReader(videoFilters + key), false) == null &&
+                PreviewEncoder.MissingCardFilters(new StringReader(videoFilters + key), true) == "adelay" &&
+                PreviewEncoder.MissingCardFilters(new StringReader(videoFilters + delay), true) == "alphamerge" &&
+                PreviewEncoder.MissingCardFilters(new StringReader(videoFilters + key + delay), true) == null,
+                "难度卡单独检查透明度合成和补帧滤镜，只有混音才检查 adelay");
+            w.Check(MovieTransition.All.All(t => File.Exists(t.FilePath) && t.Rendered(t.Total) == MovieTransition.Samples &&
+                t.Rendered(t.Encoded(-1)) == MovieTransition.Samples && t.Encoded(0) == t.Total + 1), "三套转场素材齐全，进度按实际帧数换算");
             w.Check(VideoAudio.MissingLibrary("ffmpeg: error while loading shared libraries: libavcodec.so") &&
                 !VideoAudio.MissingLibrary("Invalid data found when processing input"), "区分依赖库缺失和素材损坏");
             // 使用独立的缺失结果，不在窗口和解码线程运行时改写整个进程的 PATH。
@@ -275,20 +286,24 @@ public partial class Studio
             ExportMovieDialog();
         });
         w.Do(() => w.InDialog(76, 385));
+        w.Do(() => w.InDialog(480, 386));
+        w.Until("PRiSM 转场选择生效", () => cfg.MovieWipe == "PRiSM");
+        w.Do(() => w.InDialog(310, 386));
+        w.Until("切回 CiRCLE", () => cfg.MovieWipe == "CiRCLE");
         w.Shot("card-options");
         w.Do(() =>
         {
             var dialog = dialogs.Peek();
             w.Check(dialog.Card.Children.OfType<SettingSwitch>().Count(s => s.Read!()) == 4 &&
                 dialog.Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>()
-                .Any(t => t.Text.ToString().Contains(Stamp(PreviewEncoder.Milliseconds(count) + 3000))),
-                "启用难度卡后时长增加三秒，三路音轨仍选中");
+                .Any(t => t.Text.ToString().Contains(Stamp(PreviewEncoder.Milliseconds(count + 329)))),
+                "启用难度卡后时长增加 329 帧，三路音轨仍选中");
             dialog.Submit!();
         });
         w.Until("难度卡导出路径", () => dialogs.Peek().Card.Children.OfType<DialogField>().LastOrDefault()?.Text.EndsWith(".mp4") == true);
         w.Do(() =>
         {
-            count += 180;
+            count += 329;
             dialogs.Peek().Card.Children.OfType<DialogField>().Last().Text = intro;
             dialogs.Peek().Submit!();
         });
@@ -297,8 +312,8 @@ public partial class Studio
         w.Do(() =>
         {
             Verify(intro);
-            w.Check(last!.Encoder.IntroFrames == 180 && last.Encoder.Rendered(count) == count - 179,
-                "片头只回读一次，速度和 ETA 使用实际任务量");
+            w.Check(last!.Encoder.IntroFrames == 329 && last.Encoder.Rendered(count) == count - 329 + MovieTransition.Samples,
+                "静止区间无需重复回读，速度和 ETA 使用实际任务量");
             CheckCard();
             count = MovieFrames();
             StartMovieExport(plain, false, false, false);
@@ -340,12 +355,19 @@ public partial class Studio
             {
                 StartDocument(new Document("&title=无背景谱面\n&des=Studio\n&lv_6=13+\n&inote_6=(128){8}135,E"), null, 1);
                 w.Check(backdrop == null && MuriAnalyzer.Check(chart).Count > 0 && ReadyToSave(), "无理警告不阻止导出视频");
-                count = MovieFrames() + 180;
-                StartMovieExport(silent, false, false, false, true);
+                count = MovieFrames() + 330;
+                StartMovieExport(silent, false, false, false, MovieTransition.All[1]);
                 last = movieExport;
             });
             w.Until("无 BG 和无音轨片头完成", () => movieExport == null);
-            w.Do(() => Verify(silent));
+            w.Do(() =>
+            {
+                Verify(silent);
+                StartMovieExport(Path.Combine(root, "universe.mp4"), false, false, false, MovieTransition.All[2]);
+                last = movieExport;
+            });
+            w.Until("UNiVERSE 无声转场完成", () => movieExport == null);
+            w.Do(() => Verify(Path.Combine(root, "universe.mp4")));
             string effects = Path.Combine(root, "effects.mp4");
             w.Do(() =>
             {

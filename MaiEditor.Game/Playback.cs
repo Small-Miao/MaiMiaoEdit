@@ -71,6 +71,7 @@ public partial class Studio : IPreviewClock
     public void Seek(double t)
     {
         outsideTrack = null;
+        outsideScript = null;
         alphaStopAt = -1;
 #if !ANDROID
         snippetEnd = -1;

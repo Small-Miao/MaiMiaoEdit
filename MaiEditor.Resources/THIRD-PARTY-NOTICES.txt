@@ -1,5 +1,14 @@
 MaiEditor 第三方来源与授权范围
 
+视频转场素材 · 哔哩哔哩 UID 270027147
+https://space.bilibili.com/270027147
+CiRCLE、PRiSM、UNiVERSE 转场由项目维护者提供。Transitions 目录的 H.264 双视频轨为去绿后的前景和透明度遮罩，保留原分辨率、帧率和帧数，已移除音轨及原始元数据。素材权利归原权利人，项目代码许可不覆盖这些视频。
+
+Team-MiaCode/MiaCode · GNU GPL v3
+https://github.com/Team-MiaCode/MiaCode/tree/5af1192c49b4db2b51239516a131e06e45023850
+无理检测参考 docs/specs/muri/MURI_DETECTION_SPEC.md 与 src/core/analysis，沿用 MuriRenderOptions 的默认多押过滤。2026-12-27 改用 MaiEditor 的触区几何、时间轴和长按换手规则。检测结果仅用于编辑提示。
+难度卡根据 src/intro/qml/MaimaiBannerCard.qml 和 src/intro/templates/maimai_banner.json 的尺寸、信息布局、分层显现与回弹时序，于 2026-12-27 移植至 MovieDifficultyCard.cs。使用本地绘制的底框与等级环，沿用编辑器字体。未分发 MiaCode 自带的游戏底图、字体或音视频。代码许可见随附的 LICENSE.txt。
+
 osu! 编辑器
 本地 Osu_Miao 版本 b7f24628dbf275bd6cec6dbf4c7f4101a690df62
 https://github.com/ppy/osu

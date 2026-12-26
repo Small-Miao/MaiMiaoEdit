@@ -27,9 +27,7 @@ public sealed partial class MuriAnalyzer
                 return Motion == null && other.Motion == null && Pad == other.Pad;
             if (Motion.Wifi != other.Motion.Wifi) return false;
 
-            // 重合段末端保留最后的共同方向，避免一笔连写时因抬手延迟多算一只手。
-            double end = Math.Min(Motion.End, other.Motion.End);
-            if (time >= end) time = Math.Max(Math.Max(Start, other.Start), end - tick / 2);
+
             double p = (time - Start) / (Motion.End - Start);
             double q = (time - other.Start) / (other.Motion.End - other.Start);
             const float merge = 20f / 480;

@@ -28,6 +28,7 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     await call('Page.navigate',{ url });
     const ready = 'document.documentElement.dataset.ready === "true"';
     await waitFor(ready);
+    assert.equal(await evaluate('document.title'), 'MaiEditor', '网页标题只显示 MaiEditor');
     await capture('wizard');
     assert.equal(await pref(), 0);
     await key('Escape');
@@ -68,6 +69,33 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     assert.match((await snapshot()).text, /1z9/);
     await edit('(150){8}1z5[4:1],2,3,E');
     assert.match((await snapshot()).text, /1z5/);
+    async function toggleFollow() {
+        await click(254,16);
+        await waitFor('!!document.querySelector(".prefs[open]")');
+        const enabled = await evaluate(`(() => {
+            const box = [...document.querySelectorAll('.prefs [role="switch"]')].find(b => b.textContent.includes('Simai'));
+            box.click();
+            document.querySelector('.prefs').close();
+            return box.ariaChecked;
+        })()`);
+        await delay(300);
+        return enabled;
+    }
+    async function clickText(at) {
+        await evaluate(`(() => {
+            const t = ${textPane};
+            t.focus();
+            t.setSelectionRange(${at},${at});
+            t.dispatchEvent(new MouseEvent('click',{bubbles:true, clientX:t.getBoundingClientRect().left+30,
+                clientY:t.getBoundingClientRect().top+12}));
+        })()`);
+        await delay(120);
+    }
+    const second = '(150){8}1z5[4:1],'.length;
+    assert.equal(await toggleFollow(), 'false', 'Simai 默认点击定位，可在设置中关闭');
+    const heldTime = (await snapshot()).position;
+    await clickText(second);
+    assert.equal((await snapshot()).position,heldTime,'关闭跟随后点击不跳转');
     await evaluate(textPane + '.setSelectionRange(8,8)');
     await key('Enter',2);
     const before = (await snapshot()).position;
@@ -79,6 +107,9 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     await delay(130);
     assert.equal((await snapshot()).position, paused, '再次按 Ctrl+Enter 暂停');
     assert.equal(await evaluate('!!document.querySelector(".simai-pane .playing-cell")'), false, '暂停清除当前格');
+    assert.equal(await toggleFollow(), 'true');
+    await clickText(second);
+    assert.equal(Math.round((await snapshot()).position),200,'重新开启后点击移动播放时间');
     await capture('valid');
     assert.equal(await saveActive(),true,'修改正文后保存按钮高亮');
     await key('F5');
@@ -139,6 +170,29 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     await key('Escape');
     await waitFor('!document.querySelector(".simai-pane").hidden');
     assert.equal((await snapshot()).text,original.text);
+    // 点击两端的光标标签显式定位，关闭文字跟随时也保留反向选区和正文焦点。
+    assert.equal(await toggleFollow(), 'false');
+    await edit('(120){4}1,2,3,4,5,6,7,8,1,2,3,4,E');
+    const jumpEdge = async (right, at, expected) => {
+        const point = await evaluate(`(async () => {
+            const {scene} = await import('./canvas.js'), t = ${textPane};
+            t.focus();
+            t.setSelectionRange(${at},${at+1},'backward');
+            t.dispatchEvent(new Event('selectionchange'));
+            const c = document.querySelector('#studio').getBoundingClientRect();
+            return {x:c.left + (${right} ? scene.w-155-25 : 28+25)*c.width/scene.w, y:c.top+48*c.height/scene.h};
+        })()`);
+        await delay(160);
+        await call('Input.dispatchMouseEvent',{ type:'mouseMoved', ...point });
+        await capture('edge-' + (right?'right':'left'));
+        await click(point.x,point.y);
+        assert.equal(Math.round((await snapshot()).position),expected,'边缘标签定位到文本选区活动端');
+        assert.ok(await evaluate(`document.activeElement === ${textPane} && ${textPane}.selectionStart === ${at} && ${textPane}.selectionEnd === ${at+1}`),
+            '边缘跳转保留文本焦点与选区');
+    };
+    await jumpEdge(true,30,5500);
+    await jumpEdge(false,8,0);
+    assert.equal(await toggleFollow(), 'true');
     // 真实试听之外，逐帧检查同押、空拍、变速和滚动，不依赖浏览器调度速度。
     await evaluate('window.manual=true');
     await edit('(120){8}1/5,，\n(240)3h[4:1],4,E');
@@ -158,6 +212,28 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
             start:text.selectionStart, end:text.selectionEnd, focus:document.activeElement === text,
             underline:getComputedStyle(mark).boxShadow !== 'none' };
     })()`);
+    // 在固定播放位置移动文字选区。按紫色标记底色读取实际画布，不依赖测试专用接口。
+    async function cursor(start, end, direction) {
+        await evaluate(`(() => {
+            const t = ${textPane};
+            t.setSelectionRange(${start},${end},'${direction}');
+            t.dispatchEvent(new Event('selectionchange'));
+        })()`);
+        await frame(0,false);
+        return evaluate(`(async () => {
+            const { scene } = await import('./canvas.js');
+            const c = document.querySelector('#studio'), g = c.getContext('2d');
+            const y = Math.round(42 * c.height / scene.h), row = g.getImageData(0,y,c.width,1).data;
+            const hits = [];
+            for (let i=0; i<row.length; i+=4)
+                if (row[i] === 203 && row[i+1] === 183 && row[i+2] === 255) hits.push(i/4);
+            return hits.length < 10 ? -1 : hits[Math.floor(hits.length/2)];
+        })()`);
+    }
+    const head = await cursor(8,12,'backward'), next = await cursor(8,12,'forward'), same = await cursor(8,11,'forward');
+    assert.ok(head > 0 && next > head && Math.abs(head-same) <= 1,
+        '文字选择活动端跨过分隔符才移动编辑标记 ' + JSON.stringify({head,next,same}));
+    await capture('caret');
     const first = await frame(10), comma = await frame(250), hold = await frame(500), tap = await frame(625);
     assert.deepEqual([first?.row,comma?.row,hold?.row,tap?.row],[1,1,2,2], '播放行跟随变速和换行');
     assert.ok(first.width > tap.width * 2.9 && comma.x > first.x && hold.width > first.width * 2,
@@ -199,6 +275,24 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     assert.equal(await evaluate(textPane+'.selectionStart+":"+ '+textPane+'.selectionEnd'), '8:10', '滚动不改动正文选区');
     await waitFor(textPane+'.scrollTop < 10');
     assert.ok((await frame(20))?.inView && (await evaluate(textPane+'.scrollTop')) < 10, '手动滚动结束后恢复播放跟随');
+    await edit('(120){8}1,' + '2,'.repeat(400) + 'E');
+    await frame(0, false);
+    const horizontal = await evaluate(`(() => {
+        const t = ${textPane}, b = t.getBoundingClientRect(), scale = b.width/t.offsetWidth;
+        t.setSelectionRange(8,10);
+        t.scrollLeft=0;
+        return { x:b.left + 22*scale, y:b.bottom - (t.offsetHeight-t.clientHeight)*scale/2,
+            right:b.right, height:t.offsetHeight-t.clientHeight, last:t.scrollWidth-t.clientWidth };
+    })()`);
+    assert.ok(horizontal.last > 1000 && horizontal.height > 0, '长行显示横向滚动条');
+    await drag('mousePressed',horizontal.x,horizontal.y);
+    for (let i=1;i<=8;i++)
+        await drag('mouseMoved',horizontal.x+(horizontal.right-horizontal.x)*i/8,horizontal.y-2*i);
+    await drag('mouseReleased',horizontal.right,horizontal.y-16);
+    await delay(200);
+    assert.ok(await evaluate(textPane+'.scrollLeft') > horizontal.last*.9, '横向拖动到达最右端');
+    assert.equal(await evaluate(textPane+'.selectionStart+":"+ '+textPane+'.selectionEnd'), '8:10', '横向滚动不改选区');
+    await capture('horizontal');
     await edit('(120){8}1z9[4:1],E');
     assert.equal(await frame(0),null,'语法错误不沿用旧播放位置');
     await frame(0,false);

@@ -51,10 +51,14 @@ public partial class Studio
     bool countObjects;
     static readonly string[] objectKinds = ["Tap", "Hold", "Slide", "Star", "Touch", "Touch Hold", "Touch Slide", "噪域", "轨迹继承"];
     Note? outsideTrack;
+    double? outsideScript;
 
     // 声音仍受真实音轨时长约束。越界检查只在暂停、选中目标时将工作区移到该物件。
     double TimelinePosition()
     {
+        if (outsideScript is double target && page == simaiPage && !Playing && !full &&
+            target == scriptCaretTime && (target < 0 || target > Duration)) return target;
+        outsideScript = null;
         if (outsideTrack is { } note && page == 1 && !Playing && !full && selected.Contains(note))
             return note.Time;
         outsideTrack = null;

@@ -17,6 +17,7 @@ public partial class Studio
         if (page != simaiPage || welcome != null)
         {
             if (scriptSnapshot != null) Signal("script-pane", "");
+            scriptCaretTime = null;
             scriptSnapshot = null;
             scriptDoc = null;
             return;
@@ -26,6 +27,7 @@ public partial class Studio
             scriptSnapshot = doc.Text;
             scriptDoc = doc;
             scriptLevel = doc.Level;
+            scriptCaretTime = null;
             scriptId = ++serial;
             scriptHidden = false;
             lastHighlight = default;
@@ -97,19 +99,23 @@ public partial class Studio
     }
 
     [JSExport]
-    public static void ScriptLocate(int id, int offset, bool play)
+    public static void ScriptCaret(int id, int row, int column)
+    {
+        var app = Instance;
+        if (app.page != simaiPage || app.scriptId != id || app.scriptDoc != app.doc ||
+            app.doc.Level != app.scriptLevel || app.scriptSnapshot != app.doc.Text) return;
+        app.scriptCaretTime = app.scriptPlayhead.CaretTime(app.ScriptPosition(row, column));
+    }
+
+    [JSExport]
+    public static void ScriptLocate(int id, int row, int column, bool play)
     {
         var app = Instance;
         if (app.page != simaiPage || app.scriptId != id) return;
+        if (!play && !app.cfg.FollowSimai) return;
         if (play && app.Playing) { app.Toggle(); return; }
         if (app.chart.Errors.Count != 0) return;
-        int pos = 0;
-        for (int i = 0; i < offset && pos < app.body.Length; i++)
-        {
-            if (app.body[pos] == '\r' && pos + 1 < app.body.Length && app.body[pos + 1] == '\n') pos++;
-            pos++;
-        }
-        var target = app.scriptPlayhead.Locate(pos);
+        var target = app.scriptPlayhead.Locate(app.ScriptPosition(row, column));
         app.Seek(target?.Time ?? 0);
         if (play) app.Toggle();
     }

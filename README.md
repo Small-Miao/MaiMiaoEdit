@@ -6,7 +6,7 @@
 
 **用圆盘和八轨时间轴编写 maimai 谱面，也可以边写 Simai 边预览。**
 
-[![版本 v0.19.1](https://img.shields.io/badge/tag-v0.19.1-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.1)
+[![版本 v0.19.2](https://img.shields.io/badge/tag-v0.19.2-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.2)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -29,7 +29,7 @@
 按 `F6` 切换编辑方式。两种模式共用谱面和撤销记录。
 
 - **可视化**　在圆盘上画 Slide，在时间轴上拖动物件。按 `Ctrl+T` 打开独立文本窗口。
-- **Simai 分屏**　左侧写谱，右侧实时预览。按 `Ctrl+Enter` 从光标试听，金色下划线标出当前拍。按 `F8` 跳到语法错误。
+- **Simai 分屏**　左侧写谱，右侧实时预览。紫线标出编辑位置，点击边缘标签可跳转。按 `Ctrl+Enter` 试听。按 `F8` 跳到语法错误。
 
 点击顶栏的难度切换谱面，按 `F5` 全屏预览。点击左上角的 **MaiEditor** 返回起始页。选择「不保存」会放弃本次修改。
 
@@ -138,14 +138,14 @@ Toy 只用 `.maiz` 交换谱面。`Ctrl+S` 保存本机副本，`Ctrl+Shift+E` �
 1. **项目**　添加音乐，填写曲名、谱师和难度。BG 和 PV 可同时添加，编辑器会复制素材。预览优先显示 PV，视频不可用时显示 BG。
 2. **对拍**　分析 BPM，结合波形和节拍器校准偏移。变速曲可分段设置控制点。
 3. **编排**　在圆盘或时间轴上放置 Tap、Hold、Slide 和 Touch。
-4. **校验**　点密度曲线试听，点警告定位物件。`main` 分支新增「无理」筛选，内无、外无、撞尾、叠键和多押只作警告，不影响保存和导出。
+4. **校验**　点密度曲线试听，点警告定位物件。v0.19.2 新增「无理」筛选，内无、外无、撞尾、叠键和多押只作警告，不影响保存和导出。
 5. **保存**　按 `Ctrl+S` 保存。保存和导出曲包会自动按小节换行。
 
 ## 导出预览视频
 
 在 Windows 或 Linux 桌面版选择难度，打开 **文件 → 导出预览视频**，按需勾选曲目原声、打击音和 Alpha 音轨。全部关闭即可导出无声视频。
 
-`main` 分支可勾选 **显示难度卡**。片头使用 BG，静音展示 3 秒，随后曲目和谱面同步开始。默认关闭。
+v0.19.2 起可勾选 **显示难度卡**，用 BG 展示 3 秒曲目信息，再播放完整的 CiRCLE、PRiSM 或 UNiVERSE 转场。片头静音，结束后曲目和谱面同步开始。默认关闭。
 
 成片为 1080p、60 FPS 的 MP4，保留判定、统计框、BG、PV 和 Alpha 特效。导出时请勿最小化窗口，按 `Esc` 可取消。
 
@@ -157,12 +157,12 @@ Toy 只用 `.maiz` 交换谱面。`Ctrl+S` 保存本机副本，`Ctrl+Shift+E` �
 
 > **图片安全提醒**　当前桌面版使用的 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12) 有[已知风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信图片和曲包，导入时可跳过素材。
 
-[MaiEditor v0.19.1 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.1) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.19.2 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.2) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Windows-x64-v0.19.1.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Windows-arm64-v0.19.1.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Linux-x64-v0.19.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Linux-x64-v0.19.1.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Linux-arm64-v0.19.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Linux-arm64-v0.19.1.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Windows-x64-v0.19.2.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Windows-arm64-v0.19.2.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Linux-x64-v0.19.2.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Linux-x64-v0.19.2.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Linux-arm64-v0.19.2.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Linux-arm64-v0.19.2.tar.gz) |
 
 - **Windows**　解压到可写目录，双击 `MaiEditor.exe`。请保留压缩包中的所有文件。
 - **Linux**　`uname -m` 显示 x86_64 时选 x64，aarch64 时选 ARM64。解压后运行 `./MaiEditor`。
@@ -206,7 +206,7 @@ dotnet run --project "MaiEditor.Tests" -c Release
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.19.1.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.19.2.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 
@@ -251,7 +251,7 @@ MaiEditor 使用 C#、.NET 10 和 osu!framework。各端共用谱面模型与编
 - [osu!](https://github.com/ppy/osu) 与 [osu!framework](https://github.com/ppy/osu-framework) 提供界面和框架基础。[MIT 声明](MaiEditor.Resources/OSU-LICENCE.txt)
 - 滑轨几何来自 [MajdataView](https://github.com/LingFeng-bbben/MajdataView)（[提取脚本](tools/ReadSlideGeometry.ps1) · [许可](MaiEditor.Resources/MajdataView-LICENSE.txt)），音效时序参考 [MajdataEdit](https://github.com/LingFeng-bbben/MajdataEdit)。
 - Simai Alpha 由 [Jian04](https://github.com/Jian04) 设计，解析、时间曲线与路径计算移植自 [MajdataViewAlpha](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915)。
-- 无理检测参考 [Team-MiaCode/MiaCode 的规则说明](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/docs/specs/muri/MURI_DETECTION_SPEC.md)。
+- 无理检测与难度卡布局参考 [Team-MiaCode/MiaCode](https://github.com/Team-MiaCode/MiaCode/tree/5af1192c49b4db2b51239516a131e06e45023850)。[转场素材来源 · 哔哩哔哩 UID 270027147](https://space.bilibili.com/270027147)。
 - 圆心读数使用 Blazej Gradziel 的 [Minimoon](https://www.dafont.com/minimoon.font)，作者标注仅限个人免费使用。
 - 判定贴图与特效移植自 [MajdataViewX](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin)。感谢 [minepig](https://github.com/Minepig)、MajdataViewX 团队和烟花特效原作者青山散人。
 - 贴图、音效、图标和字体等素材的权利归各自权利人，代码许可不授予这些素材的使用权。[第三方说明](MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)

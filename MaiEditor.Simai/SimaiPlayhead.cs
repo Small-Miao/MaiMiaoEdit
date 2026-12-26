@@ -7,22 +7,59 @@ public sealed class SimaiPlayhead(Chart chart)
 {
     Chart? overlay;
 
-    // 仅在用户点击或从光标试听时按原文查找。叠加流可以比其后的正文更晚播放。
+    // 文本是按原文排序的，叠加流和主谱的时间顺序却可能相反。移动光标不改变试听流。
+    (double Time, int Stream)? Position(int position)
+    {
+        if (position < 0) return null;
+        int stream = 0;
+        var alpha = chart.Alpha;
+        if (alpha?.Streams is { Length: > 0 } markers)
+        {
+            int a = 0, b = markers.Length;
+            while (a < b)
+            {
+                int mid = (a + b) / 2;
+                if (markers[mid].Position <= position) a = mid + 1;
+                else b = mid;
+            }
+            if (a > 0)
+            {
+                var marker = markers[a - 1];
+                if (position < marker.End || position == marker.End && !marker.Raw.EndsWith("*@", StringComparison.Ordinal))
+                    stream = marker.Stream;
+            }
+        }
+
+        // 光标停在逗号前仍是本格，越过后立即指向下一拍，包括空格、换行和指令前缀。
+        var cells = stream == 0 ? chart.Cells : alpha!.OverlayCells;
+        int lo = 0, hi = cells.Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (cells[mid].Comma < position) lo = mid + 1;
+            else hi = mid;
+        }
+        if (lo < cells.Count && cells[lo].Stream == stream) return (cells[lo].Time, stream);
+        if (alpha != null && alpha.Continuations.TryGetValue(stream, out var next)) return (next.Time, stream);
+        if (lo > 0 && cells[lo - 1].Stream == stream)
+        {
+            var last = cells[lo - 1];
+            return (last.Time + last.Step, stream);
+        }
+        return chart.Tempos.Count == 0 ? null : (chart.Tempos[0].Time, stream);
+    }
+
+    public double? CaretTime(int position) => Position(position)?.Time;
+
+    // 只有显式定位或试听才切换播放高亮所在流，并查找需要选中的物件。
     public (double Time, int Stream, Note? Note)? Locate(int position)
     {
-        if (chart.Errors.Count != 0) return null;
-        var marker = chart.Alpha?.Streams.FirstOrDefault(t => t.Position <= position && position < t.End);
-        int stream = marker?.Stream ?? 0;
+        if (chart.Errors.Count != 0 || Position(position) is not { } target) return null;
+        var (time, stream) = target;
         overlay = stream == 0 ? null : AlphaEditing.Stream(chart, stream);
-        var cells = (overlay ?? chart).Cells;
-        var cell = cells.LastOrDefault(c => c.Position <= position);
-        var token = chart.Alpha?.Tokens.Where(t => t.Stream == stream && t.Position <= position).MaxBy(t => t.Position);
-        var note = chart.Notes.Where(n => n.Stream == stream && n.Position <= position).MaxBy(n => n.Position);
-        if (token != null && token.Position > (note?.Position ?? -1) && token.Position > (cell?.Position ?? -1))
-            return (token.Time, stream, null);
-        if (cell != null && cell.Position > (note?.Position ?? -1))
-            return (cell.Time, stream, null);
-        return note == null ? null : (note.Time, stream, note);
+        var note = chart.Notes.Where(n => n.Stream == stream && n.Position <= position && Math.Abs(n.Time - time) < .00001)
+            .MaxBy(n => n.Position);
+        return (time, stream, note);
     }
 
     static Cell? Current(Chart map, double time)

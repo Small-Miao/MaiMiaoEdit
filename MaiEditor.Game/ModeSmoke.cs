@@ -9,6 +9,7 @@ public partial class Studio
     {
         SetMaster(0);
         var w = new WindowChecks(this, "editor-modes");
+        w.Do(() => w.Check(Window.Title == "MaiEditor", "桌面窗口标题只显示 MaiEditor"));
         ShowHome(false, false);
         ShowFirstRun();
         w.Until("新用户选择编辑方式", () => modal && dialogs.Peek().IsLoaded && dialogs.Peek().Alpha > .95f && cfg.EditorMode == 0);
@@ -73,6 +74,18 @@ public partial class Studio
             rate.Value = 1;
         }, 1650);
         w.Until("分屏拖回开头后输入选区不变", () => View().TestTop == 0 && View().TestBuffer.Selection == "1,");
+        Vector2 Horizontal(float fraction) => View().ToSpaceOfOtherDrawable(View().TestHorizontal(fraction), stage);
+        w.Do(() =>
+        {
+            w.Check(View().TestHorizontalVisible && scriptCaretTime == 1000, "长行显示横向滑块，选区活动端指向下一拍");
+            w.Drag(Horizontal(.12f), Horizontal(1.02f) - new Vector2(0, 36));
+        });
+        w.Until("横向拖出轨道能抵达最右端，光标及选区不动", () =>
+            View().TestLeft == View().TestLastColumn && View().TestLeft > 0 && View().TestBuffer.Selection == "1," &&
+            scriptCaretTime == 1000 && View().HasFocus && body == distant);
+        w.Shot("04-simai-scroll");
+        w.Do(() => w.Drag(Horizontal(.91f), Horizontal(-.05f)));
+        w.Until("横向拖回起点", () => View().TestLeft == 0 && View().TestBuffer.Selection == "1,");
         bool Plate(bool numbers) => cache.TryGetValue("plate/" + numbers, out var plate) &&
             pool.Take(used).Any(item => item.Texture == plate && item.Alpha > 0 && item.Position == centre);
         int KeyLabels() => Enumerable.Range(1, 8).Count(i => labels.Take(labelCount).Any(label =>
@@ -90,6 +103,48 @@ public partial class Studio
         w.Shot("04-split");
         w.Do(() =>
         {
+            w.Check(!View().TestHorizontalVisible, "短行不显示横向滑块");
+            w.Press(Key.Right);
+            w.Press(Key.Right);
+        });
+        w.Until("键盘移动编辑标记，不跳转播放位置", () => scriptCaretTime == 750 && Math.Abs(Time - 500) < 1);
+        w.Shot("04-simai-caret");
+        w.Do(() =>
+        {
+            w.Check(cfg.FollowSimai, "Simai 正文点击定位默认开启");
+            cfg.FollowSimai = false;
+            w.Click(View().ToSpaceOfOtherDrawable(View().TestCell(3, 0), stage));
+        });
+        w.Until("关闭跟随后点击只更新紫线，播放时间不动", () => scriptCaretTime == 1000 && Math.Abs(Time - 500) < 1);
+        w.Do(() => SetZoom(500));
+        w.Until("右侧出现编辑位置标签", () => zoom == 500 && Tx(1000) > timelineW);
+        w.Do(() => w.Move(new(timelineW - 26, 48)));
+        w.Shot("04-caret-right");
+        w.Do(() => w.Click(new(timelineW - 26, 48)));
+        w.Until("点击右侧标签跳到当前格并恢复正文焦点", () =>
+            Math.Abs(Time - 1000) < 1 && scriptCaretTime == 1000 && View().HasFocus && !Playing);
+        w.Do(() =>
+        {
+            var view = View();
+            view.TestBuffer.Move(view.TestBuffer.At(2, 0));
+            view.TestBuffer.Move(view.TestBuffer.At(2, 1), true);
+            view.Reveal();
+            w.Move(new(trackGutter + 23, 48));
+        });
+        w.Until("左侧出现编辑位置标签", () => scriptCaretTime == 0 && Tx(0) < trackGutter && Time > 999);
+        w.Shot("04-caret-left");
+        w.Do(() => w.Click(new(trackGutter + 23, 48)));
+        w.Until("点击左侧标签保留反向定位前的选区", () =>
+            Math.Abs(Time) < 1 && View().TestBuffer.Selection == "1" && View().HasFocus && !Playing);
+        w.Do(() => SetZoom(6000));
+        w.Do(() =>
+        {
+            cfg.FollowSimai = true;
+            w.Click(View().ToSpaceOfOtherDrawable(View().TestCell(2, 2), stage));
+        });
+        w.Until("开启跟随后点击定位时间轴", () => scriptCaretTime == 250 && Math.Abs(Time - 250) < 1);
+        w.Do(() =>
+        {
             var view = View();
             w.Click(view.ToSpaceOfOtherDrawable(view.TestCell(2, 0), stage));
             var buffer = view.TestBuffer;
@@ -97,6 +152,7 @@ public partial class Studio
             view.TestTyping("2/");
         });
         w.Until("输入后实时重建预览", () => body.Contains("2/5,6") && chart.Notes.Count == 13);
+        w.Do(() => w.Check(scriptCaretTime == 1000, "输入后时间轴光标留在当前同押拍格"));
         w.Shot("05-text-change");
         w.Do(() => View().TestTyping("\n&inote_2=1,2,3,E"));
         w.Until("拦截整份谱面字段且不改其他难度", () => !doc.Text.Contains("inote_2") && View().TestBuffer.Text == body && simaiPane!.Status.Text.ToString().Contains("只能"));
@@ -107,6 +163,7 @@ public partial class Studio
         int caret = 0;
         w.Do(() =>
         {
+            cfg.FollowSimai = false;
             var buffer = View().TestBuffer;
             caret = buffer.Text.IndexOf("2/5", StringComparison.Ordinal);
             buffer.Move(caret + 2);
@@ -115,7 +172,8 @@ public partial class Studio
             w.Move(new(scriptWidth + 30, NoteTracks.Bottom + 28));
             w.Press(Key.Enter, true);
         });
-        w.Until("从光标试听并标出同押", () => Playing && View().TestPlayheadVisible && View().TestPlayhead.Length == 3);
+        w.Until("关闭跟随仍可从光标试听并标出同押", () => Playing && View().TestPlayheadVisible && View().TestPlayhead.Length == 3);
+        w.Do(() => cfg.FollowSimai = true);
         w.Shot("05-playhead");
         w.Until("播放标记跟随下一格", () => Playing && View().TestPlayheadVisible && View().TestPlayhead.Length == 1);
         w.Do(() =>
@@ -234,15 +292,18 @@ public partial class Studio
         w.Until("直接定位分屏正文", () => page == simaiPage && simaiPane != null && repairOffset == null);
         w.Shot("06-source");
         w.Do(() => w.Press(Key.F6));
-        w.Until("分屏返回校验保留选中", () => page == 4 && findingIndex == 0 && simaiPane == null);
+        w.Until("分屏返回校验保留选中", () => page == 4 && hiddenFraction == 0 && findingIndex == 0 && simaiPane == null);
         w.Do(() => w.Click(new(67 + (W - 570) * 1000f / (float)health!.Span, 330 + extraY / 2)));
         w.Until("曲线定位到第二秒的首个判定", () => Math.Abs(Time - 1000) < 1);
         w.Do(() => w.Click(new(W - 184, 323 + extraY / 2)));
         w.Until("无理关联按钮定位到被重叠的长按", () => page == 1 && selected.Count == 1 &&
             focus is { IsHold: true, Time: 0 } && Math.Abs(Time) < 1);
         w.Do(() => w.Click(TabCentre(4)));
-        w.Until("返回校验后仍可定位原提示", () => page == 4 && FindingCount == 2);
-        w.Do(() => w.Click(new(W - 230, 297 + extraY / 2)));
+        // 等右侧抽屉归位，再分别点时间和说明，防止动画中的时间按钮滑入说明的测试坐标。
+        w.Until("返回校验后仍可定位原提示", () => page == 4 && hiddenFraction == 0 && FindingCount == 2);
+        w.Do(() => w.Click(new(W - 318, 296 + extraY / 2)));
+        w.Until("点击警告时间只定位试听", () => page == 4 && findingIndex == 0 && Math.Abs(Time - 250) < 1);
+        w.Do(() => w.Click(new(W - 360, 323 + extraY / 2)));
         w.Until("提示跳回编排并高亮目标", () => page == 1 && selected.Count == 1 && focus?.Time == 250 && Math.Abs(Time - 250) < 1);
         w.Shot("06-located");
         w.Do(() => w.Press(Key.F5));

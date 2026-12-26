@@ -31,6 +31,58 @@ public partial class Studio
         var t = EditMap.At(Time + dir * .01);
         Seek(t.Snap(Time + dir * t.Beat * .55 / divisor, divisor));
     }
+    // 文本指针不改变播放时间。超出视野时保留小节和方向，重合时给播放线留出中心。
+    void ScriptCursor(double time)
+    {
+        float x = Tx(time);
+        bool left = x < trackGutter, right = x > timelineW;
+        if (measures?.Map != EditMap || measures.Fallback != meter)
+            measures = new(EditMap, meter);
+        var bar = measures.At(time);
+        string title = $"{bar.Number}:{bar.Beat}";
+        bool outside = left || right;
+        float width = Math.Clamp((outside ? 28 : 12) + title.Length * 8, outside ? 60 : 42, 128);
+        float start = Math.Clamp(x - width / 2, trackGutter, timelineW - width);
+        const int y = NoteTracks.MenuHeight, height = NoteTracks.RulerHeight;
+        bool hot = outside && !modal && popup == null && Over(start, y, width, height);
+        Box(start, y, width, height, hot ? bright : violet, 1, 4);
+        int direction = left ? -1 : right ? 1 : 0;
+        Label(title, start + width / 2 - direction * 6, y + 8, 14, EditorTheme.Canvas, true, true, width - (outside ? 20 : 6));
+        if (outside)
+        {
+            float arrow = left ? start + 7 : start + width - 7;
+            Line(new(arrow - 4 * direction, y + 4), new(arrow, y + 8), 2, EditorTheme.Canvas);
+            Line(new(arrow, y + 8), new(arrow - 4 * direction, y + 12), 2, EditorTheme.Canvas);
+            Hit(start, y, width, height, JumpToScriptCaret);
+            if (hot)
+            {
+                float tip = left ? trackGutter : timelineW - 104;
+                Box(tip, NoteTracks.Top + 3, 104, 25, EditorTheme.Canvas, .96f, 5);
+                Label(PointStamp(time), tip + 52, NoteTracks.Top + 15, 15, violet, true, true, 98);
+            }
+            return;
+        }
+        const int top = NoteTracks.Top;
+        bool same = Math.Abs(x - playheadX) < 3;
+        if (!same) Box(x - 1, top, 2, NoteTracks.Bottom - top, violet, .92f);
+        for (int i = 0; i < 5; i++)
+            Box(x - 5 + i, top + i, 10 - i * 2, 1, violet);
+        Box(x - 4, NoteTracks.Bottom - 3, 8, 3, violet);
+    }
+
+    void JumpToScriptCaret()
+    {
+        if (page != simaiPage || full || scriptCaretTime is not double time || !double.IsFinite(time)) return;
+        // 主动点击标签不受跟随开关或当前分拍吸附限制，不改动选区。
+        Seek(time);
+        if (!Playing && (time < 0 || time > Duration)) outsideScript = time;
+#if WEB
+        Signal("script-focus", "");
+#else
+        simaiPane?.Focus(simaiPane.InitialFocus);
+#endif
+    }
+
     string T(string cn, string en, string ja) => cfg.Language switch { 1 => en, 2 => ja, _ => cn };
     void Chrome()
     {
@@ -100,5 +152,7 @@ public partial class Studio
             DrawExtensionTimeline();
         }
         AlphaMarks();
+        if (page == simaiPage && scriptCaretTime is double cursor && double.IsFinite(cursor))
+            ScriptCursor(cursor);
     }
 }

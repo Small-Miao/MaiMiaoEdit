@@ -25,6 +25,7 @@
     <Content Include="../tools/ImportViewXSkin.ps1" Link="Sources/ImportViewXSkin.ps1" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Skin/sd/*.png" Link="Skin/sd/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../Skin/dx/*.png" Link="Skin/dx/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../MaiEditor.Resources/Transitions/*.mp4" Link="Transitions/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Update="../SFX/*.wav" Link="SFX/%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

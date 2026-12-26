@@ -97,6 +97,7 @@ public partial class Studio
         }
         var editing = InRoom ? new Document(doc.Text) { Level = doc.Level } : doc;
         Chart? draftChart = null;
+        SimaiPlayhead? draftHead = null;
         Chart Displayed() => draftChart ?? chart;
         string TextBody() => editing.Get(editing.Key);
 #if !ANDROID
@@ -156,6 +157,13 @@ public partial class Studio
         StudioButton? inlineSave = null;
         void Refresh()
         {
+            if (side && d == simaiPane)
+            {
+                // 大谱等待当前版本解析完成，协作草稿使用自己的位置，不定位到上一份正文。
+                scriptCaretTime = pendingChanges ? null : roomDraft
+                    ? (draftHead ??= new(Displayed())).CaretTime(buffer.Caret + (newline.Length - 1) * buffer.Row)
+                    : scriptPlayhead.CaretTime(ScriptPosition(buffer.Row, buffer.Column));
+            }
             var err = pendingChanges || view.Suggesting || errors.Count == 0 ? null : errors[currentError];
             if (inlineSave != null)
             {
@@ -165,7 +173,7 @@ public partial class Studio
             }
             string state = pendingChanges ? Ui.Tr("正在检查") : roomDraft ? Ui.Tr("本地草稿") : doc.Dirty ? Ui.Tr("未保存") : Ui.Tr("已保存");
             summary.Text = Ui.F($"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      {state}");
-            d.Status.Text = err == null ? side ? Ui.Tr("Ctrl + 空格 补全    ·    点击正文定位    ·    Ctrl + Enter 试听") : "" :
+            d.Status.Text = err == null ? side ? Ui.Tr("Ctrl + 空格 补全    ·    紫线指示编辑位置    ·    Ctrl + Enter 试听") : "" :
                 $"{currentError + 1} / {errors.Count}    {err.DisplayMessage}" + (side ? Ui.Tr("    ·    预览上一有效版本") : "");
             if (rejectedField) d.Status.Text = Ui.Tr("这里只能编辑当前难度正文，完整谱面请使用「打开项目」");
             view.Error = err?.Position ?? -1;
@@ -198,6 +206,7 @@ public partial class Studio
             editing.Change(next);
             if (side && !roomDraft) scriptSnapshot = next;
             draftChart = parsed;
+            draftHead = null;
             if (!roomDraft) ApplyScriptSnapshot(parsed);
             IndexErrors(TextBody());
             Refresh();
@@ -256,6 +265,7 @@ public partial class Studio
             editing.Undo(redo);
             if (side && !roomDraft) scriptSnapshot = editing.Text;
             draftChart = editing.Read();
+            draftHead = null;
             if (!roomDraft) ApplyScriptSnapshot(draftChart);
             string text = TextBody();
             buffer.Restore(text);
@@ -315,13 +325,14 @@ public partial class Studio
         }
         view.Changed = Changed;
         view.Status = Refresh;
-        view.Locate = () =>
+        view.Locate = () => { if (cfg.FollowSimai) LocateCaret(); };
+        void LocateCaret()
         {
             Flush();
             if (Displayed().Errors.Count > 0)
                 return;
             int row = buffer.Row;
-            int raw = side && !roomDraft && row < offsets.Length ? offsets[row] + buffer.Column
+            int raw = side && !roomDraft ? ScriptPosition(row, buffer.Column)
                 : buffer.Caret + (newline.Length - 1) * row;
             var locator = side && !roomDraft ? scriptPlayhead : new SimaiPlayhead(Displayed());
             if (locator.Locate(raw) is not { } target) return;
@@ -332,7 +343,7 @@ public partial class Studio
                 if (target.Note != null) selected.Add(target.Note);
             }
             Seek(target.Time);
-        };
+        }
         DialogField query = null!, replacement = null!;
         void Find()
         {
@@ -394,6 +405,7 @@ public partial class Studio
                 scriptDraft = buffer.Text;
                 scriptFlush = refreshScriptLanguage = null;
                 simaiPane = null;
+                scriptCaretTime = null;
             };
         }
         else
@@ -411,7 +423,7 @@ public partial class Studio
         void PlayHere()
         {
             if (Playing) { Toggle(); return; }
-            view.Locate();
+            LocateCaret();
             if (Displayed().Errors.Count == 0) Toggle();
             else LocateError(false);
         }
@@ -485,7 +497,9 @@ public partial class Studio
     sealed partial class CodeView : Container
     {
         const int cell = 10, height = 28, margin = 70;
-        readonly int rows, columns;
+        readonly int columns;
+        int rows => Math.Max(4, ((int)Height - 12 - (buffer.LongestLine > columns ? railWidth : 0)) / height);
+        int lastColumn => Math.Max(0, buffer.LongestLine - columns);
         static readonly TextInputProperties inputProperties = new(TextInputType.Text, true, false);
         readonly EditorDialog dialog;
         readonly SimaiBuffer buffer;
@@ -496,7 +510,7 @@ public partial class Studio
         readonly Fill playBar = new() { Colour = Col(cyan), Alpha = 0 };
         readonly Fill playCell = new() { Colour = Col(EditorTheme.PlayCell), Alpha = 0 };
         readonly Fill playLine = new() { Colour = Col(gold), Alpha = 0 };
-        readonly RowScrollbar scrollbar;
+        readonly RowScrollbar scrollbar, horizontal;
         readonly Fill caret = new() { Size = new(2, 23), Colour = Col("E8FFF8") };
         SimaiHighlight playhead;
         double manualScrollUntil;
@@ -508,23 +522,24 @@ public partial class Studio
         {
             buffer = text;
             dialog = owner;
-            rows = Math.Max(4, (available - 12) / height);
             columns = width == 1100 ? 98 : Math.Max(20, (width - margin - 20) / cell);
-            Size = new(width, rows * height + 12);
+            Size = new(width, available);
             Masking = true;
             CornerRadius = 7;
-            scrollbar = new RowScrollbar(width - railWidth, 6, rows * height,
-                first => { top = first; Render(); },
-                held =>
-                {
-                    HideOptions();
-                    manualScrollUntil = Clock.CurrentTime + 1500;
-                    if (!held) dialog.Focus(this);
-                });
+            void ScrollFocus(bool held)
+            {
+                HideOptions();
+                manualScrollUntil = Clock.CurrentTime + 1500;
+                if (!held) dialog.Focus(this);
+            }
+            scrollbar = new RowScrollbar(width - railWidth, 6, available - 12,
+                first => { top = first; Render(); }, ScrollFocus);
+            horizontal = new RowScrollbar(58, available - railWidth, width - 58 - railWidth,
+                first => { left = first; Render(); }, ScrollFocus, horizontal: true);
             Children = [
                 new Fill{RelativeSizeAxes=Axes.Both,Colour=Col(EditorTheme.Input)},
                 new Fill{RelativeSizeAxes=Axes.Y,Width=58,Colour=Col(ink)},
-                playRow, playCell, content, playBar, playLine, caret, suggestions, scrollbar
+                playRow, playCell, content, playBar, playLine, caret, suggestions, scrollbar, horizontal
             ];
         }
         protected override void OnFocus(FocusEvent e)
@@ -569,7 +584,7 @@ public partial class Studio
         {
             HideOptions();
             top = Math.Clamp(top, Math.Max(0, buffer.Row - rows + 1), Math.Min(buffer.Row, Math.Max(0, buffer.Lines.Length - rows)));
-            left = Math.Clamp(left, Math.Max(0, buffer.Column - columns + 1), buffer.Column);
+            left = Math.Clamp(left, Math.Max(0, buffer.Column - columns), buffer.Column);
             if (offer) Suggest(false);
             Status();
             Render();
@@ -578,7 +593,7 @@ public partial class Studio
         {
             if (next == playhead) return;
             playhead = next;
-            if (next.Length > 0 && !scrollbar.Held && !Suggesting && IsLoaded && !input.ImeActive && Clock.CurrentTime >= manualScrollUntil)
+            if (next.Length > 0 && !scrollbar.Held && !horizontal.Held && !Suggesting && IsLoaded && !input.ImeActive && Clock.CurrentTime >= manualScrollUntil)
             {
                 int y = top, x = left;
                 if (next.Row < top || next.Row >= top + rows)
@@ -620,6 +635,8 @@ public partial class Studio
         public void Redraw() => Render();
         void Render()
         {
+            left = Math.Clamp(left, 0, lastColumn);
+            top = Math.Clamp(top, 0, Math.Max(0, buffer.Lines.Length - rows));
             content.Clear();
             PositionPlayhead();
             void Rect(float x, float y, float w, float h, string colour, float alpha = 1)
@@ -672,7 +689,9 @@ public partial class Studio
                 if (Error >= start && Error <= start + end)
                     Rect(margin + (Error - start) * cell, y + height - 3, cell, 2, "FF6888");
             }
+            scrollbar.Height = Height - 12 - (lastColumn > 0 ? railWidth : 0);
             scrollbar.Sync(buffer.Lines.Length, rows, top);
+            horizontal.Sync(buffer.LongestLine, columns, left);
             caret.Position = new(margin + (buffer.Column - left) * cell, 8 + (buffer.Row - top) * height);
             if (Suggesting) DrawOptions();
             caret.Alpha = HasFocus && buffer.Row >= top && buffer.Row < top + rows && buffer.Column >= left && buffer.Column <= left + columns ? 1 : 0;
@@ -717,7 +736,7 @@ public partial class Studio
         }
         protected override bool OnScroll(ScrollEvent e)
         {
-            if (scrollbar.Held) return true;
+            if (scrollbar.Held || horizontal.Held) return true;
             if (options != null && ChoiceAt(e.ScreenSpaceMousePosition) >= 0)
             {
                 choice = Math.Clamp(choice - Math.Sign(e.ScrollDelta.Y), 0, options.Choices.Length - 1);
@@ -726,11 +745,13 @@ public partial class Studio
             }
             HideOptions();
             manualScrollUntil = Clock.CurrentTime + 1500;
-            int delta = -Math.Sign(e.ScrollDelta.Y) * 3;
-            if (e.ShiftPressed)
-                left = Math.Clamp(left + delta, 0, Math.Max(0, buffer.Lines.Max(x => x.Length) - columns));
+            if (e.ShiftPressed || Math.Abs(e.ScrollDelta.X) > Math.Abs(e.ScrollDelta.Y))
+            {
+                float delta = e.ScrollDelta.X != 0 ? e.ScrollDelta.X : e.ScrollDelta.Y;
+                left = Math.Clamp(left - Math.Sign(delta) * 3, 0, lastColumn);
+            }
             else
-                top = Math.Clamp(top + delta, 0, Math.Max(0, buffer.Lines.Length - rows));
+                top = Math.Clamp(top - Math.Sign(e.ScrollDelta.Y) * 3, 0, Math.Max(0, buffer.Lines.Length - rows));
             Render();
             return true;
         }

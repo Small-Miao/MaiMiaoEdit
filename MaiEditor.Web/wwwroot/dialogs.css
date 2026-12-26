@@ -67,7 +67,14 @@
     white-space: pre; font: 16px/28px Consolas, monospace; tab-size: 4; letter-spacing: 0;
     font-variant-ligatures: none; background: transparent; outline: 0; resize: none;
 }
-.code .source textarea { width: calc(100% - 58px); height: 100%; color: transparent; caret-color: #e8fff8; scrollbar-color: var(--muted) var(--ink); }
+.code .source textarea {
+    width: calc(100% - 58px); height: 100%; color: transparent; caret-color: #e8fff8;
+    overflow: auto; scrollbar-width: auto; scrollbar-color: var(--muted) var(--ink);
+}
+.code .source textarea::-webkit-scrollbar { height: 16px; width: 16px; }
+.code .source textarea::-webkit-scrollbar-track, .code .source textarea::-webkit-scrollbar-corner { background: var(--ink); }
+.code .source textarea::-webkit-scrollbar-thumb { border: 4px solid var(--ink); border-radius: 8px; background: var(--muted); }
+.code .source textarea::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 .code textarea::selection { background: #4a90e260; }
 .code .source pre:first-child { clip-path: inset(-100000px 0 -100000px var(--scroll-x, 0px)); }
 .code .source pre:nth-child(2) { inset: 0 auto 0 0; width: 58px; text-align: right; color: var(--muted); background: var(--panel); font-size: 14px; }

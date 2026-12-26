@@ -17,6 +17,7 @@ public sealed class SimaiBuffer
     public int End => Math.Max(Anchor, Caret);
     public string Selection => Text[Start..End];
     public string[] Lines { get; private set; } = [];
+    public int LongestLine { get; private set; }
     public int[] Offsets { get; private set; } = [];
     public int Row => Array.BinarySearch(Offsets, Caret) is var i && i >= 0 ? i : ~i - 1;
     public int Column => Caret - Offsets[Row];
@@ -40,8 +41,12 @@ public sealed class SimaiBuffer
         Text = text;
         Lines = Text.Split('\n');
         Offsets = new int[Lines.Length];
+        LongestLine = Lines[0].Length;
         for (int i = 1; i < Lines.Length; i++)
+        {
             Offsets[i] = Offsets[i - 1] + Lines[i - 1].Length + 1;
+            LongestLine = Math.Max(LongestLine, Lines[i].Length);
+        }
         Move(position);
     }
     public int At(int row, int column)

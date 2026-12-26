@@ -118,6 +118,16 @@ public partial class Studio
         w.Until("拖动提示切换为时间码", () => cfg.DragTimecode && DragDuration(750, 500) == "00:00.750");
         w.Do(() => w.Click(new(283, settingsDrawer!.SectionOffset(1) + 72 - 15 - 43 - 21)));
         w.Until("拖动提示切回拍数", () => !cfg.DragTimecode && DragDuration(750, 500) == "1.5 拍");
+        w.Do(() => w.Click(new(566, 317)));
+        w.Until("关闭点击 Simai 文字自动定位，保留放置定位设置", () => !cfg.FollowSimai && cfg.AutoSeek);
+        w.Do(() =>
+        {
+            var json = System.Text.Json.JsonSerializer.Serialize(cfg);
+            w.Check(System.Text.Json.JsonSerializer.Deserialize<Settings>(json)?.FollowSimai == false,
+                "文字跟随开关可保存和恢复");
+            w.Click(new(231, 317));
+        });
+        w.Until("重新启用点击 Simai 文字自动定位", () => cfg.FollowSimai);
         w.Do(() => w.Click(new(566, 161)));
         w.Do(() =>
         {
@@ -193,17 +203,27 @@ public partial class Studio
         w.Do(() => w.Click(new(81, 409)));
         w.Until("预览判定定位", () => settingsDrawer!.CurrentSection == 6 &&
             Math.Abs(settingsDrawer.Scroll.Current - settingsDrawer.SectionOffset(6)) < 1);
-        w.Do(() => { w.Click(new(260, 161)); w.Click(new(260, 200)); w.Click(new(260, 239)); w.Click(new(260, 278)); });
-        w.Until("独立开关判定信息、连击信息和文字", () => cfg.DesignStats && !cfg.ShowJudgeInfo && !cfg.ShowComboInfo && !cfg.ShowJudgeText);
-        w.Do(() => { w.Click(new(260, 161)); w.Click(new(260, 200)); w.Click(new(260, 239)); w.Click(new(260, 278)); w.Click(new(460, 359)); });
-        w.Until("选择预览圆心连击", () => !cfg.DesignStats && cfg.ShowJudgeInfo && cfg.ShowComboInfo && cfg.ShowJudgeText &&
-            cfg.ComboDisplay == MajdataEdit.EditorComboIndicator.Combo);
+        void ToggleJudgements()
+        {
+            // 依次切换编排效果、演出统计、判定信息、连击信息和判定文字。
+            for (int i = 0; i < 5; i++) w.Click(new(260, 161 + 39 * i));
+        }
+        w.Do(ToggleJudgements);
+        w.Until("独立开关编排效果、演出统计、判定信息、连击信息和文字", () =>
+            !cfg.ComposeEffects && cfg.DesignStats && !cfg.ShowJudgeInfo && !cfg.ShowComboInfo && !cfg.ShowJudgeText);
+        w.Do(() => { ToggleJudgements(); w.Click(new(460, 398)); });
+        w.Until("选择预览圆心连击", () => cfg.ComposeEffects && !cfg.DesignStats && cfg.ShowJudgeInfo && cfg.ShowComboInfo &&
+            cfg.ShowJudgeText && cfg.ComboDisplay == MajdataEdit.EditorComboIndicator.Combo);
         w.Shot("judgements");
-        w.Do(() => { w.Click(new(256, 563)); w.Click(new(256, 604)); w.Click(new(256, 642)); });
+        void ToggleEffects()
+        {
+            for (int i = 0; i < 3; i++) w.Click(new(256, 602 + 39 * i));
+        }
+        w.Do(ToggleEffects);
         w.Until("独立关闭引导线、Hit 与烟花", () => !cfg.NoteGuides && !cfg.Markers && !cfg.Effects && cfg.ShowJudgeText);
-        w.Do(() => { w.Click(new(256, 563)); w.Click(new(256, 604)); w.Click(new(256, 642)); });
+        w.Do(ToggleEffects);
         w.Until("恢复引导线、Hit 与烟花", () => cfg.NoteGuides && cfg.Markers && cfg.Effects);
-        w.Do(() => w.Click(new(255, 359)));
+        w.Do(() => w.Click(new(255, 398)));
         w.Until("关闭预览圆心读数", () => cfg.ComboDisplay == MajdataEdit.EditorComboIndicator.None);
         w.Do(() => w.Press(Key.Escape));
         w.Until("退出回到原编辑页", () => page == 1 && settingsDrawer == null);

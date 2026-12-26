@@ -1,4 +1,5 @@
-// 规则分类与时间窗参考 Team-MiaCode/MiaCode 的 MURI_DETECTION_SPEC，详见知识库。
+// 规则与时间窗参考 Team-MiaCode/MiaCode 5af1192，GPL-3.0。2026-12-27 适配多押动作过滤。
+// 来源与修改说明见 MaiEditor.Resources/THIRD-PARTY-NOTICES.txt。
 // 只分析解析完成的谱面。所有结果都留在校验报告中，不写入 Chart.Errors 或原始文本。
 using MajdataCore;
 
@@ -83,7 +84,7 @@ public sealed partial class MuriAnalyzer
                     foreach (var area in route)
                         contacts[area.Pad].Add(new(area.From, area.Until, n, trace));
                     if (!wifi || branch != 0)
-                        actions.Add(new(n, start, end + (wifi ? 0 : release), pad, trace, path));
+                        actions.Add(new(n, start, end, pad, trace, path));
                 }
                 if (trace.Routes.Count == 0) continue;
                 starts[pad].Add(start);
@@ -91,7 +92,6 @@ public sealed partial class MuriAnalyzer
             }
         }
         foreach (var times in starts) times.Sort();
-        foreach (var group in contacts) group.Sort((a, b) => a.From.CompareTo(b.From));
     }
 
     bool TraceStarts(int pad, double time)
@@ -100,12 +100,6 @@ public sealed partial class MuriAnalyzer
         return i < starts[pad].Count && starts[pad][i] < time + tick - epsilon;
     }
 
-    bool OnSlide(int pad, double time)
-    {
-        var list = contacts[pad];
-        int i = LowerBound(list, time - 24 * tick - epsilon, static c => c.From);
-        return i < list.Count && list[i].From <= time + 24 * tick + epsilon;
-    }
 
     void CheckPresses()
     {
@@ -126,13 +120,13 @@ public sealed partial class MuriAnalyzer
                 double end = n.Time + n.Hold;
                 if (end > until) (occupied, until) = (n, end);
 
-                // 启动拍的点按和极短 Hold 复用滑轨动作。长按保持到松开，触摸点可随滑轨带过。
-                bool shortPress = !n.Touch && n.Hold <= release + epsilon;
-                bool shared = shortPress && TraceStarts(pad, n.Time) || n.Touch && !n.IsHold && OnSlide(pad, n.Time);
-                if (shared) continue;
-                double up = shortPress ? n.Time + release :
-                    end + (n.Hold > 0 && TraceStarts(pad, end) ? 0 : release);
-                actions.Add(new(n, n.Time, up, pad));
+                // 对齐 MiaCode 的 excludeTouchFromMultiTouch。Touch 与 Touch Hold 保留触区判定，
+                // 不把可同时扫过的每个触点当成一只独立的手。Touch Slide 仍有单独的轨迹动作。
+                if (n.Touch) continue;
+                bool shortPress = n.Hold <= release + epsilon;
+                if (shortPress && TraceStarts(pad, n.Time)) continue;
+                // 点按需要短暂的判定窗。长按和轨迹在实际结束时即可换手，触区余量不延长占手。
+                actions.Add(new(n, n.Time, shortPress ? n.Time + release : end, pad));
             }
         }
     }
