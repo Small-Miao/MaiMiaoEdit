@@ -374,6 +374,8 @@ Windows 的 Direct3D 11 后端通过 `PreviewReadback` 复用暂存纹理、命�
 
 Windows 显式指定 OpenGL 表面时，`Program` 在窗口创建前从系统目录加载 `opengl32.dll`，保留引用至进程结束。只设置渲染器时按框架的默认表面判断。核验 `--smoke --window --movie-audit --movie-effects` 时同时检查测试记录与进程退出码，防止漏掉框架停止后的错误。
 
+Linux 构建会把视频用例的退出码、末个成功步骤和合成用例的异常摘要写入构建标注，同时保留失败状态。缺少 FFmpeg 的测试单独传入查找结果，不修改进程的 PATH。只有统计框检查用的两帧解码限制线程数，正式渲染与混音使用原来的编码配置。
+
 `PreviewEncoder` 最多预备两帧。绘制线程提交后在下一轮开始时读回纹理，更新线程可以准备下一帧。编码线程按帧序直接写出图像内存段，管道阻塞时不会无限积压。`PreviewEstimate` 每半秒按写入的帧数更新平滑速度，用于估算 ETA。界面上的 FPS 与倍速使用整个渲染阶段的均值。混音、封装、取消时隐藏 ETA。
 
 `PreviewAudio` 按 48 kHz 混合主音轨、`SoundSchedule` 和 Alpha 媒体切片。音频源由 FFmpeg 按本地容器格式解码，附加音频经 `AlphaAssets.Resolve` 限定在谱面目录。输出临时 PCM 和 MP4 放在目标目录，编码成功后再提交成片。

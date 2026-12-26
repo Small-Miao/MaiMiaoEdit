@@ -89,13 +89,15 @@ public partial class Studio
         d.Submit = d.Close;
     }
 
-    void ExportMovieDialog()
+    void ExportMovieDialog() => ExportMovieDialog(VideoAudio.FindFFmpeg);
+
+    void ExportMovieDialog(Func<string?> findFFmpeg)
     {
         if (InRoom) throw new InvalidOperationException(Ui.Tr("导出时需要暂停编辑，请先离开协作房间"));
         if (!ReadyToSave()) return;
         if (EditingGesture || full || Reviewing || extensionShelf != null || alphaDesk != null)
             throw new InvalidOperationException(Ui.Tr("请先结束当前操作并返回谱面编辑页"));
-        if (VideoAudio.FindFFmpeg() == null)
+        if (findFFmpeg() == null)
         {
             ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置"));
             return;
@@ -126,7 +128,7 @@ public partial class Studio
         d.Actions(Ui.Tr("选择位置"), () =>
         {
             if (checking) return;
-            var command = VideoAudio.FindFFmpeg();
+            var command = findFFmpeg();
             if (command == null) { ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置")); return; }
             var tracks = (song, hits, extra);
             checking = true;

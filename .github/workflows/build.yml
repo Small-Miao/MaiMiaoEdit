@@ -134,9 +134,26 @@ jobs:
         shell: bash
         run: |
           cd "$RUNNER_TEMP/maieditor/$PACKAGE"
-          trap 'cat MaiEditor.VisualTests/movie/result.txt || true' EXIT
-          timeout 480s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --movie-audit
-          grep -q '^PASS' MaiEditor.VisualTests/movie/result.txt
+          result=MaiEditor.VisualTests/movie/result.txt
+          report_movie() {
+            local status=$?
+            if [[ -f "$result" ]]; then cat "$result"; fi
+            if (( status != 0 )); then
+              # 仅摘录本步合成谱面的进度与异常。保留原始失败状态，不把导出中止当作通过。
+              local last detail
+              last=$(grep '^OK ' "$result" 2>/dev/null | tail -n 1 || true)
+              detail=$(grep -hE '^(FAIL |Unhandled exception|Fatal error|System\.|terminate called|Out of memory|[[:space:]]+at MaiEditor\.)' "$result" movie-output.log 2>/dev/null | head -n 6 | cut -c1-360 || true)
+              detail="${last:-无已完成步骤}"$'\n'"${detail:-请查看视频回归日志}"
+              detail=${detail//'%'/'%25'}
+              detail=${detail//$'\r'/'%0D'}
+              detail=${detail//$'\n'/'%0A'}
+              printf '::error title=视频导出检查失败::退出码 %s  %s\n' "$status" "$detail"
+            fi
+          }
+          trap report_movie EXIT
+          set -o pipefail
+          timeout 480s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --movie-audit 2>&1 | tee movie-output.log
+          grep -q '^PASS' "$result"
           for file in MaiEditor.VisualTests/movie/*/{普通预览,Alpha}.mp4; do
             probe=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of csv=p=0 "$file")
             test "$probe" = 'h264,1920,1080,60/1,120'

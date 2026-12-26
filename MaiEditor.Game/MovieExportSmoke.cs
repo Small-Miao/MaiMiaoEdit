@@ -49,9 +49,9 @@ public partial class Studio
             // 解码首尾帧。纯色 BG 上两张卡片外没有其他内容，计数由 0 变为 4。
             const int width = 960, height = 540, frameBytes = width * height * 3;
             var pixels = new byte[frameBytes * 2];
-            using var read = new PreviewProcess(command, false, default, "-i", plain,
+            using var read = new PreviewProcess(command, false, default, "-threads", "1", "-filter_threads", "1", "-i", plain,
                 "-vf", $"select='eq(n,0)+eq(n,{count - 1})',scale={width}:{height}:flags=area",
-                "-vsync", "0", "-frames:v", "2", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
+                "-vsync", "0", "-frames:v", "2", "-threads:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
             read.Output.ReadExactly(pixels);
             read.Finish();
             bool Card(int x, int bottom, int digits)
@@ -131,14 +131,8 @@ public partial class Studio
                 "不误识别名称相似的编码器");
             w.Check(VideoAudio.MissingLibrary("ffmpeg: error while loading shared libraries: libavcodec.so") &&
                 !VideoAudio.MissingLibrary("Invalid data found when processing input"), "区分依赖库缺失和素材损坏");
-            var path = Environment.GetEnvironmentVariable("PATH");
-            try
-            {
-                Environment.SetEnvironmentVariable("PATH", root);
-                if (VideoAudio.FindFFmpeg() == null) ExportMovieDialog();
-                else ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置"));
-            }
-            finally { Environment.SetEnvironmentVariable("PATH", path); }
+            // 使用独立的缺失结果，不在窗口和解码线程运行时改写整个进程的 PATH。
+            ExportMovieDialog(static () => null);
         });
         w.Shot("help");
         w.Do(() =>
