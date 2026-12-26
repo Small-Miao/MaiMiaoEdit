@@ -7,11 +7,11 @@ public partial class Studio
         public bool Head => Mode == "move";
         public string Label => Mode switch
         {
-            "tail" => AlphaStroke.ToolFor(Note) is { } hold ? AlphaWorkbench.ToolName(hold) + " 尾点" :
-                Note.Touch ? "Touch Hold 尾点" : "Hold 尾点",
-            "slide-start" => $"Slide {Branch + 1}  起滑",
-            "slide-tail" => $"Slide {Branch + 1}  尾点",
-            _ => AlphaStroke.ToolFor(Note) is { } tool ? AlphaWorkbench.ToolName(tool) : Note.Kind
+            "tail" => AlphaStroke.ToolFor(Note) is { } hold ? AlphaWorkbench.ToolName(hold) + Ui.Tr(" 尾点") :
+                Note.Touch ? Ui.Tr("Touch Hold 尾点") : Ui.Tr("Hold 尾点"),
+            "slide-start" => Ui.F($"Slide {Branch + 1}  起滑"),
+            "slide-tail" => Ui.F($"Slide {Branch + 1}  尾点"),
+            _ => AlphaStroke.ToolFor(Note) is { } tool ? AlphaWorkbench.ToolName(tool) : Ui.Tr(Note.Kind)
         };
         public string Hint => Note.Raw.Length <= 14 ? Note.Raw : Note.Raw[..13] + "…";
     }
@@ -134,12 +134,13 @@ public partial class Studio
         Box(x - 20, y - 10, 40, 20, ink, .98f, 6);
         Label($"{pickGroup.IndexOf(hit) + 1}/{pickGroup.Count}", x, y, 13, cyan, true, true, 38);
         if (cfg.HoverDelay > 0 && Clock.CurrentTime - hoverStarted >= cfg.HoverDelay)
-            ShowPopup($"重叠物件   ·   {pickGroup.Count}", pickGroup.Select(t =>
+            ShowPopup(Ui.F($"重叠物件   ·   {pickGroup.Count}"), pickGroup.Select(t =>
                 new Option((t == hit ? "●  " : "    ") + PickLabel(t), () => StartPick(t, menuExtend, true), t.Hint, () => PreviewNote(t.Note))), pickOrigin, true);
     }
 
     void ClearPreview()
     {
+        previewDivisor = null;
         if (!ObjectDrag)
         {
             dragGhosts.Clear();

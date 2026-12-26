@@ -24,7 +24,7 @@ public sealed partial class RoomClient : IAsyncDisposable
     Channel<Packet>? outgoing;
     ClientWebSocket? active;
     volatile JoinState state = JoinState.Connecting;
-    volatile string status = "正在连接";
+    volatile string status = Ui.Tr("正在连接");
     volatile Sheet? current;
     volatile Lobby? lobby;
     volatile ChatLine[] lines = [];
@@ -53,7 +53,7 @@ public sealed partial class RoomClient : IAsyncDisposable
     {
         this.invite = RoomInvitation.Parse(invite.CopyText());
         this.name = name.Trim();
-        if (this.name.Length is < 1 or > 24 || this.name.Any(char.IsControl)) throw new FormatException("昵称应为 1 至 24 个字符");
+        if (this.name.Length is < 1 or > 24 || this.name.Any(char.IsControl)) throw new FormatException(Ui.Tr("昵称应为 1 至 24 个字符"));
         endpoint = new Uri("wss://" + invite.Address + "/sync");
         var handler = new SocketsHttpHandler
         {
@@ -84,16 +84,16 @@ public sealed partial class RoomClient : IAsyncDisposable
     void Queue(Packet packet)
     {
         if (!Online || outgoing == null || !outgoing.Writer.TryWrite(packet))
-            throw new InvalidOperationException("当前只读，连接或同步尚未完成");
+            throw new InvalidOperationException(Ui.Tr("当前只读，连接或同步尚未完成"));
     }
 
     public void Send(RoomEdit edit)
     {
         lock (gate)
         {
-            if (!CanWrite) throw new InvalidOperationException("当前只读，请确认角色及音乐同步状态");
-            if (pending != default) throw new InvalidOperationException("上一步正在同步，请稍候");
-            if (edit.Id == default) throw new FormatException("操作编号无效");
+            if (!CanWrite) throw new InvalidOperationException(Ui.Tr("当前只读，请确认角色及音乐同步状态"));
+            if (pending != default) throw new InvalidOperationException(Ui.Tr("上一步正在同步，请稍候"));
+            if (edit.Id == default) throw new FormatException(Ui.Tr("操作编号无效"));
             Queue(new(Event.Submit) { Id = edit.Id, Edit = edit });
             pending = edit.Id;
             if (held == edit.Lease) held = default;
@@ -103,7 +103,7 @@ public sealed partial class RoomClient : IAsyncDisposable
     {
         lock (gate)
         {
-            if (!CanWrite || Busy) throw new InvalidOperationException("当前无法申请编辑占用");
+            if (!CanWrite || Busy) throw new InvalidOperationException(Ui.Tr("当前无法申请编辑占用"));
             Queue(new(Event.Acquire) { Id = request.Id, Lock = request, Revision = lobby!.Music });
         }
     }
@@ -128,17 +128,17 @@ public sealed partial class RoomClient : IAsyncDisposable
     public void Say(string text, int level = 0, long note = 0)
     {
         if (text.Length > 320 || text.Any(char.IsControl) || note == 0 && string.IsNullOrWhiteSpace(text))
-            throw new FormatException("消息为单行，最多 320 个字符");
+            throw new FormatException(Ui.Tr("消息为单行，最多 320 个字符"));
         lock (gate) Queue(new(Event.Chat) { Text = text, Level = level, Note = note });
     }
     public void ConfirmMusic(MediaInfo asset, string path)
     {
         if (asset.Slot != MediaSlot.Music || !asset.Matches(path))
-            throw new FormatException("所选文件与房主的音乐内容不一致");
+            throw new FormatException(Ui.Tr("所选文件与房主的音乐内容不一致"));
         lock (gate)
         {
             if (lobby?.Media.Any(m => m.Id == asset.Id) != true)
-                throw new FormatException("房间音乐已更换");
+                throw new FormatException(Ui.Tr("房间音乐已更换"));
             Queue(new(Event.Ready) { Revision = lobby.Music, Digest = asset.Hash });
         }
     }
@@ -151,7 +151,7 @@ public sealed partial class RoomClient : IAsyncDisposable
             lock (gate)
             {
                 if (!Online || token == null || lobby?.ReceiveMedia != true || !lobby.Media.Any(m => m.Id == asset.Id && m.Shared))
-                    throw new IOException("素材授权已更改或连接中断");
+                    throw new IOException(Ui.Tr("素材授权已更改或连接中断"));
                 auth = token;
             }
             int length = asset.SizeOf(index);
@@ -161,7 +161,7 @@ public sealed partial class RoomClient : IAsyncDisposable
             timeout.CancelAfter(TimeSpan.FromSeconds(90));
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
             if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength != length)
-                throw new IOException("素材已变更、暂不可用或没有下载权限");
+                throw new IOException(Ui.Tr("素材已变更、暂不可用或没有下载权限"));
             await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
             var bytes = new byte[length];
             await stream.ReadExactlyAsync(bytes, timeout.Token);

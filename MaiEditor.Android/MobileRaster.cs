@@ -66,7 +66,7 @@ internal static class MobileRaster
         }
         public void Progress(string file, int frame)
         {
-            using var src = A.BitmapFactory.DecodeFile(file) ?? throw new IOException("无法载入触摸进度贴图");
+            using var src = A.BitmapFactory.DecodeFile(file) ?? throw new IOException(Ui.Tr("无法载入触摸进度贴图"));
             using var sector = new A.Path();
             sector.MoveTo(src.Width / 2f, src.Height / 2f);
             sector.ArcTo(-src.Width / 2f, -src.Height / 2f, src.Width * 1.5f, src.Height * 1.5f, -90, 360f * frame / 96, false);
@@ -126,7 +126,7 @@ public partial class Studio
     {
         var info = SixLabors.ImageSharp.Image.Identify(file);
         if (info.Width > 16384 || info.Height > 16384 || (long)info.Width * info.Height > 32000000)
-            throw new FormatException("背景图片尺寸过大");
+            throw new FormatException(Ui.Tr("背景图片尺寸过大"));
         var image = SixLabors.ImageSharp.Image.Load<SixLabors.ImageSharp.PixelFormats.Rgba32>(file);
         if (Math.Max(image.Width, image.Height) > 2048)
             image.Mutate(c => c.Resize(new ResizeOptions { Mode = ResizeMode.Max, Size = new(2048, 2048) }));

@@ -45,7 +45,7 @@ public partial class Studio
     {
         if (page != 0 || modal || index < 0 || index >= projectSlots.Count) return;
 #if !WEB && !ANDROID
-        if (InRoom && roomHost == null) { Msg("只有房主可以更改项目信息"); return; }
+        if (InRoom && roomHost == null) { Msg(Ui.Tr("只有房主可以更改项目信息")); return; }
 #endif
         if (projectFocus != -1) EndProjectField();
         var slot = projectSlots[index];
@@ -128,8 +128,8 @@ public partial class Studio
         try
         {
             if (page != 0 || doc.Get(key) != projectOriginal)
-                throw new InvalidOperationException("字段已更新，请重新编辑");
-            if (value.IndexOfAny(['\r', '\n', '\0']) >= 0) throw new FormatException("项目信息不能包含换行或空字符");
+                throw new InvalidOperationException(Ui.Tr("字段已更新，请重新编辑"));
+            if (value.IndexOfAny(['\r', '\n', '\0']) >= 0) throw new FormatException(Ui.Tr("项目信息不能包含换行或空字符"));
             if (value != projectOriginal)
             {
                 value = value.Trim();

@@ -20,10 +20,10 @@ public partial class Studio
                 int y = 255 + (i - start) * 39;
                 string name = node.Kind switch
                 {
-                    AlphaPart.Shape => "路径", AlphaPart.CodeShape => "操作码",
-                    AlphaPart.Skin => "相对路径", AlphaPart.Radius => "半径",
-                    AlphaPart.Orbit => "绕圆 " + ++number, AlphaPart.CodePoint => "控制点 " + ++number,
-                    AlphaPart.Duration => "时长", _ => ++number == 1 ? "起点" : "节点 " + number
+                    AlphaPart.Shape => Ui.Tr("路径"), AlphaPart.CodeShape => Ui.Tr("操作码"),
+                    AlphaPart.Skin => Ui.Tr("相对路径"), AlphaPart.Radius => Ui.Tr("半径"),
+                    AlphaPart.Orbit => Ui.Tr("绕圆 ") + ++number, AlphaPart.CodePoint => Ui.Tr("控制点 ") + ++number,
+                    AlphaPart.Duration => Ui.Tr("时长"), _ => ++number == 1 ? Ui.Tr("起点") : Ui.Tr("节点 ") + number
                 };
                 ActionButton(fields, name, 13, y, 108, 35, () => { current = index; Properties(); },
                     current == i ? cyan : muted, current == i, 15, false);
@@ -73,7 +73,7 @@ public partial class Studio
                     return;
                 default:
                     if (!IsLocation(nodeHere)) break;
-                    string[] modes = ["自动", "按键", "D 键", "触摸"];
+                    string[] modes = [Ui.Tr("自动"), Ui.Tr("按键"), Ui.Tr("D 键"), Ui.Tr("触摸")];
                     for (int i = 0; i < modes.Length; i++)
                     {
                         int mode = i;
@@ -96,7 +96,7 @@ public partial class Studio
             int end = nodes.FindLastIndex(n => n.Kind == AlphaPart.Point && n.Branch == nodes[current].Branch);
             if (end < 1 || !nodes.Any(n => n.Kind is AlphaPart.Shape or AlphaPart.CodeShape))
             {
-                dialog.Status.Text = "请先选择轨迹模板";
+                dialog.Status.Text = Ui.Tr("请先选择轨迹模板");
                 return;
             }
             int pos = nodes[end].Start;
@@ -161,7 +161,7 @@ public partial class Studio
         {
             if (nodes.Count == 0 || current >= nodes.Count || app.R < 1) return;
             var node = nodes[current];
-            if (!IsLocation(node)) { dialog.Status.Text = "请先选中一个位置或轨道"; return; }
+            if (!IsLocation(node)) { dialog.Status.Text = Ui.Tr("请先选中一个位置或轨道"); return; }
             var d = point - app.centre;
             if (d.Length > app.R * 1.18f) return;
             int key = app.Lane(point);

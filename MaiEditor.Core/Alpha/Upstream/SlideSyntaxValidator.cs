@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // 来源 Jian04/MajdataViewAlpha @ 82573f7d42c1f7162b7204390387b547f6be7915
 // Assets/MajdataCore/SlideSyntaxValidator.cs。MaiEditor 于 2026-12-20 移植。详见 THIRD-PARTY-NOTICES.txt。
+// MaiEditor 于 2026-12-26 适配多语言错误提示。
 #nullable disable warnings
 using System;
 using System.Collections.Generic;
@@ -186,7 +187,7 @@ namespace MajdataCore
                         "SLIDE NEEDS A DURATION, FOR EXAMPLE '[8:1]'",
                         path.source)
                     : Diagnose(
-                        $"组合星星只能写一个总时长，或每段各写一个时长（现在写了 {durationCount} 个，共 {path.segments.Count} 段）",
+                        ParserMessageLocale.Format($"组合星星只能写一个总时长，或每段各写一个时长（现在写了 {durationCount} 个，共 {path.segments.Count} 段）"),
                         "CONNECTED SLIDE NEEDS ONE TOTAL DURATION OR ONE PER SEGMENT",
                         path.source);
                 return false;
@@ -343,7 +344,7 @@ namespace MajdataCore
             if (!IsKnownShape(segment.shape))
             {
                 error = Diagnose(
-                    $"不存在的星星形状「{segment.shape}」",
+                    ParserMessageLocale.Format($"不存在的星星形状「{segment.shape}」"),
                     $"UNKNOWN SLIDE SHAPE '{segment.shape}'",
                     Describe(segment));
                 return false;
@@ -366,7 +367,7 @@ namespace MajdataCore
                     error = Diagnose(
                         segment.shape == "V"
                             ? "V 星星缺少拐点，或拐点写法错误（例 1V35）"
-                            : $"{segment.shape} 星星缺少绕行中心（0 对应中央圈，1-8 对应侧边圈，9 对应最外圈）",
+                            : ParserMessageLocale.Format($"{segment.shape} 星星缺少绕行中心（0 对应中央圈，1-8 对应侧边圈，9 对应最外圈）"),
                         segment.shape == "V"
                             ? "V SLIDE TURN IS MISSING OR INVALID"
                             : $"{segment.shape} SLIDE ORBIT CENTER IS MISSING OR INVALID",
@@ -396,7 +397,7 @@ namespace MajdataCore
                 if (segment.shape is "w" or "r" or "s" or "z")
                 {
                     error = Diagnose(
-                        $"TouchSlide 不支持「{segment.shape}」形状",
+                        ParserMessageLocale.Format($"TouchSlide 不支持「{segment.shape}」形状"),
                         $"TOUCH SLIDE DOES NOT SUPPORT SHAPE '{segment.shape}'",
                         Describe(segment));
                     return false;
@@ -412,8 +413,7 @@ namespace MajdataCore
                     if (segment.shape is "-" or "^")
                     {
                         error = Diagnose(
-                            $"「{segment.shape}」星星的起终点不能是同一个位置，" +
-                            "绕整圈要写成 < 或 >（例 B3<B3）",
+                            ParserMessageLocale.Format($"「{segment.shape}」星星的起终点不能是同一个位置，绕整圈要写成 < 或 >（例 B3<B3）"),
                             $"'{segment.shape}' SLIDE MAY NOT START AND END AT ONE " +
                             "POSITION, WRITE '<' OR '>' FOR A FULL CIRCLE",
                             Describe(segment));
@@ -463,7 +463,7 @@ namespace MajdataCore
                     if (GetInterval(start, end) is 0 or 4)
                     {
                         error = Diagnose(
-                            $"「{segment.shape}」星星的起终点不能是同键或对键",
+                            ParserMessageLocale.Format($"「{segment.shape}」星星的起终点不能是同键或对键"),
                             $"'{segment.shape}' SLIDE ENDPOINTS MAY NOT BE THE SAME OR OPPOSITE KEY",
                             Describe(segment));
                         return false;
@@ -504,7 +504,7 @@ namespace MajdataCore
                     if (GetInterval(start, end) != 4)
                     {
                         error = Diagnose(
-                            $"「{segment.shape}」星星必须结束在对键",
+                            ParserMessageLocale.Format($"「{segment.shape}」星星必须结束在对键"),
                             $"'{segment.shape}' SLIDE MUST END AT THE OPPOSITE KEY",
                             Describe(segment));
                         return false;

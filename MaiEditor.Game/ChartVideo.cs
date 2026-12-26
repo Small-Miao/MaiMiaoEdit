@@ -24,6 +24,10 @@ internal partial class ChartVideo : Sprite
     public bool Failed => decoder.IsFaulted;
     public bool Ready(double time) => current != null && !needsSeek &&
         Math.Abs(current.Time - Math.Clamp(time, 0, Length)) <= Math.Max(350, frameMs * 3);
+    // 实时预览容忍解码落后，离线输出要等到目标帧已上传且下一帧位于将来。
+    public bool Settled => !needsSeek && current != null && current.Time <= previous + .5 &&
+        (frames.TryPeek(out var next) ? next.Time > previous + .5 :
+            current.Time >= previous - .5 || decoder.State == VideoDecoder.DecoderState.EndOfStream);
     public ChartVideo(IRenderer renderer, string path)
     {
         Anchor = Origin = Anchor.Centre;
@@ -33,7 +37,7 @@ internal partial class ChartVideo : Sprite
         {
             decoder.StartDecoding();
             if (decoder.IsFaulted || decoder.Duration <= 0 || !double.IsFinite(decoder.Duration))
-                throw new FormatException("视频解码失败，请检查格式或文件内容");
+                throw new FormatException(Ui.Tr("视频解码失败，请检查格式或文件内容"));
             conversion = decoder.GetConversionMatrix();
             double fps = decoder.FrameRate;
             frameMs = double.IsFinite(fps) && fps > 0 ? 1000 / fps : 40;

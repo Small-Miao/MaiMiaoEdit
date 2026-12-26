@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 import { drawNoise } from './noise.js';
 import { beginFilters, endFilters } from './filters.js';
 import { firework, shadePixels } from './note-color.js';
@@ -12,7 +13,7 @@ export function previewSurface(render) {
     capture = target;
     try {
         render();
-        if (target.width < 2) throw Error('无法生成预览');
+        if (target.width < 2) throw Error(tr('无法生成预览'));
         return target;
     } finally { capture = null; scene.redraw = true; }
 }

@@ -9,7 +9,7 @@ public sealed record AlphaArgument(int Start, int Count, string Value, string La
 {
     public static IReadOnlyList<(string Key, string Label)> ComboChoices { get; } =
     [
-        ("None", "关闭"), ("Combo", "连击"),
+        ("None", "关"), ("Combo", "连击"),
         ("Score", "经典分数"), ("DxScore", "DX 分数"),
         ("Achievement", "经典达成率"), ("AccDown", "经典倒扣"),
         ("DxAcc", "DX 达成率"), ("DxAccDown", "DX 倒扣"),
@@ -18,9 +18,20 @@ public sealed record AlphaArgument(int Start, int Count, string Value, string La
 
     static readonly string[] comboValues = [.. ComboChoices.Select(choice => choice.Key), "Default"];
 
+    // 仅属性检查器会绑定未显式书写的字段。解析和时间轴仍只读取原文中的实际参数。
+    internal Func<string, string>? WriteValue { get; init; }
+    internal Func<string>? ClearValue { get; init; }
+    internal string? Source { get; init; }
+    public bool Implicit { get; init; }
+    public bool Resettable => ClearValue != null && !Implicit;
+    public string Reset(string raw) => Source == raw && ClearValue != null ? ClearValue() :
+        throw new FormatException(Ui.Tr("参数已变化，请重新选择"));
+
     public string Replace(string raw, string value)
     {
-        if (raw.Substring(Start, Count) != Value) throw new FormatException("参数已变化，请重新选择");
+        if (Source != null && Source != raw) throw new FormatException(Ui.Tr("参数已变化，请重新选择"));
+        if (WriteValue != null) return WriteValue(value);
+        if (raw.Substring(Start, Count) != Value) throw new FormatException(Ui.Tr("参数已变化，请重新选择"));
         return raw.Remove(Start, Count).Insert(Start, value);
     }
 
@@ -115,6 +126,7 @@ public sealed record AlphaArgument(int Start, int Count, string Value, string La
                             "MOVE" => i == (mode == AlphaArgumentFormKind.Plain && fields.Length >= 4 ? 3 : 1) ? "水平偏移" : "垂直偏移",
                             "JUDGELINE" => "判定线样式", "JUDGELINEEXPAND" => "展开方向",
                             "INNERBRIGHTNESS" or "OUTERBRIGHTNESS" => "暗度",
+                            "SHAKE" when mode == AlphaArgumentFormKind.Plain && fields.Length >= 4 => i == 3 ? "强度" : "频率",
                             "SHAKE" when i > 1 => i == 2 ? "频率" : "方向",
                             "ROTATE" or "FLIP" or "HUE" or "KALEIDOSCOPE" => "角度",
                             "ZOOM" => "倍率", _ => "强度"
@@ -140,7 +152,7 @@ public sealed record AlphaArgument(int Start, int Count, string Value, string La
                         choices = comboValues;
                     }
                     if (name == "JUDGELINE" && i == 0) choices = ["0", "1", "2", "3", "4", "Default"];
-                    if (name == "JUDGELINEEXPAND" && i == 2) choices = ["1", "-1", "CW", "CCW"];
+                    if (name == "JUDGELINEEXPAND" && i == (mode == AlphaArgumentFormKind.Plain ? 1 : 2)) choices = ["1", "-1", "CW", "CCW"];
                 }
                 Add(val.Start, val.End, title, kind, choices);
             }

@@ -11,7 +11,7 @@ public readonly record struct AlphaNode(AlphaPart Kind, int Start, string Value,
     public int End => Start + Value.Length;
     public string Replace(string raw, string value)
     {
-        if (raw.Substring(Start, Value.Length) != Value) throw new FormatException("物件已更新，请重新选择");
+        if (raw.Substring(Start, Value.Length) != Value) throw new FormatException(Ui.Tr("物件已更新，请重新选择"));
         return raw.Remove(Start, Value.Length).Insert(Start, value);
     }
 }

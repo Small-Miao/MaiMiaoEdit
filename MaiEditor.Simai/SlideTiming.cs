@@ -40,13 +40,13 @@ public static class SlideTiming
     public static string SetDelay(Note note, int branch, double delay, double beat)
     {
         if (delay < 0 || !double.IsFinite(delay))
-            throw new FormatException("等待时间无效");
+            throw new FormatException(Ui.Tr("等待时间无效"));
         if (Math.Abs(note.Slides[branch].Delay - delay) < .00001)
             return note.Raw;
         var paths = note.Raw.Split('*');
         var path = paths[branch];
         var timing = AlphaNodes.Read(path).FirstOrDefault(p => p.Kind == AlphaPart.Duration);
-        if (timing.Value == null) throw new FormatException("未找到轨迹时长");
+        if (timing.Value == null) throw new FormatException(Ui.Tr("未找到轨迹时长"));
         int start = timing.Start, end = timing.End;
         var duration = path[start..end].Split("##")[^1].TrimStart('#');
         string prefix = Number(delay / 1000) + "##";
@@ -59,7 +59,7 @@ public static class SlideTiming
     public static string Change(Note note, int branch, int section, double delay, double duration, double beat, int divisor, bool byBeat, bool br)
     {
         if (delay < 0 || duration <= 0 || !double.IsFinite(delay + duration))
-            throw new FormatException("等待不能为负，滑动时长必须大于零");
+            throw new FormatException(Ui.Tr("等待不能为负，滑动时长必须大于零"));
         var paths = note.Raw.Split('*');
         var slide = note.Slides[branch];
         if (slide.Shared)

@@ -43,7 +43,7 @@ public static class Edits
             foreach (var (note, raw) in ordered)
             {
                 int a = note.Position, b = NoteEnd(src, note);
-                if (b > from) throw new FormatException("物件位置重叠，请重新选择");
+                if (b > from) throw new FormatException(Ui.Tr("物件位置重叠，请重新选择"));
                 write -= from - b;
                 src.AsSpan(b, from - b).CopyTo(buffer.AsSpan(write));
                 char right = write < capacity ? buffer[write] : '\0';
@@ -89,7 +89,7 @@ public static class Edits
                 break;
             }
             if (b >= src.Length || src[b++] != ch)
-                throw new FormatException("物件已改变，请重新选择");
+                throw new FormatException(Ui.Tr("物件已改变，请重新选择"));
         }
         return b;
     }
@@ -101,7 +101,7 @@ public static class Edits
         if (group.Count == 0)
             return src;
         if (chart.Errors.Count != 0)
-            throw new FormatException("请先修复当前谱面");
+            throw new FormatException(Ui.Tr("请先修复当前谱面"));
         var grid = AlphaEditing.Stream(chart, stream);
         double offset = when - group.Min(n => n.Time);
         var pending = new List<(double Time, string Raw)>();
@@ -142,14 +142,14 @@ public static class Edits
     internal static string InsertCore(string src, Chart chart, double time, string raw, bool directive, bool prefixOnly = false)
     {
         if (chart.Errors.Count > 0)
-            throw new FormatException("请先修复当前谱面");
+            throw new FormatException(Ui.Tr("请先修复当前谱面"));
         if (src.Trim() == "")
             src = "(120){4},E";
         var c = chart.Cells.LastOrDefault(x => x.Time <= time + .00001);
         if (c == null)
         {
             if (chart.Cells.Count > 0)
-                throw new FormatException("请先向前调整起始偏移");
+                throw new FormatException(Ui.Tr("请先向前调整起始偏移"));
             var delay = time - chart.At(time).Time;
             if (delay <= .00001) return "(120){4}" + raw + ",E";
             var lead = GapOnBeat(delay, 120);
@@ -164,7 +164,7 @@ public static class Edits
             return src.Insert(c.Position, raw + (prefixOnly || directive || c.Length == 0 ? "" : "/"));
         }
         if (c.Comma >= src.Length || src[c.Comma] is not (',' or '，'))
-            throw new FormatException("缺少结束逗号");
+            throw new FormatException(Ui.Tr("缺少结束逗号"));
         double bpm = chart.Tempos.LastOrDefault(t => t.Position <= c.Position)?.Bpm ?? 120;
         if (dt < c.Step - .00001)
         {
@@ -188,9 +188,9 @@ public static class Edits
     public static string Timing(string src, Chart chart, Tempo target, double bpm, double offset, bool adjust)
     {
         if (bpm is < 1 or > 10000 || !double.IsFinite(bpm))
-            throw new FormatException("BPM 范围 1 至 10000");
+            throw new FormatException(Ui.Tr("BPM 范围 1 至 10000"));
         if (chart.Errors.Count > 0)
-            throw new FormatException("存在语法错误");
+            throw new FormatException(Ui.Tr("存在语法错误"));
         var next = chart.Tempos.FirstOrDefault(t => t.Time > target.Time);
         double start = target.Time + offset;
         var affected = chart.Cells.Where(c => c.Time >= target.Time && (next == null || c.Time < next.Time)).ToList();
@@ -201,7 +201,7 @@ public static class Edits
         if (prev != null && offset != 0)
         {
             if (prev.Step + offset <= 0)
-                throw new FormatException("偏移超出前一格");
+                throw new FormatException(Ui.Tr("偏移超出前一格"));
             edits.Add(new(prev.Position, 0, Gap(prev.Step + offset)));
             edits[0] = edits[0] with
             {
@@ -212,7 +212,7 @@ public static class Edits
         if (!adjust && Math.Abs(offset) > 0)
         {
             if (offset > 0)
-                throw new FormatException("保持绝对时间时，不能将控制点移到已有物件之后");
+                throw new FormatException(Ui.Tr("保持绝对时间时，不能将控制点移到已有物件之后"));
             edits[0] = edits[0] with
             {
                 Text = edits[0].Text + Gap(-offset) + ","
@@ -225,7 +225,7 @@ public static class Edits
             if (cell == affected[^1] && next != null)
                 step = next.Time - cursor;
             if (step <= 0)
-                throw new FormatException("控制点与下一段冲突");
+                throw new FormatException(Ui.Tr("控制点与下一段冲突"));
             if (!adjust || cell == affected[^1] && next != null)
                 edits.Add(new(cell.Position, 0, Gap(step)));
             cursor += step;

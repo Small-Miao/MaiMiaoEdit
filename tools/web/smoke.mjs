@@ -46,7 +46,9 @@ for (const prefix of ['/', '/toy/test/']) {
             const actual = new Uint8Array(await sidecar.media.music.arrayBuffer());
             let broken = false;
             try { await unpack(new File([chart.slice(0, -1)], 't.maiz')); } catch { broken = true; }
-            return [restored.text === text, restored.level, restored.position, sidecar.review.Before === editor.Example(),
+            const formatted = editor.ExportText(text);
+            return [restored.text === formatted && formatted.includes('&custom=保留') && formatted.includes('&inote_2='),
+                restored.level, restored.position, sidecar.review.Before === editor.Example(),
                 sidecar.review.Marks[0].Replies[0].Text, Object.keys(without.media).length, broken,
                 actual.length === original.length && original.every((v, i) => v === actual[i])];
         })()`);

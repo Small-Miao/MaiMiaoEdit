@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 // 新建素材只在本机处理。读取与选择完成前不触碰现有谱面、文件句柄和播放状态。
 import { editor } from './core.js';
 import { panel, node, button } from './dialogs.js';
@@ -11,7 +12,7 @@ function videoInfo(file, signal) {
     return new Promise((resolve, reject) => {
         const clip = document.createElement('video');
         const url = URL.createObjectURL(file);
-        const timer = setTimeout(() => done(Error('读取视频超时，请检查文件是否完整')), 20000);
+        const timer = setTimeout(() => done(Error(tr('读取视频超时，请检查文件是否完整'))), 20000);
         const cancel = () => done(signal.reason);
         function done(error) {
             clearTimeout(timer);
@@ -28,13 +29,13 @@ function videoInfo(file, signal) {
         clip.muted = true;
         clip.playsInline = true;
         clip.preload = 'metadata';
-        clip.onerror = () => done(Error('无法读取视频，请选择浏览器支持的编码'));
+        clip.onerror = () => done(Error(tr('无法读取视频，请选择浏览器支持的编码')));
         // 封装信息先到而宽高尚不可用时，等首帧数据再区分纯音频文件。
         clip.onloadedmetadata = () => {
             if (clip.videoWidth && clip.videoHeight) done();
             else clip.preload = 'auto';
         };
-        clip.onloadeddata = () => done(clip.videoWidth && clip.videoHeight ? null : Error('所选文件没有视频画面'));
+        clip.onloadeddata = () => done(clip.videoWidth && clip.videoHeight ? null : Error(tr('所选文件没有视频画面')));
         clip.src = url;
     });
 }
@@ -43,7 +44,7 @@ function videoInfo(file, signal) {
 async function wav(track, signal, progress) {
     const channels = track.numberOfChannels;
     const bytes = track.length * channels * 2;
-    if (!bytes || channels > 2 || bytes + 44 > maxMusic) throw Error('提取后的音轨为空或超过 256 MiB');
+    if (!bytes || channels > 2 || bytes + 44 > maxMusic) throw Error(tr('提取后的音轨为空或超过 256 MiB'));
     const header = new DataView(new ArrayBuffer(44));
     function tag(at, value) { for (let i = 0; i < value.length; i++) header.setUint8(at + i, value.charCodeAt(i)); }
     tag(0,'RIFF');
@@ -62,7 +63,7 @@ async function wav(track, signal, progress) {
     const input = Array.from({ length:channels }, (_, i) => track.getChannelData(i));
     for (let start = 0; start < track.length; start += 65536) {
         if (start % 524288 === 0) {
-            progress('正在写入音轨　' + Math.floor(start / track.length * 100) + '%');
+            progress(tr('正在写入音轨　') + Math.floor(start / track.length * 100) + '%');
             await pause();
             signal.throwIfAborted();
         }
@@ -99,27 +100,27 @@ function movieBox(buffer) {
 }
 
 async function fromVideo(file, signal, progress) {
-    if (file.size < 12 || file.size > 1024 ** 3) throw Error('视频为空或超过 1 GiB');
+    if (file.size < 12 || file.size > 1024 ** 3) throw Error(tr('视频为空或超过 1 GiB'));
     const index = file.name.lastIndexOf('.');
     const extension = file.name.slice(index).toLowerCase();
     const header = new Uint8Array(await file.slice(0,12).arrayBuffer());
     signal.throwIfAborted();
     try { editor.CheckVideoHeader(extension, header); }
-    catch { throw Error('视频格式与扩展名不符，请检查文件是否完整'); }
+    catch { throw Error(tr('视频格式与扩展名不符，请检查文件是否完整')); }
     const duration = await videoInfo(file, signal);
     signal.throwIfAborted();
-    if (Number.isFinite(duration) && duration * 48000 * 2 > maxMusic) throw Error('视频过长，请缩短后再试');
-    progress('正在提取音轨，原视频将保留为 PV…');
+    if (Number.isFinite(duration) && duration * 48000 * 2 > maxMusic) throw Error(tr('视频过长，请缩短后再试'));
+    progress(tr('正在提取音轨，原视频将保留为 PV…'));
     const input = await file.arrayBuffer();
     signal.throwIfAborted();
     const movie = ['.mp4','.mov','.m4v'].includes(extension) ? movieBox(input) : null;
     const webm = ['.webm','.mkv'].includes(extension) ? webmAudioDelay(input) : 0;
     let track;
     try { track = await new OfflineAudioContext(2,1,48000).decodeAudioData(input); }
-    catch { throw Error('视频没有音轨或浏览器无法解码，请选择带声音的视频'); }
+    catch { throw Error(tr('视频没有音轨或浏览器无法解码，请选择带声音的视频')); }
     signal.throwIfAborted();
     if (track.numberOfChannels > 2) {
-        if (track.length * 4 + 44 > maxMusic) throw Error('提取后的音频超过 256 MiB');
+        if (track.length * 4 + 44 > maxMusic) throw Error(tr('提取后的音频超过 256 MiB'));
         const stereo = new OfflineAudioContext(2,track.length,track.sampleRate);
         const source = stereo.createBufferSource();
         source.buffer = track;
@@ -132,7 +133,7 @@ async function fromVideo(file, signal, progress) {
     const lead = Math.round(delay * track.sampleRate);
     if (lead > 0) {
         const length = track.length + lead;
-        if (length * track.numberOfChannels * 2 + 44 > maxMusic) throw Error('提取后的音轨超过 256 MiB');
+        if (length * track.numberOfChannels * 2 + 44 > maxMusic) throw Error(tr('提取后的音轨超过 256 MiB'));
         const aligned = new AudioBuffer({ numberOfChannels:track.numberOfChannels, length, sampleRate:track.sampleRate });
         for (let c = 0; c < track.numberOfChannels; c++) aligned.copyToChannel(track.getChannelData(c), c, lead);
         track = aligned;
@@ -140,39 +141,39 @@ async function fromVideo(file, signal, progress) {
     const music = await wav(track, signal, progress);
     const video = new File([file], 'pv' + extension, { type:file.type });
     return { text:editor.NewSong(file.name.slice(0,index)), media:{ music, video }, level:5, track,
-        notice:'已载入 PV 并提取音轨，可在 Timing 调整 BPM 和偏移' };
+        notice:tr('已载入 PV 并提取音轨，可在 Timing 调整 BPM 和偏移') };
 }
 
 export async function createFromFile(file, osz) {
-    const { dialog, head, body, foot, status } = panel(osz ? '从 .osz 新建' : '从视频新建','source-project');
+    const { dialog, head, body, foot, status } = panel(osz ? tr('从 .osz 新建') : tr('从视频新建'),'source-project');
     const controller = new AbortController();
     const signal = controller.signal;
-    const cancel = button('取消', () => dialog.close());
+    const cancel = button(tr('取消'), () => dialog.close());
     foot.append(cancel);
     dialog.addEventListener('close', () => controller.abort(), { once:true });
     const progress = message => body.replaceChildren(node('p',message));
     function select(options) {
-        head.querySelector('strong').textContent = '选择 .osz 难度';
-        dialog.setAttribute('aria-label', '选择 .osz 难度');
-        status.textContent = options.length + ' 个难度';
-        progress('各难度的素材或节拍不同。请选择一份作为新谱的起点，原谱音符不会导入。');
+        head.querySelector('strong').textContent = tr('选择 .osz 难度');
+        dialog.setAttribute('aria-label', tr('选择 .osz 难度'));
+        status.textContent = options.length + tr(' 个难度');
+        progress(tr('各难度的素材或节拍不同。请选择一份作为新谱的起点，原谱音符不会导入。'));
         return new Promise((resolve, reject) => {
             signal.addEventListener('abort', () => reject(signal.reason), { once:true });
             for (const [i, map] of options.entries()) {
                 const row = button('', () => {
-                    progress('正在提取音频和背景…');
+                    progress(tr('正在提取音频和背景…'));
                     resolve(i);
                 });
                 row.append(node('strong',map.Name + '　·　' + map.Title),
-                    node('span',Number(map.Bpm.toFixed(3)) + ' BPM　·　' + map.Points + ' 个点　·　' +
-                        map.Offset + ' ms　·　' + map.Audio + '　·　' + (map.Background || '无 BG')));
+                    node('span',Number(map.Bpm.toFixed(3)) + ' BPM　·　' + map.Points + tr(' 个点　·　') +
+                        map.Offset + ' ms　·　' + map.Audio + '　·　' + (map.Background || tr('无 BG'))));
                 body.append(row);
             }
             body.querySelector('button')?.focus();
         });
     }
     try {
-        progress(osz ? '正在读取难度和节拍…' : '正在检查视频…');
+        progress(osz ? tr('正在读取难度和节拍…') : tr('正在检查视频…'));
         const result = osz ? await fromOsz(file, select, signal) : await fromVideo(file, signal, progress);
         signal.throwIfAborted();
         return { ...result, folder:file.name, fromSource:true };

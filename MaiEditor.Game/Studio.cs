@@ -73,6 +73,7 @@ public class Settings
     public bool Ticks { get; set; } = true;
     public bool Markers { get; set; } = true;
     public bool NoteGuides { get; set; } = true;
+    public bool ComposeEffects { get; set; } = true;
     public bool DesignStats { get; set; }
     public bool ShowJudgeInfo { get; set; } = true;
     public bool ShowComboInfo { get; set; } = true;
@@ -113,7 +114,7 @@ public partial class Studio
     string title = "", level = "", message = "", body = "";
     string[] lines = [];
     int[] offsets = [];
-    int page = 1, tool, divisor = 4, timingIndex = -1, meter = 4;
+    int page = 1, tool, timingIndex = -1, meter = 4;
     double messageUntil, saveAt;
     bool full, compact;
     readonly HashSet<Note> selected = [];
@@ -171,6 +172,9 @@ public partial class Studio
     Tempo Point => timingIndex >= 0 && timingIndex < chart.Tempos.Count ? chart.Tempos[timingIndex] : chart.At(Time);
 #if !WEB
     Texture? backdrop;
+    // 导出时只移动这两组预览图层，保留编辑器控件原有的深度和输入顺序。
+    readonly Container sceneSlot = new() { RelativeSizeAxes = Axes.Both };
+    readonly Container notesSlot = new() { RelativeSizeAxes = Axes.Both };
     readonly osu.Framework.Graphics.Shapes.Box discBackdrop = new();
     readonly Container backgroundArea = new() { Masking = true };
     readonly Sprite artwork = new() { RelativeSizeAxes = Axes.Both, Anchor = Anchor.Centre, Origin = Anchor.Centre, FillMode = FillMode.Fill };
@@ -195,7 +199,8 @@ public partial class Studio
             {
                 cfg = JsonSerializer.Deserialize<Settings>(File.ReadAllText(config)) ?? new();
             }
-            catch (JsonException) { Msg("设置无效，已加载默认值"); }
+            catch (JsonException) { Msg(Ui.Tr("设置无效，已加载默认值")); }
+        Ui.Language = cfg.Language = Math.Clamp(cfg.Language, 0, 2);
         if (cfg.SpeedVersion == 0)
         {
             cfg.Speed = cfg.TouchSpeed = 7.5f;
@@ -228,13 +233,15 @@ public partial class Studio
 #endif
         Add(stage);
         stage.Add(new osu.Framework.Graphics.Shapes.Box { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Input) });
-        stage.Add(discBackdrop);
+        stage.Add(sceneSlot);
+        sceneSlot.Add(discBackdrop);
         PrepareAlpha();
         backgroundArea.Add(artwork);
         InitialiseWelcome();
         InitialisePlayback();
         stage.Add(panels);
-        stage.Add(ui);
+        stage.Add(notesSlot);
+        notesSlot.Add(ui);
         ui.Add(beatLayer);
         PrepareComboFont();
         comboLayer.Add(captionEdge);
@@ -251,6 +258,16 @@ public partial class Studio
         InitialisePointer();
         dropWindow = Window;
         dropWindow.DragDrop += QueueFileDrop;
+        if (smoke && args.Contains("--stream-effect-audit"))
+        {
+            StreamEffectSmoke();
+            return;
+        }
+        if (smoke && args.Contains("--movie-audit"))
+        {
+            MovieExportSmoke();
+            return;
+        }
         if (smoke && args.Contains("--mode-audit"))
         {
             ModeSmoke();
@@ -344,7 +361,7 @@ public partial class Studio
             if (smoke)
             {
                 if (!File.Exists(path))
-                    throw new FileNotFoundException("测试谱面不存在", path);
+                    throw new FileNotFoundException(Ui.Tr("测试谱面不存在"), path);
                 Open(path);
             }
             else
@@ -396,7 +413,7 @@ public partial class Studio
             ScheduleSmoke();
         }
         else if (File.Exists(recovery))
-            Msg("发现恢复副本，按 Ctrl + R 打开");
+            Msg(Ui.Tr("发现恢复副本，按 Ctrl + R 打开"));
 #if !ANDROID
         Updates.DesktopUpdate.ReportReady();
 #endif
@@ -436,7 +453,7 @@ public partial class Studio
         Scheduler.AddDelayed(() =>
         {
             if (!outside || frames == 0)
-                throw new InvalidOperationException("第六轨边界验证未通过");
+                throw new InvalidOperationException(Ui.Tr("第六轨边界验证未通过"));
             string dir = Path.GetFullPath("MaiEditor.VisualTests");
             Directory.CreateDirectory(dir);
             File.WriteAllText(Path.Combine(dir, "boundary.txt"), $"time={eventTime:R}, lane=6, outside={outside}, insideChecks={frames}");
@@ -457,10 +474,10 @@ public partial class Studio
                 if (step == views.Length)
                 {
                     if (dialogs.Count != 1 || !doc.Dirty)
-                        throw new InvalidOperationException("取消前的文档状态错误");
+                        throw new InvalidOperationException(Ui.Tr("取消前的文档状态错误"));
                     dialogs.Peek().Close();
                     if (modal || !doc.Dirty)
-                        throw new InvalidOperationException("取消确认后丢失修改");
+                        throw new InvalidOperationException(Ui.Tr("取消确认后丢失修改"));
                     doc.Undo();
                     File.WriteAllText(Path.Combine(dir, "result.txt"), $"notes={chart.Notes.Count} cues={events.Count} samples={sounds.Count} triggered={played} peaks={waveSamples} metronome={metronome.HasSamples} size={DrawWidth}x{DrawHeight}");
                     Exit();
@@ -482,7 +499,7 @@ public partial class Studio
                 {
                     foreach (var h in timelineHits)
                         if (PickTimeline(new Vector2(h.X, h.Y)) != h.Note)
-                            throw new InvalidOperationException("轨道与命中位置不一致");
+                            throw new InvalidOperationException(Ui.Tr("轨道与命中位置不一致"));
                     tool = 4;
                     Seek(0);
                     mouse = KeyAt(1, "A");
@@ -497,11 +514,11 @@ public partial class Studio
                         Select(note);
                 }
                 if (PickTimeline(new Vector2(-100, -100)) != null || PickDisc(new Vector2(-100, -100)) != null)
-                    throw new InvalidOperationException("空白处不应命中物件");
+                    throw new InvalidOperationException(Ui.Tr("空白处不应命中物件"));
                 if (name is "browse" or "save" or "overwrite" or "text" or "discard")
                 {
                     if (dialogs.Peek().InitialFocus is { HasFocus: false })
-                        throw new InvalidOperationException("弹窗焦点缺失 " + name);
+                        throw new InvalidOperationException(Ui.Tr("弹窗焦点缺失 ") + name);
                 }
                 if (name == "each")
                 {
@@ -526,16 +543,16 @@ public partial class Studio
                     if (doc.Path != null && File.Exists(doc.Path))
                         dialogs.Peek().Submit!();
                     if (doc.Path != null && dialogs.Count != 2)
-                        throw new InvalidOperationException("覆盖确认层缺失");
+                        throw new InvalidOperationException(Ui.Tr("覆盖确认层缺失"));
                 }
                 if (name == "text")
                     ShowEditor();
                 if (name == "discard")
                 {
                     doc.Set("title", "测试");
-                    Discard(() => throw new InvalidOperationException("测试不允许丢弃修改"));
+                    Discard(() => throw new InvalidOperationException(Ui.Tr("测试不允许丢弃修改")));
                     if (!modal)
-                        throw new InvalidOperationException("未保存更改保护缺失");
+                        throw new InvalidOperationException(Ui.Tr("未保存更改保护缺失"));
                 }
                 if (name == "touch")
                 {
@@ -543,11 +560,11 @@ public partial class Studio
                     cfg.Sfx = 0;
                     FinishSlide();
                     if (doc.Text == original || focus?.Raw != "1-4q6[4:1]")
-                        throw new InvalidOperationException("多点绘制失败，当前物件为 " + focus?.Raw);
+                        throw new InvalidOperationException(Ui.Tr("多点绘制失败，当前物件为 ") + focus?.Raw);
                     doc.Undo();
                     Reload();
                     if (doc.Text != original)
-                        throw new InvalidOperationException("绘制撤销失败");
+                        throw new InvalidOperationException(Ui.Tr("绘制撤销失败"));
                     cfg.Sfx = .65f;
                     tool = 5;
                     var touch = chart.Notes.FirstOrDefault(x => x.Touch && x.IsHold && x.Hold > 200);
@@ -572,7 +589,7 @@ public partial class Studio
                     Place(BendPoint(4, control.Angle, control.Radius));
                     Place(KeyAt(6));
                     if (pending.Build("", "4:1") != "1-4q6[4:1]")
-                        throw new InvalidOperationException("盘内折线检查失败");
+                        throw new InvalidOperationException(Ui.Tr("盘内折线检查失败"));
                 }
                 if (name == "timing")
                 {
@@ -698,19 +715,24 @@ public partial class Studio
         RequireOffline();
         if (source.ChartFile == null)
         {
-            string path = source.AudioFile ?? throw new FormatException("未选择音乐");
+            string path = source.AudioFile ?? throw new FormatException(Ui.Tr("未选择音乐"));
             if (welcome != null || doc.Path == null && !doc.Dirty && doc.Text == Document.Empty)
             {
                 var blank = new Document();
                 blank.Set("title", Path.GetFileNameWithoutExtension(path));
                 ChangeTrack(path);
                 ClearReview();
+#if ANDROID
                 doc = blank;
+#else
+                doc = ProjectFolder.Create(importRoot, blank);
+#endif
                 timingIndex = -1;
                 Reload();
                 ClearBackdrops();
                 page = 0;
                 EnterEditor();
+                Remember();
             }
             else
                 ChangeTrack(path);
@@ -730,12 +752,12 @@ public partial class Studio
             tool = 0;
         }
         EnterEditor();
-        Msg("已打开  " + title);
+        Msg(Ui.Tr("已打开  ") + title);
         try
         {
             ChangeTrack(source.AudioFile);
         }
-        catch (Exception ex) { ChangeTrack(null); Msg("音乐打开失败  " + ex.Message); }
+        catch (Exception ex) { ChangeTrack(null); Msg(Ui.Tr("音乐打开失败  ") + ex.Message); }
         LoadBackground(dir);
         Remember();
 #if !ANDROID
@@ -771,16 +793,16 @@ public partial class Studio
             catch (Exception) { moviePath = movie; videoFailed = true; }
         }
         if (videoFailed || pictureFailed)
-            Msg(videoFailed && pictureFailed ? "BG 和 PV 无法预览，已保留原文件" :
-                videoFailed ? VideoFallback : "BG 无法预览，已保留原文件");
+            Msg(videoFailed && pictureFailed ? Ui.Tr("BG 和 PV 无法预览，已保留原文件") :
+                videoFailed ? VideoFallback : Ui.Tr("BG 无法预览，已保留原文件"));
     }
 
     string VideoFallback => PreviewPicture && backdrop != null
-        ? "PV 无法解码，已显示 BG 并保留视频文件" : "PV 无法解码，已保留视频文件";
+        ? Ui.Tr("PV 无法解码，已显示 BG 并保留视频文件") : Ui.Tr("PV 无法解码，已保留视频文件");
 
     void SyncBackground()
     {
-        bool visible = ShowingDisc && (chart.Alpha != null || cfg.Dim < 1);
+        bool visible = ShowingDisc && (SceneTimeline != null || cfg.Dim < 1);
 #if !ANDROID
         if (Reviewing) visible = false;
 #endif
@@ -806,7 +828,7 @@ public partial class Studio
         // 只对主背景合成一次暗度与 Alpha 淡出，避免图片透过视频或叠加变暗。
         bool picture = !showingVideo && PreviewPicture && backdrop != null;
         artwork.Alpha = picture ? 1 : 0;
-        backgroundArea.Alpha = visible && (picture || showingVideo) ? chart.Alpha == null ? 1 - cfg.Dim : 1 : 0;
+        backgroundArea.Alpha = visible && (picture || showingVideo) ? SceneTimeline == null ? 1 - cfg.Dim : 1 : 0;
     }
 
     void ClearBackdrops()
@@ -851,7 +873,7 @@ public partial class Studio
 #else
             using var image = D.Image.FromFile(path);
             if (image.Width > 16384 || image.Height > 16384)
-                throw new FormatException("背景图片尺寸过大");
+                throw new FormatException(Ui.Tr("背景图片尺寸过大"));
             double ratio = Math.Min(1, 4096d / Math.Max(image.Width, image.Height));
             using var bitmap = new D.Bitmap(image, Math.Max(1, (int)(image.Width * ratio)), Math.Max(1, (int)(image.Height * ratio)));
             using var encoded = new MemoryStream();
@@ -870,16 +892,16 @@ public partial class Studio
     void Commit(string newBody, string? source = null)
     {
         if (chart.Errors.Count > 0)
-            throw new FormatException("请先在 Simai 文本中修复错误");
+            throw new FormatException(Ui.Tr("请先在 Simai 文本中修复错误"));
         string next = Document.Set(source ?? doc.Text, doc.Key, newBody);
         var draft = new Document(next) { Level = doc.Level };
         var parsed = draft.Read();
         if (parsed.Errors.Count > 0)
-            throw new FormatException(parsed.Errors[0].Message);
+            throw new FormatException(parsed.Errors[0].DisplayMessage);
 #if !ANDROID && !WEB
         if (InRoom && (source == null || source == doc.Text))
         {
-            if (roomHost == null) throw new InvalidOperationException("只有房主可以修改 Timing");
+            if (roomHost == null) throw new InvalidOperationException(Ui.Tr("只有房主可以修改 Timing"));
             SendRoom(Collaboration.EditKind.Level, text: newBody);
             return;
         }
@@ -909,14 +931,14 @@ public partial class Studio
         }
 #endif
         if (chart.Errors.Count > 0)
-            throw new FormatException("请修复语法错误后再保存");
+            throw new FormatException(Ui.Tr("请修复语法错误后再保存"));
         string original = doc.Text;
-        doc.Save(path);
+        doc.Save(path, meter);
         if (doc.Text != original) Reload();
         Remember();
         if (File.Exists(recovery) && File.ReadAllText(recovery) == original)
             File.Delete(recovery);
-        Msg("已保存  " + Path.GetFileName(path));
+        Msg(Ui.Tr("已保存  ") + Path.GetFileName(path));
     }
     void Store()
     {
@@ -949,6 +971,13 @@ public partial class Studio
     {
         if (track == null)
             return;
+#if !ANDROID
+        if (movieExport != null)
+        {
+            UpdateMovieExport(movieExport);
+            return;
+        }
+#endif
         FlushSeek();
         float scale = Math.Max(.01f, Math.Min(DrawWidth / 1440, DrawHeight / layoutHeight));
         W = (int)Math.Ceiling(DrawWidth / scale);

@@ -70,12 +70,12 @@ public static class AlphaStroke
 
     public static string Next(AlphaTool tool, int count) => tool switch
     {
-        AlphaTool.Borrow when count == 0 => "载体",
-        AlphaTool.Borrow when count == 1 => "轨迹起点",
-        _ when count == 0 => "起点",
-        AlphaTool.Orbit when count % 2 == 1 => "绕圆",
-        AlphaTool.Code when count == 1 => "控制点",
-        _ => "终点"
+        AlphaTool.Borrow when count == 0 => Ui.Tr("载体"),
+        AlphaTool.Borrow when count == 1 => Ui.Tr("轨迹起点"),
+        _ when count == 0 => Ui.Tr("起点"),
+        AlphaTool.Orbit when count % 2 == 1 => Ui.Tr("绕圆"),
+        AlphaTool.Code when count == 1 => Ui.Tr("控制点"),
+        _ => Ui.Tr("终点")
     };
 
     public static bool Complete(AlphaTool tool, int count) => tool switch
@@ -88,7 +88,7 @@ public static class AlphaStroke
     public static string Build(AlphaTool tool, IReadOnlyList<AlphaAnchor> anchors, string duration,
         string flags = "", string pathFlags = "", string skin = "")
     {
-        if (!Complete(tool, anchors.Count)) throw new FormatException("请选择" + Next(tool, anchors.Count));
+        if (!Complete(tool, anchors.Count)) throw new FormatException(Ui.Tr("请选择") + Next(tool, anchors.Count));
         string Endpoint(AlphaAnchor a) => tool == AlphaTool.Loops ? a.Sensor : a.Zone(tool == AlphaTool.DSlide, tool == AlphaTool.TouchSlide);
         var head = anchors[0];
         switch (tool)
@@ -97,11 +97,11 @@ public static class AlphaStroke
             case AlphaTool.DHold: return head.Half + "d" + flags + "h[" + duration + "]";
             case AlphaTool.Noise: return "X" + head.Sensor + (duration.Length > 0 ? $"[{duration}]" : "");
             case AlphaTool.Radius:
-                if (head.Sensor == "C") throw new FormatException("中心区没有可调整的径向位置");
+                if (head.Sensor == "C") throw new FormatException(Ui.Tr("中心区没有可调整的径向位置"));
                 return head.Sensor + head.Offset + flags;
             case AlphaTool.Skin:
                 if (!SlidePathParser.IsSkinPathUsable(skin, out string file))
-                    throw new FormatException("选择曲包内的贴图");
+                    throw new FormatException(Ui.Tr("选择曲包内的贴图"));
                 return head.Zone() + "~[" + file + "]" + flags;
         }
 

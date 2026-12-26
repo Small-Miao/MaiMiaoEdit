@@ -12,52 +12,31 @@ public partial class Studio
         void Change(AlphaToken token, string raw, double? time = null, int? stream = null)
         {
             if (Active != token || bound != app.chart || app.designDrag != null)
-                throw new FormatException("事件已更新，请重新选择");
+                throw new FormatException(Ui.Tr("事件已更新，请重新选择"));
             double when = time ?? token.Time;
             int target = stream ?? token.Stream;
             if (raw.Length == 0)
-                throw new FormatException("请填写事件指令，删除请使用删除按钮");
+                throw new FormatException(Ui.Tr("请填写事件指令，删除请使用删除按钮"));
             if (raw == token.Raw && when == token.Time && target == token.Stream)
                 return;
             string text = AlphaEditing.Write(app.body, app.chart, when, target, raw, token);
             app.CommitDesign(text, [(raw, when, target)]);
         }
-        void MoveEvent(AlphaToken token, int direction)
-        {
-            var grid = AlphaEditing.Stream(app.chart, token.Stream);
-            var tempo = grid.At(token.Time + direction * .001);
-            double when = direction == 0 ? app.Snap(app.Time, grid) :
-                app.Snap(token.Time + direction * tempo.Beat / app.divisor, grid);
-            var related = app.WithMediaEnds([token]);
-            double earliest = grid.Cells.FirstOrDefault()?.Time ?? 0;
-            double last = Math.Max(earliest, app.Duration - (related[^1].Time - token.Time));
-            when = Math.Clamp(when, earliest, last);
-            if (Math.Abs(when - token.Time) < .001)
-            {
-                app.Seek(token.Time);
-                return;
-            }
-            if (related.Length == 1)
-                Change(token, token.Raw, when);
-            else
-            {
-                string result = AlphaEditing.EditEvents(app.body, app.chart, (double)app.doc.FirstMilliseconds(app.doc.Level),
-                    related, when - token.Time);
-                app.CommitDesign(result, [(token.Raw, when, token.Stream)]);
-            }
-            app.Seek(when);
-        }
-
         void PickStream(AlphaToken token)
         {
             int count = app.chart.Alpha?.Streams.Length ?? 0;
             if (count == 0)
                 return;
-            app.ShowPopup("音符流", Enumerable.Range(0, count + 1).Select(id =>
+            app.ShowPopup(Ui.Tr("音符流"), Enumerable.Range(0, count + 1).Select(id =>
                 new Option(StreamCaption(id), () =>
                 {
                     if (id == token.Stream)
                         return;
+                    if (app.FoldedRun(token) is { } run)
+                    {
+                        app.MoveAutomation(run, id, token.Time);
+                        return;
+                    }
                     var grid = AlphaEditing.Stream(app.chart, id);
                     double when = Math.Max(token.Time, grid.Tempos[0].Time);
                     var pair = app.WithMediaEnds([token]);
@@ -74,44 +53,39 @@ public partial class Studio
                     }
                     else
                         Change(token, token.Raw, when, id);
-                }, id == token.Stream ? "当前" : "")), app.mouse);
+                }, id == token.Stream ? Ui.Tr("当前") : "")), app.mouse);
         }
 
         void Inspector(AlphaToken token)
         {
             int footer = app.workHeight - 53;
             app.Label(token.Name, 170, 30, 15, cyan, true, false, 121);
+            if (AutomationSummary(token)) return;
             app.Label(Stamp(token.Time), 18, 83, 16, muted, true);
-            app.Label("音符流", 229, 83, 15, muted, true);
+            app.Label(Ui.Tr("音符流"), 229, 83, 15, muted, true);
             app.OutlineButton("‹", 16, 101, 34, 36, () => MoveEvent(token, -1), EditorTheme.Subtle, 21);
-            app.OutlineButton("移至当前拍", 53, 101, 124, 36, () => MoveEvent(token, 0), EditorTheme.Filled, 16);
+            app.OutlineButton(Ui.Tr("移至当前拍"), 53, 101, 124, 36, () => MoveEvent(token, 0), EditorTheme.Filled, 16);
             app.OutlineButton("›", 180, 101, 34, 36, () => MoveEvent(token, 1), EditorTheme.Subtle, 21);
             if (app.chart.Alpha?.Streams.Length > 0)
                 app.OutlineButton(StreamName(token.Stream) + "   ›", 227, 101, 116, 36, () => PickStream(token), EditorTheme.Subtle);
             else
-                app.Label("主谱", 229, 119, 17, muted, true);
+                app.Label(Ui.Tr("主谱"), 229, 119, 17, muted, true);
             app.Box(18, 152, 324, 1, line);
             app.Box(16, 164, 328, 32, line, 1, 6);
             app.Box(17, 165, 326, 30, app.Hover(16, 164, 328, 32) > .5f ? EditorTheme.Button : EditorTheme.Input, 1, 5);
             app.Label(Summary(slider?.Raw ?? token.Raw, 44), 25, 180, 14, EditorTheme.Code, false, false, 282);
             app.Label("…", 318, 178, 17, muted, true);
-            app.Hit(16, 164, 328, 32, () => app.Input("编辑 Simai Alpha", token.Raw, s => Change(token, s.Trim())));
-            if (variants.Length > 1)
-                app.OutlineButton("模板  " + variants.Length + "  ›", 16, 214, 116, 34, () => app.ShowPopup("替换为模板",
-                    variants.Select(raw => new Option(raw, () => { focusField = 0; Change(token, raw); })), app.mouse), EditorTheme.Subtle);
-            else
-                app.Label("参数", 18, 231, 16, muted, true);
-            app.OutlineButton("撤销", 210, 214, 63, 34, () => app.RunCommand(Cmd.Undo), EditorTheme.Subtle, 16);
-            app.OutlineButton("重做", 280, 214, 64, 34, () => app.RunCommand(Cmd.Redo), EditorTheme.Subtle, 16);
+            app.Hit(16, 164, 328, 32, () => app.Input(Ui.Tr("编辑 Simai Alpha"), token.Raw, s => Change(token, s.Trim())));
+            if (properties.Command != null) PropertyTools(token);
             DrawFields(token);
             app.Box(16, 580, 328, 1, line);
-            app.OutlineButton("定位", 16, 590, 93, 37, () => app.Seek(token.Time), EditorTheme.Subtle);
-            app.OutlineButton("播放 / 暂停", 116, 590, 111, 37, app.Toggle, EditorTheme.Subtle);
+            app.OutlineButton(Ui.Tr("定位"), 16, 590, 93, 37, () => app.Seek(token.Time), EditorTheme.Subtle);
+            app.OutlineButton(Ui.Tr("播放 / 暂停"), 116, 590, 111, 37, app.Toggle, EditorTheme.Subtle);
             app.Box(244, 595, 1, 27, line);
-            app.OutlineButton("删除", 262, 590, 82, 37, app.DeleteEffects, EditorTheme.Delete);
+            app.OutlineButton(Ui.Tr("删除"), 262, 590, 82, 37, app.DeleteEffects, EditorTheme.Delete);
             app.Label(InspectorHint(token.Name), 18, 648, 14, muted, false, false, 322);
-            app.Btn("事件列表   Esc", 16, footer, 155, app.ClearEffects, false, 40);
-            app.Btn("复制到当前拍", 178, footer, 166, () =>
+            app.Btn(Ui.Tr("事件列表   Esc"), 16, footer, 155, app.ClearEffects, false, 40);
+            app.Btn(Ui.Tr("复制到当前拍"), 178, footer, 166, () =>
                 app.CopyDesignTo(app.WithMediaEnds(app.designSelection), app.Snap(app.Time)), false, 40);
         }
 
@@ -138,8 +112,7 @@ public partial class Studio
                     });
                     continue;
                 }
-                Field(token, arguments[row.Left], row.Left, y, 14, row.Right >= 0);
-                if (row.Right >= 0) Field(token, arguments[row.Right], row.Right, y, 182, true);
+                Field(token, arguments[row.Left], row.Left, y + 5);
             }
             app.Add(Primitive.EndClip, 0, 0, 0, 0, bright, 1);
             // 限制按钮命中范围，防止半露出的字段盖住上方撤销或下方滑杆。
@@ -155,7 +128,7 @@ public partial class Studio
                 app.Box(350, y, 4, height, muted, .7f, 2);
             }
             var focus = arguments[focusField];
-            if (arguments.Count <= 2 || !Folded(Section(focus))) FieldTools(token, focus, FieldToolsY);
+            if (!Folded(Section(focus))) FieldTools(token, focus, FieldToolsY);
         }
 
         void SetValue(AlphaToken token, AlphaArgument arg, string value)
@@ -169,18 +142,21 @@ public partial class Studio
                 Change(token, arg.Replace(token.Raw, value));
         }
 
-        void Field(AlphaToken token, AlphaArgument arg, int index, int y, int x, bool paired)
+        void Field(AlphaToken token, AlphaArgument arg, int index, int y)
         {
             bool chosen = focusField == index;
             string value = slider?.Field == arg ? slider.Value : arg.Value;
             bool scrub = Scrubbable(arg);
-            app.OutlineButton((scrub ? "↔ " : "") + arg.Label, x, y, paired ? 73 : 104, 35, () =>
+            var tone = chosen ? EditorTheme.Current : EditorTheme.Subtle;
+            app.OutlineButton("", 14, y - 3, 132, 43, () =>
             {
                 focusField = index;
                 if (!scrub) return;
                 if (app.Playing) app.Toggle();
                 slider = new(token, arg, app.chart, app.mouse.X, 0, 0, 0, app.cfg.Dim);
-            }, chosen ? EditorTheme.Current : EditorTheme.Subtle, 14);
+            }, tone, 14);
+            app.Label((scrub ? "↔ " : "") + Ui.Tr(arg.Label.Trim()), 23, y + 10, 15, tone.Text, true, false, 118);
+            app.Label(Purpose(token.Name, arg), 23, y + 28, 12, muted, false, false, 118);
             void Choose(string s)
             {
                 focusField = index;
@@ -188,11 +164,11 @@ public partial class Studio
             }
             if (arg.Label == "模式" && arg.Options.Length > 1)
             {
-                int span = 224 / arg.Options.Length;
+                int span = 194 / arg.Options.Length;
                 for (int i = 0; i < arg.Options.Length; i++)
                 {
                     string option = arg.Options[i];
-                    app.Btn(option, 124 + i * span, y, span - 4, () => Choose(option),
+                    app.Btn(OptionName(option), 154 + i * span, y, span - 4, () => Choose(option),
                         option.Equals(value, StringComparison.OrdinalIgnoreCase), 34, cyan, 14);
                 }
                 return;
@@ -202,36 +178,29 @@ public partial class Studio
                 focusField = index;
                 if (arg.Options.Length > 0)
                 {
-                    app.ShowPopup(arg.Label, arg.Options.Select(o => new Option(
-                        arg.Kind == AlphaValueKind.ComboMode ? AlphaArgument.ComboChoices.FirstOrDefault(c => c.Key == o).Label ?? "恢复默认" : o,
-                        () => Choose(o), o.Equals(value, StringComparison.OrdinalIgnoreCase) ? "当前" : "")), app.mouse);
+                    app.ShowPopup(Ui.Tr(arg.Label), arg.Options.Select(o => new Option(
+                        FieldValue(arg with { Implicit = false }, o),
+                        () => Choose(o), o.Equals(value, StringComparison.OrdinalIgnoreCase) ? Ui.Tr("当前") : "")), app.mouse);
                     return;
                 }
                 if (arg.Label == "内容" && value.Length >= 2 && value.StartsWith('"') && value.EndsWith('"'))
                 {
                     var plain = value[1..^1].Replace("\\\"", "\"").Replace("\\\\", "\\");
-                    app.Input("字幕内容", plain, s => Choose("\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
+                    app.Input(Ui.Tr("字幕内容"), plain, s => Choose("\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\""));
                 }
                 else
-                    app.Input(arg.Label, value, s => Choose(s.Trim()));
+                    app.Input(Ui.Tr(arg.Label), value, s => Choose(s.Trim()));
             }
             if (arg.Kind == AlphaValueKind.MediaPath || arg.Label == "字体")
             {
-                app.Btn(Summary(value, 20), 124, y, 174, Edit, false, 34);
+                app.Btn(Summary(FieldValue(arg, value), 20), 154, y, 144, Edit, false, 34);
                 app.Btn("…", 304, y, 40, () => PickAsset(arg.Label == "字体" ? "font" : token.Name == "AUDIO" ? "audio" : "overlay", Choose), false, 34);
                 return;
             }
-            if (paired)
-            {
-                app.Btn(Summary(FieldValue(arg, value), 11), x + 76, y, 85, Edit, false, 34, bright, 14);
-                return;
-            }
             bool step = arg.Options.Length > 0 || scrub;
-            if (step)
-                app.Btn("−", 124, y, 32, () => Choose(arg.StepValue(-1)), false, 34);
-            app.Btn(Summary(FieldValue(arg, value), step ? 16 : 24), step ? 161 : 124, y, step ? 146 : 220, Edit, false, 34, bright, 15);
-            if (step)
-                app.Btn("+", 312, y, 32, () => Choose(arg.StepValue(1)), false, 34);
+            if (step) app.Btn("−", 154, y, 26, () => Choose(arg.StepValue(-1)), false, 36);
+            app.Btn(Summary(FieldValue(arg, value), step ? 16 : 24), step ? 184 : 154, y, step ? 128 : 190, Edit, false, 36, bright, 15);
+            if (step) app.Btn("+", 316, y, 28, () => Choose(arg.StepValue(1)), false, 36);
         }
 
         void FieldTools(AlphaToken token, AlphaArgument arg, int y)
@@ -269,9 +238,9 @@ public partial class Studio
                 for (int i = 0; i < AlphaArgument.ComboChoices.Count; i++)
                 {
                     var (key, name) = AlphaArgument.ComboChoices[i];
-                    app.Btn(name, 16 + (i % 2) * 167, y + i / 2 * 39, 161, () => Set(key), ComboMode(key) == ComboMode(arg.Value) && arg.Value != "Default", 34);
+                    app.Btn(Ui.Tr(name), 16 + i % 3 * 110, y + i / 3 * 36, 106, () => Set(key), ComboMode(key) == ComboMode(arg.Value) && arg.Value != "Default", 33, cyan, 14);
                 }
-                app.Btn("恢复默认", 16, y + 195, 328, () => Set("Default"), arg.Value == "Default", 34);
+                app.Btn(Ui.Tr("恢复默认"), 126, y + 108, 216, () => Set("Default"), arg.Value == "Default", 34);
             }
             else if (arg.Options.Length == 0 && arg.Kind is AlphaValueKind.Number or AlphaValueKind.Scale)
             {
@@ -298,7 +267,7 @@ public partial class Studio
                     Adjust(app.mouse.X, false, false);
                 });
                 if (arg.Label == "暗度")
-                    app.Btn("默认", 283, y, 61, () => Set("Default"), false, 33);
+                    app.Btn(Ui.Tr("默认"), 283, y, 61, () => Set("Default"), false, 33);
             }
         }
 
@@ -325,7 +294,9 @@ public partial class Studio
             string value = s.Read(x);
             if (s.Value == value)
                 return;
-            string raw = s.Field.Replace(s.Token.Raw, value);
+            string raw;
+            try { raw = value == s.Field.Value ? s.Token.Raw : s.Field.Replace(s.Token.Raw, value); }
+            catch (FormatException) { return; }
             string next = AlphaEditing.Write(app.body, s.Original, s.Token.Time, s.Token.Stream, raw, s.Token);
             var map = new Codec().Parse(next, (double)app.doc.FirstMilliseconds(app.doc.Level));
             if (map.Errors.Count > 0)
@@ -373,7 +344,7 @@ public partial class Studio
             app.Request("asset-" + kind, null, path =>
             {
                 if (app.doc != original || Active != current || app.designShelf != this && app.extensionShelf != this)
-                    throw new FormatException("工程或所选事件已改变，请重新选择素材");
+                    throw new FormatException(Ui.Tr("工程或所选事件已改变，请重新选择素材"));
                 choose(path);
             });
         }

@@ -35,24 +35,24 @@ public partial class Studio
             RelativeSizeAxes = Axes.Both;
             bool creating = state.Writing;
             Add(Block(0, 0, reviewSide, 63, EditorTheme.Heading));
-            Add(new QuietAction("返回列表", 9, 10, 144, 43, () => app.FinishDiscussion(), FontAwesome.Solid.ChevronLeft, cyan, 17));
+            Add(new QuietAction(Ui.Tr("返回列表"), 9, 10, 144, 43, () => app.FinishDiscussion(), FontAwesome.Solid.ChevronLeft, cyan, 17));
             if (!creating && !ViewerMode && !IsEditing)
             {
-                Add(new QuietAction(root.Resolved ? "重新打开" : "解决", reviewSide - 189, 11, 128, 41, () =>
+                Add(new QuietAction(root.Resolved ? Ui.Tr("重新打开") : Ui.Tr("解决"), reviewSide - 189, 11, 128, 41, () =>
                 {
-                    if (state.HasDraft) { Warn("请先发送或清空草稿"); return; }
+                    if (state.HasDraft) { Warn(Ui.Tr("请先发送或清空草稿")); return; }
                     app.Safe(() => app.UpdateMark(state, root with { Resolved = !root.Resolved }));
                 }, root.Resolved ? FontAwesome.Solid.Redo : FontAwesome.Solid.Check, root.Resolved ? muted : cyan));
                 Add(new QuietAction("", reviewSide - 60, 10, 45, 43,
                     () => app.Safe(() => app.DiscussionOptions(state, root, new(app.W - 272, NoteTracks.Bottom + 55))),
                     FontAwesome.Solid.EllipsisH, muted));
             }
-            string lane = root.Lane == 0 ? "播放位置" : $"{root.Lane} 轨";
-            string where = $"{levels[root.Level]}   ·   {(root.Old ? "原稿" : "新版")}   ·   {Stamp(root.Time)}   ·   {lane}";
+            string lane = root.Lane == 0 ? Ui.Tr("播放位置") : Ui.F($"{root.Lane} 轨");
+            string where = $"{levels[root.Level]}   ·   {(root.Old ? Ui.Tr("原稿") : Ui.Tr("新版"))}   ·   {Stamp(root.Time)}   ·   {lane}";
             Add(new QuietAction(where, offset, 79, inner, 41, () => app.Safe(() => app.JumpToMark(root)),
                 FontAwesome.Solid.Crosshairs, root.Old ? oldTint : cyan, 16) { Active = true });
-            string subject = root.Subject == "" ? "点击时间返回标注位置" : root.Subject;
-            if (root.Occurrence > 0) subject += $"   ·   同拍第 {root.Occurrence + 1} 个";
+            string subject = root.Subject == "" ? Ui.Tr("点击时间返回标注位置") : root.Subject;
+            if (root.Occurrence > 0) subject += Ui.F($"   ·   同拍第 {root.Occurrence + 1} 个");
             Add(UiText(subject, offset + 6, 141, 16, muted, false, inner - 10));
             Add(Block(offset, 162, inner, 1, line));
             int footer = ViewerMode ? 60 : 155;
@@ -69,14 +69,14 @@ public partial class Studio
             log.Add(flow);
             if (creating)
             {
-                var heading = UiText("新批注", 0, 0, 23, bright, true);
+                var heading = UiText(Ui.Tr("新批注"), 0, 0, 23, bright, true);
                 heading.Origin = Anchor.TopLeft;
                 flow.Add(heading);
-                flow.Add(Message("写下改动建议。你可以留在这里修改新版，讨论会保留当前标注的位置。", muted));
+                flow.Add(Message(Ui.Tr("写下改动建议。你可以留在这里修改新版，讨论会保留当前标注的位置。"), muted));
             }
             else
             {
-                AddEntry(flow, root.Author, root.Created, root.Text, root.Resolved ? muted : gold, root.Resolved ? "已解决" : "");
+                AddEntry(flow, root.Author, root.Created, root.Text, root.Resolved ? muted : gold, root.Resolved ? Ui.Tr("已解决") : "");
                 foreach (var reply in root.Replies ?? []) AddEntry(flow, reply.Author, reply.Created, reply.Text, cyan, "");
             }
             Add(new osu.Framework.Graphics.Shapes.Box
@@ -86,22 +86,22 @@ public partial class Studio
             });
             if (ViewerMode)
             {
-                var tip = UiText("旁观模式    ·    仅查看", offset, -30, 16, muted);
+                var tip = UiText(Ui.Tr("旁观模式    ·    仅查看"), offset, -30, 16, muted);
                 tip.Anchor = Anchor.BottomLeft;
                 Add(tip);
                 return;
             }
             var bottom = new Container { Width = reviewSide, Height = footer, Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft };
             Add(bottom);
-            bottom.Add(author = new QuietAction("署名", 10, 7, inner - 110, 36, () =>
+            bottom.Add(author = new QuietAction(Ui.Tr("署名"), 10, 7, inner - 110, 36, () =>
             {
                 if (!app.InRoom && !IsEditing)
-                    app.Input("审阅署名", app.reviewer, value => app.reviewer = Nickname(value));
+                    app.Input(Ui.Tr("审阅署名"), app.reviewer, value => app.reviewer = Nickname(value));
             }, app.InRoom || IsEditing ? FontAwesome.Solid.User : FontAwesome.Solid.UserEdit, bright));
             bottom.Add(Input = new DialogField
             {
                 Position = new(offset, 48), Size = new(inner, 43), Text = state.Draft,
-                LengthLimit = 480, PlaceholderText = creating ? "在这里写下建议…" : IsEditing ? "修改批注…" : "回复这条讨论…",
+                LengthLimit = 480, PlaceholderText = creating ? Ui.Tr("在这里写下建议…") : IsEditing ? Ui.Tr("修改批注…") : Ui.Tr("回复这条讨论…"),
                 SelectAllOnFocus = false, CommitOnFocusLost = false, ReleaseFocusOnCommit = false,
                 Cancel = () => GetContainingFocusManager()?.ChangeFocus(null)
             });
@@ -110,8 +110,8 @@ public partial class Studio
                 if (state.Conversation == Root && IsEditing == state.Editing) state.Draft = e.NewValue;
             });
             Input.OnCommit += (_, _) => Send();
-            bottom.Add(warning = UiText("Enter 发送  ·  仅保存在审阅中", offset, 121, 14, muted, false, inner - 129));
-            bottom.Add(new QuietAction(creating ? "发布" : IsEditing ? "完成" : "回复", reviewSide - offset - 113, 101, 113, 40,
+            bottom.Add(warning = UiText(Ui.Tr("Enter 发送  ·  仅保存在审阅中"), offset, 121, 14, muted, false, inner - 129));
+            bottom.Add(new QuietAction(creating ? Ui.Tr("发布") : IsEditing ? Ui.Tr("完成") : Ui.Tr("回复"), reviewSide - offset - 113, 101, 113, 40,
                 Send, IsEditing ? FontAwesome.Solid.Check : FontAwesome.Solid.PaperPlane, cyan, 17) { Active = true });
             takeFocus = creating || IsEditing;
             toEnd = !takeFocus && root.Replies?.Length > 1;

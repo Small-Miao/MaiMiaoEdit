@@ -94,11 +94,11 @@ public static class ChartComparison
         static Note? Read(Chart source, ChartPoint? point)
         {
             if (point == null) return null;
-            if (point.Index < 0 || point.Index >= source.Notes.Count) throw new InvalidOperationException("对照已更新，请重新选择");
+            if (point.Index < 0 || point.Index >= source.Notes.Count) throw new InvalidOperationException(Ui.Tr("对照已更新，请重新选择"));
             var note = source.Notes[point.Index];
             if (note.Time != point.Time || NoteTracks.Lane(note) != point.Lane ||
                 note.Raw != point.Raw && !point.Raw.StartsWith(note.Raw + "   ×", StringComparison.Ordinal))
-                throw new InvalidOperationException("物件已变化，请重新选择");
+                throw new InvalidOperationException(Ui.Tr("物件已变化，请重新选择"));
             return note;
         }
         var prior = Read(before, change.Before);

@@ -73,6 +73,7 @@ public partial class Studio
         w.Do(() =>
         {
             oszProject = doc.Path!;
+            w.Check(Path.GetDirectoryName(Path.GetDirectoryName(oszProject)) == importRoot, "从 .osz 新建到 Map");
             w.Check(chart.Tempos.Count == 3 && chart.Notes.Count == 0 && doc.FirstMilliseconds() == -125.25m &&
                 Math.Abs(chart.Tempos[2].Time - 2750.17) < .0001, "保留首拍和非整拍变速");
             w.Check(PointStamp(chart.Tempos[0].Time) == "-00:00.12525" &&
@@ -110,6 +111,7 @@ public partial class Studio
         w.Do(() =>
         {
             videoProject = doc.Path!;
+            w.Check(Path.GetDirectoryName(Path.GetDirectoryName(videoProject)) == importRoot, "从视频新建到 Map");
             w.Check(imagePath == null && MediaInfo.Fingerprint(moviePath!) == digest &&
                 MediaInfo.Fingerprint(movie) == digest && Path.GetDirectoryName(audioFile) == Path.GetDirectoryName(videoProject),
                 "PV 字节保持一致，音轨独立，未混入上一份 BG");
@@ -164,6 +166,8 @@ public partial class Studio
         });
         w.Until("空白项目不继承素材和变速", () => !modal && doc.Get("title") == "空白测试" &&
             doc.Get("artist") == "谱师" && chart.Tempos is [{ Bpm: 145 }] && audioFile == "" && moviePath == null && imagePath == null);
+        w.Do(() => w.Check(Path.GetDirectoryName(Path.GetDirectoryName(doc.Path)) == importRoot && File.ReadAllText(doc.Path!) == doc.Text
+            && history.Entries.First().FileName == doc.Path, "空白项目已创建在 Map 下并进入最近项目"));
         w.Do(() => w.Check(!Playing && Audio.AggregateVolume.Value == 0, "新建和校验全程保持静音"));
         w.Run(() => temp.Delete(true));
     }

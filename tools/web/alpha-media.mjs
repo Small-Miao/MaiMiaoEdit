@@ -156,7 +156,7 @@ export async function mediaTests({ evaluate, waitFor, screenshot }) {
     assert.equal(await evaluate('text()'), await evaluate('chart'));
     await evaluate('esc();act(right+80,460)');
     async function chooseAudio(valid) {
-        await evaluate('act(right+324,516)');
+        await evaluate('act(right+324,552)');
         await waitFor('!!document.querySelector(".browser[open]")');
         await evaluate('window.showOpenFilePicker=async()=>[{kind:"file",name:"extra.wav",' +
             'getFile:async()=>new File([' + (valid ? 'files[1]' : '"broken"') + '],"extra.wav",{type:"audio/wav"})}];' +
@@ -186,7 +186,7 @@ export async function mediaTests({ evaluate, waitFor, screenshot }) {
         const all = await unpack(file);
         const bare = await unpack(file, () => false);
         return [all.media.alpha.map(entry => entry.path), all.media.background.name,
-            Object.keys(bare.media), all.text === chart && bare.text === chart];
+            Object.keys(bare.media), all.text === snapshot(true).text && bare.text === all.text && text() === chart];
     })()`);
     assert.deepEqual(roundTrip,[expected,'bg.png',[],true], '导出只带已引用的 Alpha 素材，允许跳过全部素材');
 

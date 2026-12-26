@@ -146,7 +146,7 @@ public partial class Studio
             {
                 if (!pending.Active)
                 {
-                    Msg("请点击外圈设置起点");
+                    Msg(Ui.Tr("请点击外圈设置起点"));
                     return;
                 }
                 var bend = BendAt(pending.Last, p);
@@ -454,7 +454,7 @@ public partial class Studio
 #if !ANDROID && !WEB
         if (tool == 3 && !pending.Active && sentEdit != default)
         {
-            Msg("上一条编辑正在同步，请稍候");
+            Msg(Ui.Tr("上一条编辑正在同步，请稍候"));
             return true;
         }
 #endif
@@ -603,6 +603,11 @@ public partial class Studio
             Step(e.ScrollDelta.Y > 0 ^ cfg.InvertWheel ? -1 : 1);
             return true;
         }
+        if (session == null && Over(SnapLeft, snapTop, snapWidth, snapHeight) && e.ScrollDelta.Y != 0)
+        {
+            StepSnap(Math.Sign(e.ScrollDelta.Y), mouse.Y >= snapTop + 60);
+            return true;
+        }
         if (page == 3 && mouse.Y < NoteTracks.Bottom && (mouse.X < trackGutter || e.ShiftPressed))
         {
             ScrollDesign(-Math.Sign(e.ScrollDelta.Y));
@@ -708,6 +713,19 @@ public partial class Studio
                 return;
             }
             var cmd = MatchKey(Chord(e));
+            if (!full && session == null && cmd == null && e.ShiftPressed && !e.ControlPressed && !e.AltPressed &&
+                e.Key >= Key.Number1 && e.Key <= Key.Number9)
+            {
+                beatDivisor.SetArbitraryDivisor(e.Key - Key.Number0);
+                return;
+            }
+#if WEB
+            if (!full && session == null && Over(SnapLeft, snapTop, snapWidth, 40) && e.Key is Key.Left or Key.Right)
+            {
+                StepSnap(e.Key == Key.Left ? -1 : 1, false);
+                return;
+            }
+#endif
             if (e.Repeat && cmd is not (Cmd.Previous or Cmd.Next))
                 return;
             if (connection != null)

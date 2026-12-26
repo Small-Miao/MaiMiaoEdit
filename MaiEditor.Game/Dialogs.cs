@@ -143,7 +143,7 @@ public partial class Studio
         public void Actions(string name, Action onSubmit, string accent = cyan, string cancel = "取消")
         {
             Submit = onSubmit;
-            Button(cancel, Card.Width - 316, Card.Height - 70, 128, 46, Close);
+            Button(Ui.Tr(cancel), Card.Width - 316, Card.Height - 70, 128, 46, Close);
             Button(name, Card.Width - 176, Card.Height - 70, 146, 46, onSubmit, true, accent);
         }
         public DialogField Field(string text, int x, int y, int w, Action enter, string hint = "")
@@ -266,13 +266,13 @@ public partial class Studio
             d.Close();
         }
         d.InitialFocus = input = d.Field(current, 30, 101, 560, CommitField);
-        d.Actions("确定", CommitField);
+        d.Actions(Ui.Tr("确定"), CommitField);
     }
 
     void NumberDialog(string name, double current, Action<double> change) => Input(name, Number(current), s =>
     {
         if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) || !double.IsFinite(v))
-            throw new FormatException("请输入有效数字");
+            throw new FormatException(Ui.Tr("请输入有效数字"));
         change(v);
     });
 
@@ -319,7 +319,7 @@ public partial class Studio
         if (!UnsavedWork)
             action();
         else
-            Confirm("放弃未保存的更改？", title + "  ·  当前谱面有未保存的内容。", "放弃更改", action);
+            Confirm(Ui.Tr("放弃未保存的更改？"), title + Ui.Tr("  ·  当前谱面有未保存的内容。"), Ui.Tr("放弃更改"), action);
     }
     void CopyLevel(int id)
     {
@@ -330,20 +330,20 @@ public partial class Studio
         if (doc.Get("inote_" + id) == "")
             Copy();
         else
-            Confirm("覆盖已有难度？", $"将 {levels[doc.Level]} 的谱面复制到 {levels[id]}。", "覆盖", Copy);
+            Confirm(Ui.Tr("覆盖已有难度？"), Ui.F($"将 {levels[doc.Level]} 的谱面复制到 {levels[id]}。"), Ui.Tr("覆盖"), Copy);
     }
     void Recover()
     {
         RequireOffline();
         if (!File.Exists(recovery))
         {
-            Msg("没有可用的恢复副本");
+            Msg(Ui.Tr("没有可用的恢复副本"));
             return;
         }
         string recovered = File.ReadAllText(recovery);
-        string warning = UnsavedWork ? "打开恢复副本将放弃当前未保存的编辑和审阅内容。"
-            : "恢复副本会作为未保存的谱面打开，原文件不会被覆盖。";
-        Confirm("打开恢复副本？", warning, "打开副本", () =>
+        string warning = UnsavedWork ? Ui.Tr("打开恢复副本将放弃当前未保存的编辑和审阅内容。")
+            : Ui.Tr("恢复副本会作为未保存的谱面打开，原文件不会被覆盖。");
+        Confirm(Ui.Tr("打开恢复副本？"), warning, Ui.Tr("打开副本"), () =>
         {
             var next = new Document();
             next.Change(recovered);
@@ -353,6 +353,13 @@ public partial class Studio
     bool exitConfirmed, exitPrompt;
     protected override bool OnExiting()
     {
+#if !ANDROID
+        if (movieExport != null)
+        {
+            movieExport.Cancel.Cancel();
+            return true;
+        }
+#endif
         scriptFlush?.Invoke();
 #if !ANDROID
         if (InRoom && !smoke && !exitConfirmed)
@@ -373,7 +380,7 @@ public partial class Studio
             if (!exitPrompt)
             {
                 exitPrompt = true;
-                Confirm("审阅包尚未保存", "直接退出将丢失未保存的对照和批注，可取消后先保存审阅包。", "仍然退出", () =>
+                Confirm(Ui.Tr("审阅包尚未保存"), Ui.Tr("直接退出将丢失未保存的对照和批注，可取消后先保存审阅包。"), Ui.Tr("仍然退出"), () =>
                 {
                     Store();
                     exitConfirmed = true;
@@ -389,8 +396,8 @@ public partial class Studio
             if (!exitPrompt)
             {
                 exitPrompt = true;
-                Confirm("退出 MaiEditor？", drafting ? "未确认的 Slide 草稿将丢失，已确认的改动保留恢复副本。" : "当前谱面尚未保存。退出时将保留恢复副本。",
-                    drafting ? "放弃草稿并退出" : "保留并退出", () =>
+                Confirm(Ui.Tr("退出 MaiEditor？"), drafting ? Ui.Tr("未确认的 Slide 草稿将丢失，已确认的改动保留恢复副本。") : Ui.Tr("当前谱面尚未保存。退出时将保留恢复副本。"),
+                    drafting ? Ui.Tr("放弃草稿并退出") : Ui.Tr("保留并退出"), () =>
                 {
                     Store();
                     exitConfirmed = true;

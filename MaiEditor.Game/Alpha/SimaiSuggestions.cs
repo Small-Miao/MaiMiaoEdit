@@ -95,7 +95,7 @@ public partial class Studio
                     Label(item.Example, 22, topY + itemHeight / 2, 463, i == choice ? bright : EditorTheme.Code);
                     continue;
                 }
-                Label(item.Label, 22, topY + itemHeight / 2, 171, Ink(item.Kind), true);
+                Label(Ui.Tr(item.Label), 22, topY + itemHeight / 2, 171, Ink(item.Kind), true);
                 Label(item.Example.TrimEnd(), 198, topY + itemHeight / 2, 289, i == choice ? bright : EditorTheme.Code);
             }
             if (items.Length > count)

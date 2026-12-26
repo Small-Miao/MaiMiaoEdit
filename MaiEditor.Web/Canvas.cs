@@ -104,7 +104,7 @@ public partial class Studio
         };
         texture = (cfg.DxSkin ? Image("Skin/dx/" + alias + ".png") : null)
             ?? Image("Skin/sd/" + alias + ".png") ?? Image("Skin/MajdataViewX/" + name + ".png")
-            ?? throw new FileNotFoundException("找不到皮肤素材 " + name);
+            ?? throw new FileNotFoundException(Ui.Tr("找不到皮肤素材 ") + name);
         if (name.StartsWith("Guide_", StringComparison.Ordinal)) ringGuides.Add(texture);
         return skins[key] = texture;
     }
@@ -163,10 +163,10 @@ public partial class Studio
         => Add(Primitive.Arc, point.X, point.Y, Math.Max(.001f, outer - width / 2), width, colour, opacity, angle).Value = sweep;
     void Ring(float x, float y, float radius, string colour, float thickness = 2, float opacity = 1)
         => Arc(new(x, y), radius, thickness * 2 * radius / 640, colour, opacity, 0, 1);
-    void Label(string s, float x, float y, int size = 16, string colour = bright, bool bold = false, bool center = false, float max = 9999)
+    void Label(string s, float x, float y, int size = 16, string colour = bright, bool bold = false, bool center = false, float max = 9999, float opacity = 1)
     {
         if (string.IsNullOrEmpty(s)) return;
-        var item = Add(Primitive.Text, x + shiftX, y + shiftY, max, size + 2, colour, 1);
+        var item = Add(Primitive.Text, x + shiftX, y + shiftY, max, size + 2, colour, opacity);
         item.Name = s.Length > 160 ? s[..159] + "…" : s;
         item.Value = bold ? 1 : 0;
         item.Detail = center ? 1 : 0;

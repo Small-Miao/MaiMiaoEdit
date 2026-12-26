@@ -11,7 +11,7 @@ public partial class Studio
         var bar = measures.At(Time);
         var total = previewStats.Total;
 
-        Label($"第 {bar.Number} 小节   ·   第 {bar.Beat} 拍", 18, 253, 18, bright, true, max: 245);
+        Label(Ui.F($"第 {bar.Number} 小节   ·   第 {bar.Beat} 拍"), 18, 253, 18, bright, true, max: 245);
         Label($"{bar.Meter.Numerator}/{bar.Meter.Denominator}", 306, 253, 17, cyan, true, true, 72);
         Label($"{EditMap.At(Time).Bpm:0.##} BPM", 18, 289, 16, muted, true, max: 155);
         Label(Stamp(Time), 256, 289, 16, muted, false, true, 170);
@@ -23,27 +23,27 @@ public partial class Studio
             Label(name, x + 52, 338, 14, muted, true, true);
             Label(count.ToString(), x + 52, 372, 22, color, true, true, 93);
         }
-        Count(0, "总连击", total.Total, bright);
+        Count(0, Ui.Tr("总连击"), total.Total, bright);
         Count(1, "Break", total.Break, gold);
         Count(2, "Touch", total.Touch, cyan);
         if (tool is 2 or 5)
         {
-            Btn("持续时间   [" + length + "]", 18, 424, 324, EditLength, false, 49);
+            Btn(Ui.Tr("持续时间   [") + length + "]", 18, 424, 324, EditLength, false, 49);
             return;
         }
-        Label("批量选择", 18, 428, 15, muted, true);
-        Btn("本小节", 18, 449, 103, () => SelectGroup(n => n.Time >= bar.Start - .00001 && n.Time < bar.End - .00001));
+        Label(Ui.Tr("批量选择"), 18, 428, 15, muted, true);
+        Btn(Ui.Tr("本小节"), 18, 449, 103, () => SelectGroup(n => n.Time >= bar.Start - .00001 && n.Time < bar.End - .00001));
         Btn("Break", 128, 449, 103, () => SelectGroup(n => n.PlayableHead && n.Flags.Contains('b') ||
             n.Slides.Any(s => s.Break && !s.VisualOnly && !s.Mine)));
-        Label(Caption("全选", Cmd.All), 271, 428, 13, muted, true, true, 142);
-        Btn("全选", 238, 449, 104, () => RunCommand(Cmd.All));
+        Label(Caption(Ui.Tr("全选"), Cmd.All), 271, 428, 13, muted, true, true, 142);
+        Btn(Ui.Tr("全选"), 238, 449, 104, () => RunCommand(Cmd.All));
     }
 
     void SelectGroup(Func<Note, bool> match)
     {
         selected.Clear();
         selected.UnionWith(EditMap.Notes.Where(match));
-        if (selected.Count == 0) Msg("当前编辑范围没有符合条件的物件");
+        if (selected.Count == 0) Msg(Ui.Tr("当前编辑范围没有符合条件的物件"));
     }
 
     ChartHealth? health;
@@ -139,7 +139,7 @@ public partial class Studio
         if (note.Time < 0 || note.Time > Duration)
         {
             outsideTrack = note;
-            Msg("已选中音轨外的物件，播放头停在音轨边界");
+            Msg(Ui.Tr("已选中音轨外的物件，播放头停在音轨边界"));
         }
     }
 
@@ -158,13 +158,13 @@ public partial class Studio
         var stats = previewStats.Total;
         float width = W - 466;
         Panel(0, width, T("谱面校验", "Verify", "検証"));
-        Label("判定密度    NPS", 25, 205, 21, bright, true);
-        Label(chart.Errors.Count == 0 ? "点击曲线定位  ·  空格试听" : "显示上一次可播放的谱面", 225, 205, 15, muted);
+        Label(Ui.Tr("判定密度    NPS"), 25, 205, 21, bright, true);
+        Label(chart.Errors.Count == 0 ? Ui.Tr("点击曲线定位  ·  空格试听") : Ui.Tr("显示上一次可播放的谱面"), 225, 205, 15, muted);
         DensityCurve(health, width);
         Box(25, 453, width - 50, 1, line);
-        Label(countObjects ? "物件分布" : "判定统计", 25, 487, 20, bright, true);
-        Btn(countObjects ? "查看判定统计" : "查看物件分布", width - 186, 469, 161, () => countObjects = !countObjects, h: 36);
-        Label($"{chart.Notes.Count} 个物件     /     {stats.Total} 连击", 151, 487, 16, muted, true, max: width - 590);
+        Label(countObjects ? Ui.Tr("物件分布") : Ui.Tr("判定统计"), 25, 487, 20, bright, true);
+        Btn(countObjects ? Ui.Tr("查看判定统计") : Ui.Tr("查看物件分布"), width - 186, 469, 161, () => countObjects = !countObjects, h: 36);
+        Label(Ui.F($"{chart.Notes.Count} 个物件     /     {stats.Total} 连击"), 151, 487, 16, muted, true, max: width - 590);
         Label(levels[doc.Level] + "   " + level, width - 320, 487, 17, colours[doc.Level], true, true, 206);
         float col = (width - 94) / 2;
         int rows = countObjects ? Math.Max(3, (health.Objects.Count + 1) / 2) : 3;
@@ -183,8 +183,8 @@ public partial class Studio
             int index = 0;
             foreach (var kind in objectKinds)
                 if (health.Objects.TryGetValue(kind, out int count))
-                    CountBar(index++, kind, count, cyan);
-            if (index == 0) Label("暂无物件", 25, 544, 16, muted);
+                    CountBar(index++, Ui.Tr(kind), count, cyan);
+            if (index == 0) Label(Ui.Tr("暂无物件"), 25, 544, 16, muted);
         }
         else
         {
@@ -198,13 +198,13 @@ public partial class Studio
         Box(25, 659, width - 50, 54, panel, 1, 7);
         bool exact = Over(25, shiftY + 659, width - 50, 54);
         string weight = stats.BreakBasePercent.ToString(exact ? "0.######" : "0.00");
-        Label($"Break   × {stats.Break}     ·     DX 基础权重 {weight}%     +     附加 {stats.BreakBonusPercent:0}%", 43, 686, 17, gold, true, max: width - 86);
+        Label(Ui.F($"Break   × {stats.Break}     ·     DX 基础权重 {weight}%     +     附加 {stats.BreakBonusPercent:0}%"), 43, 686, 17, gold, true, max: width - 86);
         Box(25, 739, width - 50, 1, line);
-        string trackInfo = health.AudioLength > 0 ? $"音轨  {Stamp(health.AudioLength)}" : "未加载音轨";
+        string trackInfo = health.AudioLength > 0 ? Ui.F($"音轨  {Stamp(health.AudioLength)}") : Ui.Tr("未加载音轨");
         Label(trackInfo, 25, 767, 14, muted, max: 186);
-        Label("谱面结束   " + Stamp(health.End), 220, 767, 14, muted, max: 189);
-        Label($"Simai   {lines.Length} 行   ·   {chart.Tempos.Count} 个控制点", 424, 767, 14, muted, max: width - 697);
-        Label("长按和滑轨在尾端计入密度", width - 244, 767, 14, muted);
+        Label(Ui.Tr("谱面结束   ") + Stamp(health.End), 220, 767, 14, muted, max: 189);
+        Label(Ui.F($"Simai   {lines.Length} 行   ·   {chart.Tempos.Count} 个控制点"), 424, 767, 14, muted, max: width - 697);
+        Label(Ui.Tr("长按和滑轨在尾端计入密度"), width - 244, 767, 14, muted);
         FindingList(health);
     }
 
@@ -240,9 +240,9 @@ public partial class Studio
         if (peak.Count > 0)
         {
             Dot(shiftX + At(report.PeakIndex), shiftY + Y(peak.Count), 6, gold);
-            Label($"峰值   {peak.Count} NPS     {Stamp(peak.Time)}", width - 169, 205, 17, gold, true, true, 282);
+            Label(Ui.F($"峰值   {peak.Count} NPS     {Stamp(peak.Time)}"), width - 169, 205, 17, gold, true, true, 282);
         }
-        else Label("暂无判定物件", width / 2, (top + bottom) / 2, 17, muted, true, true);
+        else Label(Ui.Tr("暂无判定物件"), width / 2, (top + bottom) / 2, 17, muted, true, true);
         float origin = shiftX + left;
         int Index() => Math.Clamp((int)Math.Round((mouse.X - origin) / span * report.Span / report.BucketDuration), 0, points.Count - 1);
         if (Over(origin - 8, shiftY + top - 12, span + 16, bottom - top + 24))
@@ -262,7 +262,7 @@ public partial class Studio
 
     void FindingList(ChartHealth report)
     {
-        Panel(W - 454, 454, "检查结果");
+        Panel(W - 454, 454, Ui.Tr("检查结果"));
         int count = FindingCount;
         bool syntax = chart.Errors.Count > 0;
         int errors = chart.Errors.Count, warnings = syntax ? 0 : report.Findings.Count;
@@ -273,12 +273,12 @@ public partial class Studio
             OutlineButton(caption, x, 228, 132, 34, () => FilterFindings(kind),
                 findingFilter == kind ? EditorTheme.Current : EditorTheme.Subtle);
 
-        Label(syntax ? $"{errors} 处语法错误" : warnings > 0 ? $"{warnings} 条提示" : "未发现问题",
+        Label(syntax ? Ui.F($"{errors} 处语法错误") : warnings > 0 ? Ui.F($"{warnings} 条提示") : Ui.Tr("未发现问题"),
             22, 198, 21, syntax ? EditorTheme.Danger : warnings > 0 ? gold : cyan, true, max: 190);
-        Label(syntax ? "请先修复正文语法" : warnings > 0 ? "提示不影响保存" : "已检查当前难度", 336, 198, 15, muted, center: true, max: 183);
-        Filter(FindingKind.All, 22, "全部");
-        Filter(FindingKind.Errors, 161, $"错误  {errors}");
-        Filter(FindingKind.Warnings, 300, syntax ? "提示  —" : $"提示  {warnings}");
+        Label(syntax ? Ui.Tr("请先修复正文语法") : warnings > 0 ? Ui.Tr("提示不影响保存") : Ui.Tr("已检查当前难度"), 336, 198, 15, muted, center: true, max: 183);
+        Filter(FindingKind.All, 22, Ui.Tr("全部"));
+        Filter(FindingKind.Errors, 161, Ui.F($"错误  {errors}"));
+        Filter(FindingKind.Warnings, 300, syntax ? Ui.Tr("提示  —") : Ui.F($"提示  {warnings}"));
 
         if (count == 0)
         {
@@ -287,20 +287,20 @@ public partial class Studio
                 int y = 290 + index * 57;
                 Box(22, y, 410, 50, panel, 1, 7);
                 Label(item, 39, y + 25, 16, bright);
-                Label(checkedItem ? "通过" : "无音轨", 374, y + 25, 15, checkedItem ? cyan : muted, true, true);
+                Label(checkedItem ? Ui.Tr("通过") : Ui.Tr("无音轨"), 374, y + 25, 15, checkedItem ? cyan : muted, true, true);
             }
             if (syntax)
-                Label("修复语法后，将重新检查物件。", 22, 324, 16, muted);
+                Label(Ui.Tr("修复语法后，将重新检查物件。"), 22, 324, 16, muted);
             else
             {
-                if (findingFilter != FindingKind.Warnings) Status(0, "Simai 语法");
+                if (findingFilter != FindingKind.Warnings) Status(0, Ui.Tr("Simai 语法"));
                 if (findingFilter != FindingKind.Errors)
                 {
                     int first = findingFilter == FindingKind.Warnings ? 0 : 1;
-                    Status(first, "同拍同键重复");
-                    Status(first + 1, "长按期间同键重叠");
-                    Status(first + 2, "超出音轨结尾", report.AudioLength > 0);
-                    Status(first + 3, "零等待滑轨");
+                    Status(first, Ui.Tr("同拍同键重复"));
+                    Status(first + 1, Ui.Tr("长按期间同键重叠"));
+                    Status(first + 2, Ui.Tr("超出音轨结尾"), report.AudioLength > 0);
+                    Status(first + 3, Ui.Tr("零等待滑轨"));
                 }
             }
         }
@@ -308,21 +308,21 @@ public partial class Studio
         {
             for (int i = 0; i < Math.Min(findingRows, count - findingScroll); i++)
                 FindingCard(report, i + findingScroll, 277 + i * 72, syntax);
-            OutlineButton("上一条", 22, 651, 106, 35, () => StepFinding(-1), EditorTheme.Subtle);
+            OutlineButton(Ui.Tr("上一条"), 22, 651, 106, 35, () => StepFinding(-1), EditorTheme.Subtle);
             string position = findingIndex < 0 ? $"{findingScroll + 1} – {Math.Min(findingScroll + findingRows, count)}" : (findingIndex + 1).ToString();
             Label($"{position}  /  {count}", 227, 669, 15, muted, true, true, 180);
-            OutlineButton("下一条", 326, 651, 106, 35, () => StepFinding(1), EditorTheme.Subtle);
-            Label(syntax ? "点击错误定位到正文" : "点时间定位试听，点说明进入编排", 22, 706, 14, muted);
+            OutlineButton(Ui.Tr("下一条"), 326, 651, 106, 35, () => StepFinding(1), EditorTheme.Subtle);
+            Label(syntax ? Ui.Tr("点击错误定位到正文") : Ui.Tr("点时间定位试听，点说明进入编排"), 22, 706, 14, muted);
         }
         bool chosen = findingIndex >= 0;
         if (chosen)
-            Btn("在 Simai 分屏定位", 22, 727, 410, () => FindingText(findingIndex), syntax, 37);
+            Btn(Ui.Tr("在 Simai 分屏定位"), 22, 727, 410, () => FindingText(findingIndex), syntax, 37);
         else
-            Btn(Caption("独立文本编辑", Cmd.Text), 22, 727, 410, ShowEditor, h: 37);
+            Btn(Caption(Ui.Tr("独立文本编辑"), Cmd.Text), 22, 727, 410, ShowEditor, h: 37);
         if (chosen && !syntax)
-            Btn("去编排修正选中项", 22, 773, 410, () => LocateFinding(report.Findings[findingIndex].Note), true, 40);
+            Btn(Ui.Tr("去编排修正选中项"), 22, 773, 410, () => LocateFinding(report.Findings[findingIndex].Note), true, 40);
         else
-            Btn("返回编排", 22, 773, 410, () => Navigate(1), !syntax, 40);
+            Btn(Ui.Tr("返回编排"), 22, 773, 410, () => Navigate(1), !syntax, 40);
     }
 
     void FindingCard(ChartHealth report, int index, int y, bool syntax)
@@ -334,12 +334,12 @@ public partial class Studio
         Box(23, y + 1, 408, 63, picked ? EditorTheme.Selected : over ? EditorTheme.Button : panel, 1, 7);
         Box(24, y + 9, 3, 47, tint);
         Box(36, y + 8, 48, 21, tint, .14f, 5);
-        Label(syntax ? "错误" : "提示", 60, y + 19, 13, tint, true, true);
+        Label(syntax ? Ui.Tr("错误") : Ui.Tr("提示"), 60, y + 19, 13, tint, true, true);
         if (syntax)
         {
             var error = chart.Errors[index];
-            Label($"正文第 {error.Position + 1} 个字符", 97, y + 19, 15, bright, true, max: 278);
-            Label(ShortTitle(error.Message, 36), 38, y + 46, 15, bright, max: 374);
+            Label(Ui.F($"正文第 {error.Position + 1} 个字符"), 97, y + 19, 15, bright, true, max: 278);
+            Label(ShortTitle(error.DisplayMessage, 36), 38, y + 46, 15, bright, max: 374);
             Hit(22, y, 410, 65, () => FindingText(index));
             return;
         }
@@ -347,20 +347,20 @@ public partial class Studio
         var note = finding.Note;
         string reason = finding.Kind switch
         {
-            ChartWarning.Duplicate => "同拍同键重复",
-            ChartWarning.Overlap => "长按期间重叠",
-            ChartWarning.PastAudio => "超出音轨结尾",
-            _ => "零等待滑轨"
+            ChartWarning.Duplicate => Ui.Tr("同拍同键重复"),
+            ChartWarning.Overlap => Ui.Tr("长按期间重叠"),
+            ChartWarning.PastAudio => Ui.Tr("超出音轨结尾"),
+            _ => Ui.Tr("零等待滑轨")
         };
-        string lane = note.Zone == "C" ? "中心 C" : note.Touch ? $"触区 {note.Zone}{note.Lane}" :
-            note.DKey ? $"{note.Lane} 轨 D 键" : $"{note.Lane} 轨";
-        if (note.Stream > 0) lane += $"  ·  流 {note.Stream}";
+        string lane = note.Zone == "C" ? Ui.Tr("中心 C") : note.Touch ? Ui.F($"触区 {note.Zone}{note.Lane}") :
+            note.DKey ? Ui.F($"{note.Lane} 轨 D 键") : Ui.F($"{note.Lane} 轨");
+        if (note.Stream > 0) lane += Ui.F($"  ·  流 {note.Stream}");
         Label(Stamp(note.Time), 97, y + 19, 15, cyan, true, max: 111);
         Label(lane, 215, y + 19, 14, muted, true, max: 127);
         Label(reason, 38, y + 46, 16, bright, true, max: 146);
-        Label("原文  " + ShortTitle(note.Raw, 11), 196, y + 46, 14, muted, max: 144);
+        Label(Ui.Tr("原文  ") + ShortTitle(note.Raw, 11), 196, y + 46, 14, muted, max: 144);
         Hit(22, y, 410, 65, () => { SelectFinding(index); LocateFinding(note); });
         Hit(91, y + 1, 116, 31, () => SelectFinding(index));
-        OutlineButton("正文 ›", 350, y + 14, 70, 37, () => FindingText(index), EditorTheme.Subtle, 14);
+        OutlineButton(Ui.Tr("正文 ›"), 350, y + 14, 70, 37, () => FindingText(index), EditorTheme.Subtle, 14);
     }
 }

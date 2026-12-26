@@ -16,6 +16,8 @@ namespace osu.Game.Graphics
         public readonly Color4 Blue=Color4Extensions.FromHex("66ccff");
         public static Color4 Gray(float v)=>new(v,v,v,1f);
         public readonly Color4 Yellow=Color4Extensions.FromHex("ffcc22");
+        public readonly Color4 Gray6 = Color4Extensions.FromHex("666");
+        public readonly Color4 BlueLighter = Color4Extensions.FromHex("ddffff");
         public readonly Color4 Gray8=Color4Extensions.FromHex("888");
         public readonly Color4 GrayF=Color4.White;
         public readonly Color4 Green=Color4Extensions.FromHex("88b300");

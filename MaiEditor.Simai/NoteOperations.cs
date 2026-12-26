@@ -89,7 +89,7 @@ public sealed partial class Codec
     public static string SetPathFlag(Note n, int branch, char flag, bool enabled)
     {
         if (flag is not ('b' or 'm') || (uint)branch >= n.Slides.Count)
-            throw new FormatException("无效轨迹修饰符");
+            throw new FormatException(Ui.Tr("无效轨迹修饰符"));
         if (Extended(n.Raw)) return AlphaNodes.PathFlag(n.Raw, branch, flag, enabled);
         var split = note.Match(n.Raw).Groups["tail"];
         var paths = split.Value.Split('*');

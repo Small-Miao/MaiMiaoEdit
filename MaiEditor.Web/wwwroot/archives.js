@@ -1,3 +1,4 @@
+import { tr, format } from './locale.js';
 import { editor, studio } from './core.js';
 import { appendAsset, assetKey } from './alpha-files.js';
 import { isToy } from './platform.js';
@@ -10,7 +11,7 @@ const mime = {
 const block = 1024 * 1024;
 async function put(id, slot, file, signal) {
     const extension = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
-    if (!file.size) throw Error('文件为空');
+    if (!file.size) throw Error(tr('文件为空'));
     for (let pos = 0; pos < file.size; pos += block) {
         signal?.throwIfAborted();
         const chunk = await file.slice(pos, pos + block).arrayBuffer();
@@ -22,7 +23,7 @@ function read(id, slot, size, name) {
     const chunks = [];
     for (let offset = 0; offset < size; offset += block) {
         const bytes = editor.Chunk(id, slot, offset);
-        if (bytes.length !== Math.min(size - offset, block)) throw Error('素材长度与清单不符');
+        if (bytes.length !== Math.min(size - offset, block)) throw Error(tr('素材长度与清单不符'));
         chunks.push(new Blob([bytes]));
     }
     const type = mime[name.split('.').pop().toLowerCase()] || 'application/octet-stream';
@@ -31,7 +32,7 @@ function read(id, slot, size, name) {
 
 // 与 .maiz 的读写入口分开，.osz 只提供新谱面的素材和节拍。
 export async function fromOsz(file, select, signal) {
-    if (file.size > 512 * block) throw Error('.osz 超过 512 MiB');
+    if (file.size > 512 * block) throw Error(tr('.osz 超过 512 MiB'));
     const id = editor.BeginTransfer();
     try {
         await put(id, 'osz', file, signal);
@@ -42,15 +43,15 @@ export async function fromOsz(file, select, signal) {
         const project = JSON.parse(editor.CreateFromOsz(id, index));
         for (const [slot, info] of Object.entries(project.media))
             project.media[slot] = read(id, slot, info.size, info.name);
-        project.notice = options[index].MissingBackground ? '已读入音频和节拍，未找到可用的 BG' :
-            '已从 .osz 新建　·　' + options[index].Points + ' 个 BPM 点　·　首拍 ' + options[index].Offset + ' ms';
+        project.notice = options[index].MissingBackground ? tr('已读入音频和节拍，未找到可用的 BG') :
+            format('已从 .osz 新建　·　{0} 个 BPM 点　·　首拍 {1} ms', options[index].Points, options[index].Offset);
         return project;
     } finally { editor.EndTransfer(id); }
 }
 
 // 打开和导出都在独立的临时目录里完成。只有成功导入才能替换工作区。
 export async function unpack(file, chooseMedia) {
-    if (isToy && !/\.maiz$/i.test(file.name)) throw Error('Toy 仅支持打开 .maiz 谱面包');
+    if (isToy && !/\.maiz$/i.test(file.name)) throw Error(tr('Toy 仅支持打开 .maiz 谱面包'));
     const id = editor.BeginTransfer();
     try {
         await put(id, 'archive', file);
@@ -85,7 +86,7 @@ export async function unpack(file, chooseMedia) {
 }
 
 export async function pack({ text, level, position, review, reference, media, project }, reviewOnly = false) {
-    if (reviewOnly && isToy) throw Error('Toy 仅支持导出 .maiz 谱面包');
+    if (reviewOnly && isToy) throw Error(tr('Toy 仅支持导出 .maiz 谱面包'));
     const id = editor.BeginTransfer();
     try {
         for (const slot of ['music', 'background', 'video']) {
@@ -100,7 +101,7 @@ export async function pack({ text, level, position, review, reference, media, pr
         return read(id, 'archive', size, reviewOnly ? 'project.maireview' : 'project.maiz');
     } catch (error) {
         if (!reviewOnly && Number.isInteger(project) && editor.OfferPackRepair(id, project, text))
-            throw new DOMException('请检查谱面语法', 'AbortError');
+            throw new DOMException(tr('请检查谱面语法'), 'AbortError');
         throw error;
     } finally {
         editor.EndTransfer(id);

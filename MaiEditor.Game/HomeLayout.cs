@@ -10,7 +10,7 @@ static class HomeLayout
     public const int Rail = PanelWidth - 21;
     public const string Light = "384D47", Shade = "2C3E39", Link = "DCEAE4", Drop = "354641";
     public static int Offset(int value, int count) => Math.Clamp(value, 0, Math.Max(0, count - Rows));
-    public static string Count(int first, int count) => count <= Rows ? $"共 {count} 项" : $"{first + 1} – {first + Rows}   /   {count}";
+    public static string Count(int first, int count) => count <= Rows ? Ui.F($"共 {count} 项") : $"{first + 1} – {first + Rows}   /   {count}";
 
     // 空态的节奏装饰只在初始化时计算，避免读取音频或在浏览器逐帧生成波形。
     public static readonly (float X, float Height, float Opacity)[] Wave = MakeWave();

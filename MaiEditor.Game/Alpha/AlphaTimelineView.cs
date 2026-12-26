@@ -13,7 +13,7 @@ public partial class Studio
     void PlayAlphaClip()
     {
         if (chart.Alpha is not { ClipStart: double from, ClipEnd: double to } || to <= from)
-            throw new FormatException("请先设置有效的 @start 和 @end");
+            throw new FormatException(Ui.Tr("请先设置有效的 @start 和 @end"));
         if (Playing) Toggle();
         Seek(from + cfg.GlobalOffset);
         alphaStopAt = Math.Min(to + cfg.GlobalOffset, Duration - 1);
@@ -76,13 +76,15 @@ public partial class Studio
                 {
                     if (token.Name == "叠加流")
                     {
-                        stream ??= token;
+                        if (stream == null || !IncludesEvent(stream.Stream) && IncludesEvent(token.Stream))
+                            stream = token;
                         streams++;
-                        active |= page == 1 && composeStream == token.Stream;
+                        active |= EventStream == token.Stream;
                     }
-                    else if (page != 3)
+                    else if (page != 3 && (AlphaClip.IsMarker(token) || page == 1 && AlphaWorkbench.GroupOf(token.Name) != 6))
                     {
-                        ordinary ??= token;
+                        if (ordinary == null || !IncludesEvent(ordinary.Stream) && IncludesEvent(token.Stream))
+                            ordinary = token;
                         events++;
                     }
                 }
@@ -106,11 +108,13 @@ public partial class Studio
         const float half = 7, top = NoteTracks.MenuHeight, height = NoteTracks.RulerHeight;
         bool enabled = CanPickMarker && page is 1 or 2 or 3;
         bool hover = enabled && Over(x - half, top, half * 2, height);
-        string colour = group.Active ? bright : cyan;
+        bool current = IncludesEvent(group.Stream!.Stream);
+        string colour = current ? group.Active ? bright : cyan : referenceGrey;
+        float opacity = current ? 1 : .44f;
         float side = hover || group.Active ? 10 : 8;
-        Draw(renderer.WhitePixel, x, y, side + 2, side + 2, ink, 1, 45);
-        Draw(renderer.WhitePixel, x, y, side, side, colour, hover || group.Active ? 1 : .86f, 45);
-        if (group.Streams > 1) Dot(x, y, 2, ink);
+        Draw(renderer.WhitePixel, x, y, side + 2, side + 2, ink, opacity, 45);
+        Draw(renderer.WhitePixel, x, y, side, side, colour, (hover || group.Active ? 1 : .86f) * opacity, 45);
+        if (group.Streams > 1) Dot(x, y, 2, ink, opacity);
         if (!enabled) return;
         Hit(x - half, top, half * 2, height, () =>
         {
@@ -118,7 +122,7 @@ public partial class Studio
             else OpenStreamBrowser(group.StreamItems(), new(x, y));
         });
         if (!hover) return;
-        string title = group.Streams == 1 ? StreamCaption(group.Stream!.Stream) : $"{group.Streams} 条叠加流";
+        string title = group.Streams == 1 ? StreamCaption(group.Stream!.Stream) : Ui.F($"{group.Streams} 条叠加流");
         float left = x + 202 < timelineW ? x + 36 : x - 168;
         float labelY = NoteTracks.Top + 2;
         Box(left, labelY, 160, 28, ink, .98f, 5);
@@ -127,23 +131,29 @@ public partial class Studio
 
     // 全曲概览用两行像素保存细线。每个词元独立投影，不扩大间距或注册点击区域。
     // 同一像素内的线自然覆盖，分界线上下互不遮挡。
-    static void PaintSummaryTicks<T>(List<AlphaToken> tokens, double duration, Span<T> pixels, Func<string, T> colour)
+    static void PaintSummaryTicks<T>(List<AlphaToken> tokens, double duration, Span<T> pixels, Func<string, T> colour, int streamId = allStreams)
     {
         int width = pixels.Length / 2;
         pixels.Clear();
         var stream = colour(cyan);
+        var faint = colour(referenceGrey + "70");
         foreach (var token in tokens)
         {
             if (!(token.Time >= 0 && token.Time <= duration)) continue;
             int x = Math.Min(width - 1, (int)(token.Time / duration * width));
-            if (token.Name == "叠加流") pixels[width + x] = stream;
-            else pixels[x] = colour(EventColour(token));
+            bool marker = token.Name == "叠加流";
+            int index = marker ? x + width : x;
+            // 同一像素永远由当前流覆盖参照，不依赖各流在原文中的先后。
+            if (streamId == allStreams || token.Stream == streamId)
+                pixels[index] = marker ? stream : colour(EventColour(token));
+            else if (EqualityComparer<T>.Default.Equals(pixels[index], default))
+                pixels[index] = faint;
         }
     }
 
 #if !WEB
-    static void PaintSummaryTicks(List<AlphaToken> tokens, double duration, Span<Rgba32> pixels) =>
-        PaintSummaryTicks(tokens, duration, pixels, static value => Rgba32.ParseHex(value));
+    static void PaintSummaryTicks(List<AlphaToken> tokens, double duration, Span<Rgba32> pixels, int streamId = allStreams) =>
+        PaintSummaryTicks(tokens, duration, pixels, static value => Rgba32.ParseHex(value), streamId);
 
     Texture? summaryTicks;
     int SummaryLimit => renderer.MaxTextureSize;
@@ -158,7 +168,7 @@ public partial class Studio
             streamTicks = summaryTicks.Crop(new(0, 1, width, 1));
         }
         var upload = new ArrayPoolTextureUpload(width, 2);
-        PaintSummaryTicks(alpha.Tokens, duration, upload.RawData[..(2 * width)]);
+        PaintSummaryTicks(alpha.Tokens, duration, upload.RawData[..(2 * width)], summaryStream);
         summaryTicks.SetData(upload);
     }
 #endif
@@ -166,6 +176,7 @@ public partial class Studio
     Texture? eventTicks, streamTicks;
     AlphaToken[][]? summarySource;
     double summaryDuration;
+    int summaryStream = allStreams;
 
     void AlphaSummary()
     {
@@ -178,8 +189,10 @@ public partial class Studio
         // 大谱有数万条事件。只在谱面、音轨时长或实际显示宽度改变时重新上传。
         int width = Math.Clamp((int)MathF.Round(summaryW * stage.Scale.X), 1, SummaryLimit);
         double duration = Duration;
-        if (summarySource != alpha.Markers || summaryDuration != duration || eventTicks?.Width != width)
+        int stream = EventStream;
+        if (summarySource != alpha.Markers || summaryDuration != duration || eventTicks?.Width != width || summaryStream != stream)
         {
+            summaryStream = stream;
             UploadSummary(alpha, duration, width);
             summarySource = alpha.Markers;
             summaryDuration = duration;
@@ -216,16 +229,19 @@ public partial class Studio
                 x += x + 21 < timelineW ? 14 : -14;
             }
             if (mark.Event is not { } item) continue;
-            string colour = EventColour(item);
+            bool current = IncludesEvent(item.Stream);
+            string colour = current ? EventColour(item) : referenceGrey;
+            float opacity = current ? 1 : .44f;
             bool enabled = CanPickMarker && page is 1 or 2;
             bool hover = enabled && Over(x - 7, y - 8, 14, 16);
-            Box(x - 5, y - 6, 10, 12, ink, .98f, 3);
-            Dot(x, y, hover ? 7 : 5, colour);
-            if (mark.Events > 1) Dot(x, y, 2.5f, ink);
+            Box(x - 5, y - 6, 10, 12, ink, .98f * opacity, 3);
+            Dot(x, y, hover ? 7 : 5, colour, opacity);
+            if (mark.Events > 1) Dot(x, y, 2.5f, ink, opacity);
             if (!enabled) continue;
             Hit(x - 7, y - 8, 14, 16, () => ShowAlpha(item));
             if (!hover) continue;
             var desc = mark.Events > 1 ? $"{item.Name}   +{mark.Events - 1}" : item.Name;
+            if (page == 1 && chart.Alpha?.Streams.Length > 0) desc += " · " + StreamCaption(item.Stream);
             float left = x + 212 < timelineW ? x + 36 : x - 176;
             Box(left, 58, 168, 28, ink, .97f, 4);
             Label(desc, left + 10, 72, 14, colour, true, false, 150);
@@ -241,7 +257,8 @@ public partial class Studio
             if (token.Directive.kind != EditorDirectiveKind.SectionColor) continue;
             float x = Math.Max(trackGutter, Tx(token.Time));
             float end = i + 1 == alpha.Sections.Length ? timelineW : Math.Min(timelineW, Tx(alpha.Sections[i + 1].Time));
-            if (end > x) Box(x, NoteTracks.Top, end - x, NoteTracks.Bottom - NoteTracks.Top, token.Directive.color, .11f);
+            if (end > x) Box(x, NoteTracks.Top, end - x, NoteTracks.Bottom - NoteTracks.Top,
+                IncludesStream(token.Stream) ? token.Directive.color : referenceGrey, IncludesStream(token.Stream) ? .11f : .045f);
         }
     }
 }

@@ -20,14 +20,14 @@ internal static class VideoAudio
                 break;
             }
         }
-        if (!hasVideo) throw new FormatException("所选文件没有视频画面");
+        if (!hasVideo) throw new FormatException(Ui.Tr("所选文件没有视频画面"));
         for (int i = 0; i < source.TrackCount; i++)
         {
             using var format = source.GetTrackFormat(i);
             string? mime = format.GetString(MediaFormat.KeyMime);
             if (mime?.StartsWith("audio/", StringComparison.Ordinal) != true) continue;
             source.SelectTrack(i);
-            using var codec = MediaCodec.CreateDecoderByType(mime) ?? throw new FormatException("系统不支持此音轨编码");
+            using var codec = MediaCodec.CreateDecoderByType(mime) ?? throw new FormatException(Ui.Tr("系统不支持此音轨编码"));
             codec.Configure(format, null, null, MediaCodecConfigFlags.None);
             codec.Start();
             try
@@ -38,7 +38,7 @@ internal static class VideoAudio
             finally { codec.Stop(); }
             return;
         }
-        throw new FormatException("视频中没有音轨，请选择带有声音的视频");
+        throw new FormatException(Ui.Tr("视频中没有音轨，请选择带有声音的视频"));
     }
 
     static void Decode(MediaExtractor source, MediaCodec codec, long duration, string target,
@@ -55,11 +55,11 @@ internal static class VideoAudio
             while (true)
             {
                 token.ThrowIfCancellationRequested();
-                if (idle.Elapsed.TotalSeconds > 20) throw new FormatException("解码音轨超时，请检查视频文件");
+                if (idle.Elapsed.TotalSeconds > 20) throw new FormatException(Ui.Tr("解码音轨超时，请检查视频文件"));
                 int index = eof ? -1 : codec.DequeueInputBuffer(10000);
                 if (index >= 0)
                 {
-                    using var input = codec.GetInputBuffer(index) ?? throw new IOException("无法读取音轨");
+                    using var input = codec.GetInputBuffer(index) ?? throw new IOException(Ui.Tr("无法读取音轨"));
                     int count = source.ReadSampleData(input, 0);
                     eof = count < 0;
                     codec.QueueInputBuffer(index, 0, Math.Max(0, count), eof ? 0 : source.SampleTime,
@@ -79,13 +79,13 @@ internal static class VideoAudio
                             using var output = codec.OutputFormat;
                             if (output.ContainsKey(MediaFormat.KeyPcmEncoding) &&
                                 output.GetInteger(MediaFormat.KeyPcmEncoding) != (int)Android.Media.Encoding.Pcm16bit)
-                                throw new FormatException("音轨未输出 16 位 PCM");
+                                throw new FormatException(Ui.Tr("音轨未输出 16 位 PCM"));
                             track = new PcmTrack(target, output.GetInteger(MediaFormat.KeySampleRate),
                                 output.GetInteger(MediaFormat.KeyChannelCount));
                             delay = Math.Max(0, info.PresentationTimeUs) / 1_000_000d;
                         }
-                        using var buffer = codec.GetOutputBuffer(frame) ?? throw new IOException("无法读取解码结果");
-                        if (info.Size > 4 * 1024 * 1024) throw new FormatException("解码数据块过大");
+                        using var buffer = codec.GetOutputBuffer(frame) ?? throw new IOException(Ui.Tr("无法读取解码结果"));
+                        if (info.Size > 4 * 1024 * 1024) throw new FormatException(Ui.Tr("解码数据块过大"));
                         if (data.Length < info.Size) data = new byte[info.Size];
                         buffer.Position(info.Offset);
                         buffer.Get(data, 0, info.Size);
@@ -96,7 +96,7 @@ internal static class VideoAudio
                 }
                 finally { codec.ReleaseOutputBuffer(frame, false); }
             }
-            if (track == null) throw new FormatException("未解码出音轨，请检查视频");
+            if (track == null) throw new FormatException(Ui.Tr("未解码出音轨，请检查视频"));
             track.Complete(delay, token);
         }
         finally { track?.Dispose(); }

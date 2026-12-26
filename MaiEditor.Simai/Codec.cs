@@ -13,7 +13,7 @@ public sealed partial class Codec : ISimaiCodec
 
     static void CheckCount(int count, int maximum, string name)
     {
-        if (count >= maximum) throw new InvalidDataException($"{name}超过 {maximum} 个");
+        if (count >= maximum) throw new InvalidDataException(Ui.F($"{name}超过 {maximum} 个"));
     }
 
     static readonly Regex comment = new(@"\|\|[^\r\n]*");
@@ -23,7 +23,7 @@ public sealed partial class Codec : ISimaiCodec
     static double Num(ReadOnlySpan<char> s, bool zero = false)
     {
         if (!double.TryParse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out double v) || !double.IsFinite(v) || v > 1e9 || v < (zero ? 0 : 1e-9))
-            throw new FormatException("数值无效 " + s.ToString());
+            throw new FormatException(Ui.Tr("数值无效 ") + s.ToString());
         return v;
     }
     static double Duration(ReadOnlySpan<char> s, double beat, out double delay, bool zeroHold = false)
@@ -31,11 +31,11 @@ public sealed partial class Codec : ISimaiCodec
         int wait = s.IndexOf("##");
         var value = wait < 0 ? s : s[(wait + 2)..];
         if (wait >= 0 && value.Contains("##", StringComparison.Ordinal))
-            throw new FormatException("等待时间格式错误");
+            throw new FormatException(Ui.Tr("等待时间格式错误"));
         int hash = value.IndexOf('#');
         var span = value[(hash + 1)..];
         if (span.Contains('#'))
-            throw new FormatException("时长格式错误");
+            throw new FormatException(Ui.Tr("时长格式错误"));
         if (hash > 0)
             beat = 60000 / Num(value[..hash]);
         delay = wait < 0 ? beat : 1000 * Num(s[..wait], true);
@@ -44,7 +44,7 @@ public sealed partial class Codec : ISimaiCodec
             return 4 * beat * Num(span[(colon + 1)..], zeroHold) / Num(span[..colon]);
         if (colon < 0 && (hash >= 0 || wait >= 0))
             return 1000 * Num(span, zeroHold);
-        throw new FormatException("时长缺少分母");
+        throw new FormatException(Ui.Tr("时长缺少分母"));
     }
     static Slide Path(string path, int from, double beat)
     {
@@ -56,7 +56,7 @@ public sealed partial class Codec : ISimaiCodec
         {
             var m = segment.Match(path, i);
             if (!m.Success)
-                throw new FormatException("轨迹格式错误 " + path);
+                throw new FormatException(Ui.Tr("轨迹格式错误 ") + path);
             var sh = m.Groups["shape"].Value;
             int via = 0, to = m.Groups["to"].Value[0] - 48;
             if (sh.Length == 2 && sh[0] == 'V')
@@ -74,7 +74,7 @@ public sealed partial class Codec : ISimaiCodec
                 "v" => dist == 4,
                 _ => false
             })
-                throw new FormatException("轨迹起终点不合法 " + path);
+                throw new FormatException(Ui.Tr("轨迹起终点不合法 ") + path);
             double duration = 0;
             if (m.Groups["dur"].Success)
             {
@@ -87,11 +87,11 @@ public sealed partial class Codec : ISimaiCodec
             i += m.Length;
         }
         if (parts.Count == 0 || parts[^1].Duration == 0)
-            throw new FormatException("轨迹缺少时长");
+            throw new FormatException(Ui.Tr("轨迹缺少时长"));
         bool shared = parts[0].Duration == 0;
         for (int i = 0; i < parts.Count - 1; i++)
             if ((parts[i].Duration == 0) != shared)
-                throw new FormatException("分段时长不完整");
+                throw new FormatException(Ui.Tr("分段时长不完整"));
         return new(delay, parts, br, shared)
         {
             Mine = mine
@@ -109,7 +109,7 @@ public sealed partial class Codec : ISimaiCodec
         int lane = cursor < raw.Length && raw[cursor] is >= '1' and <= '8' ? raw[cursor++] - '0' : 0;
         if (zone == "C") lane = 0;
         else if (lane == 0)
-            throw new FormatException("无效物件 " + raw);
+            throw new FormatException(Ui.Tr("无效物件 ") + raw);
         int start = cursor;
         while (cursor < raw.Length && "bxhfm$@!?".Contains(raw[cursor]))
             cursor++;
@@ -123,19 +123,19 @@ public sealed partial class Codec : ISimaiCodec
             if (!tail.IsEmpty)
             {
                 if (tail[0] != '[' || tail[^1] != ']')
-                    throw new FormatException("长按时长错误 " + raw);
+                    throw new FormatException(Ui.Tr("长按时长错误 ") + raw);
                 hold = Duration(tail[1..^1], beat, out _, true);
             }
         }
         else if (tail.Length > 0)
         {
             if (zone != "")
-                throw new FormatException("Touch 不支持滑动轨迹");
+                throw new FormatException(Ui.Tr("Touch 不支持滑动轨迹"));
             foreach (var part in tail.Split('*'))
                 slides.Add(Path(tail[part].ToString(), lane, beat));
         }
         if (slides.Count == 0 && flags.AsSpan().IndexOfAny('!', '?', '@') >= 0 || zone == "" && flags.Contains('f') || flags.Contains('!') && flags.Contains('?'))
-            throw new FormatException("修饰符无效 " + raw);
+            throw new FormatException(Ui.Tr("修饰符无效 ") + raw);
         if (slides.Count > 1 && slides.Count(s => !s.Mine && !s.VisualOnly) > 1)
             foreach (var slide in slides)
                 slide.Each = !slide.Mine;
@@ -172,8 +172,8 @@ public sealed partial class Codec : ISimaiCodec
                         bpm = Num(m.Groups["b"].Value);
                         updateStep = true;
                         if (bpm < 1 || bpm > 10000)
-                            throw new FormatException("BPM 超出范围");
-                        if (Limits != null) CheckCount(chart.Tempos.Count, Limits.Events, "变速点");
+                            throw new FormatException(Ui.Tr("BPM 超出范围"));
+                        if (Limits != null) CheckCount(chart.Tempos.Count, Limits.Events, Ui.Tr("变速点"));
                         chart.Tempos.Add(new((double)t, bpm, i, m.Length));
                     }
                     if (m.Groups["d"].Success)
@@ -198,7 +198,7 @@ public sealed partial class Codec : ISimaiCodec
                 }
                 double at = (double)t;
                 string value = SlotText(text.AsSpan(i, raw.Length));
-                if (Limits != null) CheckCount(chart.Cells.Count, Limits.MainCells, "主谱格数");
+                if (Limits != null) CheckCount(chart.Cells.Count, Limits.MainCells, Ui.Tr("主谱格数"));
                 chart.Cells.Add(new(at, step, div, i, raw.Length, value) { Comma = end });
                 ReadClassicSlot(chart.Notes, raw, value, i, at, 60000 / bpm, speed);
             }
@@ -244,7 +244,7 @@ public sealed partial class Codec : ISimaiCodec
                     if (raw[j] is >= '1' and <= '8')
                     {
                         int lane = raw[j] - '0';
-                        if (Limits != null) CheckCount(notes.Count, Limits.Notes, "音符");
+                        if (Limits != null) CheckCount(notes.Count, Limits.Notes, Ui.Tr("音符"));
                         notes.Add(new(time, keys[lane], position + j, "", lane, "", 0, []) { Speed = speed });
                     }
                 continue;
@@ -255,7 +255,7 @@ public sealed partial class Codec : ISimaiCodec
                 ? ParseNote(Regex.Replace(token.ToString(), @"\s+", ""), position + start, time, beat)
                 : ParseClassic(token.Length == original.Length ? original : SlotText(token), position + start, time, beat);
             note.Speed = speed;
-            if (Limits != null) CheckCount(notes.Count, Limits.Notes, "音符");
+            if (Limits != null) CheckCount(notes.Count, Limits.Notes, Ui.Tr("音符"));
             notes.Add(note);
         }
     }

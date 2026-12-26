@@ -84,7 +84,7 @@ internal static partial class SimaiProcess
             }
         }
         if (before == Count(a))
-            throw new FormatException("指令未产生可用参数 " + raw);
+            throw new FormatException(Ui.Tr("指令未产生可用参数 ") + raw);
         return new(position, raw, ms, stream, descriptor.name, descriptor);
     }
 

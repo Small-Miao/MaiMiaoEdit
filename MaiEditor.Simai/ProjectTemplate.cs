@@ -17,7 +17,7 @@ public static class ProjectTemplate
         string text = Document.Set(Document.Empty, "title", string.IsNullOrWhiteSpace(title) ? "未命名谱面" : Field(title));
         text = Document.Set(text, "artist", Field(artist));
         if (tempos == null) return text;
-        if (tempos.Count is < 1 or > 10000) throw new FormatException("BPM 点数量无效");
+        if (tempos.Count is < 1 or > 10000) throw new FormatException(Ui.Tr("BPM 点数量无效"));
 
         static string Number(decimal value) => value.ToString("0.##################", CultureInfo.InvariantCulture);
         var body = new StringBuilder("\n");
@@ -26,7 +26,7 @@ public static class ProjectTemplate
         {
             var point = tempos[i];
             if (point.Beat is < 6 or > 60000 || point.Meter is < 1 or > 64 || point.Time is < -86400000 or > 86400000)
-                throw new FormatException("BPM、拍号或偏移超出谱面范围");
+                throw new FormatException(Ui.Tr("BPM、拍号或偏移超出谱面范围"));
             if (point.Meter != meter)
             {
                 meter = point.Meter;
@@ -39,7 +39,7 @@ public static class ProjectTemplate
                 break;
             }
             decimal span = tempos[i + 1].Time - point.Time;
-            if (span is < .01m or > 86400000m) throw new FormatException("相邻 BPM 点的间隔超出谱面范围");
+            if (span is < .01m or > 86400000m) throw new FormatException(Ui.Tr("相邻 BPM 点的间隔超出谱面范围"));
             // 可整分的间隔优先写普通拍格。红线可以落在任意毫秒，不能吸附到最近的整拍。
             string seconds = "#" + Number(span / 1000);
             var gap = Codec.BeatGap((double)span, (double)point.Bpm, seconds);
@@ -49,13 +49,13 @@ public static class ProjectTemplate
             remaining -= gap.Count + gap.TailCount;
         }
         text = Document.Set(text, "first", Number(tempos[0].Time / 1000));
-        text = Document.Set(text, "inote_5", body.ToString());
+        text = Document.Set(text, "inote_5", SimaiFormatter.ByMeasure(body.ToString()));
         var parsed = new Document(text).Read();
         if (parsed.Errors.Count != 0 || parsed.Tempos.Count != tempos.Count || parsed.Notes.Count != 0 ||
             parsed.Cells.Any(c => Math.Abs(c.Time) > 86400000) ||
             parsed.Tempos.Where((t, i) => Math.Abs(t.Time - (double)tempos[i].Time) > .001 ||
                 Math.Abs(t.Bpm - (double)tempos[i].Bpm) > .000001).Any())
-            throw new FormatException("无法准确保留节拍时间，请检查 BPM 列表");
+            throw new FormatException(Ui.Tr("无法准确保留节拍时间，请检查 BPM 列表"));
         return text;
     }
 }

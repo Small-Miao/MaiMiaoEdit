@@ -65,6 +65,8 @@ public partial class Studio : BrowserInput
         var p = new Vector2((float)x, (float)y);
         var b = button == 2 ? MouseButton.Right : button == 1 ? MouseButton.Middle : MouseButton.Left;
         app.mouse = p;
+        if (kind is "move" or "up" or "cancel" && app.dialogs.TryPeek(out var dialog) &&
+            dialog.DragPoint?.Invoke(kind, p) == true) return true;
         // 触屏先判断滑动方向，竖向拖动检查器时不触发起点下的编辑按钮。
         if (kind == "pan")
         {
@@ -72,6 +74,12 @@ public partial class Studio : BrowserInput
                 app.page != 3 || app.designShelf?.BeginFieldPan() != true) return false;
             app.down = p;
             app.drag = "inspector";
+            return true;
+        }
+        if (app.drag == "beat-snap")
+        {
+            if (kind is "move" or "up") app.DragBeatSnap(p.X);
+            if (kind is "up" or "cancel") app.drag = "";
             return true;
         }
         if (app.drag == "inspector" && kind != "cancel")

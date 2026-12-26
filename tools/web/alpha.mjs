@@ -88,6 +88,59 @@ async function summaryTests(call, evaluate) {
     assert.deepEqual(resized,{...changed,width:resized.width},'高分屏改变宽度后仍分行显示');
 }
 
+
+async function automationTests(evaluate, waitFor, screenshot) {
+    const source = '&title=Automation\n&lv_5=13\n&inote_5=(120){4}<ROTATE*(True,25)>1,2,3,4,5,6,7,8,E';
+    await evaluate('studio.OpenProject(' + JSON.stringify(source) + ',5,0,"",null);frame(0);press("F3")');
+    await waitWorkspace(waitFor, 3);
+    await evaluate('frame(0);act(scene.w-257,341);act(scene.w-120,431)');
+    await waitFor('document.querySelectorAll("#inputs input").length === 8');
+    await evaluate(`(() => {
+        ['1','0','80'].forEach((v,i) => studio.FieldChanged(i, v, false));
+        const x = (scene.w - 908) / 2, y = (scene.h - 684) / 2;
+        act(x+80, y+230);
+        drag(x+536,y+388,-61,-57);
+        frame(0);
+    })()`);
+    await waitFor('document.querySelectorAll("#inputs input")[4]?.value.startsWith("0.20")');
+    assert.equal(await evaluate('text()'), source, '编辑草稿不会改动原谱');
+    await screenshot('artifacts/web/automation-edit.png');
+    const grouped = await evaluate('press("Enter");text()');
+    const count = (grouped.match(/<ROTATE\*/g) || []).length - 2;
+    assert.ok(count > 1 && count <= 64, '按曲率自动分段，保留开启和关闭');
+    assert.match(grouped, /<ROTATE\*\(False\)>/);
+    assert.doesNotMatch(grouped, /\|\|/);
+    await evaluate('esc();frame(0);act(scene.w-257,341)');
+    await screenshot('artifacts/web/automation-group.png');
+    assert.equal(await evaluate('act(scene.w-98,522);act(scene.w-117,431);text()'), grouped,
+        '展开与收起不改动原始点');
+    assert.doesNotMatch(await evaluate('press("Delete");text()'), /<ROTATE\*/, '删除一行同时删除全部曲线点');
+    assert.equal(await evaluate('undo();text()'), grouped);
+    assert.equal(await evaluate('undo();text()'), source, '整条自动化一次撤销');
+    // 让 1 秒处的尾柄正好位于播放头，按同一拍格延长 500 ms。
+    await evaluate('press("Y",1);frame(1000)');
+    const pull = 'frame(1000);drag(112+(scene.w-267)/2-3,68,(scene.w-267)/12,0';
+    assert.equal(await evaluate(pull + ',"cancel");text()'), grouped, '取消拖尾保留每条指令');
+    assert.equal(await evaluate(pull + ')'), grouped, '拖动预览不会写入文档');
+    const longer = await evaluate('text()');
+    const segments = chart => Array.from(chart.matchAll(/<ROTATE\*\(True,([^,>]+),([\d.]+)\)>/g), m => [m[1], Number(m[2])]);
+    const knots = segments(longer);
+    assert.equal(knots.length, count);
+    assert.deepEqual(knots.map(k => k[0]), segments(grouped).map(k => k[0]), '曲线缩放保留全部采样值');
+    assert.ok(knots.every(k => Math.abs(k[1] * count - 1.5) < .000001), '曲线尾端可拖至 1.5 秒');
+    assert.match(longer, /<ROTATE\*\(False\)>4,/);
+    await screenshot('artifacts/web/automation-stretched.png');
+    assert.equal(await evaluate('undo();text()'), grouped, '拖动整条曲线一次撤销');
+    assert.equal(await evaluate('undo();text()'), source);
+    const prefs = await evaluate('studio.GetPreferences()');
+    for (const [id, lang] of [[1,'en'],[2,'ja'],[0,'zh-CN']]) {
+        await evaluate('studio.Preferences(' + JSON.stringify(JSON.stringify({...JSON.parse(prefs), Language:id})) + ');frame(0)');
+        assert.equal(await evaluate('document.documentElement.lang'), lang);
+        assert.equal(await evaluate('text()'), source, '切换语言保持谱面内容');
+    }
+    await evaluate('studio.Preferences(' + JSON.stringify(prefs) + ');frame()');
+}
+
 async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     await openExample(evaluate, true);
     await waitFor('scene.wave?.length > 0');
@@ -131,9 +184,9 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     await checkOriginal();
     const stats = async () => evaluate('JSON.parse(studio.GetPreferences()).DesignStats');
     assert.equal(await stats(), false);
-    await evaluate('act(scene.w-63,60)');
+    await evaluate('act(scene.w-63,139)');
     assert.equal(await stats(), true, '演出统计开关可用');
-    await evaluate('act(scene.w-63,60)');
+    await evaluate('act(scene.w-63,139)');
     assert.equal(await stats(), false);
     await checkOriginal();
     const shifted = await evaluate('drag(centre,236,span*.1,73);text()');
@@ -159,39 +212,39 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
     assert.doesNotMatch(await evaluate('text()'), /"STARLIGHT",3\.2/);
     await rewind();
     await evaluate('act(centre,236)');
-    assert.ok(await evaluate('point("pan",right+47,651)'), '参数区允许单指纵向滚动');
+    assert.ok(await evaluate('point("pan",right+47,628)'), '参数区允许单指纵向滚动');
     await evaluate('point("move",right+47,458);point("up",right+47,458);frame()');
     await checkOriginal();
     await screenshot('artifacts/web/alpha-inspector-end.png');
-    await evaluate('point("pan",right+47,458);point("move",right+47,651);point("up",right+47,651);frame()');
+    await evaluate('point("pan",right+47,458);point("move",right+47,628);point("up",right+47,628);frame()');
     await checkOriginal();
     for (const end of ['Escape','cancel']) {
-        assert.equal(await evaluate('drag(right+47,651,40,0,"' + end + '")'), original, '取消标签横拖应保留原文');
+        assert.equal(await evaluate('drag(right+47,628,40,0,"' + end + '")'), original, '取消标签横拖应保留原文');
         await checkOriginal();
     }
-    assert.equal(await evaluate('drag(right+47,651,40,0)'), original, '拖动预览不得写入文档');
+    assert.equal(await evaluate('drag(right+47,628,40,0)'), original, '拖动预览不得写入文档');
     assert.match(await evaluate('text()'), /"STARLIGHT",3\.2,0\.1,-0\.45,38/);
     await rewind();
-    await evaluate('act(centre,236);act(right+50,651)');
-    assert.equal(await evaluate('drag(right+100,738,79,0)'), original, '滑杆中途写入了文档');
+    await evaluate('act(centre,236);act(right+50,628)');
+    assert.equal(await evaluate('drag(right+100,753,79,0)'), original, '滑杆中途写入了文档');
     assert.match(await evaluate('text()'), /"STARLIGHT",3\.2,0,-0\.45,38/);
-    await evaluate('act(right+50,651);drag(right+110,738,70,0,"cancel")');
+    await evaluate('act(right+50,628);drag(right+110,753,70,0,"cancel")');
     await checkOriginal();
-    assert.equal(await evaluate('drag(right+110,738,70,0)'), original);
+    assert.equal(await evaluate('drag(right+110,753,70,0)'), original);
     assert.match(await evaluate('text()'), /"STARLIGHT",3\.2,0\.007,-0\.45,38/);
     await rewind();
-    await evaluate('act(right+200,503);edit("测试字幕");act(right+301,581);edit("NaN")');
+    await evaluate('act(right+200,503);edit("测试字幕");act(right+50,469);act(right+50,497);act(right+226,574);edit("NaN")');
     const changed = original.replace('STARLIGHT','测试字幕');
     assert.equal(await evaluate('text()'), changed, '无效字号改动了原谱面');
     await evaluate('esc()');
     await rewind();
-    assert.match(await evaluate('act(centre,236);act(right+50,469);act(right+56,682);act(right+32,730);text()'),
+    assert.match(await evaluate('esc();act(centre,236);point("pan",right+47,628);point("move",right+47,-120);point("up",right+47,-120);frame();act(right+56,628);act(right+32,753);text()'),
         /Typewriter,0\.8,FFFFFF,Center/);
     await rewind();
     await evaluate('esc();act(195,230);edit("audio");act(80,342)');
     assert.match(await evaluate('text()'), /<AUDIO\*\(True,sound\.ogg\)>/);
     await rewind();
-    await evaluate('esc();act(50,285);act(202,291);act(92,345)');
+    await evaluate('esc();act(50,285);act(163,291);act(92,345)');
     assert.match(await evaluate('text()'), /"字幕".*Allerta,2,Fade/, '应选择未占用的字幕层');
     await rewind();
     await evaluate('esc();act(centre,236);act(centre,894,2);press("Delete")');
@@ -242,6 +295,7 @@ async function exercise({ call, evaluate, waitFor, screenshot }, software) {
         await evaluate('undo();act(105,557)');
         assert.match(await evaluate('act(' + x + ',' + y + ');text()'), /,A1,/, effects);
     }
+    await automationTests(evaluate, waitFor, screenshot);
     await summaryTests(call,evaluate);
     console.log('Alpha 镜头、字幕、选层、多选、参数校验、搜索、取消、撤销重做与全曲概览通过');
 }

@@ -43,41 +43,41 @@ public partial class Studio
                 if (popup != null) popup.Trigger = index;
             });
         }
-        Menu(0, T("文件", "File", "ファイル"), () => ShowPopup("文件", toy ? [
-            new("返回起始页", Home), CommandOption(Cmd.New),
-            CommandOption(Cmd.Open, "打开 .maiz 谱面包"), CommandOption(Cmd.Save, "保存本机副本"),
-            CommandOption(Cmd.ExportPackage, "导出 .maiz 谱面包"), CommandOption(Cmd.Recover),
-            new("打开标准示例", OpenExample), new("打开 Alpha 示例", () => OpenExample(true))
+        Menu(0, T("文件", "File", "ファイル"), () => ShowPopup(Ui.Tr("文件"), toy ? [
+            new(Ui.Tr("返回起始页"), Home), CommandOption(Cmd.New),
+            CommandOption(Cmd.Open, Ui.Tr("打开 .maiz 谱面包")), CommandOption(Cmd.Save, Ui.Tr("保存本机副本")),
+            CommandOption(Cmd.ExportPackage, Ui.Tr("导出 .maiz 谱面包")), CommandOption(Cmd.Recover),
+            new(Ui.Tr("打开标准示例"), OpenExample), new(Ui.Tr("打开 Alpha 示例"), () => OpenExample(true))
         ] : [
-            new("返回起始页", Home), CommandOption(Cmd.New), CommandOption(Cmd.Open),
-            new("打开项目目录", () => Discard(() => Signal("open", "directory"))),
+            new(Ui.Tr("返回起始页"), Home), CommandOption(Cmd.New), CommandOption(Cmd.Open),
+            new(Ui.Tr("打开项目目录"), () => Discard(() => Signal("open", "directory"))),
             CommandOption(Cmd.Save), CommandOption(Cmd.SaveAs), CommandOption(Cmd.ExportPackage),
-            new("导出 maidata.txt", () => Signal("save", "text")), new("复制谱面文本", () => Signal("save", "copy")), CommandOption(Cmd.Recover),
-            new("打开标准示例", OpenExample), new("打开 Alpha 示例", () => OpenExample(true))
+            new(Ui.Tr("导出 maidata.txt"), () => Signal("save", "text")), new(Ui.Tr("复制谱面文本"), () => Signal("save", "copy")), CommandOption(Cmd.Recover),
+            new(Ui.Tr("打开标准示例"), OpenExample), new(Ui.Tr("打开 Alpha 示例"), () => OpenExample(true))
         ], new(114, 40)));
-        Menu(1, T("编辑", "Edit", "編集"), () => ShowPopup("编辑", [
+        Menu(1, T("编辑", "Edit", "編集"), () => ShowPopup(Ui.Tr("编辑"), [
             CommandOption(Cmd.Undo), CommandOption(Cmd.Redo), CommandOption(Cmd.Cut), CommandOption(Cmd.Copy),
             CommandOption(Cmd.Paste), CommandOption(Cmd.Duplicate), CommandOption(Cmd.All), CommandOption(Cmd.Text),
-            CommandOption(Cmd.Keys), new("编辑模式向导", () => ModeWizard())
+            CommandOption(Cmd.Keys), new(Ui.Tr("编辑模式向导"), () => ModeWizard())
         ], new(172, 40)));
-        Menu(2, T("播放", "Play", "再生"), () => ShowPopup("播放", [
+        Menu(2, T("播放", "Play", "再生"), () => ShowPopup(Ui.Tr("播放"), [
             CommandOption(Cmd.Play), CommandOption(Cmd.LoopStart), CommandOption(Cmd.LoopEnd),
             CommandOption(Cmd.LoopClear), CommandOption(Cmd.Preview), CommandOption(Cmd.Window)
         ], new(230, 40)));
         Menu(3, T("设置", "Settings", "設定"), OpenSettings);
-        Menu(4, toy ? "Toy" : "协作", () =>
+        Menu(4, toy ? "Toy" : Ui.Tr("协作"), () =>
         {
             List<Option> items = toy ? [
-                new("对照 .maiz 原稿", PickBaseline), new("导出含审阅的谱面包", ExportPackageDialog, ".maiz")
+                new(Ui.Tr("对照 .maiz 原稿"), PickBaseline), new(Ui.Tr("导出含审阅的谱面包"), ExportPackageDialog, ".maiz")
             ] : [
-                new("打开审阅", BrowseReview), new("对照原稿", PickBaseline), new("保存审阅记录", SaveReviewDialog)
+                new(Ui.Tr("打开审阅"), BrowseReview), new(Ui.Tr("对照原稿"), PickBaseline), new(Ui.Tr("保存审阅记录"), SaveReviewDialog)
             ];
             if (toy)
             {
-                items.Insert(0, new("云存档与项目同步", () => Signal("cloud", "")));
-                if (canShare) items.Insert(1, new("分享编辑器或预览", () => Signal("share", "")));
+                items.Insert(0, new(Ui.Tr("云存档与项目同步"), () => Signal("cloud", "")));
+                if (canShare) items.Insert(1, new(Ui.Tr("分享编辑器或预览"), () => Signal("share", "")));
             }
-            ShowPopup(toy ? "Bilibili Toy" : "离线审阅", items, new(346, 40));
+            ShowPopup(toy ? "Bilibili Toy" : Ui.Tr("离线审阅"), items, new(346, 40));
         });
     }
 
@@ -98,7 +98,7 @@ public partial class Studio
         Icon(Playing ? 0xf28b : 0xf144, W - 306, H - 25, 25);
         MixLast(cyan, Hover(W - 340, H - 50, 57, 50));
         Hit(W - 340, H - 50, 57, 50, Toggle);
-        Label("播放速度", W - 279, H - 32, 14, page == 2 ? muted : bright);
+        Label(Ui.Tr("播放速度"), W - 279, H - 32, 14, page == 2 ? muted : bright);
         for (int i = 0; i < tempos.Length; i++)
         {
             var value = tempos[i];
@@ -111,7 +111,7 @@ public partial class Studio
         }
         Box(W - 116, H - 44, 108, 38, cyan, 1, 19);
         MixLast("ABF6DE", Hover(W - 116, H - 44, 108, 38, 220, 160));
-        Label("试玩 F5", W - 62, H - 25, 17, ink, true, true);
+        Label(Ui.Tr("试玩 F5"), W - 62, H - 25, 17, ink, true, true);
         Hit(W - 116, H - 44, 108, 38, Preview);
     }
 
@@ -119,7 +119,7 @@ public partial class Studio
     void UploadSummary(AlphaTimeline alpha, double duration, int width)
     {
         var pixels = new string[width * 2];
-        PaintSummaryTicks(alpha.Tokens, duration, pixels.AsSpan(), static value => value);
+        PaintSummaryTicks(alpha.Tokens, duration, pixels.AsSpan(), static value => value, summaryStream);
         SetSummaryTexture(pixels);
         eventTicks = new("summary-ticks", width, 1);
         streamTicks = new("summary-ticks", width, 1, 0, 1);
@@ -148,10 +148,10 @@ public partial class Studio
         designHoverSince = hoverStarted = Clock.CurrentTime;
         ClearPreview();
     }
-    void ShowPopup(string title, IEnumerable<Option> items, Vector2 at, bool hover = false)
+    void ShowPopup(string title, IEnumerable<Option> items, Vector2 at, bool hover = false, bool pause = true)
     {
         ClosePopup();
-        if (Playing) Toggle();
+        if (pause && Playing) Toggle();
         chooser = hover;
         menuExtend = false;
         popupAnchor = at;
@@ -187,6 +187,8 @@ public partial class Studio
         if (key is not (Key.Up or Key.Down) || menuItems.Length == 0) return !chooser;
         menuIndex = (Math.Max(key == Key.Up ? 0 : -1, menuIndex) + (key == Key.Up ? -1 : 1) + menuItems.Length) % menuItems.Length;
         menuOffset = Math.Clamp(menuOffset, Math.Max(0, menuIndex - PageRows + 1), menuIndex);
+        ClearPreview();
+        menuItems[menuIndex].Preview?.Invoke();
         return true;
     }
     void UpdatePopup()

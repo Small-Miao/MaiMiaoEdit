@@ -1,3 +1,4 @@
+import { tr, format } from './locale.js';
 import { editor, studio } from './core.js';
 import { pack } from './archives.js';
 import { button, choose, confirmAction, node, panel } from './dialogs.js';
@@ -24,8 +25,8 @@ const sizeLabel = bytes => (bytes / 1048576).toFixed(2) + ' MiB';
 function selectMedia(files, review, text) {
     const references = review ? [] : studio.AlphaAssetNames(text);
     return new Promise(resolve => {
-        const { dialog, body, foot } = panel(review ? '保存审阅包' : '导出谱面包', 'export');
-        body.append(node('p', review ? '包含原稿、新版和批注。选择是否附带音乐。' : '保留全部难度与审阅记录。请选择要随包导出的素材。'));
+        const { dialog, body, foot } = panel(review ? tr('保存审阅包') : tr('导出谱面包'), 'export');
+        body.append(node('p', review ? tr('包含原稿、新版和批注。选择是否附带音乐。') : tr('保留全部难度与审阅记录。请选择要随包导出的素材。')));
         const options = [];
         function option(slot, file, title) {
             const label = node('label');
@@ -36,7 +37,7 @@ function selectMedia(files, review, text) {
             body.append(label);
             options.push([input,slot,file]);
         }
-        for (const [slot, label] of [['music','音乐'], ['background','BG'], ['video','PV']]) {
+        for (const [slot, label] of [['music',tr('音乐')], ['background','BG'], ['video','PV']]) {
             const file = files[slot];
             if (file && (!review || slot === 'music')) option(slot, file, label + '　' + file.name + '　·　' + sizeLabel(file.size));
         }
@@ -50,22 +51,22 @@ function selectMedia(files, review, text) {
                 const entry = key && available.get(key);
                 if (entry) included.push(entry);
                 else if (!['Allerta-Regular.ttf','NotoSansSC-VF.ttf'].includes(path))
-                    missing.push(key ? path : '不支持的路径');
+                    missing.push(key ? path : tr('不支持的路径'));
             }
             if (included.length) {
                 const total = included.reduce((sum, item) => sum + item.file.size, 0);
-                option('alpha', included, 'Alpha 素材　·　' + included.length + ' 个　·　' + sizeLabel(total));
+                option('alpha', included, tr('Alpha 素材　·　') + included.length + tr(' 个　·　') + sizeLabel(total));
             }
             if (included.length || missing.length) {
                 const details = node('details');
-                details.append(node('summary', '查看 Alpha 清单' + (missing.length ? '　·　缺少 ' + missing.length + ' 个素材' : '')));
+                details.append(node('summary', tr('查看 Alpha 清单') + (missing.length ? tr('　·　缺少 ') + missing.length + tr(' 个素材') : '')));
                 for (const { path, file } of included) details.append(node('p', path + '　·　' + sizeLabel(file.size)));
-                for (const path of missing) details.append(node('p', '未附带　·　' + path));
+                for (const path of missing) details.append(node('p', tr('未附带　·　') + path));
                 body.append(details);
             }
         }
         dialog.onclose = () => resolve(null);
-        foot.append(button('取消', () => dialog.close()),button('导出', () => {
+        foot.append(button(tr('取消'), () => dialog.close()),button(tr('导出'), () => {
             resolve(Object.fromEntries(options.filter(([box]) => box.checked).map(([,slot,file]) => [slot,file])));
             dialog.close();
         },'primary'));
@@ -73,14 +74,14 @@ function selectMedia(files, review, text) {
 }
 function selectRecovery(rows) {
     return new Promise(resolve => {
-        const { dialog, body, foot } = panel('恢复编辑副本', 'recovery');
+        const { dialog, body, foot } = panel(tr('恢复编辑副本'), 'recovery');
         for (const item of rows.sort((a,b) => b.opened - a.opened)) {
             const b = button(item.title + '　·　' + new Date(item.opened).toLocaleString() +
-                (item.raw != null ? '　·　Simai 输入' : ''), () => { resolve(item.id); dialog.close(); });
+                (item.raw != null ? tr('　·　Simai 输入') : ''), () => { resolve(item.id); dialog.close(); });
             body.append(b);
         }
         dialog.onclose = () => resolve(null);
-        foot.append(button('取消', () => dialog.close()));
+        foot.append(button(tr('取消'), () => dialog.close()));
     });
 }
 
@@ -119,14 +120,14 @@ export class Projects {
             if (document.querySelector('dialog[open], #inputs input')) return;
             this.run(async () => {
                 const files = await dropped(e.dataTransfer);
-                if (this.dirty && !await confirmAction('切换项目？','新文件打开后，当前修改会留在恢复副本中。','继续')) return;
+                if (this.dirty && !await confirmAction(tr('切换项目？'),tr('新文件打开后，当前修改会留在恢复副本中。'),tr('继续'))) return;
                 await this.open(files);
             });
         });
         await this.recent();
     }
     async run(action) {
-        if (this.busy) { this.notice('正在处理文件，请稍候'); return; }
+        if (this.busy) { this.notice(tr('正在处理文件，请稍候')); return; }
         this.busy = true;
         try { return await action(); }
         catch (e) {
@@ -143,13 +144,13 @@ export class Projects {
             const covers = setRecentCovers(visible);
             studio.SetRecent(JSON.stringify(visible.map(({id,title,artist,opened,folder,levels,level}, i) =>
                 ({ id, title, artist, opened: new Date(opened).toLocaleString([], { month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false }),
-                    folder: folder || '本机副本', levels: levels ?? (level ? 1 << level : 0), cover: covers[i] }))), drafts.length > 0);
+                    folder: folder || tr('本机副本'), levels: levels ?? (level ? 1 << level : 0), cover: covers[i] }))), drafts.length > 0);
         } catch (e) { this.problem(e); }
     }
     problem(e) {
         if (this.#reported) return;
         this.#reported = true;
-        this.notice('无法保留本机副本，' + storageMessage(e));
+        this.notice(tr('无法保留本机副本，') + storageMessage(e));
     }
     recover(s, immediate = false) {
         if (!this.item || s.project !== this.item.project) return;
@@ -178,7 +179,7 @@ export class Projects {
     }
     async example(enabled) {
         const initial = snapshot();
-        this.item = { project: initial.project, id: randomId(), folder: '本机副本' };
+        this.item = { project: initial.project, id: randomId(), folder: tr('本机副本') };
         this.#exampleId = enabled ? this.id : undefined;
         this.raw = null;
         this.media = enabled ? { music: exampleMusic() } : {};
@@ -208,11 +209,11 @@ export class Projects {
         const prior = snapshot(), unchanged = this.guard(prior);
         // 和 v0.17.0 共用浏览器存储。标准谱副本不能覆盖原工程、恢复槽或文件句柄。
         if (record.companion || record.companionFile) {
-            if (!await confirmAction('打开标准谱副本？',
-                '此记录含 v0.17.0 工程源。本版可以单独编辑已生成的标准谱，原工程和草稿会保留。',
-                '打开标准谱副本')) return false;
+            if (!await confirmAction(tr('打开标准谱副本？'),
+                tr('此记录含 v0.17.0 工程源。本版可以单独编辑已生成的标准谱，原工程和草稿会保留。'),
+                tr('打开标准谱副本'))) return false;
             const { text, level, position, media, review, reviewing, reviewDirty } = record;
-            record = { text, level, position, media, review, reviewing, reviewDirty, folder:'标准谱独立副本' };
+            record = { text, level, position, media, review, reviewing, reviewDirty, folder:tr('标准谱独立副本') };
             recovery = false;
         }
         const useExample = recovery && record.exampleMusic && !record.media?.music;
@@ -221,13 +222,13 @@ export class Projects {
         try { prepared = await this.audio.prepare(record.media || {}, record.track); }
         catch (error) {
             if (record.fromSource) throw error;
-            if (!await confirmAction('素材无法读取',error.message + '。要保留素材并仅打开谱面吗？','打开谱面')) return false;
+            if (!await confirmAction(tr('素材无法读取'),error.message + tr('。要保留素材并仅打开谱面吗？'),tr('打开谱面'))) return false;
             prepared = await this.audio.prepare({});
             prepared.files = record.media;
         }
         if (!unchanged(snapshot())) {
             this.audio.dispose(prepared);
-            throw Error('等待期间当前谱面已变化，请重新选择文件');
+            throw Error(tr('等待期间当前谱面已变化，请重新选择文件'));
         }
         if (this.item && this.dirty) this.recover(prior, true);
         try {
@@ -248,15 +249,15 @@ export class Projects {
                 await remember({ ...this.item, ...normalise(s), opened: Date.now() }, this.media);
                 if (record.notice) this.notice(record.notice);
             } catch (e) {
-                if (record.fromSource) this.notice('已新建，无法保留本机副本，' + storageMessage(e));
+                if (record.fromSource) this.notice(tr('已新建，无法保留本机副本，') + storageMessage(e));
                 else this.problem(e);
             }
         }
         if (this.raw != null) studio.PreferenceCommand('text');
         else if (record.reference && !record.reference.Included && !record.media?.music)
-            this.notice('审阅包未附带音乐，可在 Setup 中选择本机音轨');
-        else if (editor.Validate(record.text,s.level)) this.notice('谱面包含语法错误，请打开 Simai 文本修正');
-        else if (record.skipped) this.notice('有 ' + record.skipped + ' 个 Alpha 素材缺失或超限，可在 Design 中另选文件');
+            this.notice(tr('审阅包未附带音乐，可在 Setup 中选择本机音轨'));
+        else if (editor.Validate(record.text,s.level)) this.notice(tr('谱面包含语法错误，请打开 Simai 文本修正'));
+        else if (record.skipped) this.notice(format('有 {0} 个 Alpha 素材缺失或超限，可在 Design 中另选文件', record.skipped));
         return true;
     }
     async open(files, kind = 'project') {
@@ -265,9 +266,9 @@ export class Projects {
         if (!record) return;
         const now = snapshot();
         if (now.project !== prior.project || record.fromSource && !unchanged(now))
-            throw Error('当前项目已经改变，请重新选择文件');
+            throw Error(tr('当前项目已经改变，请重新选择文件'));
         if (kind === 'compare') {
-            if (prior.review?.Marks?.length && !await confirmAction('更换原稿？','现有批注将保留原始时间和轨道，请核对对应位置。','更换')) return;
+            if (prior.review?.Marks?.length && !await confirmAction(tr('更换原稿？'),tr('现有批注将保留原始时间和轨道，请核对对应位置。'),tr('更换'))) return;
             studio.Compare(record.text);
             this.recover(snapshot(),true);
         } else if (kind === 'background' || kind === 'video') {
@@ -309,7 +310,7 @@ export class Projects {
                 const entries = appendAsset(this.media.alpha || [], file.name, file);
                 await checkClip(kind, file);
                 const prepared = await prepareAlpha(entries, this.audio.alpha.assets);
-                if (prepared.failed.has(assetKey(file.name))) throw Error('无法解码所选素材或尺寸超限');
+                if (prepared.failed.has(assetKey(file.name))) throw Error(tr('无法解码所选素材或尺寸超限'));
                 if (target !== this.item || !studio.Reply(request.id, file.name)) return;
                 this.media.alpha = entries;
                 this.audio.assets.alpha = prepared;
@@ -332,12 +333,12 @@ export class Projects {
                 await this.recent();
             } else if (name === 'openRecent') {
                 const archived = await read('drafts',value);
-                if (archived && await confirmAction('发现恢复副本','此项目还有未保存的修改。要打开恢复副本吗？','恢复'))
+                if (archived && await confirmAction(tr('发现恢复副本'),tr('此项目还有未保存的修改。要打开恢复副本吗？'),tr('恢复')))
                     return this.load(await retrieve(value,true),true);
                 return this.load(await retrieve(value));
             } else if (name === 'restore') {
                 const drafts = await read('drafts');
-                if (!drafts.length) return this.notice('没有可恢复的本机草稿');
+                if (!drafts.length) return this.notice(tr('没有可恢复的本机草稿'));
                 const id = await selectRecovery(drafts);
                 if (id) await this.load(await retrieve(id,true),true);
             } else if (name === 'open' || name === 'compare') {
@@ -352,33 +353,33 @@ export class Projects {
         if (isToy) {
             if (kind === 'as') kind = 'package';
             if (kind === 'review') kind = 'current';
-            if (kind !== 'package' && kind !== 'current') throw Error('Toy 仅支持导出 .maiz 谱面包');
+            if (kind !== 'package' && kind !== 'current') throw Error(tr('Toy 仅支持导出 .maiz 谱面包'));
         }
         const target = this.item;
         const review = kind === 'review';
         if (!review && kind !== 'package' && !studio.CanSave()) return;
         const s = snapshot(!review && kind !== 'package');
-        if (s.project !== target.project) throw Error('正在准备项目，请稍后重试');
+        if (s.project !== target.project) throw Error(tr('正在准备项目，请稍后重试'));
         if (kind === 'copy') {
-            if (await copy(s.text)) this.notice('已复制谱面文本');
+            if (await copy(s.text)) this.notice(tr('已复制谱面文本'));
             return;
         }
         if (kind === 'text') {
             download(new Blob([s.text], {type:'text/plain;charset=utf-8'}),'maidata.txt');
-            this.notice('已请求下载 maidata.txt，若容器不支持下载可复制谱面文本');
+            this.notice(tr('已请求下载 maidata.txt，若容器不支持下载可复制谱面文本'));
             return;
         }
         if (kind === 'package' || review) {
-            if (review && !s.review) throw Error('请先进入 Review 建立审阅记录');
+            if (review && !s.review) throw Error(tr('请先进入 Review 建立审阅记录'));
             const media = await selectMedia(this.media,review,s.text);
             if (!media || target !== this.item) return;
             const name = fileName(s.title,review ? '.maireview' : '.maiz');
             const blob = await pack({ ...s, media, reference: target.reference },review);
             // 大包压缩可能消耗原来的点击授权，在 Toy 内由用户点击后立即保存。
-            if (isToy && !await confirmAction('谱面包已生成', name + '　·　' + sizeLabel(blob.size), '保存 .maiz')) return;
+            if (isToy && !await confirmAction(tr('谱面包已生成'), name + '　·　' + sizeLabel(blob.size), tr('保存 .maiz'))) return;
             const handle = await pickSave(name);
             if (handle) {
-                if (extMismatch(handle.name, name)) throw Error('请选择正确的文件扩展名');
+                if (extMismatch(handle.name, name)) throw Error(tr('请选择正确的文件扩展名'));
                 await writeOriginal(handle,blob);
             } else download(blob,name);
             if (target !== this.item) return;
@@ -388,7 +389,7 @@ export class Projects {
                 studio.Saved(s.project,JSON.stringify(s.review),true);
                 this.recover(snapshot(),true);
             }
-            this.notice((handle ? '已写入 ' : '已请求下载 ') + (review ? '审阅包，原谱面未改动' : '谱面包'));
+            this.notice((handle ? tr('已写入 ') : tr('已请求下载 ')) + (review ? tr('审阅包，原谱面未改动') : tr('谱面包')));
             return;
         }
         this.#saving = true;
@@ -398,12 +399,12 @@ export class Projects {
             let handle = isToy ? null : as ? await pickSave('maidata.txt') : target.handle;
             let stamp = null;
             if (handle) {
-                if (!/\.txt$/i.test(handle.name)) throw Error('请选择 .txt 谱面文件');
+                if (!/\.txt$/i.test(handle.name)) throw Error(tr('请选择 .txt 谱面文件'));
                 const same = !as || target.handle && await handle.isSameEntry?.(target.handle);
                 stamp = await writeOriginal(handle,blob,same ? target.stamp : null);
                 if (!stamp) {
-                    const choice = await choose('原文件已被修改','外部修改已保留。可另存到新文件，或保留独立的本机工作副本。',[
-                        ['取消',null],['保存本机副本','local'],['另存为','as','primary']]);
+                    const choice = await choose(tr('原文件已被修改'),tr('外部修改已保留。可另存到新文件，或保留独立的本机工作副本。'),[
+                        [tr('取消'),null],[tr('保存本机副本'),'local'],[tr('另存为'),'as','primary']]);
                     if (!choice) return;
                     if (choice === 'as') return await this.save('as');
                     handle = null;
@@ -421,7 +422,7 @@ export class Projects {
             catch (e) {
                 if (!handle) throw e;
                 local = false;
-                this.notice('原文件已写入，但本机副本未保存。' + storageMessage(e));
+                this.notice(tr('原文件已写入，但本机副本未保存。') + storageMessage(e));
             }
             if (target !== this.item) return;
             clearTimeout(this.#timer);
@@ -433,9 +434,9 @@ export class Projects {
             if (current.dirty || this.raw != null) this.recover(current,true);
             else this.#pending = undefined;
             if (!local) return;
-            const message = current.chartDirty || isToy && current.reviewDirty ? '已保存较早版本，后续修改仍需保存' :
-                isToy ? '已保存本机副本，可导出 .maiz 谱面包交接' :
-                handle ? '已写入 ' + handle.name : as ? '已保存本机副本并请求下载，原文件未改动' : '已保存本机副本，原文件未改动';
+            const message = current.chartDirty || isToy && current.reviewDirty ? tr('已保存较早版本，后续修改仍需保存') :
+                isToy ? tr('已保存本机副本，可导出 .maiz 谱面包交接') :
+                handle ? tr('已写入 ') + handle.name : as ? tr('已保存本机副本并请求下载，原文件未改动') : tr('已保存本机副本，原文件未改动');
             this.notice(message);
             if (this.afterSave) await this.afterSave(target.id,record,message);
         } finally { this.#saving = false; }

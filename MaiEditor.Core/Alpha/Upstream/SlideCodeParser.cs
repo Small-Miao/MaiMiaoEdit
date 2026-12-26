@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // 来源 Jian04/MajdataViewAlpha @ 82573f7d42c1f7162b7204390387b547f6be7915
 // Assets/MajdataCore/SlideCodeParser.cs。MaiEditor 于 2026-12-20 移植。详见 THIRD-PARTY-NOTICES.txt。
+// MaiEditor 于 2026-12-26 适配多语言错误提示。
 #nullable disable warnings
 using System;
 using System.Collections.Generic;
@@ -102,7 +103,7 @@ namespace MajdataCore
                         return MissingParameter(active.Value, expression, out error);
                     if (!TryReadCommand(character, out var command))
                         return Fail(
-                            $"SlideCode 不支持指令「{character}」",
+                            ParserMessageLocale.Format($"SlideCode 不支持指令「{character}」"),
                             $"UNKNOWN SLIDECODE COMMAND '{character}'",
                             expression, out error);
                     if (command == SlideCodeCommand.C)
@@ -127,14 +128,14 @@ namespace MajdataCore
 
                 if (character is < '0' or > '9' || !active.HasValue)
                     return Fail(
-                        $"SlideCode 在位置 {index + 1} 缺少指令或含有非法字符",
+                        ParserMessageLocale.Format($"SlideCode 在位置 {index + 1} 缺少指令或含有非法字符"),
                         $"SLIDECODE HAS A MISSING COMMAND OR INVALID CHARACTER AT {index + 1}",
                         expression, out error);
 
                 var parameter = character - '0';
                 if (!ParameterAllowed(active.Value, parameter))
                     return Fail(
-                        $"{CommandName(active.Value)} 的参数「{parameter}」不合法",
+                        ParserMessageLocale.Format($"{CommandName(active.Value)} 的参数「{parameter}」不合法"),
                         $"INVALID PARAMETER '{parameter}' FOR {CommandName(active.Value)}",
                         expression, out error);
 
@@ -328,7 +329,7 @@ namespace MajdataCore
         private static bool MissingParameter(
             SlideCodeCommand command, string expression, out string error) =>
             Fail(
-                $"{CommandName(command)} 后缺少参数",
+                ParserMessageLocale.Format($"{CommandName(command)} 后缺少参数"),
                 $"{CommandName(command)} IS MISSING ITS PARAMETER",
                 expression, out error);
 

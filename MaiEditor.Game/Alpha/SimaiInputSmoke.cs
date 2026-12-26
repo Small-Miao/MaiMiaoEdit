@@ -180,6 +180,25 @@ public partial class Studio
         });
         w.Until("编辑完成后恢复原文和全部物件", () => !modal && doc.Text == original && chart.Errors.Count == 0);
 
+        w.Do(() =>
+        {
+            StartDocument(new Document("&inote_5=(120){4}1,2,3,4,5,6,E"), null, 1);
+            ShowEditorAt(0);
+        });
+        w.Until("按小节排版入口可用", () => modal && View().HasFocus);
+        w.Do(() =>
+        {
+            Buffer().Move(Buffer().Text.IndexOf("5,6", StringComparison.Ordinal));
+            w.KeyState(Key.ShiftLeft, true);
+            w.Press(Key.F, true);
+            w.KeyState(Key.ShiftLeft, false);
+        });
+        w.Until("Ctrl+Shift+F 格式化且保留光标", () => body == "(120){4}1,2,3,4,\n5,6,E" && Buffer().Row == 1 && Buffer().Column == 0);
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("一次撤销恢复排版", () => body == "(120){4}1,2,3,4,5,6,E");
+        w.Do(() => w.Press(Key.Escape));
+        w.Until("排版检查结束", () => !modal);
+
         string? file = args.FirstOrDefault(a => a.EndsWith(".txt", StringComparison.OrdinalIgnoreCase));
         string stress = file != null ? File.ReadAllText(file) : "&title=Stress\n&inote_5=(120){4}\n" +
             string.Concat(Enumerable.Repeat("@{4}<ALPHA*0.2>1,2,3,4,\n", 1800)) + "1,2,3,4,E";

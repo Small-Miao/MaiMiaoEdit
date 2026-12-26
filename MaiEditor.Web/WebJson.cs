@@ -17,6 +17,7 @@ internal sealed record FieldValue(string text, int x, int y, int width, string h
 internal sealed record DialogState(int id, float x, float y, int focus, FieldValue[] fields);
 internal sealed record ShortcutItem(string id, string label, string key, string group);
 internal sealed record SyntaxError(string message, int offset);
+internal sealed record FormatResult(string text, int start, int end);
 internal sealed record CheckResult(int count, SyntaxError[] errors);
 internal sealed record PlaybackCues(List<Cue> events, double duration, int offset);
 internal sealed record SampleRequest(string name, double until);
@@ -33,6 +34,7 @@ internal sealed record SampleRequest(string name, double until);
 [JsonSerializable(typeof(ShortcutItem[]))]
 [JsonSerializable(typeof(SimaiCompletion))]
 [JsonSerializable(typeof(CheckResult))]
+[JsonSerializable(typeof(FormatResult))]
 [JsonSerializable(typeof(PlaybackCues))]
 [JsonSerializable(typeof(SampleRequest))]
 [JsonSerializable(typeof(IReadOnlyList<ReleaseNotes>), TypeInfoPropertyName = "Releases")]

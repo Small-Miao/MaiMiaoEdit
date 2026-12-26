@@ -23,10 +23,10 @@ public partial class Studio
         UpdateReviewRows(review);
     }
 
-    void FilterMenu() => ShowPopup("筛选审阅", [
-        new("全部", () => FilterReview(ReviewFilter.All)),
-        new("仅看删除", () => FilterReview(ReviewFilter.Deleted)),
-        new("仅看未解决的批注", () => FilterReview(ReviewFilter.Unresolved))
+    void FilterMenu() => ShowPopup(Ui.Tr("筛选审阅"), [
+        new(Ui.Tr("全部"), () => FilterReview(ReviewFilter.All)),
+        new(Ui.Tr("仅看删除"), () => FilterReview(ReviewFilter.Deleted)),
+        new(Ui.Tr("仅看未解决的批注"), () => FilterReview(ReviewFilter.Unresolved))
     ], new(W - 285, NoteTracks.Bottom + 119));
 
     void ReviewOptions()
@@ -35,36 +35,36 @@ public partial class Studio
 #if WEB
         if (toy)
         {
-            ShowPopup("审阅选项", [
-                new("打开谱面包", BrowseReview, ".maiz"), new("选择原稿", PickBaseline, ".maiz"),
-                new("匹配音乐", MatchReviewAudio), new("导出含审阅的谱面包", ExportPackageDialog, ".maiz"),
-                new("结束审阅", EndReview, Danger: true)
+            ShowPopup(Ui.Tr("审阅选项"), [
+                new(Ui.Tr("打开谱面包"), BrowseReview, ".maiz"), new(Ui.Tr("选择原稿"), PickBaseline, ".maiz"),
+                new(Ui.Tr("匹配音乐"), MatchReviewAudio), new(Ui.Tr("导出含审阅的谱面包"), ExportPackageDialog, ".maiz"),
+                new(Ui.Tr("结束审阅"), EndReview, Danger: true)
             ], new(W - 285, NoteTracks.Bottom + 60));
             return;
         }
 #endif
-        if (!InRoom) options.Add(new("打开审阅包", BrowseReview, ".maireview"));
+        if (!InRoom) options.Add(new(Ui.Tr("打开审阅包"), BrowseReview, ".maireview"));
         if (!ReviewReadOnly)
         {
 #if !WEB
-            if (InRoom) options.Add(new("发送审阅到房间", ShareReviewDialog));
+            if (InRoom) options.Add(new(Ui.Tr("发送审阅到房间"), ShareReviewDialog));
 #endif
-            options.Add(new("选择原稿", PickBaseline, "maidata.txt"));
+            options.Add(new(Ui.Tr("选择原稿"), PickBaseline, "maidata.txt"));
         }
-        options.Add(new(InRoom ? "房间素材" : "匹配音乐", MatchReviewAudio));
-        if (!InRoom) options.Add(new("另存新版谱面", () => SaveDialog(true), "maidata.txt"));
-        options.Add(new("结束审阅", EndReview, Danger: true));
-        ShowPopup("审阅选项", options, new(W - 285, NoteTracks.Bottom + 60));
+        options.Add(new(InRoom ? Ui.Tr("房间素材") : Ui.Tr("匹配音乐"), MatchReviewAudio));
+        if (!InRoom) options.Add(new(Ui.Tr("另存新版谱面"), () => SaveDialog(true), "maidata.txt"));
+        options.Add(new(Ui.Tr("结束审阅"), EndReview, Danger: true));
+        ShowPopup(Ui.Tr("审阅选项"), options, new(W - 285, NoteTracks.Bottom + 60));
     }
 
     void ReviewLevelMenu()
     {
         var ids = ReviewLevels();
-        if (ids.Length == 0) { Msg("没有其他难度"); return; }
-        ShowPopup("切换难度", ids.Select(i =>
+        if (ids.Length == 0) { Msg(Ui.Tr("没有其他难度")); return; }
+        ShowPopup(Ui.Tr("切换难度"), ids.Select(i =>
         {
             int open = review!.Marks.Count(m => !m.Resolved && m.Level == i);
-            return new Option((doc.Level == i ? "✓   " : "") + levels[i], () => ReviewLevel(i), open > 0 ? $"{open} 条待解决" : doc.Get("lv_" + i));
+            return new Option((doc.Level == i ? "✓   " : "") + levels[i], () => ReviewLevel(i), open > 0 ? Ui.F($"{open} 条待解决") : doc.Get("lv_" + i));
         }), new(17, NoteTracks.Bottom + 59));
     }
 
@@ -90,7 +90,7 @@ public partial class Studio
     {
         if (review is not { } state || ActiveChange is not { } change || !CanRestore(change) ||
             ChartComparison.Restore(state.Previous, chart, change) is not { } edit)
-            throw new InvalidOperationException("这处更改已更新，请重新选择");
+            throw new InvalidOperationException(Ui.Tr("这处更改已更新，请重新选择"));
         if (Playing) Toggle();
 #if !WEB
         if (InRoom) RoomNotes([edit], edit.Time);
@@ -107,7 +107,7 @@ public partial class Studio
         state.Old = false;
         state.Selected = null;
         selected.Clear();
-        Msg(InRoom ? "已提交还原请求" : "已还原这处改动    ·    " + Shortcut(Cmd.Undo) + " 可撤销");
+        Msg(InRoom ? Ui.Tr("已提交还原请求") : Ui.Tr("已还原这处改动    ·    ") + Shortcut(Cmd.Undo) + Ui.Tr(" 可撤销"));
     }
 
     void PlaySnippet()
@@ -183,10 +183,10 @@ public partial class Studio
 
             Add(headings = new Container { RelativeSizeAxes = Axes.X, Height = reviewToolbar });
             headings.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Heading) });
-            headings.Add(difficulty = new QuietAction("难度", 8, 10, 156, 44, () => Run(app.ReviewLevelMenu), FontAwesome.Solid.LayerGroup, bright));
-            headings.Add(original = new QuietAction("原稿", 170, 10, 181, 44, () => Run(app.PickBaseline), FontAwesome.Solid.FolderOpen, muted, 16));
+            headings.Add(difficulty = new QuietAction(Ui.Tr("难度"), 8, 10, 156, 44, () => Run(app.ReviewLevelMenu), FontAwesome.Solid.LayerGroup, bright));
+            headings.Add(original = new QuietAction(Ui.Tr("原稿"), 170, 10, 181, 44, () => Run(app.PickBaseline), FontAwesome.Solid.FolderOpen, muted, 16));
             headings.Add(legend = UiText("", 373, 32, 15, muted, false, 265));
-            string[] names = ["原稿", "新版", "并排"];
+            string[] names = [Ui.Tr("原稿"), Ui.Tr("新版"), Ui.Tr("并排")];
             IconUsage[] glyphs = [FontAwesome.Solid.History, FontAwesome.Solid.Pen, FontAwesome.Solid.Columns];
             for (int i = 0; i < 3; i++)
             {
@@ -197,7 +197,7 @@ public partial class Studio
 
             Add(rail = new Container { Width = reviewRail, Height = 421, Anchor = Anchor.CentreLeft, Origin = Anchor.CentreLeft });
             rail.Add(Block(7, 0, reviewRail - 9, rail.Height, panel, .86f));
-            string[] captions = ["选择", "Tap", "Hold", "Slide", "Touch", "T-Hold", "Simai"];
+            string[] captions = [Ui.Tr("选择"), "Tap", "Hold", "Slide", "Touch", "T-Hold", "Simai"];
             for (int i = 0; i < tools.Length; i++)
             {
                 var cmd = i == 6 ? Cmd.Text : (Cmd)((int)Cmd.Select + i);
@@ -216,13 +216,13 @@ public partial class Studio
             context.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Base) });
             context.Add(detail = UiText("", 20, 23, 19, bright, true));
             context.Add(hint = UiText("", 20, 52, 15, muted));
-            context.Add(restore = new QuietAction("还原这处", -465, 16, 150, 44, () => Run(app.RestoreChange), FontAwesome.Solid.Undo, gold)
+            context.Add(restore = new QuietAction(Ui.Tr("还原这处"), -465, 16, 150, 44, () => Run(app.RestoreChange), FontAwesome.Solid.Undo, gold)
                 { Anchor = Anchor.TopRight }.Framed(EditorTheme.Caution));
-            context.Add(undoRestore = new QuietAction("已还原 · 撤销", -465, 16, 150, 44, () => Run(app.UndoRestore), FontAwesome.Solid.Undo, cyan)
+            context.Add(undoRestore = new QuietAction(Ui.Tr("已还原 · 撤销"), -465, 16, 150, 44, () => Run(app.UndoRestore), FontAwesome.Solid.Undo, cyan)
                 { Anchor = Anchor.TopRight }.Framed(EditorTheme.Current));
-            context.Add(listen = new QuietAction("试听", -285, 16, 113, 44, () => Run(app.PlaySnippet), FontAwesome.Solid.Play, cyan)
+            context.Add(listen = new QuietAction(Ui.Tr("试听"), -285, 16, 113, 44, () => Run(app.PlaySnippet), FontAwesome.Solid.Play, cyan)
                 { Anchor = Anchor.TopRight });
-            context.Add(annotate = new QuietAction("写批注", -159, 16, 142, 44, () => Run(app.MarkSelection), FontAwesome.Solid.Comment, gold, 17)
+            context.Add(annotate = new QuietAction(Ui.Tr("写批注"), -159, 16, 142, 44, () => Run(app.MarkSelection), FontAwesome.Solid.Comment, gold, 17)
                 { Active = true, Anchor = Anchor.TopRight });
             Add(status = UiText("", 23, 91, 16, muted, true));
         }
@@ -235,16 +235,16 @@ public partial class Studio
             difficulty.Title.Colour = Col(colours[app.doc.Level]);
             original.Title.Text = state.SourceLabel;
             original.Alpha = app.ReviewReadOnly ? 0 : 1;
-            legend.Text = app.Shortcut(Cmd.Panels) is { Length: > 0 } key ? $"按住 {key} 快速对照" : "点击右侧切换视图";
+            legend.Text = app.Shortcut(Cmd.Panels) is { Length: > 0 } key ? Ui.F($"按住 {key} 快速对照") : Ui.Tr("点击右侧切换视图");
             int view = !state.Single ? 2 : app.ShowingOriginal ? 0 : 1;
             for (int i = 0; i < 3; i++) modes[i].Active = i == view;
             rail.Alpha = app.ReviewEditing ? 1 : 0;
             for (int i = 0; i < tools.Length; i++) tools[i].Active = i == app.tool;
-            status.Text = state.Single ? app.ShowingOriginal ? "原稿   /   只读" : app.ReviewReadOnly ? "新版   /   旁观" : "新版   /   编辑" : "";
+            status.Text = state.Single ? app.ShowingOriginal ? Ui.Tr("原稿   /   只读") : app.ReviewReadOnly ? Ui.Tr("新版   /   旁观") : Ui.Tr("新版   /   编辑") : "";
             status.Colour = Col(app.ShowingOriginal ? oldTint : cyan);
             restore.Alpha = canChange && app.ActiveChange is { } change && app.CanRestore(change) ? 1 : 0;
             undoRestore.Alpha = restore.Alpha == 0 && app.CanUndoRestore ? 1 : 0;
-            listen.Title.Text = app.snippetEnd >= 0 ? "停止" : "试听此拍";
+            listen.Title.Text = app.snippetEnd >= 0 ? Ui.Tr("停止") : Ui.Tr("试听此拍");
             listen.Symbol!.Icon = app.snippetEnd >= 0 ? FontAwesome.Solid.Stop : FontAwesome.Solid.Play;
             annotate.Alpha = app.ReviewReadOnly ? 0 : 1;
             hint.MaxWidth = detail.MaxWidth = Width - 502;
@@ -252,14 +252,14 @@ public partial class Studio
             var note = app.focus;
             if (app.pending.Active)
             {
-                detail.Text = "正在绘制 Slide";
-                hint.Text = "Enter 完成    ·    Backspace 撤点    ·    Esc 取消";
+                detail.Text = Ui.Tr("正在绘制 Slide");
+                hint.Text = Ui.Tr("Enter 完成    ·    Backspace 撤点    ·    Esc 取消");
                 restore.Alpha = undoRestore.Alpha = listen.Alpha = annotate.Alpha = 0;
             }
             else if (row?.Change is { } entry)
             {
-                detail.Text = $"{row.Title}    {Stamp(row.Time)}    " + (row.Lane == 0 ? "" : $"第 {row.Lane} 轨");
-                hint.Text = ShortReviewText(entry.Before?.Raw ?? "无", 29) + "    →    " + ShortReviewText(entry.After?.Raw ?? "无", 29);
+                detail.Text = $"{row.Title}    {Stamp(row.Time)}    " + (row.Lane == 0 ? "" : Ui.F($"第 {row.Lane} 轨"));
+                hint.Text = ShortReviewText(entry.Before?.Raw ?? Ui.Tr("无"), 29) + "    →    " + ShortReviewText(entry.After?.Raw ?? Ui.Tr("无"), 29);
             }
             else if (row?.Mark is { } m)
             {
@@ -268,10 +268,10 @@ public partial class Studio
             }
             else
             {
-                detail.Text = note == null ? "在谱面上检查改动" : $"{note.Kind}   ·   {Stamp(note.Time)}   ·   {ShortReviewText(note.Raw, 24)}";
-                hint.Text = app.ReviewReadOnly ? "点击右侧条目定位   ·   原稿只读" :
-                    state.Single && app.ShowingOriginal ? "切回新版即可编辑    ·    红边虚影表示删除" :
-                    "绿色描边表示改动    ·    红边虚影表示删除    ·    右键添加批注";
+                detail.Text = note == null ? Ui.Tr("在谱面上检查改动") : $"{Ui.Tr(note.Kind)}   ·   {Stamp(note.Time)}   ·   {ShortReviewText(note.Raw, 24)}";
+                hint.Text = app.ReviewReadOnly ? Ui.Tr("点击右侧条目定位   ·   原稿只读") :
+                    state.Single && app.ShowingOriginal ? Ui.Tr("切回新版即可编辑    ·    红边虚影表示删除") :
+                    Ui.Tr("绿色描边表示改动    ·    红边虚影表示删除    ·    右键添加批注");
             }
             hint.Colour = Col(app.ReviewFooterMessage ? gold : muted);
             if (app.ReviewFooterMessage) hint.Text = app.message;

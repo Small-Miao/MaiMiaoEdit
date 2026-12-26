@@ -25,7 +25,7 @@ public partial class Studio
 #if !ANDROID
         CloseChat();
 #endif
-        if (drag.Length > 0) { Msg("请先完成当前拖动"); return; }
+        if (drag.Length > 0) { Msg(Ui.Tr("请先完成当前拖动")); return; }
         ClosePopup();
         GetContainingFocusManager()?.ChangeFocus(null);
         stage.Add(settings = new SettingsOverlay(this));
@@ -42,10 +42,33 @@ public partial class Studio
         Safe(Store);
     }
 
+    void CycleLanguage()
+    {
+        Ui.Language = cfg.Language = (cfg.Language + 1) % 3;
+        messageUntil = 0;
+        Schedule(() =>
+        {
+            BuildMenu();
+            playbackControl.RefreshLanguage();
+            gameplayButton.RefreshLanguage();
+            tapButton.RefreshLanguage();
+            if (welcome is { } previous)
+            {
+                previous.Expire();
+                stage.Add(welcome = new Welcome(this, false, previous.CanResume, previous.FirstVisible));
+                welcome.Show();
+            }
+            settings?.ReloadLanguage();
+            designReady = false;
+            designShelf?.SelectEffect(false);
+            refreshScriptLanguage?.Invoke();
+        });
+    }
+
     sealed partial class SettingsOverlay : OverlayContainer
     {
         readonly Studio owner;
-        public readonly SettingsDrawer Drawer;
+        public SettingsDrawer Drawer { get; private set; }
         public readonly SpeedPreview Preview;
 
         public SettingsOverlay(Studio app)
@@ -59,6 +82,14 @@ public partial class Studio
                 Preview = new SpeedPreview(app),
                 Drawer = new SettingsDrawer(app)
             ];
+        }
+
+        public void ReloadLanguage()
+        {
+            // 切换语言时只替换抽屉内容，保持背景、试听状态和当前滚动位置。
+            double position = Drawer.Scroll.Current;
+            Drawer.Expire();
+            Add(Drawer = new SettingsDrawer(owner) { RestoreScroll = position });
         }
 
         protected override IReadOnlyDependencyContainer CreateChildDependencies(IReadOnlyDependencyContainer parent)
@@ -102,10 +133,12 @@ public partial class Studio
     {
         static readonly string accent = PaletteHex(preferencesPalette.Highlight1);
         static readonly string secondary = PaletteHex(preferencesPalette.Light1);
-        public bool ShowSpeed => highlighted == 2 || Search.Text.Contains("流速", StringComparison.OrdinalIgnoreCase) ||
-            Search.Text.Trim() is { Length: > 0 } query && "物件皮肤 经典 maimai DX".Contains(query, StringComparison.OrdinalIgnoreCase);
+        public bool ShowSpeed => highlighted == 2 || Search.Text.Contains(Ui.Tr("流速"), StringComparison.OrdinalIgnoreCase) ||
+            Search.Text.Trim() is { Length: > 0 } query && Ui.Tr("物件皮肤 经典 maimai DX").Contains(query, StringComparison.OrdinalIgnoreCase);
         const int side = 170, bodyWidth = drawerWidth - side, inner = bodyWidth - 52;
         readonly Studio app;
+        public double? RestoreScroll { get; init; }
+        bool scrollRestored;
         public readonly DialogField Search;
         public readonly OsuScrollContainer Scroll = new() { RelativeSizeAxes = Axes.Both, Masking = true };
         readonly Container list = new() { RelativeSizeAxes = Axes.X };
@@ -139,7 +172,7 @@ public partial class Studio
             Add(Glyph(FontAwesome.Solid.Cog, 29, 35, 21, accent));
             Add(UiText(app.T("设置", "Settings", "設定"), 52, 35, 23, bright, true));
             Add(stripe = Block(0, 82, 4, 36, accent));
-            Add(new QuietAction("返回", 7, -58, 156, 43, app.CloseSettings, FontAwesome.Solid.ArrowLeft, accent, 17)
+            Add(new QuietAction(Ui.Tr("返回"), 7, -58, 156, 43, app.CloseSettings, FontAwesome.Solid.ArrowLeft, accent, 17)
             {
                 Anchor = Anchor.BottomLeft
             });
@@ -148,7 +181,7 @@ public partial class Studio
             Add(Glyph(FontAwesome.Solid.Search, side + 30, 36, 18, secondary));
             Add(Search = new DialogField
             {
-                Position = new(side + 53, 14), Size = new(bodyWidth - 116, 44), PlaceholderText = "搜索设置",
+                Position = new(side + 53, 14), Size = new(bodyWidth - 116, 44), PlaceholderText = Ui.Tr("搜索设置"),
                 SelectAllOnFocus = false, CommitOnFocusLost = false, LengthLimit = 60,
                 Cancel = () =>
                 {
@@ -162,7 +195,7 @@ public partial class Studio
                 RelativeSizeAxes = Axes.Both, Padding = new MarginPadding { Left = side, Top = 72 }, Child = Scroll
             });
             Scroll.Add(list);
-            list.Add(empty = UiText("没有匹配的设置", 25, 48, 18, secondary));
+            list.Add(empty = UiText(Ui.Tr("没有匹配的设置"), 25, 48, 18, secondary));
             Populate();
         }
 
@@ -208,6 +241,11 @@ public partial class Studio
             // 末组比视口短时仍允许标题对齐顶部，窗口缩放后保留当前位置。
             float extent = query.Length == 0 ? Math.Max(contentHeight, groups[^1].Heading.Y + Scroll.DrawHeight) : contentHeight;
             if (list.Height != extent) list.Height = extent;
+            if (!scrollRestored && RestoreScroll is { } position && Scroll.ScrollableExtent + Scroll.DrawHeight + 1 >= list.DrawHeight)
+            {
+                scrollRestored = true;
+                Scroll.ScrollTo(Math.Min(Scroll.ScrollableExtent, position), false);
+            }
             if (pendingSection < 0 || query.Length > 0 ||
                 Scroll.ScrollableExtent + Scroll.DrawHeight + 1 < list.DrawHeight) return;
             Scroll.ScrollTo(Math.Min(Scroll.ScrollableExtent, SectionOffset(pendingSection)));
@@ -320,22 +358,23 @@ public partial class Studio
         {
             var c = app.cfg;
             SectionHeader(app.T("编辑器", "Editor", "エディター"), FontAwesome.Solid.PencilAlt);
-            Check("时间轴刻度", () => c.Ticks, () => c.Ticks = !c.Ticks);
-            Check("时间控制点", () => c.Timing, () => c.Timing = !c.Timing);
-            Check("休息区间", () => c.Breaks, () => c.Breaks = !c.Breaks);
-            Check("放置时自动定位", () => c.AutoSeek, () => c.AutoSeek = !c.AutoSeek);
-            Check("调整 BPM 时移动已有物件", () => c.Adjust, () => c.Adjust = !c.Adjust);
-            Adjust("波形透明度", () => c.Wave * 100, v => c.Wave = v / 100, initial: 25);
+            Check(Ui.Tr("时间轴刻度"), () => c.Ticks, () => c.Ticks = !c.Ticks);
+            Check(Ui.Tr("时间控制点"), () => c.Timing, () => c.Timing = !c.Timing);
+            Check(Ui.Tr("休息区间"), () => c.Breaks, () => c.Breaks = !c.Breaks);
+            Check(Ui.Tr("放置时自动定位"), () => c.AutoSeek, () => c.AutoSeek = !c.AutoSeek);
+            Check(Ui.Tr("调整 BPM 时移动已有物件"), () => c.Adjust, () => c.Adjust = !c.Adjust);
+            Adjust(Ui.Tr("波形透明度"), () => c.Wave * 100, v => c.Wave = v / 100, initial: 25);
             var monitor = new Container { Width = inner, Height = 51 };
-            monitor.Add(UiText("性能监视器", 0, 25, 17, secondary, true));
-            string[] levels = ["关闭", "简洁", "详细"];
+            int labelWidth = c.Language == 1 ? 155 : c.Language == 2 ? 122 : 106;
+            monitor.Add(UiText(Ui.Tr("性能监视器"), 0, 25, c.Language == 0 ? 17 : 15, secondary, true, labelWidth - 5));
+            string[] levels = [Ui.Tr("关"), Ui.Tr("简洁"), Ui.Tr("详细")];
             for (int i = 0; i < levels.Length; i++)
             {
                 int mode = i;
-                float width = (inner - 110) / 3;
-                var option = new QuietAction(levels[i], 106 + i * (width + 2), 5, width - 2, 40,
+                float width = (inner - labelWidth - 4) / 3f;
+                var option = new QuietAction(levels[i], labelWidth + i * (width + 2), 5, width, 40,
                     () => Apply(() => app.FrameStatistics.Value = (osu.Framework.Graphics.Performance.FrameStatisticsMode)mode),
-                    colour: secondary, centred: true);
+                    colour: secondary, size: c.Language == 1 ? 14 : 16, centred: true);
                 monitor.Add(option);
                 updates.Add(() =>
                 {
@@ -343,33 +382,33 @@ public partial class Studio
                     option.Title.Colour = option.Active ? preferencesPalette.Highlight1 : preferencesPalette.Light1;
                 });
             }
-            Entry("性能监视器 帧率 帧时间 FPS 调试", monitor);
-            Command("全局播放 Offset", FontAwesome.Solid.Clock, () => app.OffsetDialog(true), () => $"{c.GlobalOffset:+0;-0;0} ms");
-            Command("拖动提示", FontAwesome.Solid.Clock, () => c.DragTimecode = !c.DragTimecode,
-                () => c.DragTimecode ? "时间码" : "拍数");
-            Command("语言", FontAwesome.Solid.Globe, () => c.Language = (c.Language + 1) % 3,
+            Entry(Ui.Tr("性能监视器 帧率 帧时间 FPS 调试"), monitor);
+            Command(Ui.Tr("全局播放 Offset"), FontAwesome.Solid.Clock, () => app.OffsetDialog(true), () => $"{c.GlobalOffset:+0;-0;0} ms");
+            Command(Ui.Tr("拖动提示"), FontAwesome.Solid.Clock, () => c.DragTimecode = !c.DragTimecode,
+                () => c.DragTimecode ? Ui.Tr("时间码") : Ui.Tr("拍数"));
+            Command(Ui.Tr("语言"), FontAwesome.Solid.Globe, app.CycleLanguage,
                 () => app.T("简体中文", "English", "日本語"));
 
-            SectionHeader("圆盘与背景", FontAwesome.Solid.Image);
-            Check("显示背景图 BG", () => app.PreviewEnabled(false), () => app.SetPreview(false, !app.PreviewEnabled(false)));
-            Check("显示背景视频 PV", () => app.PreviewEnabled(true), () => app.SetPreview(true, !app.PreviewEnabled(true)));
-            Check("PV 铺满画面", () => c.FillVideo, () => c.FillVideo = !c.FillVideo);
-            Adjust("背景暗度", () => c.Dim * 100, v => c.Dim = v / 100, initial: 25);
-            Check("触摸区域", () => c.Sensors, () => c.Sensors = !c.Sensors);
-            Check("按键编号", () => c.Numbers, () => c.Numbers = !c.Numbers);
-            Adjust("圆盘大小", () => c.Scale, v => c.Scale = v, .6f, 1.05f, .01f, 1, "×");
-            Command("圆盘节奏线", FontAwesome.Solid.Circle, app.CycleBeatMode, () => app.BeatModeName);
-            Adjust("节拍线亮度", () => c.RingBrightness * 100, v => c.RingBrightness = v / 100, initial: 75);
-            Adjust("节拍线粗细", () => c.RingThickness, v => c.RingThickness = v, .5f, 6, .25f, 1.5f, " px");
+            SectionHeader(Ui.Tr("圆盘与背景"), FontAwesome.Solid.Image);
+            Check(Ui.Tr("显示背景图 BG"), () => app.PreviewEnabled(false), () => app.SetPreview(false, !app.PreviewEnabled(false)));
+            Check(Ui.Tr("显示背景视频 PV"), () => app.PreviewEnabled(true), () => app.SetPreview(true, !app.PreviewEnabled(true)));
+            Check(Ui.Tr("PV 铺满画面"), () => c.FillVideo, () => c.FillVideo = !c.FillVideo);
+            Adjust(Ui.Tr("背景暗度"), () => c.Dim * 100, v => c.Dim = v / 100, initial: 25);
+            Check(Ui.Tr("触摸区域"), () => c.Sensors, () => c.Sensors = !c.Sensors);
+            Check(Ui.Tr("按键编号"), () => c.Numbers, () => c.Numbers = !c.Numbers);
+            Adjust(Ui.Tr("圆盘大小"), () => c.Scale, v => c.Scale = v, .6f, 1.05f, .01f, 1, "×");
+            Command(Ui.Tr("圆盘节奏线"), FontAwesome.Solid.Circle, app.CycleBeatMode, () => app.BeatModeName);
+            Adjust(Ui.Tr("节拍线亮度"), () => c.RingBrightness * 100, v => c.RingBrightness = v / 100, initial: 75);
+            Adjust(Ui.Tr("节拍线粗细"), () => c.RingThickness, v => c.RingThickness = v, .5f, 6, .25f, 1.5f, " px");
 
-            SectionHeader("物件与流速", FontAwesome.Solid.Star);
+            SectionHeader(Ui.Tr("物件与流速"), FontAwesome.Solid.Star);
             var skins = new Container { Width = inner, Height = 51 };
-            skins.Add(UiText("物件皮肤", 0, 25, 17, secondary, true));
+            skins.Add(UiText(Ui.Tr("物件皮肤"), 0, 25, 17, secondary, true));
             for (int i = 0; i < 2; i++)
             {
                 bool dx = i == 1;
                 float width = (inner - 96) / 2;
-                var option = new QuietAction(dx ? "maimai DX" : "经典", 92 + i * (width + 4), 5, width, 40,
+                var option = new QuietAction(dx ? "maimai DX" : Ui.Tr("经典"), 92 + i * (width + 4), 5, width, 40,
                     () => Apply(() => c.DxSkin = dx), colour: secondary, centred: true);
                 skins.Add(option);
                 updates.Add(() =>
@@ -378,52 +417,53 @@ public partial class Studio
                     option.Title.Colour = option.Active ? preferencesPalette.Highlight1 : preferencesPalette.Light1;
                 });
             }
-            Entry("物件皮肤 经典 maimai DX", skins);
-            Adjust("Tap / Slide 流速", () => c.Speed, v => c.Speed = v, 1, 20, .25f, 7.5f, "");
-            Adjust("Touch 流速", () => c.TouchSpeed, v => c.TouchSpeed = v, 1, 20, .25f, 7.5f, "");
-            Check("Hold 流速跟随 Tap", () => c.HoldSpeed == 0, () => c.HoldSpeed = c.HoldSpeed == 0 ? c.Speed : 0);
-            Adjust("Hold 流速", () => c.HoldSpeed > 0 ? c.HoldSpeed : c.Speed, v => c.HoldSpeed = v, 1, 20, .25f, 7.5f, "", () => c.HoldSpeed > 0);
-            Adjust("仅画面提前", () => c.Offset, v => c.Offset = (int)v, -1000, 1000, 1, 0, " ms");
-            Adjust("星星大小", () => c.StarScale, v => c.StarScale = v, .5f, 2, .05f, 1, "×");
-            Command("星星后置", FontAwesome.Solid.Star, app.StarPreviewDialog);
-            Check("星星旋转", () => c.Spin, () => c.Spin = !c.Spin);
-            Check("Slide 轨迹", () => c.Paths, () => c.Paths = !c.Paths);
-            Check("EACH 连线", () => c.Each, () => c.Each = !c.Each);
-            Command("恢复默认流速", FontAwesome.Solid.Undo, () => { c.Speed = c.TouchSpeed = 7.5f; c.HoldSpeed = 0; });
+            Entry(Ui.Tr("物件皮肤 经典 maimai DX"), skins);
+            Adjust(Ui.Tr("Tap / Slide 流速"), () => c.Speed, v => c.Speed = v, 1, 20, .25f, 7.5f, "");
+            Adjust(Ui.Tr("Touch 流速"), () => c.TouchSpeed, v => c.TouchSpeed = v, 1, 20, .25f, 7.5f, "");
+            Check(Ui.Tr("Hold 流速跟随 Tap"), () => c.HoldSpeed == 0, () => c.HoldSpeed = c.HoldSpeed == 0 ? c.Speed : 0);
+            Adjust(Ui.Tr("Hold 流速"), () => c.HoldSpeed > 0 ? c.HoldSpeed : c.Speed, v => c.HoldSpeed = v, 1, 20, .25f, 7.5f, "", () => c.HoldSpeed > 0);
+            Adjust(Ui.Tr("仅画面提前"), () => c.Offset, v => c.Offset = (int)v, -1000, 1000, 1, 0, " ms");
+            Adjust(Ui.Tr("星星大小"), () => c.StarScale, v => c.StarScale = v, .5f, 2, .05f, 1, "×");
+            Command(Ui.Tr("星星后置"), FontAwesome.Solid.Star, app.StarPreviewDialog);
+            Check(Ui.Tr("星星旋转"), () => c.Spin, () => c.Spin = !c.Spin);
+            Check(Ui.Tr("Slide 轨迹"), () => c.Paths, () => c.Paths = !c.Paths);
+            Check(Ui.Tr("EACH 连线"), () => c.Each, () => c.Each = !c.Each);
+            Command(Ui.Tr("恢复默认流速"), FontAwesome.Solid.Undo, () => { c.Speed = c.TouchSpeed = 7.5f; c.HoldSpeed = 0; });
 
             SectionHeader(app.T("音频", "Audio", "オーディオ"), FontAwesome.Solid.VolumeUp);
-            Check(app.Caption("静音", Cmd.Mute), () => c.Muted, app.ToggleMute);
-            Adjust("总音量", () => c.Master * 100, v => app.SetMaster(v / 100));
-            Adjust("音乐", () => (float)app.music.Value * 100, v => app.music.Value = v / 100, initial: 70);
-            Adjust("音效总音量", () => c.Sfx * 100, v => c.Sfx = v / 100, initial: 65);
+            Check(app.Caption(Ui.Tr("静音"), Cmd.Mute), () => c.Muted, app.ToggleMute);
+            Adjust(Ui.Tr("总音量"), () => c.Master * 100, v => app.SetMaster(v / 100));
+            Adjust(Ui.Tr("音乐"), () => (float)app.music.Value * 100, v => app.music.Value = v / 100, initial: 70);
+            Adjust(Ui.Tr("音效总音量"), () => c.Sfx * 100, v => c.Sfx = v / 100, initial: 65);
 
-            SectionHeader("分轨音量", FontAwesome.Solid.SlidersH);
-            Command("停止试听", FontAwesome.Solid.Stop, app.StopSounds);
-            Command("重置分轨", FontAwesome.Solid.Undo, c.Volumes.Clear);
+            SectionHeader(Ui.Tr("分轨音量"), FontAwesome.Solid.SlidersH);
+            Command(Ui.Tr("停止试听"), FontAwesome.Solid.Stop, app.StopSounds);
+            Command(Ui.Tr("重置分轨"), FontAwesome.Solid.Undo, c.Volumes.Clear);
             foreach (var name in app.sounds.Keys)
                 Adjust(name, () => c.Volumes.GetValueOrDefault(name, 1) * 100, v => c.Volumes[name] = v / 100, preview: () => app.Audition(name));
 
-            SectionHeader("操作与快捷键", FontAwesome.Solid.Keyboard);
+            SectionHeader(Ui.Tr("操作与快捷键"), FontAwesome.Solid.Keyboard);
 #if !ANDROID
-            Check("使用 osu! 光标", () => c.OsuCursor, () => c.OsuCursor = !c.OsuCursor);
-            Adjust("光标大小", () => c.CursorSize * 100, v => c.CursorSize = v / 100, 40, 160, 5, 80, "%", () => c.OsuCursor);
+            Check(Ui.Tr("使用 osu! 光标"), () => c.OsuCursor, () => c.OsuCursor = !c.OsuCursor);
+            Adjust(Ui.Tr("光标大小"), () => c.CursorSize * 100, v => c.CursorSize = v / 100, 40, 160, 5, 80, "%", () => c.OsuCursor);
 #endif
-            Check("滚轮反向移轴", () => c.InvertWheel, () => c.InvertWheel = !c.InvertWheel);
-            Adjust("重叠物件悬停延迟", () => c.HoverDelay, v => c.HoverDelay = (int)v, 0, 2000, 10, 300, " ms");
-            Command("编辑快捷键", FontAwesome.Solid.Keyboard, app.ShortcutDialog, () => app.Shortcut(Cmd.Keys));
+            Check(Ui.Tr("滚轮反向移轴"), () => c.InvertWheel, () => c.InvertWheel = !c.InvertWheel);
+            Adjust(Ui.Tr("重叠物件悬停延迟"), () => c.HoverDelay, v => c.HoverDelay = (int)v, 0, 2000, 10, 300, " ms");
+            Command(Ui.Tr("编辑快捷键"), FontAwesome.Solid.Keyboard, app.ShortcutDialog, () => app.Shortcut(Cmd.Keys));
 
-            SectionHeader("预览判定", FontAwesome.Solid.Play);
-            Check("演出页显示两侧统计", () => c.DesignStats, () => c.DesignStats = !c.DesignStats);
-            Check("判定信息", () => c.ShowJudgeInfo, () => c.ShowJudgeInfo = !c.ShowJudgeInfo);
-            Check("连击信息", () => c.ShowComboInfo, () => c.ShowComboInfo = !c.ShowComboInfo);
-            Check("判定文字", () => c.ShowJudgeText, () => c.ShowJudgeText = !c.ShowJudgeText);
+            SectionHeader(Ui.Tr("预览判定"), FontAwesome.Solid.Play);
+            Check(Ui.Tr("编排中显示渲染特效（含 SV）"), () => c.ComposeEffects, () => c.ComposeEffects = !c.ComposeEffects);
+            Check(Ui.Tr("演出页显示两侧统计"), () => c.DesignStats, () => c.DesignStats = !c.DesignStats);
+            Check(Ui.Tr("判定信息"), () => c.ShowJudgeInfo, () => c.ShowJudgeInfo = !c.ShowJudgeInfo);
+            Check(Ui.Tr("连击信息"), () => c.ShowComboInfo, () => c.ShowComboInfo = !c.ShowComboInfo);
+            Check(Ui.Tr("判定文字"), () => c.ShowJudgeText, () => c.ShowJudgeText = !c.ShowJudgeText);
             var modes = new Container { Width = inner, Height = 246 };
-            modes.Add(UiText("圆心显示", 0, 21, 17, secondary, true));
+            modes.Add(UiText(Ui.Tr("圆心显示"), 0, 21, 17, secondary, true));
             for (int i = 0; i < AlphaArgument.ComboChoices.Count; i++)
             {
                 var choice = AlphaArgument.ComboChoices[i];
                 var mode = ComboMode(choice.Key);
-                var button = new QuietAction(choice.Label, i % 2 * (inner / 2), 43 + i / 2 * 40, inner / 2 - 4, 37,
+                var button = new QuietAction(Ui.Tr(choice.Label), i % 2 * (inner / 2), 43 + i / 2 * 40, inner / 2 - 4, 37,
                     () => Apply(() => c.ComboDisplay = mode), colour: secondary, centred: true);
                 modes.Add(button);
                 updates.Add(() =>
@@ -432,10 +472,10 @@ public partial class Studio
                     button.Title.Colour = button.Active ? preferencesPalette.Highlight1 : preferencesPalette.Light1;
                 });
             }
-            Entry("圆心显示 连击 分数 经典 DX 达成率 倒扣", modes);
-            Check("物件引导线", () => c.NoteGuides, () => c.NoteGuides = !c.NoteGuides);
-            Check("Hit 打击特效", () => c.Markers, () => c.Markers = !c.Markers);
-            Check("烟花", () => c.Effects, () => c.Effects = !c.Effects);
+            Entry(Ui.Tr("圆心显示 连击 分数 经典 DX 达成率 倒扣"), modes);
+            Check(Ui.Tr("物件引导线"), () => c.NoteGuides, () => c.NoteGuides = !c.NoteGuides);
+            Check(Ui.Tr("Hit 打击特效"), () => c.Markers, () => c.Markers = !c.Markers);
+            Check(Ui.Tr("烟花"), () => c.Effects, () => c.Effects = !c.Effects);
         }
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;

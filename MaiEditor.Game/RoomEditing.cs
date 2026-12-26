@@ -34,7 +34,7 @@ public partial class Studio
 
     void RequireOffline()
     {
-        if (InRoom) throw new InvalidOperationException("请先从协作菜单离开房间，再切换项目");
+        if (InRoom) throw new InvalidOperationException(Ui.Tr("请先从协作菜单离开房间，再切换项目"));
     }
 
     void ApplySource(string source, int switchTo = 0, Chart? parsed = null)
@@ -42,7 +42,7 @@ public partial class Studio
 #if !ANDROID && !WEB
         if (InRoom)
         {
-            if (roomHost == null) throw new InvalidOperationException("只有房主可以更改项目信息、难度和 Timing");
+            if (roomHost == null) throw new InvalidOperationException(Ui.Tr("只有房主可以更改项目信息、难度和 Timing"));
             if (source != doc.Text)
             {
                 SendRoom(EditKind.Project, text: source);
@@ -85,20 +85,20 @@ public partial class Studio
     RoomClient Writer()
     {
         if (roomClient is not { CanWrite: true } writer || roomSheet == null)
-            throw new InvalidOperationException("当前只读，请检查房间连接、角色和音乐同步状态");
+            throw new InvalidOperationException(Ui.Tr("当前只读，请检查房间连接、角色和音乐同步状态"));
         if (writer.Busy || sentEdit != Guid.Empty)
-            throw new InvalidOperationException("上一步正在同步，请稍候");
+            throw new InvalidOperationException(Ui.Tr("上一步正在同步，请稍候"));
         if (writer.Lobby?.Music != shownMusic || mediaChanging)
-            throw new InvalidOperationException("音乐已变更，请先完成同步");
+            throw new InvalidOperationException(Ui.Tr("音乐已变更，请先完成同步"));
         if (doc.Text != roomSheet.Source)
-            throw new InvalidOperationException("显示版本已更改，请重新同步");
+            throw new InvalidOperationException(Ui.Tr("显示版本已更改，请重新同步"));
         return writer;
     }
 
     int NoteIndex(Note note)
     {
         int i = chart.Notes.IndexOf(note);
-        return i >= 0 ? i : throw new FormatException("此物件已失效，请重新选择");
+        return i >= 0 ? i : throw new FormatException(Ui.Tr("此物件已失效，请重新选择"));
     }
 
     NoteKey KeyAtIndex(int index) => roomSheet!.Map(doc.Level).Keys[index];
@@ -109,7 +109,7 @@ public partial class Studio
         var writer = Writer();
         var keys = notes?.Select(n => KeyAtIndex(NoteIndex(n))).ToArray() ?? [];
         var busy = Occupant(doc.Level, keys.Select(k => k.Id));
-        if (busy != null) throw new InvalidOperationException(busy + " 正在编辑这里");
+        if (busy != null) throw new InvalidOperationException(busy + Ui.Tr(" 正在编辑这里"));
         var sheet = roomSheet!;
         var id = Guid.NewGuid();
         writer.Acquire(new(id, doc.Level, sheet.Map(doc.Level).Epoch, sheet.Revision, keys));
@@ -180,7 +180,7 @@ public partial class Studio
             {
                 // 保留未获授权的草稿，提交仍携带原占用号，不可降级成无占用写入。
                 if (ObjectDrag) ClearObjectDrag();
-                hint += "，未写入房间";
+                hint += Ui.Tr("，未写入房间");
             }
             if (dialogs.TryPeek(out var d)) d.Status.Text = hint;
             Msg(hint);

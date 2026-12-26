@@ -10,31 +10,31 @@ public partial class Studio
     void ShowCredits()
     {
         if (welcome == null || modal) return;
-        var d = Popup("第三方致谢", 846, 692);
+        var d = Popup(Ui.Tr("第三方致谢"), 846, 692);
         int y = 87;
         void Source(string name, string contribution, string url)
         {
             d.Caption(name, 32, y + 20, 21, bright, true);
             d.Caption(contribution, 32, y + 49, 17);
-            d.Button("复制链接", 692, y + 13, 124, 42, () =>
+            d.Button(Ui.Tr("复制链接"), 692, y + 13, 124, 42, () =>
             {
                 roomClipboard.SetText(url);
-                d.Status.Text = "链接已复制";
+                d.Status.Text = Ui.Tr("链接已复制");
             });
             d.Card.Add(Block(32, y + 70, 784, 1, muted, .17f));
             y += 74;
         }
-        Source("re-poem/MajdataViewX  ·  9c7100c", "判定与命中特效  ·  minepig 和 MajdataViewX 团队  ·  烟花  青山散人",
+        Source("re-poem/MajdataViewX  ·  9c7100c", Ui.Tr("判定与命中特效  ·  minepig 和 MajdataViewX 团队  ·  烟花  青山散人"),
             "https://github.com/re-poem/MajdataViewX");
-        Source("Jian04/MajdataViewAlpha  ·  82573f7", "Simai Alpha 语法、轨迹与演出时间轴",
+        Source("Jian04/MajdataViewAlpha  ·  82573f7", Ui.Tr("Simai Alpha 语法、轨迹与演出时间轴"),
             "https://github.com/Jian04/MajdataViewAlpha");
-        Source("MajdataView", "滑轨几何、物件运动和背景视频布局", "https://github.com/LingFeng-bbben/MajdataView");
-        Source("MajdataEdit", "音效事件与播放时序", "https://github.com/LingFeng-bbben/MajdataEdit");
-        Source("osu!  ·  ppy Pty Ltd", "编辑器交互、控件、字体与界面资源", "https://github.com/ppy/osu");
-        Source("osu!framework  ·  ppy Pty Ltd", "桌面应用框架、图形、输入和音频", "https://github.com/ppy/osu-framework");
-        Source("Minimoon  ·  Blazej Gradziel", "圆心字体  ·  仅限个人免费使用", "https://www.dafont.com/minimoon.font");
-        d.Button("完整声明", 512, 617, 148, 46, ShowNotices);
-        d.Button("关闭", 672, 617, 144, 46, d.Close, true);
+        Source("MajdataView", Ui.Tr("滑轨几何、物件运动和背景视频布局"), "https://github.com/LingFeng-bbben/MajdataView");
+        Source("MajdataEdit", Ui.Tr("音效事件与播放时序"), "https://github.com/LingFeng-bbben/MajdataEdit");
+        Source("osu!  ·  ppy Pty Ltd", Ui.Tr("编辑器交互、控件、字体与界面资源"), "https://github.com/ppy/osu");
+        Source("osu!framework  ·  ppy Pty Ltd", Ui.Tr("桌面应用框架、图形、输入和音频"), "https://github.com/ppy/osu-framework");
+        Source("Minimoon  ·  Blazej Gradziel", Ui.Tr("圆心字体  ·  仅限个人免费使用"), "https://www.dafont.com/minimoon.font");
+        d.Button(Ui.Tr("完整声明"), 512, 617, 148, 46, ShowNotices);
+        d.Button(Ui.Tr("关闭"), 672, 617, 144, 46, d.Close, true);
         d.Submit = d.Close;
     }
 
@@ -43,7 +43,7 @@ public partial class Studio
         // 展示发布目录里的原文，避免另行维护一份许可文字。
         string file = Path.Combine(AssetRoot, "THIRD-PARTY-NOTICES.txt");
         var lines = File.ReadAllLines(file);
-        var d = Popup("第三方来源与授权范围", 946, 738);
+        var d = Popup(Ui.Tr("第三方来源与授权范围"), 946, 738);
         var scroll = new OsuScrollContainer { Position = new(26, 83), Size = new(898, 566) };
         var content = new FillFlowContainer
         {
@@ -86,12 +86,12 @@ public partial class Studio
                 case Key.PageUp: scroll.ScrollBy(-506); break;
             }
         };
-        d.Button("复制全文", 612, 669, 148, 46, () =>
+        d.Button(Ui.Tr("复制全文"), 612, 669, 148, 46, () =>
         {
             roomClipboard.SetText(string.Join(Environment.NewLine, lines));
-            d.Status.Text = "声明已复制";
+            d.Status.Text = Ui.Tr("声明已复制");
         });
-        d.Button("返回", 772, 669, 144, 46, d.Close, true);
+        d.Button(Ui.Tr("返回"), 772, 669, 144, 46, d.Close, true);
         d.Submit = d.Close;
     }
 }

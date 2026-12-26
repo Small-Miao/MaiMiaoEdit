@@ -52,12 +52,12 @@ public partial class Studio
 
     void PickLocalAsset(FileModeChoice mode, Action<string> apply)
     {
-        if (string.IsNullOrEmpty(alphaFolder)) throw new FormatException("请先保存谱面到曲包文件夹");
+        if (string.IsNullOrEmpty(alphaFolder)) throw new FormatException(Ui.Tr("请先保存谱面到曲包文件夹"));
         Browse(mode, path =>
         {
             string local = Path.GetRelativePath(alphaFolder, path).Replace('\\', '/');
             if (AlphaAssets.Resolve(alphaFolder, local, Path.GetExtension(path)) == null)
-                throw new FormatException("请选择当前曲包内的文件");
+                throw new FormatException(Ui.Tr("请选择当前曲包内的文件"));
             apply(local);
         });
     }
@@ -75,7 +75,7 @@ public partial class Studio
             app.extensionShape = choice switch
             {
                 AlphaTool.Orbit => "P", AlphaTool.Reverse => "rp", AlphaTool.Loops => ">>",
-                AlphaTool.Code => "自动", _ => "-"
+                AlphaTool.Code => Ui.Tr("自动"), _ => "-"
             };
             app.selected.Clear();
             app.tool = choice switch
@@ -94,7 +94,7 @@ public partial class Studio
 
         public void ChooseSkin() => app.PickLocalAsset(FileModeChoice.NoteSkin, name =>
         {
-            if (!SlidePathParser.IsSkinPathUsable(name, out var usable)) throw new FormatException("贴图路径包含不支持的字符");
+            if (!SlidePathParser.IsSkinPathUsable(name, out var usable)) throw new FormatException(Ui.Tr("贴图路径包含不支持的字符"));
             app.extensionSkin = usable;
         });
 
@@ -125,7 +125,7 @@ public partial class Studio
             right.Add(Block(0, 0, 360, 61, EditorTheme.Heading));
             Text(right, items[(int)choice].Label, 18, 30, 22, bright, true, 228);
             ActionButton(right, "", 306, 10, 42, 41, () => app.CloseExtensions(), muted, icon: FontAwesome.Solid.Times);
-            Text(right, path ? count == 0 ? "选择起点" : AlphaStroke.Next(choice, count) : title, 18, 91, 18, cyan, true, 182);
+            Text(right, path ? count == 0 ? Ui.Tr("选择起点") : AlphaStroke.Next(choice, count) : title, 18, 91, 18, cyan, true, 182);
             int y = 126;
             void Options(string[] choices, int columns, string active, Action<int> choose)
             {
@@ -141,7 +141,7 @@ public partial class Studio
             }
             if (path && choice != AlphaTool.Loops || choice == AlphaTool.Skin)
             {
-                string[] kinds = ["自动", "按键", "D 键", "触摸"];
+                string[] kinds = [Ui.Tr("自动"), Ui.Tr("按键"), Ui.Tr("D 键"), Ui.Tr("触摸")];
                 Options(kinds, 4, kinds[mode], i => app.extensionTarget = i);
             }
             if (path)
@@ -150,7 +150,7 @@ public partial class Studio
                 {
                     AlphaTool.Orbit => ["P", "Q"], AlphaTool.Reverse => ["rp", "rq"],
                     AlphaTool.Loops => [">>", "<<", ">>>", "<<<"],
-                    AlphaTool.Code => ["自动", "A", "B", "C", "P", "Q"],
+                    AlphaTool.Code => [Ui.Tr("自动"), "A", "B", "C", "P", "Q"],
                     _ => ["-", ">", "<", "^", "v", "p", "q", "pp", "qq", "s", "z", "w"]
                 };
                 Options(shapes, Math.Min(shapes.Length, 6), shape, i => app.extensionShape = shapes[i]);
@@ -158,7 +158,7 @@ public partial class Studio
             if (path || choice is AlphaTool.DHold or AlphaTool.Noise)
             {
                 var target = count == 0 && selected != null && (path ? selected.Slides.Count > 0 : selected.IsHold || selected.Noise) ? selected : null;
-                string label = path ? "节拍与时长" : "持续时间";
+                string label = path ? Ui.Tr("节拍与时长") : Ui.Tr("持续时间");
                 if (target != null) label += $"    {target.End - target.Time:0.##} ms";
                 else label += "    [" + duration + "]";
                 ActionButton(right, label, 16, y, 326, 42, () => app.DurationDialog(target, path), cyan, true, 17);
@@ -166,7 +166,7 @@ public partial class Studio
             }
             if (choice == AlphaTool.Skin)
             {
-                ActionButton(right, app.extensionSkin == "" ? "选择曲包贴图" : Path.GetFileName(app.extensionSkin),
+                ActionButton(right, app.extensionSkin == "" ? Ui.Tr("选择曲包贴图") : Path.GetFileName(app.extensionSkin),
                     16, y, 326, 45, ChooseSkin, cyan, true, 17);
                 y += 63;
             }
@@ -183,27 +183,27 @@ public partial class Studio
             }
             if (path && choice != AlphaTool.Borrow)
             {
-                ActionButton(right, "轨迹 Break", 16, y, 160, 38, () => app.RunCommand(Cmd.PathBreak), rail.Contains('b') ? gold : muted, rail.Contains('b'));
-                ActionButton(right, "轨迹 Mine", 181, y, 160, 38, () => app.RunCommand(Cmd.PathMine), rail.Contains('m') ? cyan : muted, rail.Contains('m'));
+                ActionButton(right, Ui.Tr("轨迹 Break"), 16, y, 160, 38, () => app.RunCommand(Cmd.PathBreak), rail.Contains('b') ? gold : muted, rail.Contains('b'));
+                ActionButton(right, Ui.Tr("轨迹 Mine"), 181, y, 160, 38, () => app.RunCommand(Cmd.PathMine), rail.Contains('m') ? cyan : muted, rail.Contains('m'));
             }
             right.Add(Block(18, 493, 324, 1, line));
-            Text(right, count > 0 ? "节点    " + count : selected != null ? "已放置" : "Simai", 18, 525, 16, muted, true);
+            Text(right, count > 0 ? Ui.Tr("节点    ") + count : selected != null ? Ui.Tr("已放置") : "Simai", 18, 525, 16, muted, true);
             right.Add(strokeLabel = UiText(Short(caption, 44), 18, 560, 18, cyan, true, 322));
             if (path && count > 0)
             {
-                ActionButton(right, "撤点", 16, 593, 157, 40, app.UndoExtensionPoint, muted, true, 17);
-                ActionButton(right, "取消   Esc", 182, 593, 160, 40, app.ClearExtensionStroke, muted, true, 17);
-                Solid(right, "完成   Enter", 16, 666, 326, 44, () => app.FinishExtension(),
+                ActionButton(right, Ui.Tr("撤点"), 16, 593, 157, 40, app.UndoExtensionPoint, muted, true, 17);
+                ActionButton(right, Ui.Tr("取消   Esc"), 182, 593, 160, 40, app.ClearExtensionStroke, muted, true, 17);
+                Solid(right, Ui.Tr("完成   Enter"), 16, 666, 326, 44, () => app.FinishExtension(),
                     AlphaStroke.Complete(choice, count) ? cyan : null);
             }
             else
             {
                 if (selected != null)
                 {
-                    ActionButton(right, "编辑节点", 16, 593, 157, 40, () => app.ShowAlpha(note: selected), cyan, true);
-                    ActionButton(right, "删除", 182, 593, 160, 40, () => app.RunCommand(Cmd.Delete), warning, true);
+                    ActionButton(right, Ui.Tr("编辑节点"), 16, 593, 157, 40, () => app.ShowAlpha(note: selected), cyan, true);
+                    ActionButton(right, Ui.Tr("删除"), 182, 593, 160, 40, () => app.RunCommand(Cmd.Delete), warning, true);
                 }
-                Solid(right, "标准物件   Esc", 16, 666, 326, 44, () => app.CloseExtensions());
+                Solid(right, Ui.Tr("标准物件   Esc"), 16, 666, 326, 44, () => app.CloseExtensions());
             }
         }
     }

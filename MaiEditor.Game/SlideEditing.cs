@@ -57,7 +57,7 @@ public partial class Studio
             return;
         if (commit && (pending.Active || connection != null || splitting))
         {
-            Msg("请先完成当前操作，或按 Esc 取消该操作");
+            Msg(Ui.Tr("请先完成当前操作，或按 Esc 取消该操作"));
             return;
         }
         if (commit && edit.Changed)
@@ -70,7 +70,7 @@ public partial class Studio
         page = returnAfterSlide;
         compact = wasCompact;
         selected.RemoveWhere(n => !chart.Notes.Contains(n));
-        Msg(commit ? "已确认 Slide 编辑" : "已放弃本次 Slide 编辑");
+        Msg(commit ? Ui.Tr("已确认 Slide 编辑") : Ui.Tr("已放弃本次 Slide 编辑"));
     }
     void CancelDrawing()
     {
@@ -150,7 +150,7 @@ public partial class Studio
         if (session is not { } edit)
             return;
         if (edit.Section.Shape == "w")
-            throw new FormatException("扇形 Slide 不支持拆分");
+            throw new FormatException(Ui.Tr("扇形 Slide 不支持拆分"));
         CancelDrawing();
         splitting = true;
     }
@@ -179,7 +179,7 @@ public partial class Studio
             case Cmd.Copy: case Cmd.Cut:
                 copiedPart = edit.CopyPart();
                 if (cmd == Cmd.Cut) TryChangePath(b => edit.Delete(false, b));
-                else Msg("已复制当前段");
+                else Msg(Ui.Tr("已复制当前段"));
                 break;
             case Cmd.Paste: case Cmd.Duplicate:
                 if ((cmd == Cmd.Paste ? copiedPart : edit.CopyPart()) is { } piece)
@@ -232,7 +232,7 @@ public partial class Studio
                 SelectPart(edit.Branch, edit.Part);
             }
             else
-                Msg("请点击外圈键位作为新的连接点");
+                Msg(Ui.Tr("请点击外圈键位作为新的连接点"));
             return true;
         }
         if (Vector2.Distance(plusPoint, DiscPointer) < 19 && activeNode == null)

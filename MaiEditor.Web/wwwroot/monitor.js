@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 // 只测浏览器主线程上的实际绘制，空闲降频时保留 rAF 频率供对照。采样不驱动重绘。
 export class FrameMonitor {
     mode = 0;
@@ -6,7 +7,10 @@ export class FrameMonitor {
         this.memory = memory;
     }
     configure(mode) {
-        if (mode === this.mode) return;
+        if (mode === this.mode) {
+            this.panel?.setAttribute('aria-label', tr('性能监视器'));
+            return;
+        }
         this.mode = mode;
         this.panel?.remove();
         this.panel = this.summary = this.detail = this.chart = this.history = null;
@@ -14,9 +18,9 @@ export class FrameMonitor {
 
         const panel = this.panel = document.createElement('div');
         panel.id = 'frame-monitor';
-        panel.setAttribute('aria-label', '性能监视器');
+        panel.setAttribute('aria-label', tr('性能监视器'));
         this.summary = document.createElement('strong');
-        this.summary.textContent = '采样中…';
+        this.summary.textContent = tr('采样中…');
         panel.append(this.summary);
         if (mode === 2) {
             const plot = document.createElement('canvas');
@@ -56,12 +60,12 @@ export class FrameMonitor {
         if (elapsed < 500) return;
         const rate = count => Math.round(1000 * count / elapsed);
         const mean = value => (value / this.frames).toFixed(1);
-        this.summary.textContent = rate(this.frames) + ' FPS   ' + mean(this.total) + ' ms/帧';
+        this.summary.textContent = rate(this.frames) + ' FPS   ' + mean(this.total) + tr(' ms/帧');
         if (this.chart) {
             this.summary.textContent += '    rAF ' + rate(this.callbacks) + '/s';
-            this.detail.textContent = '更新 ' + mean(this.total - this.paint) + ' ms    画布 ' + mean(this.paint) +
-                ' ms\n峰值 ' + this.peak.toFixed(1) + ' ms    托管堆 ' + Math.round(this.memory()/1048576) + ' MiB' +
-                '\n最长 rAF 间隔 ' + this.gap.toFixed(1) + ' ms';
+            this.detail.textContent = tr('更新 ') + mean(this.total - this.paint) + tr(' ms    画布 ') + mean(this.paint) +
+                tr(' ms\n峰值 ') + this.peak.toFixed(1) + tr(' ms    托管堆 ') + Math.round(this.memory()/1048576) + ' MiB' +
+                tr('\n最长 rAF 间隔 ') + this.gap.toFixed(1) + ' ms';
             this.plot();
         }
         this.reset(this.last);

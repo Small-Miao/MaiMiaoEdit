@@ -16,6 +16,9 @@ internal static class AlphaTests
 
         NoiseTests.Run(check);
         SimaiSyntaxTests.Run(check);
+        MeasureFormatTests.Run(check);
+        AlphaPropertyTests.Run(check);
+        AutomationTests.Run(check);
         var trailScreen = new AlphaScreen(Read("(120){4},,<TRAIL*(True,1)>,<TRAIL*(False)>,E").Alpha!);
         foreach (var (t, ready, value) in new[] { (499, false, 0), (500, true, 0), (1050, true, 1),
             (1560, false, 0), (900, true, 0), (0, false, 0) })

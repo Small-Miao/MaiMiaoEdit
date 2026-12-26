@@ -76,6 +76,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends xvfb xauth libgl1 libgl1-mesa-dri libglx-mesa0 libfontconfig1 fonts-dejavu-core libasound2t64 libpulse0 libxrandr2 libxi6 libxcursor1 libxfixes3 libxinerama1 libxss1
+          sudo apt-get install -y --no-install-recommends ffmpeg
       - name: 校验 Linux 压缩包、运行库和两套皮肤
         shell: bash
         run: |
@@ -124,6 +125,28 @@ jobs:
           timeout 300s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --alpha-audit
           cat MaiEditor.VisualTests/alpha/result.txt
           grep -q '^PASS' MaiEditor.VisualTests/alpha/result.txt
+      - name: 静音验证普通谱与 Alpha 视频导出
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          OSU_GRAPHICS_SURFACE: OpenGL
+          OSU_GRAPHICS_RENDERER: gl
+          SDL_VIDEO_DRIVER: x11
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/maieditor/$PACKAGE"
+          trap 'cat MaiEditor.VisualTests/movie/result.txt || true' EXIT
+          timeout 480s xvfb-run -a -s "-screen 0 1440x960x24" ./MaiEditor --smoke --window --movie-audit
+          grep -q '^PASS' MaiEditor.VisualTests/movie/result.txt
+          for file in MaiEditor.VisualTests/movie/*/{普通预览,Alpha}.mp4; do
+            probe=$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames -of csv=p=0 "$file")
+            test "$probe" = 'h264,1920,1080,60/1,120'
+            codec=$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name,sample_rate,channels -of csv=p=0 "$file")
+            if [[ "$file" == */Alpha.mp4 ]]; then
+              test "$codec" = 'aac,48000,2'
+            else
+              test -z "$codec"
+            fi
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.PACKAGE }}

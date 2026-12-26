@@ -16,7 +16,7 @@ public partial class Studio
     Chart EditMap => page == 1 && !full && streamMap != null ? streamMap : chart;
     int EditStream => ReferenceEquals(EditMap, chart) || composeStream > (chart.Alpha?.Streams.Length ?? 0) ? 0 : composeStream;
     bool ShowReferences => showReferences && !ReferenceEquals(EditMap, chart);
-    static string StreamCaption(int id) => id switch { allStreams => "全部", 0 => "主谱", _ => "叠加流 " + id };
+    static string StreamCaption(int id) => id switch { allStreams => Ui.Tr("全部"), 0 => Ui.Tr("主谱"), _ => Ui.Tr("叠加流 ") + id };
     bool IncludesStream(int id) => EditMap == chart || id == EditStream;
 
     // 全部模式下，既有物件的时长和拖动吸附仍取各自流的 BPM。
@@ -99,7 +99,7 @@ public partial class Studio
 
     void ChooseStream(int id, bool locate = false)
     {
-        if (id < allStreams || id > (chart.Alpha?.Streams.Length ?? 0)) throw new FormatException("叠加流已变化，请重新选择");
+        if (id < allStreams || id > (chart.Alpha?.Streams.Length ?? 0)) throw new FormatException(Ui.Tr("叠加流已变化，请重新选择"));
         if (session != null || alphaDesk != null) return;
         if (Playing) Toggle();
         ClosePopup();
@@ -138,24 +138,24 @@ public partial class Studio
 
     string PickLabel(Target target) =>
         (page == 1 && composeStream == allStreams && chart.Alpha?.Streams.Length > 0
-            ? (target.Note.Stream == 0 ? "主谱" : "#" + target.Note.Stream) + "  ·  " : "") +
+            ? (target.Note.Stream == 0 ? Ui.Tr("主谱") : "#" + target.Note.Stream) + "  ·  " : "") +
         target.Label + RoomPickHint(target.Note);
 
     void StreamControls()
     {
         if (chart.Alpha?.Streams.Length is not > 0)
         {
-            Label(AudioCaption == "" ? "未载入音轨" : AudioCaption, 16, 222, 14, muted, false, false, 106);
-            Btn("+  叠加流", 127, 207, 97, AddStream, false, 31, cyan, 15);
+            Label(AudioCaption == "" ? Ui.Tr("未载入音轨") : AudioCaption, 16, 222, 14, muted, false, false, 106);
+            Btn(Ui.Tr("+  叠加流"), 127, 207, 97, AddStream, false, 31, cyan, 15);
             return;
         }
         if (composeStream == allStreams)
         {
-            Btn($"全部   ·   {chart.Alpha.Streams.Length} 条叠加流    ›", 16, 207, 208, StreamMenu, true, 32, cyan, 16);
+            Btn(Ui.F($"全部   ·   {chart.Alpha.Streams.Length} 条叠加流    ›"), 16, 207, 208, StreamMenu, true, 32, cyan, 16);
             return;
         }
         Btn(StreamCaption(composeStream) + "   ›", 16, 207, 132, StreamMenu, true, 32, cyan, 16);
-        Btn("参照", 155, 207, 69, () => showReferences = !showReferences, showReferences, 32, cyan, 15);
+        Btn(Ui.Tr("参照"), 155, 207, 69, () => showReferences = !showReferences, showReferences, 32, cyan, 15);
     }
 
     // 复用真实图形，先绘制无命中的底层，避免参照音符压住当前流或占用轨道行高。

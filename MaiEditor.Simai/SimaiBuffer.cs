@@ -67,6 +67,16 @@ public sealed class SimaiBuffer
             Move(Caret + (back ? -1 : 1), true);
         Insert("");
     }
+    public bool FormatMeasures(int meter = 4)
+    {
+        var next = SimaiFormatter.ByMeasure(Text, meter);
+        if (next == Text) return false;
+        int caret = SimaiFormatter.Position(Text, next, Caret, Caret > Anchor);
+        int anchor = SimaiFormatter.Position(Text, next, Anchor, Anchor > Caret);
+        SetText(next, anchor, 0);
+        Move(caret, true);
+        return true;
+    }
     public bool Find(string query)
     {
         if (query.Length == 0)

@@ -61,7 +61,7 @@ public partial class Studio
             if (held.Member == roomClient.Id) continue;
             if (held.Level == 0 || held.Level == levelId &&
                 (ids.Count == 0 || held.Targets.Length == 0 || held.Targets.Any(ids.Contains)))
-                return lobby.Members.FirstOrDefault(m => m.Id == held.Member)?.Name ?? "其他成员";
+                return lobby.Members.FirstOrDefault(m => m.Id == held.Member)?.Name ?? Ui.Tr("其他成员");
         }
         return null;
     }
@@ -70,7 +70,7 @@ public partial class Studio
     {
         if (!InRoom || roomSheet == null) return "";
         MapRoomNotes();
-        return noteIds.TryGetValue(note, out var id) && Occupant(doc.Level, [id]) is { } who ? "  ·  " + who + " 占用" : "";
+        return noteIds.TryGetValue(note, out var id) && Occupant(doc.Level, [id]) is { } who ? "  ·  " + who + Ui.Tr(" 占用") : "";
     }
 
     Pointer? LocalPointer()
@@ -125,10 +125,10 @@ public partial class Studio
 
     void JumpToMember(Guid id, bool follow)
     {
-        if (EditingGesture || full) throw new InvalidOperationException("请先结束当前编辑或预览");
+        if (EditingGesture || full) throw new InvalidOperationException(Ui.Tr("请先结束当前编辑或预览"));
         var person = roomClient?.Lobby?.Members.FirstOrDefault(m => m.Id == id);
-        if (person?.Cursor is not { } p) throw new InvalidOperationException("该成员当前未分享位置");
-        if (doc.Get("inote_" + p.Level) == "") throw new InvalidOperationException("该难度已不存在");
+        if (person?.Cursor is not { } p) throw new InvalidOperationException(Ui.Tr("该成员当前未分享位置"));
+        if (doc.Get("inote_" + p.Level) == "") throw new InvalidOperationException(Ui.Tr("该难度已不存在"));
         if (doc.Level != p.Level) Switch(p.Level);
         page = 1;
         Seek(p.Playback);
@@ -151,7 +151,7 @@ public partial class Studio
         if (EditingGesture || target?.Cursor is not { } cursor || doc.Get("inote_" + cursor.Level) == "")
         {
             following = default;
-            Msg("已停止跟随");
+            Msg(Ui.Tr("已停止跟随"));
             return;
         }
         if (cursor.Level != doc.Level) Switch(cursor.Level);
@@ -164,7 +164,7 @@ public partial class Studio
         if (roomClient is not { Online: true, Lobby: { } lobby } client || roomSheet == null) return;
         MapRoomNotes();
         if (following != default)
-            Btn("停止跟随", timelineW - 95, NoteTracks.Bottom + 5, 86, () => following = default, true, 28, gold, 12);
+            Btn(Ui.Tr("停止跟随"), timelineW - 95, NoteTracks.Bottom + 5, 86, () => following = default, true, 28, gold, 12);
         foreach (var member in lobby.Members)
         {
             if (member.Id == client.Id) continue;
@@ -173,7 +173,7 @@ public partial class Studio
             if (held is { Targets.Length: 0 })
             {
                 Box(NoteTracks.Gutter, NoteTracks.Bottom - 2, trackWidth, 2, tint);
-                Label(member.Name + " 正在编辑 " + (held.Level == 0 ? "项目" : "Simai"), playheadX + 14, 51, 12, tint, true);
+                Label(member.Name + Ui.Tr(" 正在编辑 ") + (held.Level == 0 ? Ui.Tr("项目") : "Simai"), playheadX + 14, 51, 12, tint, true);
             }
             if (held != null || showOthers && member.Cursor?.Selected > 0)
             {
@@ -191,7 +191,7 @@ public partial class Studio
                         Ring(x, y, size * .76f, tint, 32, locked ? 1 : .57f);
                         if (locked && !labelled)
                         {
-                            DrawName(new(Math.Clamp(x + 13, 38, timelineW - 124), Math.Clamp(y - 22, 41, NoteTracks.Bottom - 22)), member.Name + " · 占用", tint);
+                            DrawName(new(Math.Clamp(x + 13, 38, timelineW - 124), Math.Clamp(y - 22, 41, NoteTracks.Bottom - 22)), member.Name + Ui.Tr(" · 占用"), tint);
                             labelled = true;
                         }
                     }

@@ -1,16 +1,17 @@
+import { tr } from '../locale.js';
 import { CloudError } from './vault.js';
 import { read, write } from '../local.js';
 
 // 全局音频校准和画面提前量属于当前设备。只同步明确列出的编辑、显示和声音选项。
 const toggles = ('Muted AutoSeek Each Effects OsuCursor Spin Paths Sensors Numbers Adjust DragTimecode ' +
-    'FollowNoteSpeed RhythmLines Ticks Markers NoteGuides DesignStats ShowJudgeInfo ShowComboInfo ShowJudgeText ' +
+    'FollowNoteSpeed RhythmLines Ticks Markers NoteGuides ComposeEffects DesignStats ShowJudgeInfo ShowComboInfo ShowJudgeText ' +
     'DxSkin Timing Breaks FillVideo VideoBackground Background InvertWheel').split(' ');
 const ranges = {
     Wave:[0,1], Dim:[0,1], Sfx:[0,1], Volume:[0,1], Master:[0,1], Speed:[1,20], TouchSpeed:[1,20],
     HoldSpeed:[0,20], StarTrail:[0,3000], StarLinger:[0,3000], StarScale:[.5,2], Scale:[.3,2],
     CursorSize:[.4,1.6], RingBrightness:[0,1], RingThickness:[.5,6], HoverDelay:[0,2000], Language:[0,2]
 };
-const invalid = () => new CloudError('corrupt','无法读取云端设置，已保留本机设置');
+const invalid = () => new CloudError('corrupt',tr('无法读取云端设置，已保留本机设置'));
 function dictionary(value, check) {
     if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length > 256) throw invalid();
     const out = {};
@@ -57,7 +58,7 @@ export class PreferenceSync {
     #remote;
     #attached = false;
     conflict = false;
-    status = '本机设置';
+    status = tr('本机设置');
     constructor(vault, initial, apply, notice) {
         this.vault = vault;
         this.#local = preferences(initial);
@@ -77,10 +78,10 @@ export class PreferenceSync {
     }
     #schedule() {
         clearTimeout(this.#timer);
-        this.#persist().catch(() => this.notice('浏览器无法记录待同步的设置'));
+        this.#persist().catch(() => this.notice(tr('浏览器无法记录待同步的设置')));
         if (this.conflict || !this.vault.writable) return;
-        if (this.#local === this.#base) { this.status = '设置已同步'; return; }
-        this.status = '设置待同步';
+        if (this.#local === this.#base) { this.status = tr('设置已同步'); return; }
+        this.status = tr('设置待同步');
         this.#timer = setTimeout(() => this.upload().catch(e => this.notice(e.message)),2000);
     }
     #use(value) {
@@ -107,13 +108,13 @@ export class PreferenceSync {
             if ((cached?.rev ?? null) !== this.#rev) {
                 this.conflict = true;
                 this.#rev = cached?.rev ?? null;
-                this.status = '两端设置有差异，请选择保留的版本';
+                this.status = tr('两端设置有差异，请选择保留的版本');
             }
         } else if (text) this.#use(text);
         else if (last && last !== vault.owner) this.#use(preferences(defaults));
         this.#attached = true;
         if (this.conflict) this.notice(this.status);
-        if (!vault.writable) this.status = '设置只读';
+        if (!vault.writable) this.status = tr('设置只读');
         this.#schedule();
     }
     async useRemote() {
@@ -122,29 +123,29 @@ export class PreferenceSync {
         this.#rev = this.#remote.rev;
         this.#base = this.#local;
         this.conflict = false;
-        this.status = '已应用云端设置';
+        this.status = tr('已应用云端设置');
         await this.#persist();
     }
     async upload(override = false) {
         clearTimeout(this.#timer);
-        if (!this.#attached || !this.vault.connected) throw new CloudError('account','请先刷新云存档');
+        if (!this.#attached || !this.vault.connected) throw new CloudError('account',tr('请先刷新云存档'));
         if (this.#saving) return this.#saving;
         if (this.conflict && !override) throw new CloudError('conflict',this.status);
         const text = this.#local, expected = override ? this.#remote?.rev ?? null : this.#rev;
-        this.status = '设置同步中…';
+        this.status = tr('设置同步中…');
         this.#saving = this.vault.savePreferences(expected,text).then(async rev => {
             this.#rev = rev;
             this.#base = text;
             this.#remote = {rev,text};
             this.conflict = false;
-            this.status = '设置已同步';
+            this.status = tr('设置已同步');
             await this.#persist();
         }).catch(async e => {
             if (e.kind === 'conflict') {
                 this.conflict = true;
                 this.#remote = await this.vault.preferences();
-                this.status = '两端设置有差异，请选择保留的版本';
-            } else this.status = '设置仅保存在本机，' + e.message;
+                this.status = tr('两端设置有差异，请选择保留的版本');
+            } else this.status = tr('设置仅保存在本机，') + e.message;
             throw new CloudError(e.kind,this.status);
         }).finally(() => {
             this.#saving = null;

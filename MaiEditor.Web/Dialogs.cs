@@ -47,6 +47,7 @@ public partial class Studio
         public DialogField? InitialFocus;
         Action? accept;
         public Action? Back;
+        public Func<string, Vector2, bool>? DragPoint;
         public Action? Accept { set => accept = value; }
         public void Decorate(Action render) => draw.Add(render);
         int focus = -2;
@@ -73,7 +74,7 @@ public partial class Studio
         public void Actions(string name, Action run, string color = cyan)
         {
             accept = run;
-            Button("取消", width - 336, height - 64, 130, 44, Close);
+            Button(Ui.Tr("取消"), width - 336, height - 64, 130, 44, Close);
             Button(name, width - 194, height - 64, 164, 44, run, true, color);
         }
         public void Submit() { if (accept != null) app.Safe(accept); }
@@ -141,13 +142,13 @@ public partial class Studio
         DialogField field = null!;
         void Apply() { accept(field.Text); d.Close(); }
         d.InitialFocus = field = d.Field(current, 30, 101, 560, Apply);
-        d.Actions("确定", Apply);
+        d.Actions(Ui.Tr("确定"), Apply);
     }
 
     void NumberDialog(string name, double current, Action<double> change) => Input(name, Number(current), s =>
     {
         if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) || !double.IsFinite(value))
-            throw new FormatException("请输入有效数字");
+            throw new FormatException(Ui.Tr("请输入有效数字"));
         change(value);
     });
 
@@ -159,7 +160,7 @@ public partial class Studio
     }
     void Discard(Action action)
     {
-        if (UnsavedWork) Confirm("放弃未保存的更改？", title + "  ·  当前谱面有未保存的内容。", "放弃更改", action);
+        if (UnsavedWork) Confirm(Ui.Tr("放弃未保存的更改？"), title + Ui.Tr("  ·  当前谱面有未保存的内容。"), Ui.Tr("放弃更改"), action);
         else action();
     }
     void CheckSetting(string text, float x, float y, float width, Action change, bool active)
@@ -178,7 +179,7 @@ public partial class Studio
     {
         void Copy() => ApplySource(Document.Set(doc.Text, "inote_" + id, body), id);
         if (doc.Get("inote_" + id) == "") Copy();
-        else Confirm("覆盖已有难度？", $"将 {levels[doc.Level]} 的谱面复制到 {levels[id]}。", "覆盖", Copy);
+        else Confirm(Ui.Tr("覆盖已有难度？"), Ui.F($"将 {levels[doc.Level]} 的谱面复制到 {levels[id]}。"), Ui.Tr("覆盖"), Copy);
     }
     void NextLevel()
     {

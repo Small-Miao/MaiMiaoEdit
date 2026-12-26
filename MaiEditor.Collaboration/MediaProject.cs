@@ -8,24 +8,21 @@ namespace MaiEditor.Collaboration;
 
 public sealed class MediaProject : IDisposable
 {
-    readonly string directory;
+    string directory;
+    readonly string music;
+    readonly string? background, video;
     bool kept;
-    public string Chart { get; }
-    public string Music { get; }
-    public string? Background { get; }
-    public string? Video { get; }
+    public string Chart => Path.Combine(directory, "maidata.txt");
+    public string Music => Path.Combine(directory, "track" + music);
+    public string? Background => background == null ? null : Path.Combine(directory, "bg" + background);
+    public string? Video => video == null ? null : Path.Combine(directory, "pv" + video);
 
     MediaProject(string root, string music, string? background, string? video)
     {
-        if ((Directory.CreateDirectory(root).Attributes & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("不能将新项目写入链接目录");
-        directory = Path.Combine(root, Guid.NewGuid().ToString("N"));
-        Chart = Path.Combine(directory, "maidata.txt");
-        Music = Path.Combine(directory, "track" + music);
-        Background = background == null ? null : Path.Combine(directory, "bg" + background);
-        Video = video == null ? null : Path.Combine(directory, "pv" + video);
-        if ((Directory.CreateDirectory(directory).Attributes & FileAttributes.ReparsePoint) != 0)
-            throw new IOException("项目目录无效");
+        directory = ProjectFolder.Stage(root);
+        this.music = music;
+        this.background = background;
+        this.video = video;
     }
 
     public void Keep() => kept = true;
@@ -48,8 +45,11 @@ public sealed class MediaProject : IDisposable
             populate(project);
             token.ThrowIfCancellationRequested();
             using (var audio = File.OpenRead(project.Music)) MediaInfo.VerifyAudio(audio, music);
-            using var chart = new FileStream(project.Chart, FileMode.CreateNew, FileAccess.Write);
-            chart.Write(Encoding.UTF8.GetBytes(text));
+            using (var chart = new FileStream(project.Chart, FileMode.CreateNew, FileAccess.Write))
+                chart.Write(Encoding.UTF8.GetBytes(text));
+            var folder = ProjectFolder.Next(root, new Document(text).Get("title"));
+            ProjectFolder.Publish(project.directory, folder, token);
+            project.directory = folder;
             return project;
         }
         catch { project.Dispose(); throw; }
@@ -60,10 +60,10 @@ public sealed class MediaProject : IDisposable
     {
         var ext = Path.GetExtension(name).ToLowerInvariant();
         if (ext is not (".mp4" or ".m4v" or ".mov" or ".webm" or ".mkv" or ".avi"))
-            throw new FormatException("不支持的视频格式");
+            throw new FormatException(Ui.Tr("不支持的视频格式"));
         const long max = 1024L * 1024 * 1024;
         long? size = file.CanSeek ? file.Length : null;
-        if (size is < 12 or > max) throw new FormatException("视频为空或超过 1 GiB");
+        if (size is < 12 or > max) throw new FormatException(Ui.Tr("视频为空或超过 1 GiB"));
         return Create(root, ProjectTemplate.Create(Path.GetFileNameWithoutExtension(name), ""), ".wav", null, ext, project =>
         {
             Copy(file, size, project.Video!, token, fraction => report(.25 * fraction));
@@ -85,13 +85,13 @@ public sealed class MediaProject : IDisposable
             int count = source.Read(buffer, 0, (int)Math.Min(buffer.Length, limit - done));
             if (count == 0)
             {
-                if (length != null || done < 12) throw new FormatException("素材为空或文件不完整");
+                if (length != null || done < 12) throw new FormatException(Ui.Tr("素材为空或文件不完整"));
                 return;
             }
             output.Write(buffer, 0, count);
             done += count;
             report((double)done / limit);
         }
-        if (source.ReadByte() != -1) throw new FormatException(length == null ? "视频超过 1 GiB" : "素材实际长度与声明不符");
+        if (source.ReadByte() != -1) throw new FormatException(length == null ? Ui.Tr("视频超过 1 GiB") : Ui.Tr("素材实际长度与声明不符"));
     }
 }

@@ -43,6 +43,7 @@ if (args.Length == 0 || args[0] == "--updates")
         return;
     }
 }
+LocaleTests.Run(Check);
 AlphaTests.Run(Check);
 if (args.Contains("--alpha"))
 {

@@ -35,8 +35,10 @@ namespace osu.Game.Screens.Edit.Components.Timelines.Summary
 
             Content.CornerRadius = 19;
 
-            Text = "试玩 F5";
+            RefreshLanguage();
         }
+
+        internal void RefreshLanguage() => Text = MaiEditor.Ui.Tr("试玩 F5");
 
         protected override bool OnMouseDown(MouseDownEvent e)
         {

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // 来源 Jian04/MajdataViewAlpha @ 82573f7d42c1f7162b7204390387b547f6be7915
 // Assets/MajdataCore/AlphaCommandGrammar.cs。MaiEditor 于 2026-12-20 移植。详见 THIRD-PARTY-NOTICES.txt。
+// MaiEditor 于 2026-12-26 适配多语言错误提示。
 #nullable disable warnings
 using System;
 using System.Collections.Generic;
@@ -200,11 +201,11 @@ namespace MajdataCore
 
         public string Describe(bool chinese)
         {
-            var text = DescribeKind(chinese);
+            var text = chinese ? ParserMessageLocale.Local(DescribeKind(true)) : DescribeKind(false);
             if (allowsNull)
-                text += chinese ? "，或 NULL" : ", OR NULL";
+                text += chinese ? ParserMessageLocale.Local("，或 NULL") : ", OR NULL";
             if (allowsFalseReset)
-                text += chinese ? "，或 FALSE" : ", OR FALSE";
+                text += chinese ? ParserMessageLocale.Local("，或 FALSE") : ", OR FALSE";
             return text;
         }
 
@@ -235,7 +236,7 @@ namespace MajdataCore
                         return allowsNumericBoolean ? "TRUE、FALSE、1 或 0" : "True 或 False";
                     return allowsNumericBoolean ? "TRUE, FALSE, 1 OR 0" : "TRUE OR FALSE";
                 case AlphaValueKind.Keyword:
-                    return string.Join(chinese ? " 或 " : " OR ", keywords);
+                    return string.Join(chinese ? " " + ParserMessageLocale.Local("或") + " " : " OR ", keywords);
                 case AlphaValueKind.Scale:
                     return chinese ? "倍率数字或 (x,y)" : "A SCALE NUMBER OR (X,Y)";
                 case AlphaValueKind.Text:
@@ -244,7 +245,7 @@ namespace MajdataCore
                         : (chinese ? "文本" : "TEXT");
                 case AlphaValueKind.MediaPath:
                     return chinese
-                        ? "谱面目录内的相对路径（" + string.Join("、", extensions) + "）"
+                        ? ParserMessageLocale.Format($"谱面目录内的相对路径（{string.Join("、", extensions)}）")
                         : "A RELATIVE PATH INSIDE THE CHART FOLDER (" +
                           string.Join(", ", extensions) + ")";
                 case AlphaValueKind.ComboMode:
@@ -266,11 +267,11 @@ namespace MajdataCore
             var high = maximum.ToString("0.###", CultureInfo.InvariantCulture);
             if (hasMinimum && hasMaximum)
                 return chinese
-                    ? low + " 到 " + high + " 的数字"
+                    ? ParserMessageLocale.Format($"{low} 到 {high} 的数字")
                     : "A NUMBER FROM " + low + " TO " + high;
             if (hasMinimum)
-                return chinese ? "不小于 " + low + " 的数字" : "A NUMBER OF AT LEAST " + low;
-            return chinese ? "不大于 " + high + " 的数字" : "A NUMBER OF AT MOST " + high;
+                return chinese ? ParserMessageLocale.Format($"不小于 {low} 的数字") : "A NUMBER OF AT LEAST " + low;
+            return chinese ? ParserMessageLocale.Format($"不大于 {high} 的数字") : "A NUMBER OF AT MOST " + high;
         }
     }
 
@@ -601,7 +602,7 @@ namespace MajdataCore
             if (!TryFind(name, out var found))
             {
                 error = Diagnose(
-                    "不存在的 Alpha 命令「" + name + "」",
+                    ParserMessageLocale.Format($"不存在的 Alpha 命令「{name}」"),
                     "UNKNOWN ALPHA COMMAND '" + name.ToUpperInvariant() + "'",
                     token);
                 return false;
@@ -824,8 +825,7 @@ namespace MajdataCore
                 if (descriptor.scalar == null)
                 {
                     error = Diagnose(
-                        descriptor.name + " 必须写成「目标=值」，例如 " +
-                        descriptor.name + "*" + descriptor.targets[0] + "=…",
+                        ParserMessageLocale.Format($"{descriptor.name} 必须写成「目标=值」，例如 {descriptor.name}*{descriptor.targets[0]}=…"),
                         descriptor.name + " NEEDS A TYPED ARGUMENT SUCH AS " +
                         descriptor.targets[0] + "=…",
                         token);
@@ -842,7 +842,7 @@ namespace MajdataCore
             if (!descriptor.SupportsTargets)
             {
                 error = Diagnose(
-                    descriptor.name + " 不支持「目标=值」写法",
+                    ParserMessageLocale.Format($"{descriptor.name} 不支持「目标=值」写法"),
                     descriptor.name + " DOES NOT ACCEPT TYPED ARGUMENTS",
                     token);
                 return false;
@@ -852,7 +852,7 @@ namespace MajdataCore
             if (!TrySplitValues(body, out pairs))
             {
                 error = Diagnose(
-                    descriptor.name + " 的参数括号没有配对",
+                    ParserMessageLocale.Format($"{descriptor.name} 的参数括号没有配对"),
                     descriptor.name + " HAS UNBALANCED PARENTHESES",
                     token);
                 return false;
@@ -867,7 +867,7 @@ namespace MajdataCore
                 if (separator <= 0)
                 {
                     error = Diagnose(
-                        descriptor.name + " 的每一项都要写成「目标=值」",
+                        ParserMessageLocale.Format($"{descriptor.name} 的每一项都要写成「目标=值」"),
                         "EVERY " + descriptor.name + " ITEM MUST BE WRITTEN AS TARGET=VALUE",
                         token);
                     return false;
@@ -877,8 +877,7 @@ namespace MajdataCore
                 if (!descriptor.HasTarget(key))
                 {
                     error = Diagnose(
-                        descriptor.name + " 不支持目标「" + key + "」，可用：" +
-                        string.Join("、", descriptor.targets),
+                        ParserMessageLocale.Format($"{descriptor.name} 不支持目标「{key}」，可用：{string.Join("、", descriptor.targets)}"),
                         descriptor.name + " DOES NOT SUPPORT TARGET '" + key +
                         "'; AVAILABLE: " + string.Join(", ", descriptor.targets),
                         token);
@@ -908,7 +907,7 @@ namespace MajdataCore
             if (descriptor.requiresParentheses && !parenthesized)
             {
                 error = Diagnose(
-                    descriptor.name + " 的参数必须写在括号里，例如 " + descriptor.name + "*(…)",
+                    ParserMessageLocale.Format($"{descriptor.name} 的参数必须写在括号里，例如 {descriptor.name}*(…)"),
                     descriptor.name + " ARGUMENTS MUST BE WRAPPED IN PARENTHESES SUCH AS " +
                     descriptor.name + "*(…)",
                     token);
@@ -926,7 +925,7 @@ namespace MajdataCore
             if (!TrySplitValues(inner, out values))
             {
                 error = Diagnose(
-                    descriptor.name + " 的参数括号没有配对",
+                    ParserMessageLocale.Format($"{descriptor.name} 的参数括号没有配对"),
                     descriptor.name + " HAS UNBALANCED PARENTHESES",
                     token);
                 return false;
@@ -935,7 +934,7 @@ namespace MajdataCore
             if (descriptor.SupportsDefaultReset && string.Equals(values[0], "Default", StringComparison.OrdinalIgnoreCase))
             {
                 if (values.Count <= 2 && (values.Count == 1 || Duration().Matches(values[1], bpm))) return true;
-                error = Diagnose(descriptor.name + " 的 Default 后只能附加一个有效的过渡时间",
+                error = Diagnose(ParserMessageLocale.Format($"{descriptor.name} 的 Default 后只能附加一个有效的过渡时间"),
                     descriptor.name + " DEFAULT ACCEPTS ONLY ONE OPTIONAL VALID TRANSITION DURATION", token);
                 return false;
             }
@@ -990,7 +989,7 @@ namespace MajdataCore
         private static string MissingArguments(AlphaCommandDescriptor descriptor, string token)
         {
             return Diagnose(
-                descriptor.name + " 缺少参数",
+                ParserMessageLocale.Format($"{descriptor.name} 缺少参数"),
                 descriptor.name + " IS MISSING ITS ARGUMENTS",
                 token);
         }
@@ -1001,9 +1000,9 @@ namespace MajdataCore
             string value,
             string token)
         {
-            var shown = value.Length == 0 ? "（空）" : value;
+            var shown = value.Length == 0 ? ParserMessageLocale.Local("（空）") : value;
             return Diagnose(
-                descriptor.name + " 的参数「" + shown + "」不合法，需要" + spec.Describe(true),
+                ParserMessageLocale.Format($"{descriptor.name} 的参数「{shown}」不合法，需要{spec.Describe(true)}"),
                 descriptor.name + " ARGUMENT '" + value + "' IS INVALID; EXPECTED " +
                 spec.Describe(false),
                 token);
@@ -1030,17 +1029,17 @@ namespace MajdataCore
 
             if (maximum == 0)
                 return Diagnose(
-                    descriptor.name + " 不支持这种写法",
+                    ParserMessageLocale.Format($"{descriptor.name} 不支持这种写法"),
                     descriptor.name + " DOES NOT ACCEPT THIS FORM",
                     token);
 
             var written = count.ToString(CultureInfo.InvariantCulture);
             var low = minimum.ToString(CultureInfo.InvariantCulture);
             var high = maximum.ToString(CultureInfo.InvariantCulture);
-            var wanted = minimum == maximum ? low : low + " 到 " + high;
+            var wanted = minimum == maximum ? low : ParserMessageLocale.Format($"{low} 到 {high}");
             var wantedEnglish = minimum == maximum ? low : low + " TO " + high;
             return Diagnose(
-                descriptor.name + " 需要 " + wanted + " 个参数，现在写了 " + written + " 个",
+                ParserMessageLocale.Format($"{descriptor.name} 需要 {wanted} 个参数，现在写了 {written} 个"),
                 descriptor.name + " NEEDS " + wantedEnglish + " ARGUMENTS BUT GOT " + written,
                 token);
         }

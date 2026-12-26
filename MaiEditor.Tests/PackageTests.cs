@@ -18,6 +18,8 @@ internal static class PackageTests
         ReviewReply reply = new(Guid.NewGuid(), "搭档", "已加长", 1784512340000);
         ReviewMark mark = new(Guid.NewGuid(), 4, 283.15, 2, "Ch[4:1]", "小星", "查看第 2 拍", true, true, 1, 1784512300000, [reply]);
         var comparison = new ReviewData(old, now, [mark, mark with { Id = Guid.NewGuid(), Level = 5, Replies = null }], 4, 321.5);
+        var outputText = new Document(now).ExportText();
+        check(outputText != now && outputText.Contains("5/1,6/2,7/3,8/4,\n,,,,E"), "多难度曲包会按小节换行");
         var project = new ChartPackage(now, 4, 321.5, comparison, music, bg, pv);
         void Refuse(Action action, string what)
         {
@@ -122,15 +124,15 @@ internal static class PackageTests
             var one = ChartPackage.Import(path, imports, info.Digest, true);
             string folder = Path.GetDirectoryName(one.File)!;
             var review = ReviewFile.Read(Path.Combine(folder, ChartPackage.ReviewName));
-            check(review.Music == null && review.Data.Before == old && review.Data.After == now &&
+            check(review.Music == null && review.Data.Before == old && review.Data.After == outputText &&
                 review.Data.Marks[0] is { Old: true, Resolved: true, Occurrence: 1 } && review.Data.Marks[0].Replies!.Single() == reply &&
                 review.Data.Marks[1].Level == 5, "独立审阅包还原原稿、跨难度批注、处理状态和回复");
-            check(File.ReadAllText(one.File) == now && File.ReadAllBytes(one.Music!).SequenceEqual(audio) &&
+            check(File.ReadAllText(one.File) == outputText && File.ReadAllBytes(one.Music!).SequenceEqual(audio) &&
                 File.ReadAllBytes(bg).SequenceEqual(File.ReadAllBytes(Path.Combine(folder, "bg.png"))) &&
                 File.ReadAllBytes(pv).SequenceEqual(File.ReadAllBytes(Path.Combine(folder, "pv.mp4"))), "谱面、曲目和背景素材无损还原");
             File.AppendAllText(one.File, "\n&user=1");
             var two = ChartPackage.Import(path, imports, info.Digest, false);
-            check(two.File != one.File && File.ReadAllText(one.File).EndsWith("&user=1") && File.ReadAllText(two.File) == now &&
+            check(two.File != one.File && File.ReadAllText(one.File).EndsWith("&user=1") && File.ReadAllText(two.File) == outputText &&
                 File.ReadAllBytes(path).SequenceEqual(original), "重复导入不覆盖旧目录或原包");
             check(two.Music == null && two.Review != null && Directory.GetFiles(Path.GetDirectoryName(two.File)!).Length == 2,
                 "仅谱面与审阅不提取媒体");
@@ -199,7 +201,7 @@ internal static class PackageTests
             Corrupt("拒绝损坏的曲谱", z => { using var entry = z.GetEntry("maidata.txt")!.Open(); entry.WriteByte(33); });
             Corrupt("拒绝同长度音频篡改", z => { using var entry = z.GetEntry("track.wav")!.Open(); entry.Position = 512; entry.WriteByte(13); });
             var skipped = ChartPackage.Import(Dir("坏包.maiz"), imports, info.Digest, false);
-            check(skipped.Music == null && File.ReadAllText(skipped.File) == now && skipped.Review?.Before == old &&
+            check(skipped.Music == null && File.ReadAllText(skipped.File) == outputText && skipped.Review?.Before == old &&
                 Directory.GetFiles(Path.GetDirectoryName(skipped.File)!).Length == 2, "跳过损坏素材仍可交接独立有效的正文和讨论");
             before++;
             Corrupt("拒绝链接类条目", z => z.GetEntry("track.wav")!.ExternalAttributes = unchecked((int)0xa0000000));
@@ -217,7 +219,7 @@ internal static class PackageTests
             Refuse(() => ChartPackage.Import(path, imports, info.Digest, true), "确认期间文件发生变化");
             var small = ChartPackage.Inspect(path);
             check(small is { HasMedia: false, Comments: null, Items.Length: 1 } &&
-                File.ReadAllText(ChartPackage.Import(path, imports, small.Digest, false).File) == now, "仅谱面包完整保留自定义字段");
+                File.ReadAllText(ChartPackage.Import(path, imports, small.Digest, false).File) == outputText, "仅谱面包完整保留自定义字段");
 
             string alphaText = "&title=交接\n&inote_4=(120){4}<AUDIO*(True,音频/bass.wav)>1,E\n" +
                 "&inote_5=(120){4}<TEXT*(\"STAR\",4,0,-0.4,34,fonts/star.ttf,1,Fade,0.1,FFBBEE,Center)>" +

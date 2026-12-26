@@ -20,9 +20,9 @@ public static class AlphaModes
         int star = raw.IndexOf('*');
         if (star < 2 || !AlphaCommandGrammar.TryFind(raw[1..star].Trim(), out var cmd) || cmd == null ||
             !Options(cmd).Contains(mode))
-            throw new FormatException("此事件不支持该模式");
+            throw new FormatException(Ui.Tr("此事件不支持该模式"));
         var args = AlphaArgument.Parse(raw);
-        if (args.Count == 0) throw new FormatException("缺少事件参数");
+        if (args.Count == 0) throw new FormatException(Ui.Tr("缺少事件参数"));
         if (args[0].Value.Equals(mode, StringComparison.OrdinalIgnoreCase)) return raw;
         if (remembered != null && remembered.StartsWith(raw[..(star + 1)], StringComparison.OrdinalIgnoreCase) &&
             AlphaArgument.Parse(remembered).FirstOrDefault()?.Value.Equals(mode, StringComparison.OrdinalIgnoreCase) == true &&
@@ -66,6 +66,6 @@ public static class AlphaModes
                 score = rank;
             }
         }
-        return best ?? throw new FormatException("无法切换此事件的模式");
+        return best ?? throw new FormatException(Ui.Tr("无法切换此事件的模式"));
     }
 }

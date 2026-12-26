@@ -77,7 +77,11 @@ public record Cell(double Time, double Step, string Division, int Position, int 
     // 尾随注释中也可能有逗号，拆格时沿用解析器确认的分隔位置。
     public int Comma { get; init; } = Position + Length;
 }
-public record Issue(int Position, string Message);
+public record Issue(int Position, string Message)
+{
+    // 例如 MissingEnd 是文件处理所需的稳定标识，显示时才翻译。
+    public string DisplayMessage => Ui.Tr(Message);
+}
 public interface ITimingMap
 {
     Tempo At(double ms);

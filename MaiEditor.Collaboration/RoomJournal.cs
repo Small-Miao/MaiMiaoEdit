@@ -25,13 +25,13 @@ public sealed class RoomJournal(string file)
         Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
         if (!File.Exists(FileName))
         {
-            if (initial == null) throw new FileNotFoundException("未找到协作恢复记录");
+            if (initial == null) throw new FileNotFoundException(Ui.Tr("未找到协作恢复记录"));
             SaveCheckpoint(initial);
             return initial;
         }
-        if (new FileInfo(FileName).LinkTarget != null) throw new IOException("不能读取链接的恢复记录");
+        if (new FileInfo(FileName).LinkTarget != null) throw new IOException(Ui.Tr("不能读取链接的恢复记录"));
         using var file = File.OpenRead(FileName);
-        if (file.Length > 128L * 1024 * 1024) throw new FormatException("恢复记录过大");
+        if (file.Length > 128L * 1024 * 1024) throw new FormatException(Ui.Tr("恢复记录过大"));
         var bytes = new byte[file.Length];
         file.ReadExactly(bytes);
         observedBytes = file.Length;
@@ -40,11 +40,11 @@ public sealed class RoomJournal(string file)
         partialTail = bytes.AsSpan((int)validBytes).ContainsAnyExcept((byte)0);
         var lines = bytes.AsSpan(0, (int)validBytes);
         int first = lines.IndexOf((byte)'\n');
-        if (first < 1) throw new FormatException("缺少可用的协作快照");
+        if (first < 1) throw new FormatException(Ui.Tr("缺少可用的协作快照"));
         var checkpoint = Parse<Checkpoint>(lines[..first]);
         if (checkpoint.Snapshot == null || checkpoint.Operations == null || checkpoint.Operations.Length > RoomBoard.ReceiptWindow ||
             checkpoint.Operations.Length != Math.Min(checkpoint.Snapshot.Revision, RoomBoard.ReceiptWindow))
-            throw new FormatException("缺少快照或操作记录");
+            throw new FormatException(Ui.Tr("缺少快照或操作记录"));
         var sheet = checkpoint.Snapshot;
         sheet.Validate();
         long revision = sheet.Revision - checkpoint.Operations.Length;
@@ -54,7 +54,7 @@ public sealed class RoomJournal(string file)
             if (op?.Result is not { Ok: true } receipt || receipt.Member == default || receipt.Id == default ||
                 !seen.Add(receipt.Id) || receipt.Revision != ++revision ||
                 op.Hash is not { Length: 64 } || !op.Hash.All(char.IsAsciiHexDigit))
-                throw new FormatException("协作回执缺失或损坏");
+                throw new FormatException(Ui.Tr("协作回执缺失或损坏"));
             operations.Add(op);
             // 保留与房主相同的去重窗口。
             if (operations.Count > RoomBoard.ReceiptWindow) seen.Remove(operations[operations.Count - RoomBoard.ReceiptWindow - 1].Result.Id);
@@ -65,11 +65,11 @@ public sealed class RoomJournal(string file)
         while (!lines.IsEmpty)
         {
             int end = lines.IndexOf((byte)'\n');
-            if (++count > 100 || end < 1) throw new FormatException("恢复增量数量异常");
+            if (++count > 100 || end < 1) throw new FormatException(Ui.Tr("恢复增量数量异常"));
             var record = Parse<CommitRecord>(lines[..end]);
             if (record.Change == null || record.Result == null || record.Change.Member != record.Result.Member ||
                 record.Change.Operation != record.Result.Id || record.Change.Revision != record.Result.Revision)
-                throw new FormatException("协作恢复记录与回执不匹配");
+                throw new FormatException(Ui.Tr("协作恢复记录与回执不匹配"));
             Track(new(record.Result, record.RequestHash));
             sheet = sheet.Apply(record.Change);
             lines = lines[(end + 1)..];
@@ -80,8 +80,8 @@ public sealed class RoomJournal(string file)
 
     static T Parse<T>(ReadOnlySpan<byte> bytes) where T : class
     {
-        try { return JsonSerializer.Deserialize<T>(bytes, Wire.Json) ?? throw new FormatException("恢复记录为空"); }
-        catch (JsonException ex) { throw new FormatException("协作恢复记录损坏", ex); }
+        try { return JsonSerializer.Deserialize<T>(bytes, Wire.Json) ?? throw new FormatException(Ui.Tr("恢复记录为空")); }
+        catch (JsonException ex) { throw new FormatException(Ui.Tr("协作恢复记录损坏"), ex); }
     }
 
     void CheckPosition(FileStream stream)
@@ -92,7 +92,7 @@ public sealed class RoomJournal(string file)
             stream.Position = validBytes;
             if (partialTail || validBytes == observedBytes || stream.ReadByte() == 0) return;
         }
-        throw new IOException("协作日志被外部修改");
+        throw new IOException(Ui.Tr("协作日志被外部修改"));
     }
 
     internal void Write(Sheet next, CommitRecord entry)

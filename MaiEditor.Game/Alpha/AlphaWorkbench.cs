@@ -13,7 +13,12 @@ public partial class Studio
     {
         if (alphaDesk != null || modal || session != null || pending.Active) return;
         if (chart.Errors.Count > 0) { ShowEditorAt(chart.Errors[0].Position); return; }
-        if (page == 3 && designShelf != null && token == null && note == null && category is >= 1 and <= 4)
+        if (token != null && AlphaClip.IsDesignEvent(token) && !inDesign)
+        {
+            OpenDesignEvent(token);
+            return;
+        }
+        if (page == 3 && designShelf != null && token == null && note == null && category is >= 1 and <= 4 or 6)
         {
             designShelf.AddEffect(category, effect, at);
             return;
@@ -180,10 +185,10 @@ public partial class Studio
             stream = token?.Name == "叠加流" ? 0 : token?.Stream ?? note?.Stream ?? 0;
             if (token != null)
             {
-                int peers = original.Alpha!.Tokens.Count(t => Math.Abs(t.Time - token.Time) < .001);
+                int peers = original.Alpha!.Tokens.Count(t => AlphaClip.IsMarker(t) && Math.Abs(t.Time - token.Time) < .001);
                 browsing = app.page == 2;
                 if (!browsing) group = items.FirstOrDefault(x => x.Name == token.Name)?.Group ?? 1;
-                indexOfToken = original.Alpha.Tokens.OrderBy(t => t.Time).TakeWhile(t => t != token).Count();
+                indexOfToken = original.Alpha.Tokens.Where(AlphaClip.IsMarker).OrderBy(t => t.Time).TakeWhile(t => t != token).Count();
                 if (browsing) offset = Math.Max(0, indexOfToken - (peers > 1 ? 1 : 4));
                 LoadToken(token);
             }
@@ -194,7 +199,7 @@ public partial class Studio
             }
             else
             {
-                group = category >= 0 ? category : app.page switch { 1 => 0, 2 => 6, _ => 1 };
+                group = category >= 0 ? category : app.page switch { 1 => 0, 2 => 5, _ => 1 };
                 stream = group == 0 ? app.EditStream : 0;
                 var item = items.First(x => x.Group == group && (effect == null || x.Name == effect));
                 Set(item.Name, item.Variants, group == 0);
@@ -270,16 +275,18 @@ public partial class Studio
             preview = null;
             try
             {
+                if (app.page == 2 && !isNote && raw.Length > 0 && !IsMarkerText(raw))
+                    throw new FormatException(Ui.Tr("请在演出页编辑效果事件"));
                 string body = AlphaEditing.Write(source, original, time, stream, raw, token, note, isNote);
                 if (raw.Length == 0 && token == null && note == null)
-                    throw new FormatException("请先选择一个指令或物件");
+                    throw new FormatException(Ui.Tr("请先选择一个指令或物件"));
                 Chart trial = body == source ? original : new Codec().Parse(body, first);
-                if (trial.Errors.Count != 0) throw new FormatException(trial.Errors[0].Message);
+                if (trial.Errors.Count != 0) throw new FormatException(trial.Errors[0].DisplayMessage);
                 if (isNote && raw.Length != 0 && !trial.Notes.Any(n => n.Stream == stream && n.Raw == raw && Math.Abs(n.Time - time) < .01))
-                    throw new FormatException("请检查物件语法和所在拍格");
+                    throw new FormatException(Ui.Tr("请检查物件语法和所在拍格"));
                 if (!isNote && raw.Length != 0 && trial.Alpha?.Tokens.Any(t =>
-                        t.Raw == raw && Math.Abs(t.Time - time) < .01 && (t.Stream == stream || t.Name == "叠加流")) != true)
-                    throw new FormatException("未能识别该指令，请检查语法");
+                        (app.page != 2 || AlphaClip.IsMarker(t)) && t.Raw == raw && Math.Abs(t.Time - time) < .01 && (t.Stream == stream || t.Name == "叠加流")) != true)
+                    throw new FormatException(Ui.Tr("未能识别该指令，请检查语法"));
                 preview = body;
                 if (!ReferenceEquals(trial, app.chart)) app.UseChart(trial);
                 hint = "";
@@ -294,11 +301,11 @@ public partial class Studio
         {
             if (!dialog.Current || discarded) return;
             FlushBar();
-            if (preview == null) { dialog.Status.Text = hint == "" ? "先在左侧选择一项" : hint; return; }
-            if (app.Body != source) throw new InvalidOperationException("谱面已更新，请重新打开");
+            if (preview == null) { dialog.Status.Text = hint == "" ? Ui.Tr("先在左侧选择一项") : hint; return; }
+            if (app.Body != source) throw new InvalidOperationException(Ui.Tr("谱面已更新，请重新打开"));
             string body = preview;
 #if !ANDROID
-            if (app.InRoom && !isNote && app.roomHost == null) throw new InvalidOperationException("仅房主可编辑全谱事件");
+            if (app.InRoom && !isNote && app.roomHost == null) throw new InvalidOperationException(Ui.Tr("仅房主可编辑全谱事件"));
 #endif
             dialog.Close();
             if (body == source) return;
@@ -313,7 +320,7 @@ public partial class Studio
             if (isNote && !app.IncludesStream(stream)) app.ChooseStream(stream);
             if (isNote && raw.Length > 0 && app.chart.Notes.FirstOrDefault(n =>
                 n.Stream == stream && n.Raw == raw && Math.Abs(n.Time - time) < .01) is { } added) app.Select(added);
-            app.Msg(raw.Length == 0 ? "已删除" : "已应用");
+            app.Msg(raw.Length == 0 ? Ui.Tr("已删除") : Ui.Tr("已应用"));
         }
 
         void End()
@@ -354,6 +361,8 @@ public partial class Studio
             }
             if (app.mouse.X < 240)
                 scrollLibrary?.Invoke(direction * 3);
+            else if (dialog.Docked && app.designShelf == this && app.designSelection.Count == 0)
+                ScrollList(ListFirst() + direction * 3);
             else if (!dialog.Docked || app.designSelection.Count == 1 && app.designShelf == this)
             {
                 if (isNote) TurnPage(direction);

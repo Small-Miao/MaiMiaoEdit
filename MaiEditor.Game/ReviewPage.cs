@@ -62,8 +62,8 @@ public partial class Studio
             centre = new(left + (i + .5f) * cell, (topY + heading + bottom) / 2f);
             if (heading > 0)
             {
-                string label = old ? "原稿 · 只读" : ReviewReadOnly || full ? "新版 · 预览" : "新版 · 可编辑";
-                label += $"    ·    {map.Notes.Count} 物件    ·    {map.At(reviewDisplayTime).Bpm:0.##} BPM";
+                string label = old ? Ui.Tr("原稿 · 只读") : ReviewReadOnly || full ? Ui.Tr("新版 · 预览") : Ui.Tr("新版 · 可编辑");
+                label += Ui.F($"    ·    {map.Notes.Count} 物件    ·    {map.At(reviewDisplayTime).Bpm:0.##} BPM");
                 if (old == previewingOld) label += "    ♪";
                 Label(label, centre.X, topY + 26, 16, old ? oldTint : cyan, true, true, cell - 30);
                 if (!full)
@@ -117,7 +117,7 @@ public partial class Studio
                 Label(marker.Author, 183, H - 33, 18, gold, true, false, 161);
                 Label(ShortReviewText(marker.Text, 78), 361, H - 33, 18, bright, false, false, W - 548);
             }
-            Label("Esc  返回审阅", W - 146, H - 33, 16, muted, true);
+            Label(Ui.Tr("Esc  返回审阅"), W - 146, H - 33, 16, muted, true);
         }
     }
 

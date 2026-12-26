@@ -10,7 +10,7 @@ static class ReviewTransfer
     public static void Validate(ReviewData data)
     {
         if (JsonSerializer.SerializeToUtf8Bytes(data, Wire.Json).Length > 4 * 1024 * 1024)
-            throw new FormatException("房间内分享上限为 4 MiB，请另存审阅包发送");
+            throw new FormatException(Ui.Tr("房间内分享上限为 4 MiB，请另存审阅包发送"));
         data.Validate(room: true);
     }
 }
@@ -22,9 +22,9 @@ public sealed partial class RoomHost
     void CheckShare(Peer peer, Packet packet)
     {
         if (peer.Role is not (RoomRole.Host or RoomRole.Editor) || !peer.Ready)
-            throw new FormatException("仅已就绪的编辑者可以分享审阅");
+            throw new FormatException(Ui.Tr("仅已就绪的编辑者可以分享审阅"));
         if (packet.Review == null || packet.Revision != board.Current.Revision || packet.Review.After != board.Current.Source)
-            throw new FormatException("共享谱面已改变，请重新核对差异后分享");
+            throw new FormatException(Ui.Tr("共享谱面已改变，请重新核对差异后分享"));
     }
 
     void ShareReview(Peer peer, Packet packet)
@@ -44,8 +44,8 @@ public sealed partial class RoomHost
 
     void FetchReview(Peer peer, Guid id)
     {
-        if (!reviews.TryGetValue(id, out var snapshot)) throw new FormatException("这份审阅已过期，请对方重新分享");
-        if ((DateTime.UtcNow - peer.FetchedAt).TotalSeconds < 2) throw new FormatException("已请求审阅，请稍后再试");
+        if (!reviews.TryGetValue(id, out var snapshot)) throw new FormatException(Ui.Tr("这份审阅已过期，请对方重新分享"));
+        if ((DateTime.UtcNow - peer.FetchedAt).TotalSeconds < 2) throw new FormatException(Ui.Tr("已请求审阅，请稍后再试"));
         peer.FetchedAt = DateTime.UtcNow;
         peer.Link!.Send(new(Event.Review) { Review = snapshot.Data, Id = id, Revision = snapshot.Link.Revision });
     }
@@ -59,12 +59,12 @@ public sealed partial class RoomClient
 
     public void ShareReview(ReviewData data)
     {
-        if (!CanWrite) throw new InvalidOperationException("仅已就绪的编辑者可以分享审阅");
-        if (Current?.Source != data.After) throw new FormatException("请先同步房间谱面");
+        if (!CanWrite) throw new InvalidOperationException(Ui.Tr("仅已就绪的编辑者可以分享审阅"));
+        if (Current?.Source != data.After) throw new FormatException(Ui.Tr("请先同步房间谱面"));
         ReviewTransfer.Validate(data);
         lock (gate)
         {
-            if (!CanWrite || pending != default || current?.Source != data.After) throw new InvalidOperationException("请先同步房间谱面");
+            if (!CanWrite || pending != default || current?.Source != data.After) throw new InvalidOperationException(Ui.Tr("请先同步房间谱面"));
             Queue(new(Event.ShareReview) { Review = data, Revision = current.Revision });
         }
     }
@@ -73,8 +73,8 @@ public sealed partial class RoomClient
     {
         lock (gate)
         {
-            if (!lines.Any(m => m.Review == link)) throw new FormatException("找不到本房间的审阅引用");
-            if (fetching != null || received != null) throw new InvalidOperationException("正在接收审阅，请稍候");
+            if (!lines.Any(m => m.Review == link)) throw new FormatException(Ui.Tr("找不到本房间的审阅引用"));
+            if (fetching != null || received != null) throw new InvalidOperationException(Ui.Tr("正在接收审阅，请稍候"));
             Queue(new(Event.FetchReview) { Id = link.Id });
             fetching = link;
         }
@@ -90,7 +90,7 @@ public sealed partial class RoomClient
         }
         if (packet.Review is not { } data || expected.Revision != packet.Revision || expected.Level != data.Level ||
             data.Marks?.Length != expected.Count)
-            throw new FormatException("审阅内容与聊天引用不符");
+            throw new FormatException(Ui.Tr("审阅内容与聊天引用不符"));
         ReviewTransfer.Validate(data);
         lock (gate)
         {

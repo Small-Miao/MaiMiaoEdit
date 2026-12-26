@@ -1,3 +1,4 @@
+import { tr } from '../locale.js';
 import { randomId } from '../local.js';
 
 // Toy 按「当前账号 + 当前 Toy」隔离。随机标记只用于识别存档空间变化，不读取用户资料。
@@ -11,10 +12,10 @@ const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 export class CloudError extends Error {
     constructor(kind, message) { super(message); this.kind = kind; }
 }
-const broken = () => new CloudError('corrupt','云存档缺失或校验失败，已保留本机版本');
-const full = () => new CloudError('capacity','云端空间不足以保留新旧两版，请导出曲包或清理云端草稿');
-const conflict = () => new CloudError('conflict','云端版本已变化。可单独打开云端副本，或将本机修改另存为新云草稿');
-const changed = () => new CloudError('account','登录账号或云存档已变化，已暂停同步。请保存本机副本后重新打开 Toy');
+const broken = () => new CloudError('corrupt',tr('云存档缺失或校验失败，已保留本机版本'));
+const full = () => new CloudError('capacity',tr('云端空间不足以保留新旧两版，请导出曲包或清理云端草稿'));
+const conflict = () => new CloudError('conflict',tr('云端版本已变化。可单独打开云端副本，或将本机修改另存为新云草稿'));
+const changed = () => new CloudError('account',tr('登录账号或云存档已变化，已暂停同步。请保存本机副本后重新打开 Toy'));
 const part = (rev, i) => 'me1_p_' + rev + '_' + i;
 const keysOf = m => Array.from({length:m.parts}, (_,i) => part(m.rev,i));
 const isDraft = key => key.startsWith(drafts) && validId(key.slice(drafts.length));
@@ -65,7 +66,7 @@ async function decode(store, m) {
         let raw = packed;
         if (m.format === 'gzip') {
             if (typeof DecompressionStream === 'undefined')
-                throw new CloudError('unsupported','此浏览器不支持解压云存档，请更新浏览器后重试');
+                throw new CloudError('unsupported',tr('此浏览器不支持解压云存档，请更新浏览器后重试'));
             const reader = new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
             raw = new Uint8Array(m.bytes);
             let offset = 0;
@@ -87,14 +88,14 @@ async function decode(store, m) {
 
 export function toyError(e) {
     if (e instanceof CloudError) return e;
-    if (e?.type === 'http_error' && Number(e.code) === 307044) return new CloudError('rate','请求较多，请稍后重试');
+    if (e?.type === 'http_error' && Number(e.code) === 307044) return new CloudError('rate',tr('请求较多，请稍后重试'));
     const labels = {
-        not_logged_in:'请先登录 B 站，再刷新云存档',
-        user_denied:'已取消授权，可继续手动填写',
-        unsupported:'当前 B 站环境不支持此功能',
-        invalid_param:'Toy 拒绝了请求参数，请检查存储空间和文件大小'
+        not_logged_in:tr('请先登录 B 站，再刷新云存档'),
+        user_denied:tr('已取消授权，可继续手动填写'),
+        unsupported:tr('当前 B 站环境不支持此功能'),
+        invalid_param:tr('Toy 拒绝了请求参数，请检查存储空间和文件大小')
     };
-    return new CloudError(e?.type || 'network', Object.hasOwn(labels,e?.type) ? labels[e.type] : '未能连接 Toy，请检查网络后重试');
+    return new CloudError(e?.type || 'network', Object.hasOwn(labels,e?.type) ? labels[e.type] : tr('未能连接 Toy，请检查网络后重试'));
 }
 
 // 同一页面串行提交。SDK 没有条件写，写入前、更新索引前后都检查账号与版本。
@@ -121,7 +122,7 @@ export class Vault {
                     if (['not_logged_in','account'].includes(error.kind)) this.#values = null;
                     if (error.kind !== 'rate' || n >= 2) throw error;
                     const seconds = 2 ** n;
-                    this.report?.('云存档限频，' + seconds + ' 秒后重试');
+                    this.report?.(tr('云存档限频，') + seconds + tr(' 秒后重试'));
                     await this.sleep(seconds*1000);
                 }
             }
@@ -130,11 +131,11 @@ export class Vault {
         return action;
     }
     async #request(name, arg) {
-        if (!this.abilities.has(name)) throw new CloudError('unsupported','此环境不支持所需的云存档操作');
+        if (!this.abilities.has(name)) throw new CloudError('unsupported',tr('此环境不支持所需的云存档操作'));
         let timer;
         try {
             const timeout = new Promise((_,reject) => {
-                timer = setTimeout(() => reject(new CloudError('timeout','云存档暂未响应，请稍后刷新核对')),15000);
+                timer = setTimeout(() => reject(new CloudError('timeout',tr('云存档暂未响应，请稍后刷新核对'))),15000);
             });
             return await Promise.race([arg === undefined ? this.sdk[name]() : this.sdk[name](arg),timeout]);
         } finally { clearTimeout(timer); }
@@ -144,7 +145,7 @@ export class Vault {
         if (!next || typeof next !== 'object' || Array.isArray(next)) throw broken();
         if (initial && !this.#owner && !Object.hasOwn(next,ownerKey)) {
             if (Object.keys(next).some(k => isDraft(k) || k === settings)) throw changed();
-            if (!this.writable) throw new CloudError('unsupported','当前环境无法建立新的云存档');
+            if (!this.writable) throw new CloudError('unsupported',tr('当前环境无法建立新的云存档'));
             if (Object.keys(next).length >= slots) throw full();
             const token = randomId();
             await this.#request('setCloudStorage',{[ownerKey]:token});
@@ -165,7 +166,7 @@ export class Vault {
             try {
                 const {rev,title,level,created,parts} = manifest(this.#values,key);
                 rows.push({id,rev,title,level,created,parts});
-            } catch { rows.push({id,corrupt:true,title:'无法读取的草稿索引',created:0}); }
+            } catch { rows.push({id,corrupt:true,title:tr('无法读取的草稿索引'),created:0}); }
         }
         return rows.sort((a,b) => b.created - a.created);
     }
@@ -204,7 +205,7 @@ export class Vault {
         let staged;
         return this.#run(async () => {
             if (!this.#owner) throw changed();
-            if (!this.writable) throw new CloudError('unsupported','当前环境只支持读取云存档');
+            if (!this.writable) throw new CloudError('unsupported',tr('当前环境只支持读取云存档'));
             staged ??= await encode(text,details);
             const {m,chunks} = staged;
             const index = { [key]:JSON.stringify(m) };
@@ -230,7 +231,7 @@ export class Vault {
                 if (verified[key] !== index[key]) throw conflict();
                 if (!check(verified) || await decode(verified,m) !== text) throw broken();
                 try { await this.#removeParts(verified,old); }
-                catch { this.report?.('云端已确认新版，旧分段清理失败'); }
+                catch { this.report?.(tr('云端已确认新版，旧分段清理失败')); }
                 return m.rev;
             } catch (e) {
                 // 未切换索引时，仅回收本次写入、确认无人引用的分段。回执丢失时不冒险删除任何一版。

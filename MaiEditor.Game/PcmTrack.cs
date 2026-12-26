@@ -14,7 +14,7 @@ internal sealed class PcmTrack : IDisposable
     public PcmTrack(string path, int frequency, int channels)
     {
         if (frequency is < 8000 or > 192000 || channels is < 1 or > 2)
-            throw new FormatException("音轨采样率或声道数不受支持");
+            throw new FormatException(Ui.Tr("音轨采样率或声道数不受支持"));
         this.frequency = frequency;
         this.channels = channels;
         file = new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite);
@@ -24,7 +24,7 @@ internal sealed class PcmTrack : IDisposable
     public void Write(ReadOnlySpan<byte> samples)
     {
         if (file.Position + samples.Length > MediaInfo.MaxBytes(MediaSlot.Music))
-            throw new FormatException("提取后的音频超过 256 MiB，请缩短视频");
+            throw new FormatException(Ui.Tr("提取后的音频超过 256 MiB，请缩短视频"));
         file.Write(samples);
     }
 
@@ -32,10 +32,10 @@ internal sealed class PcmTrack : IDisposable
     public void Complete(double delay = 0, CancellationToken token = default)
     {
         int size = checked((int)file.Position - header);
-        if (size <= 0 || size % (channels * 2) != 0) throw new FormatException("视频没有可解码的完整音轨");
+        if (size <= 0 || size % (channels * 2) != 0) throw new FormatException(Ui.Tr("视频没有可解码的完整音轨"));
         double bytes = Math.Round(delay * frequency) * channels * 2;
         if (!double.IsFinite(bytes) || bytes < 0 || bytes + size + header > MediaInfo.MaxBytes(MediaSlot.Music))
-            throw new FormatException("加入片头后音频超过 256 MiB，请缩短视频");
+            throw new FormatException(Ui.Tr("加入片头后音频超过 256 MiB，请缩短视频"));
         if (bytes > 0)
         {
             int padding = (int)bytes;

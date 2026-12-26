@@ -9,7 +9,7 @@ public partial class Studio
     {
         public (float Speed, float Touch, float Hold) Rates;
         public AlphaPlayback? Playback;
-        public (float Speed, float Touch, float Hold) WindowRates;
+        public (float Speed, float Touch, float Hold, bool Effects) WindowRates;
         public NoteWindow? Window;
         public AlphaPlayback? FieldSource;
         public NoiseField? Field;
@@ -24,7 +24,7 @@ public partial class Studio
 
     AlphaPlayback? PlaybackFor(Chart map)
     {
-        if (map.Alpha == null) return null;
+        if (!RenderChartEffects || map.Alpha == null) return null;
         var view = alphaViews.GetOrCreateValue(map);
         var rates = (cfg.Speed, cfg.TouchSpeed, cfg.HoldSpeed);
         if (view.Playback == null || rates != view.Rates)
@@ -38,7 +38,7 @@ public partial class Studio
     ReadOnlySpan<Note> VisibleNotes(Chart map, double now)
     {
         var view = alphaViews.GetOrCreateValue(map);
-        var rates = (cfg.Speed, cfg.TouchSpeed, cfg.HoldSpeed);
+        var rates = (cfg.Speed, cfg.TouchSpeed, cfg.HoldSpeed, RenderChartEffects);
         if (view.Window == null || rates != view.WindowRates)
         {
             var alpha = PlaybackFor(map == streamMap ? chart : map);
@@ -64,7 +64,7 @@ public partial class Studio
 
     Texture? LocalImage(string? name)
     {
-        if (string.IsNullOrEmpty(name)) return null;
+        if (!RenderChartEffects || string.IsNullOrEmpty(name)) return null;
         if (localImages.TryGetValue(name, out var cached)) return cached;
         if (localImages.Count >= 256) return null;
         localImages[name] = null;
@@ -87,7 +87,7 @@ public partial class Studio
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or
                 SixLabors.ImageSharp.UnknownImageFormatException or SixLabors.ImageSharp.InvalidImageContentException or NotSupportedException) { }
         }
-        Msg("Alpha 图片不可用，已保留默认贴图  " + name);
+        Msg(Ui.Tr("Alpha 图片不可用，已保留默认贴图  ") + name);
         return null;
     }
 

@@ -9,6 +9,7 @@ public partial class Studio
 {
     void AlphaSmoke()
     {
+        SetMaster(0);
         if (args.Contains("--alpha-text"))
         {
             var textChecks = new WindowChecks(this, "alpha-text");
@@ -50,6 +51,7 @@ public partial class Studio
             &lv_5=14
             &inote_5=
             (120){4}
+            @4/4
             <TEXT*("Simai Alpha",6,0.05,0.08,32,Allerta,0,Fade,0.3,77FFD9,TopLeft)>
             <JLINE*77FFD9><JUDGELINEEXPAND*(True,8:1,1)><COMBODISPLAY*(Combo)>
             @{4}XD3[4:3]/XA3[4:3],,4d,5d,6d,7d,
@@ -145,7 +147,7 @@ public partial class Studio
         w.Shot("caption-edit");
         string chartSource = "";
         w.Do(() => chartSource = designShelf!.Raw);
-        Vector2 XLabel() => new(W - 315, NoteTracks.Bottom + 451);
+        Vector2 XLabel() => new(W - 315, NoteTracks.Bottom + 428);
         w.Do(() => w.Click(new(W - 250, NoteTracks.Bottom + 270)));
         w.Until("字幕可以折叠内容分组", () => designShelf?.ContentFolded == true && doc.Text == before);
         w.Do(() => w.Click(new(W - 250, NoteTracks.Bottom + 270)));
@@ -192,13 +194,13 @@ public partial class Studio
         w.Until("撤销直接拖动不影响字幕内容", () => before == doc.Text);
         w.Do(() => ShowAlpha(category: 2, effect: "INNERBRIGHTNESS"));
         w.Until("暗度使用数值", () => designShelf?.Raw == "<INNERBRIGHTNESS*(0.5,8:1)>");
-        w.Do(() => w.Click(new(W - 31, NoteTracks.Bottom + 272)));
+        w.Do(() => w.Click(new(W - 31, NoteTracks.Bottom + 307)));
         w.Until("暗度步进", () => designShelf?.Raw == "<INNERBRIGHTNESS*(0.55,8:1)>");
-        w.Do(() => w.Drag(new(W - 160, NoteTracks.Bottom + 361), new(W - 95, NoteTracks.Bottom + 361)));
+        w.Do(() => w.Drag(new(W - 160, NoteTracks.Bottom + 428), new(W - 95, NoteTracks.Bottom + 428)));
         w.Until("暗度数值滑杆", () => designShelf is { CanApply: true } &&
             designShelf.Raw != "<INNERBRIGHTNESS*(0.55,8:1)>" && designShelf.Raw.StartsWith("<INNERBRIGHTNESS*(0."));
         w.Shot("brightness");
-        w.Do(() => w.Click(new(W - 170, NoteTracks.Bottom + 413)));
+        w.Do(() => w.Click(new(W - 170, NoteTracks.Bottom + 490)));
         w.Until("内侧暗度独立恢复默认", () => designShelf?.Raw == "<INNERBRIGHTNESS*(Default,8:1)>");
         w.Do(() => w.Press(Key.Escape));
         w.Do(() => ShowAlpha(category: 3, effect: "MOVE"));
@@ -225,9 +227,9 @@ public partial class Studio
         w.Do(() => ShowAlpha(category: 3, effect: "GLITCH"));
         w.Until("故障放入当前拍", () => designShelf?.Raw.StartsWith("<GLITCH*(True,") == true && !modal);
         string glitch = "";
-        w.Do(() => { glitch = designShelf!.Raw; w.Click(new(W - 125, NoteTracks.Bottom + 303)); });
+        w.Do(() => { glitch = designShelf!.Raw; w.Click(new(W - 90, NoteTracks.Bottom + 307)); });
         w.Until("单击切换故障为关闭", () => designShelf?.Raw.StartsWith("<GLITCH*(False") == true && chart.Errors.Count == 0);
-        w.Do(() => w.Click(new(W - 199, NoteTracks.Bottom + 272)));
+        w.Do(() => w.Click(new(W - 180, NoteTracks.Bottom + 307)));
         w.Until("恢复故障原有强度", () => designShelf?.Raw == glitch && body.Contains(glitch));
         w.Shot("mode");
         w.Do(() => { ClearEffects(); designOffset = 0; Seek(730); });
@@ -258,12 +260,12 @@ public partial class Studio
         w.Until("右键保留组选择", () => popup != null && designSelection.Count == 2 && doc.Text == before);
         w.Shot("context");
         w.Do(() => MenuItem("复制"));
-        w.Until("菜单复制一组事件", () => popup == null && copiedEffects.Length == 2 && doc.Text == before);
-        w.Do(() => w.Click(new(Tx(1000), NoteTracks.Bottom - 7), MouseButton.Right));
+        w.Until("菜单复制一组事件", () => popup == null && copiedEffects is [{ Name: "TEXT" }, { Name: "INVERT" }, { Name: "INVERT" }] && doc.Text == before);
+        w.Do(() => w.Click(new(Tx(2000), NoteTracks.Bottom - 7), MouseButton.Right));
         w.Until("空轨打开粘贴菜单", () => popup != null && menuItems[0].Title == "粘贴到此拍");
         w.Do(() => MenuItem("粘贴到此拍"));
-        w.Until("右键粘贴跟随鼠标拍格", () => designSelection.Count == 2 && designSelection[0].Time == 1000 &&
-            designSelection[1].Time == 3500 && chart.Alpha!.Captions.Count == 2);
+        w.Until("右键粘贴跟随鼠标拍格", () => designSelection.Count == 2 && designSelection[0].Time == 2000 &&
+            designSelection[1].Time == 4500 && FoldedRun(designSelection[1])?.Stop?.Time == 6000 && chart.Alpha!.Captions.Count == 2);
         w.Do(() => w.Press(Key.Z, true));
         w.Until("整组粘贴仅撤销一次", () => doc.Text == before);
         w.Do(() => { ClearEffects(); designOffset = 0; Seek(730); });
@@ -302,30 +304,28 @@ public partial class Studio
         w.Do(() => w.Click(new(154, H - 42)));
         w.Until("Design 底部只按鼠标位置定位，不跳转事件表", () => page == 3 && alphaDesk == null &&
             Math.Abs(Time - 4 * Duration / summaryW) < 1 && doc.Text == before);
-        w.Do(() => { page = 2; eventsTab = true; eventGroup = 0; eventQuery = ""; FilterEvents(); });
-        w.Until("Timing 事件表列出同拍的多个事件", () => page == 2 && eventsTab && filteredEvents.Length > 1);
+        w.Do(() => { page = 2; eventsTab = true; eventQuery = ""; FilterEvents(); });
+        w.Until("Timing 只显示同拍的标记", () => page == 2 && eventsTab && filteredEvents.Length == 2 && filteredEvents.All(AlphaClip.IsMarker));
         w.Do(() => w.Click(new(108, 240 + extraY / 2)));
-        w.Until("事件表可单独选择首个事件", () => eventPosition == chart.Alpha!.Tokens[0].Position);
+        w.Until("选中第一个标记", () => eventPosition == filteredEvents[0].Position);
         w.Shot("events");
         w.Do(() => w.Click(new(154, H - 42)));
-        w.Until("重复点击概览不切换同拍事件", () => eventPosition == chart.Alpha!.Tokens[0].Position &&
+        w.Until("概览不切换同拍标记", () => eventPosition == filteredEvents[0].Position &&
             Math.Abs(Time - 4 * Duration / summaryW) < 1);
         w.Do(() => w.Click(new(108, 282 + extraY / 2)));
-        w.Until("事件表仍可切换同拍事件", () => eventPosition == chart.Alpha!.Tokens[1].Position);
+        w.Until("选中同拍的第二个标记", () => eventPosition == filteredEvents[1].Position);
         w.Do(() => w.Click(new(108, 797 + extraY / 2)));
-        w.Until("选择 SV 预览不改文档", () => alphaDesk is { CanApply: true, Raw: "<SV*2>" } && doc.Text == before);
-        w.Shot("sv");
-        w.Do(() => w.Click(new(W - 31, NoteTracks.Bottom + 272)));
-        w.Until("精调参数", () => alphaDesk?.Raw == "<SV*2.1>");
-        w.Do(() => w.Press(Key.Z, true));
-        w.Until("仅撤销预览参数", () => alphaDesk?.Raw == "<SV*2>" && doc.Text == before);
-        w.Do(() => w.Drag(new(W - 90, NoteTracks.Bottom + 321), new(W - 60, NoteTracks.Bottom + 321)));
-        w.Shot("slider");
-        w.Until("滑杆写入参数", () => alphaDesk?.Raw != "<SV*2>" && alphaDesk?.CanApply == true);
+        w.Until("Timing 只能新增标记", () => alphaDesk?.Raw.StartsWith('@') == true);
         w.Do(() => w.Press(Key.Escape));
-        w.Until("取消草稿还原", () => alphaDesk == null && doc.Text == before && chart.Alpha!.Scroll.Count == 0);
+        w.Do(() => page = 3);
+        w.Do(() => ShowAlpha(category: 6, effect: "SV"));
+        w.Until("Design 直接写入 SV", () => designShelf is { Raw: "<SV*2>" } && chart.Alpha!.Scroll.Count == 1);
+        w.Shot("sv");
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("撤销后恢复原谱", () => doc.Text == before && chart.Alpha!.Scroll.Count == 0);
+        w.Do(() => { page = 2; Seek(0); });
         w.Do(() => w.Click(new(Tx(0) + 14, NoteTracks.MenuHeight + 8)));
-        w.Until("同拍多指令事件列表", () => alphaDesk is { Browsing: true, CanApply: true });
+        w.Until("标尺打开同拍标记列表", () => alphaDesk is { Browsing: true, CanApply: true });
         w.Shot("markers");
         w.Do(() => w.Press(Key.Escape));
         w.Do(() => { Seek(500); page = 1; cfg.RhythmLines = false; slideLength = length = "4:1"; });
@@ -532,7 +532,7 @@ public partial class Studio
             @{4}<ALPHAV*tap=0.25><TEXT*("副流",4:4)>,,,,
             @{4}<ALPHA*hold=0.5>,<TEXT*("短片段",4:1)>,,
             <ALPHA*0.75>1,
-            """ + "\n" + string.Concat(Enumerable.Range(1, 24).Select(i => $"({120 + i})<ANGLE*{i}>1,")) + "E";
+            """ + "\n" + string.Concat(Enumerable.Range(1, 24).Select(i => $"({120 + i})\n@4/4\n<ANGLE*{i}>1,")) + "E";
         int delay = cfg.HoverDelay;
         Vector2 point = default;
         Vector2 Row(int index) => new(popup!.X + 72, popup.Y + menuTop + (index + .5f) * menuRow);
@@ -918,9 +918,9 @@ public partial class Studio
         }, 400);
         w.Shot("stream-settings");
         w.Do(() => w.Click(new(96, NoteTracks.Bottom + 94)));
-        w.Until("滚动事件列表后可点选正确的流", () => alphaDesk?.At == 3000 && alphaDesk.Raw == "@{8}7,");
+        w.Until("滚动事件列表后可点选正确的流", () => alphaDesk?.At == 6000 && alphaDesk.Raw == "@{8}5,");
         w.Do(() => w.Click(new(W - 125, NoteTracks.Bottom + 396)));
-        w.Until("从叠加流参数页直达标准编辑区", () => !modal && page == 1 && EditStream == 7 && doc.Text == original);
+        w.Until("从叠加流参数页直达标准编辑区", () => !modal && page == 1 && EditStream == 13 && doc.Text == original);
         w.Do(OpenExtensions);
         w.Do(() =>
         {
@@ -929,7 +929,7 @@ public partial class Studio
             w.Wheel(new(W - 102, NoteTracks.Bottom + 296), -1);
             w.Check(before.SequenceEqual(drawer.Controls(false)), "滚轮不把扩展工具换成空属性页");
         }, 390);
-        w.Do(() => { CloseExtensions(); page = 3; Seek(0); });
+        w.Do(() => { CloseExtensions(); ChooseStream(allStreams); page = 3; Seek(0); });
         w.Until("整谱显示附近事件", () => designShelf != null && designSelection.Count == 0 && EditMap == chart);
         w.Do(() => { tools = designShelf!.Controls(false); Seek(7000); }, 380);
         w.Do(() =>
@@ -948,11 +948,9 @@ public partial class Studio
         w.Do(() => w.Press(Key.Z, true));
         w.Until("事件跨流移动一次撤销还原", () => doc.Text == original);
         w.Do(() => ShowAlpha(chart.Alpha!.Tokens.First(t => t.Name == "COLOR")));
-        w.Until("Timing 中打开主谱事件", () => alphaDesk is { Stream: 0, CanApply: true } && dialogs.Count == 1);
+        w.Until("主谱外观事件回到 Design 属性", () => page == 3 && designShelf is { Stream: 0, CanApply: true } && !modal);
         w.Do(ChooseTarget, 370);
-        w.Until("Timing 复用流选择器", Choosing);
-        w.Do(() => { w.Press(Key.Number2); w.Press(Key.Enter); });
-        w.Until("选择第 2 条只改草稿", () => dialogs.Count == 1 && alphaDesk is { Stream: 2, CanApply: true } && doc.Text == original);
+        w.Until("属性可切换事件所属流", Choosing);
         w.Do(() => w.Press(Key.Escape));
         w.Until("取消后保留原事件归属", () => !modal && doc.Text == original && chart.Alpha!.Tokens.First(t => t.Name == "COLOR").Stream == 0);
     }
@@ -1119,7 +1117,7 @@ public partial class Studio
         w.Do(() => { Toggle(); Seek(120); page = 3; });
         w.Until("演出精简模式只隐藏两侧统计", () => !Text("Critical Perfect") && !Text("FiNALE Rate") &&
             Text("COMBO") && Picture("judge_text_cPerfect_break") == 1 && display.JudgeInfo == 1);
-        w.Do(() => w.Click(new(W - 63, 60)));
+        w.Do(() => w.Click(new(W - 63, 139)));
         w.Until("Design 显示判定、连击和独立命中贴图", () => Text("Critical Perfect") && Text("FiNALE Rate") && Text("COMBO") &&
             Picture("judge_text_cPerfect") == 1 && Picture("judge_text_cPerfect_break") == 1 && previewStats.At(VisualTime).Total == 4);
         w.Until("ViewX 普通、D 键和 Break 命中各有五片，Touch 使用三组星星和光圈", () =>
@@ -1147,7 +1145,7 @@ public partial class Studio
         w.Do(() => { cfg.Markers = true; });
         w.Do(() => InspectDesign(chart.Alpha!.Tokens.Single(t => t.Name == "COMBODISPLAY" && t.Time == 0)));
         w.Until("打开圆心显示属性", () => designShelf?.Raw == "<COMBODISPLAY*(Combo)>");
-        w.Do(() => w.Click(new(W - 100, NoteTracks.Bottom + 361)));
+        w.Do(() => w.Click(new(W - 285, NoteTracks.Bottom + 467)));
         w.Until("属性直接选用 DX 分数", () => designShelf?.Raw == "<COMBODISPLAY*(DxScore)>" && Text("DX SCORE") && Text("12"));
         w.Shot("indicators");
         w.Do(() => w.Press(Key.Z, true));

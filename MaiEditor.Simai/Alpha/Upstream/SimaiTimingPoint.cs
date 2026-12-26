@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // 来源 Jian04/MajdataViewAlpha @ 82573f7d42c1f7162b7204390387b547f6be7915
 // MajdataEdit/SimaiProcess.cs。MaiEditor 于 2026-12-20 移植。详见 THIRD-PARTY-NOTICES.txt。
+// MaiEditor 于 2026-12-26 适配多语言错误提示。
 #nullable disable warnings
 using MajdataCore;
 
@@ -87,10 +88,7 @@ internal sealed class SimaiTimingPoint
                         {
                             if (note.noteType != SimaiNoteType.Slide)
                                 throw new Exception(
-                                    MajdataCore.ParserMessageLocale.PreferChinese
-                                        ? $"同头星星的每一条都必须是星星：{entry.text}"
-                                        : "EVERY SAME-HEAD BRANCH MUST BE A SLIDE: " +
-                                          entry.text);
+                                    MaiEditor.Ui.F($"同头星星的每一条都必须是星星：{entry.text}"));
                             if (parsed.Count != 0)
                                 InheritSameHead(parsed[0], note);
                         }
@@ -288,10 +286,8 @@ internal sealed class SimaiTimingPoint
             if (!SlideSyntaxValidator.TryGetLengthSeconds(
                     segment.duration, currentBpm, out var seconds))
                 throw new Exception(currentBpm <= 0f
-                    ? $"星星时长需要有效 BPM，当前 BPM 为 {currentBpm}：{segment.duration}\n" +
-                      $"SLIDE DURATION NEEDS A VALID BPM (current {currentBpm}): {segment.duration}"
-                    : $"星星时长写法错误：{segment.duration}\n" +
-                      $"INVALID SLIDE DURATION: {segment.duration}");
+                    ? MaiEditor.Ui.F($"星星时长需要有效 BPM，当前 BPM 为 {currentBpm}：{segment.duration}")
+                    : MaiEditor.Ui.F($"星星时长写法错误：{segment.duration}"));
             total += seconds;
         }
         return total;
@@ -304,10 +300,8 @@ internal sealed class SimaiTimingPoint
         if (!SlideSyntaxValidator.TryGetLengthSeconds(
                 durationToken, currentBpm, out var seconds))
             throw new Exception(currentBpm <= 0f
-                ? $"时长需要有效 BPM，当前 BPM 为 {currentBpm}：{durationToken}\n" +
-                  $"DURATION NEEDS A VALID BPM (current {currentBpm}): {durationToken}"
-                : $"时长写法错误：{durationToken}\n" +
-                  $"INVALID DURATION: {durationToken}");
+                ? MaiEditor.Ui.F($"时长需要有效 BPM，当前 BPM 为 {currentBpm}：{durationToken}")
+                : MaiEditor.Ui.F($"时长写法错误：{durationToken}"));
         return seconds;
     }
 

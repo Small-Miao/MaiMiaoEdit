@@ -18,7 +18,7 @@ public static partial class WebEditor
         var song = new Document(text);
         if (level is >= 1 and <= 7) song.Level = level;
         var map = Studio.CurrentChart(text, song.Level) ?? song.Read();
-        return string.Join("\n", map.Errors.Select(e => e.Message));
+        return string.Join("\n", map.Errors.Select(e => e.DisplayMessage));
     }
 
     [JSExport]

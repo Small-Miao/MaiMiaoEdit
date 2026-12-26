@@ -19,8 +19,9 @@ public partial class Studio
     }
     static readonly string[] shortcutGroups = ["全部", "文件", "编辑", "物件工具", "物件修饰", "播放与视图"];
 
-    sealed record Binding(Cmd Id, string Name, string Default)
+    sealed record Binding(Cmd Id, string NameKey, string Default)
     {
+        public string Name => Ui.Tr(NameKey);
         public int Group => Id switch
         {
 #if !ANDROID
@@ -113,14 +114,14 @@ public partial class Studio
                 else session.SetFlag(flag, !session.Current.Flags.Contains(flag));
             }
             else
-                Msg("当前 Slide 不适用该修饰符");
+                Msg(Ui.Tr("当前 Slide 不适用该修饰符"));
             return;
         }
         if (selected.Count == 0)
         {
             if (!ToolSupports(tool, flag))
             {
-                Msg("请先选用适用的物件工具");
+                Msg(Ui.Tr("请先选用适用的物件工具"));
                 return;
             }
             string flags = ModifiersForPlacement.Head;
@@ -142,14 +143,14 @@ public partial class Studio
         var valid = selected.Where(n => Codec.SupportsFlag(n, flag)).ToArray();
         if (valid.Length == 0)
         {
-            Msg("选中物件不适用该修饰符");
+            Msg(Ui.Tr("选中物件不适用该修饰符"));
             return;
         }
         bool enable = valid.Any(n => flag == '!' ? !n.Hidden : !n.Flags.Contains(flag));
         int skipped = selected.Count - valid.Length;
         Transform(n => Codec.SetFlag(n, flag == '!' && n.Flags.Contains('?') ? '?' : flag, enable));
         if (skipped > 0)
-            Msg($"已保留 {skipped} 个不适用的物件");
+            Msg(Ui.F($"已保留 {skipped} 个不适用的物件"));
     }
 
     void TogglePathFlag(bool mine)
@@ -165,12 +166,12 @@ public partial class Studio
             string mark = mine ? "m" : "b";
             var mods = ModifiersForPlacement;
             mods.Path = mods.Path.Contains(mark) ? mods.Path.Replace(mark, "") : mods.Path + mark;
-            Msg($"新滑轨 {(mine ? "Mine" : "Break")} 已{(mods.Path.Contains(mark) ? "开启" : "关闭")}");
+            Msg(Ui.F($"新滑轨 {(mine ? "Mine" : "Break")} 已{(mods.Path.Contains(mark) ? Ui.Tr("开启") : Ui.Tr("关"))}"));
             return;
         }
         if (!selected.Any(n => n.Slides.Count > 0))
         {
-            Msg("请先选择 Slide 物件或工具，进入编辑模式可单独修改分支");
+            Msg(Ui.Tr("请先选择 Slide 物件或工具，进入编辑模式可单独修改分支"));
             return;
         }
         bool enable = selected.SelectMany(n => n.Slides).Any(s => !(mine ? s.Mine : s.Break));
@@ -204,7 +205,7 @@ public partial class Studio
             mods.Head = Switch(mods.Head, !mods.Head.Contains("$$"));
         }
         else
-            Msg("请先选用适用的物件工具");
+            Msg(Ui.Tr("请先选用适用的物件工具"));
     }
 
     void RunCommand(Cmd cmd, KeyDownEvent? e = null)
@@ -238,7 +239,7 @@ public partial class Studio
                     cmd is Cmd.Cut or Cmd.Paste or Cmd.Duplicate or Cmd.MoveHere or Cmd.Delete or Cmd.Mirror or Cmd.Flip or
                     Cmd.Left45 or Cmd.Right45 or Cmd.EditSlide or Cmd.Undo or Cmd.Redo or Cmd.RedoAlt or Cmd.Text))
                 {
-                    Msg(ReviewReadOnly ? "旁观者只能查看" : "原稿为只读，切回新版后可编辑");
+                    Msg(ReviewReadOnly ? Ui.Tr("旁观者只能查看") : Ui.Tr("原稿为只读，切回新版后可编辑"));
                     return;
                 }
             }
@@ -279,7 +280,7 @@ public partial class Studio
                 if (selected.Count == 0) return;
                 copied = selected.OrderBy(n => n.Position).ToList();
                 if (cmd == Cmd.Cut) Transform(_ => "");
-                else Msg($"已复制 {copied.Count} 个物件");
+                else Msg(Ui.F($"已复制 {copied.Count} 个物件"));
                 break;
             case Cmd.Paste: Paste(Snap(Time), copied); break;
             case Cmd.Duplicate: Duplicate(); break;

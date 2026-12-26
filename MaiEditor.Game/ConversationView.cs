@@ -72,9 +72,9 @@ public partial class Studio
             {
                 Add(Block(0, 0, w, header, EditorTheme.Heading));
                 Add(Glyph(FontAwesome.Solid.Hashtag, 27, 31, 18, accent));
-                Add(UiText("房间聊天", 48, 31, 21, bright, true));
+                Add(UiText(Ui.Tr("房间聊天"), 48, 31, 21, bright, true));
                 Add(count = UiText("", 155, 31, 14, light));
-                Add(new QuietAction("展开聊天", w - 158, 11, 143, 40, () =>
+                Add(new QuietAction(Ui.Tr("展开聊天"), w - 158, 11, 143, 40, () =>
                 {
                     panel.Close();
                     app.Safe(app.ChatDialog);
@@ -88,21 +88,21 @@ public partial class Studio
             scroll.Add(messages);
             Add(empty = new Container { Position = new(w / 2f, drawer ? -8 : -30), Anchor = Anchor.CentreLeft });
             empty.Add(Glyph(FontAwesome.Regular.Comments, 0, -32, 43, light));
-            var welcome = UiText("还没有消息", 0, 18, 20, bright, true);
+            var welcome = UiText(Ui.Tr("还没有消息"), 0, 18, 20, bright, true);
             welcome.Origin = Anchor.Centre;
             empty.Add(welcome);
-            var description = UiText("选中物件后，可以把它分享给房间成员", 0, 51, 15, light);
+            var description = UiText(Ui.Tr("选中物件后，可以把它分享给房间成员"), 0, 51, 15, light);
             description.Origin = Anchor.Centre;
             empty.Add(description);
 
             bottom = new Container { Size = new(w, footer), Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft };
             Add(bottom);
             bottom.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = chatColours.Background5 });
-            bottom.Add(hint = UiText("本房间保留最近 100 条消息", 17, 22, 14, light, false, w - 36));
-            bottom.Add(share = new QuietAction("分享物件", 9, 4, w - 18, 37, () => Run(() => Send(true)), FontAwesome.Solid.Link, accent, 15));
+            bottom.Add(hint = UiText(Ui.Tr("本房间保留最近 100 条消息"), 17, 22, 14, light, false, w - 36));
+            bottom.Add(share = new QuietAction(Ui.Tr("分享物件"), 9, 4, w - 18, 37, () => Run(() => Send(true)), FontAwesome.Solid.Link, accent, 15));
             bottom.Add(Input = new DialogField
             {
-                Position = new(12, drawer ? 10 : 50), Size = new(w - 84, 45), PlaceholderText = "输入消息，Enter 发送",
+                Position = new(12, drawer ? 10 : 50), Size = new(w - 84, 45), PlaceholderText = Ui.Tr("输入消息，Enter 发送"),
                 CommitOnFocusLost = false, ReleaseFocusOnCommit = false, SelectAllOnFocus = false,
                 LengthLimit = 320, Text = app.chatDraft, Cancel = () => { if (drawer) app.CloseChat(); else GetContainingFocusManager()?.ChangeFocus(null); }
             });
@@ -119,7 +119,7 @@ public partial class Studio
             {
                 Active = true
             });
-            Add(latest = new QuietAction("最新消息", w - 146, -footer - 44, 126, 35, () => endRequested = true,
+            Add(latest = new QuietAction(Ui.Tr("最新消息"), w - 146, -footer - 44, 126, 35, () => endRequested = true,
                 FontAwesome.Solid.AngleDoubleDown, bright, 15) { Anchor = Anchor.BottomLeft, Alpha = 0 });
             latest.Add(new Fill { RelativeSizeAxes = Axes.Both, Depth = 2, Colour = chatColours.Dark2 });
         }
@@ -206,7 +206,7 @@ public partial class Studio
                 {
                     int dateEnd = narrow ? (int)Width / 2 + 73 : x;
                     Add(Block(14, 14, dateEnd - 150, 1, light, .28f));
-                    var date = UiText(sent.ToString("yyyy 年 M 月 d 日", CultureInfo.InvariantCulture), dateEnd - 14, 14, 14, light, true);
+                    var date = UiText(sent.ToString(Ui.Tr("yyyy 年 M 月 d 日"), CultureInfo.InvariantCulture), dateEnd - 14, 14, 14, light, true);
                     date.Origin = Anchor.CentreRight;
                     Add(date);
                     Add(Block(dateEnd, 14, Width - dateEnd - 15, 1, light, .28f));
@@ -216,7 +216,7 @@ public partial class Studio
                 var parts = WrapText(line.Text, (int)(remaining / 9.4));
                 baseline = top + (!narrow && parts.Length == 0 ? 18 : 12);
                 TimeLabel = UiText(minute, narrow ? Width - 15 : 74, baseline, 15, PaletteHex(chatColours.Foreground1));
-                var name = line.Name + (line.Member == view.client.Id ? "  ·  我" : "");
+                var name = line.Name + (line.Member == view.client.Id ? Ui.Tr("  ·  我") : "");
                 Author = UiText(name, narrow ? x : x - 14, baseline, 17, view.app.MemberColour(line.Member), true, narrow ? Width - 125 : x - 97);
                 TimeLabel.Origin = Anchor.CentreRight;
                 if (narrow) top += 24;
@@ -362,7 +362,7 @@ public partial class Studio
             if (app.roomClient != client) return;
             if (Active && !Input.HasFocus && Input.Text != app.chatDraft) Input.Text = app.chatDraft;
             var list = client.Messages;
-            if (count != null) count.Text = client.Online ? $"{client.Lobby?.Members.Length} 在线" : "重连中";
+            if (count != null) count.Text = client.Online ? Ui.F($"{client.Lobby?.Members.Length} 在线") : Ui.Tr("重连中");
             var note = app.focus;
             bool canShare = note != null && client.Online && !app.EditingGesture && app.sentEdit == default;
             share.Alpha = canShare ? 1 : 0;
@@ -373,8 +373,8 @@ public partial class Studio
                 share.X = width - share.Width - 76;
                 Input.Width = width - (canShare ? share.Width + 95 : 84);
             }
-            hint.Text = client.Online ? "本房间保留最近 100 条消息" : "连接中断，草稿已保留";
-            if (canShare) share.Title.Text = width < 500 ? "分享" : $"附带 {note!.Kind} 发送    ·    {Stamp(note.Time)}";
+            hint.Text = client.Online ? Ui.Tr("本房间保留最近 100 条消息") : Ui.Tr("连接中断，草稿已保留");
+            if (canShare) share.Title.Text = width < 500 ? Ui.Tr("分享") : Ui.F($"附带 {Ui.Tr(note!.Kind)} 发送    ·    {Stamp(note.Time)}");
             if (reflow || rendered != list || renderedLevel != app.doc.Level) ArrangeMessages(list);
             empty.Alpha = entries.Count == 0 ? 1 : 0;
         }

@@ -44,10 +44,10 @@ public partial class Studio
         public double Time => Mark?.Time ?? Change!.Time;
         public int Lane => Mark?.Lane ?? Change!.Lane;
         public bool Old => Mark?.Old ?? (Change?.After == null);
-        public string Title => Mark != null ? Mark.Resolved ? "已解决" : "讨论" : Change?.Kind switch
+        public string Title => Mark != null ? Mark.Resolved ? Ui.Tr("已解决") : Ui.Tr("讨论") : Change?.Kind switch
         {
-            ChangeKind.Added => "新增", ChangeKind.Removed => "删除", ChangeKind.Moved => "调时",
-            ChangeKind.Timing => "节拍", ChangeKind.Field => "信息", _ => "修改"
+            ChangeKind.Added => Ui.Tr("新增"), ChangeKind.Removed => Ui.Tr("删除"), ChangeKind.Moved => Ui.Tr("调时"),
+            ChangeKind.Timing => Ui.Tr("节拍"), ChangeKind.Field => Ui.Tr("信息"), _ => Ui.Tr("修改")
         };
         public string Tint => Mark != null ? Mark.Resolved ? muted : gold : Change?.Kind switch
         {
@@ -75,7 +75,7 @@ public partial class Studio
     {
         if (EditingGesture || full || chart.Errors.Count > 0)
         {
-            Msg("请先完成当前编辑并检查 Simai 语法");
+            Msg(Ui.Tr("请先完成当前编辑并检查 Simai 语法"));
             return;
         }
         if (review == null)
@@ -85,7 +85,7 @@ public partial class Studio
 #else
             bool saved = doc.Path != null && doc.Dirty;
 #endif
-            review = new(saved ? doc.SavedText : doc.Text, doc.Text) { SourceLabel = saved ? "上次保存" : "本次起点" };
+            review = new(saved ? doc.SavedText : doc.Text, doc.Text) { SourceLabel = saved ? Ui.Tr("上次保存") : Ui.Tr("本次起点") };
         }
         page = reviewPage;
         heldOriginal = false;
@@ -104,7 +104,7 @@ public partial class Studio
             review = null;
             if (page == reviewPage) page = 1;
         }
-        if (ReviewDirty) Confirm("结束这次审阅？", "尚未保存的对照和讨论将丢失。新版谱面保留在编辑器中。", "结束审阅", Close);
+        if (ReviewDirty) Confirm(Ui.Tr("结束这次审阅？"), Ui.Tr("尚未保存的对照和讨论将丢失。新版谱面保留在编辑器中。"), Ui.Tr("结束审阅"), Close);
         else Close();
     }
 
@@ -195,7 +195,7 @@ public partial class Studio
         following = default;
 #endif
         int index = Array.IndexOf(state.Rows, row);
-        if (row.Change != null && index < 0) { Msg("对照已更新，请重新选择"); return; }
+        if (row.Change != null && index < 0) { Msg(Ui.Tr("对照已更新，请重新选择")); return; }
         state.Selected = row;
         state.Index = index;
         state.Navigation++;

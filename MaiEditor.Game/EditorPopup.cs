@@ -62,10 +62,10 @@ public partial class Studio
         ClearPreview();
     }
 
-    void ShowPopup(string titleText, IEnumerable<Option> items, Vector2 p, bool hover = false)
+    void ShowPopup(string titleText, IEnumerable<Option> items, Vector2 p, bool hover = false, bool pause = true)
     {
         ClosePopup();
-        if (Playing)
+        if (pause && Playing)
             Toggle();
         if (!hover) GetContainingFocusManager()?.ChangeFocus(null);
         chooser = hover;

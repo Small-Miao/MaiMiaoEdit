@@ -17,7 +17,7 @@ public partial class Studio
         }
         catch (Exception e)
         {
-            Scheduler.Add(() => { if (wave == source) throw new InvalidOperationException("不能读取音轨波形", e); });
+            Scheduler.Add(() => { if (wave == source) throw new InvalidOperationException(Ui.Tr("不能读取音轨波形"), e); });
         }
     }
 }

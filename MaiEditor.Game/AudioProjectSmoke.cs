@@ -5,6 +5,7 @@ public partial class Studio
     // 使用真实音频的独立副本，保存和重开均只触及本次创建的临时项目。
     void AudioProjectSmoke()
     {
+        SetMaster(0);
         string root = Path.GetFullPath("MaiEditor.VisualTests/audio-project");
         Directory.CreateDirectory(root);
         string log = Path.Combine(root, "result.txt");
@@ -41,23 +42,19 @@ public partial class Studio
         Pick(music);
         steps.Enqueue(() =>
         {
-            Check(!modal && welcome == null && doc.Path == null && title == "曲目 01" && page == 0, "独立音乐创建新项目");
-            Check(audioFile == music && history.Entries.Count == 0, "未保存前使用所选音乐，不写最近谱面");
+            Check(!modal && welcome == null && doc.Path != null && title == "曲目 01" && page == 0, "独立音乐创建新项目");
+            Check(audioFile == music && history.Entries is [{ AudioFile: var source }] && source == music &&
+                Path.GetDirectoryName(Path.GetDirectoryName(doc.Path)) == importRoot, "Map 新项目保留音乐关联");
             SaveDialog(false);
         });
         steps.Enqueue(() =>
         {
-            var dialog = dialogs.Peek();
-            var address = dialog.Card.Children.OfType<DialogField>().First();
-            // 地址与文件名之间还有筛选框。另存为时初始焦点在文件名上。
-            Check(address.Text == temp.FullName && dialog.InitialFocus is DialogField { Text: "maidata.txt" },
-                "首次保存默认音乐目录和标准谱面名");
-            dialogs.Peek().Close();
+            Check(!modal && File.Exists(doc.Path), "首次保存直接写入 Map 项目");
             doc.Set(doc.Key, "\n(150){4}1,2,3,4,E");
             doc.Save(standard);
             saved = doc.Text;
             Remember();
-            Check(history.Entries is [{ AudioFile: var file }] && file == music, "保存后记录曲谱与自定义音乐关联");
+            Check(history.Entries[0].AudioFile == music, "保存后记录曲谱与自定义音乐关联");
             StartDocument(new Document());
             ReturnHome();
         });

@@ -9,28 +9,28 @@ public partial class Studio
 {
     void ShortcutDialog()
     {
-        var d = Popup("操作与快捷键", 832, 768);
+        var d = Popup(Ui.Tr("操作与快捷键"), 832, 768);
         var working = new Dictionary<string, string>(cfg.Shortcuts);
         int hover = cfg.HoverDelay;
         bool invert = cfg.InvertWheel;
         Binding? capture = null;
         var rows = new List<BindingRow>();
         var count = d.Caption("", 472, 107, 15);
-        var find = d.Field("", 32, 86, 400, () => { }, "搜索命令或组合键，如 Alt+B");
+        var find = d.Field("", 32, 86, 400, () => { }, Ui.Tr("搜索命令或组合键，如 Alt+B"));
         d.InitialFocus = find;
         var scroll = new OsuScrollContainer { Position = new(32, 197), Size = new(768, 416), Masking = true };
         var content = new Container { Width = 746 };
         scroll.Add(content);
         d.Card.Add(scroll);
         StudioButton hoverButton = null!;
-        string DelayText() => hover == 0 ? "悬停列表已关" : $"悬停   {hover} ms";
+        string DelayText() => hover == 0 ? Ui.Tr("悬停列表已关") : Ui.F($"悬停   {hover} ms");
         hoverButton = d.Button(DelayText(), 458, 628, 168, 34, () =>
-            NumberDialog("重叠列表延时（0 关闭，最大 2000 ms）", hover, value =>
+            NumberDialog(Ui.Tr("重叠列表延时（0 关闭，最大 2000 ms）"), hover, value =>
             {
                 hover = (int)Math.Round(Math.Clamp(value, 0, 2000));
                 hoverButton.Set(DelayText(), 16, 168, false);
             }));
-        d.Check("反向移轴", 651, 624, 144, () => invert, next => invert = next);
+        d.Check(Ui.Tr("反向移轴"), 651, 624, 144, () => invert, next => invert = next);
         var tabs = new QuietAction[shortcutGroups.Length];
         int group = 0;
         static string Normalize(string text) => text.Replace(" ", "");
@@ -54,7 +54,7 @@ public partial class Studio
             }
             content.Height = visible * BindingRow.Spacing;
             foreach (var tab in tabs) tab.Framed(tab == tabs[group] ? EditorTheme.Current : EditorTheme.Subtle);
-            count.Text = visible == 0 ? "没有匹配的命令" : $"显示 {visible} 项    ·    点击按键录入，Esc 取消";
+            count.Text = visible == 0 ? Ui.Tr("没有匹配的命令") : Ui.F($"显示 {visible} 项    ·    点击按键录入，Esc 取消");
         }
         void StopCapture()
         {
@@ -66,7 +66,7 @@ public partial class Studio
         {
             if (Conflict(working, b.Id, chord) is { } other)
             {
-                d.Status.Text = $"{KeyName(chord)} 已用于「{other.Name}」，请先解除绑定";
+                d.Status.Text = Ui.F($"{KeyName(chord)} 已用于「{other.Name}」，请先解除绑定");
                 return;
             }
             if (chord == b.Default)
@@ -74,14 +74,14 @@ public partial class Studio
             else
                 working[b.Id.ToString()] = chord;
             capture = null;
-            d.Status.Text = "已修改，点击保存后生效";
+            d.Status.Text = Ui.Tr("已修改，点击保存后生效");
             Refresh();
         }
         void Begin(Binding b)
         {
             GetContainingFocusManager()?.ChangeFocus(null);
             capture = b;
-            d.Status.Text = "请按下新的快捷键";
+            d.Status.Text = Ui.Tr("请按下新的快捷键");
             Refresh();
         }
         foreach (var b in commands)
@@ -93,7 +93,7 @@ public partial class Studio
         for (int i = 0; i < tabs.Length; i++)
         {
             int index = i;
-            string name = i == 0 ? $"全部  {commands.Length}" : shortcutGroups[i];
+            string name = i == 0 ? Ui.F($"全部  {commands.Length}") : Ui.Tr(shortcutGroups[i]);
             tabs[i] = new QuietAction(name, 32 + i * 129, 145, 121, 36, () => d.Run(() =>
             {
                 group = index;
@@ -111,14 +111,14 @@ public partial class Studio
             invert = false;
             hoverButton.Set(DelayText(), 16, 168, false);
             StopCapture();
-            d.Status.Text = "已恢复默认，点击保存后生效";
+            d.Status.Text = Ui.Tr("已恢复默认，点击保存后生效");
         }
         d.Card.Add(Block(32, 618, 766, 1, line));
-        d.Caption("操作偏好", 344, 645, 15);
-        d.Card.Add(new QuietAction("全部恢复默认", 32, 626, 186, 38, () => d.Run(() =>
+        d.Caption(Ui.Tr("操作偏好"), 344, 645, 15);
+        d.Card.Add(new QuietAction(Ui.Tr("全部恢复默认"), 32, 626, 186, 38, () => d.Run(() =>
         {
             StopCapture();
-            Confirm("恢复全部快捷键和操作偏好？", "重置按键、悬停延迟和移轴方向。点击保存后生效。", "恢复默认", ResetAll);
+            Confirm(Ui.Tr("恢复全部快捷键和操作偏好？"), Ui.Tr("重置按键、悬停延迟和移轴方向。点击保存后生效。"), Ui.Tr("恢复默认"), ResetAll);
         }), centred: true).Framed(EditorTheme.Delete));
         d.Scroll = by => scroll.ScrollBy(by * 108);
         d.Back = () => { if (capture == null) d.Close(); else StopCapture(); };
@@ -136,17 +136,17 @@ public partial class Studio
                 return;
             if (e.Key is Key.BackSpace or Key.Enter or Key.KeypadEnter || e.AltPressed && e.Key == Key.F4)
             {
-                d.Status.Text = "此键保留给绘制、确认或系统操作";
+                d.Status.Text = Ui.Tr("此键保留给绘制、确认或系统操作");
                 return;
             }
             Assign(capture, Chord(e));
         };
-        d.Button("取消", 516, 698, 126, 44, d.Close);
-        d.Button("保存", 654, 698, 144, 44, () =>
+        d.Button(Ui.Tr("取消"), 516, 698, 126, 44, d.Close);
+        d.Button(Ui.Tr("保存"), 654, 698, 144, 44, () =>
         {
             if (capture != null)
             {
-                d.Status.Text = "请完成按键录入，或按 Esc 取消录入";
+                d.Status.Text = Ui.Tr("请完成按键录入，或按 Esc 取消录入");
                 return;
             }
             cfg.Shortcuts = working;
@@ -179,8 +179,8 @@ public partial class Studio
             {
                 Position = new(639, 0), Size = new(107, 44),
                 Children = [
-                    new QuietAction("", 0, 1, 48, 42, () => assign(""), FontAwesome.Solid.Unlink, EditorTheme.Danger) { TooltipText = "解除绑定" },
-                    new QuietAction("", 56, 1, 48, 42, () => assign(command.Default), FontAwesome.Solid.Undo, cyan) { TooltipText = "恢复默认" }
+                    new QuietAction("", 0, 1, 48, 42, () => assign(""), FontAwesome.Solid.Unlink, EditorTheme.Danger) { TooltipText = Ui.Tr("解除绑定") },
+                    new QuietAction("", 56, 1, 48, 42, () => assign(command.Default), FontAwesome.Solid.Undo, cyan) { TooltipText = Ui.Tr("恢复默认") }
                 ]
             });
         }
@@ -189,7 +189,7 @@ public partial class Studio
         {
             modified = changed || capture;
             label.Colour = Col(modified ? cyan : bright);
-            key.Set(capture ? "按下组合键…" : text == "" ? "未绑定" : text, 16, 252, capture);
+            key.Set(capture ? Ui.Tr("按下组合键…") : text == "" ? Ui.Tr("未绑定") : text, 16, 252, capture);
             key.BackgroundColour = Col(capture ? cyan : changed ? EditorTheme.Hover : EditorTheme.Button);
         }
 

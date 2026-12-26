@@ -110,8 +110,8 @@ public partial class Studio
 
         Box(x - 1, y - barHalfHeight, previewWidth + 2, barHalfHeight * 2, EditorTheme.Hover, opacity * .8f, barHalfHeight);
         Box(x, y - 32, previewWidth, 64, ink, opacity * .96f, 32);
-        string play = Playing ? "暂停" : "播放";
-        if (Shortcut(Cmd.Play) == "Space") play += "  空格";
+        string play = Playing ? Ui.Tr("暂停") : Ui.Tr("播放");
+        if (Shortcut(Cmd.Play) == "Space") play += Ui.Tr("  空格");
         Button(10, 88, play, true);
         Text(Stamp(Time), 158, 16, bright, 106);
         float value = (float)Math.Clamp(Time / Duration, 0, 1) * progressWidth;
@@ -121,7 +121,7 @@ public partial class Studio
         if (value > 0)
             Box(x + progressStart, y - height / 2, value, height, cyan, opacity);
         Dot(x + progressStart + value, y, active ? 10 : 7, bright, opacity);
-        Button(565, 87, page == 2 ? "原速" : $"{PreviewRate:0.##}×  ›", enabled: page != 2);
-        Button(663, 111, "退出 Esc");
+        Button(565, 87, page == 2 ? Ui.Tr("原速") : $"{PreviewRate:0.##}×  ›", enabled: page != 2);
+        Button(663, 111, Ui.Tr("退出 Esc"));
     }
 }

@@ -60,27 +60,27 @@ public partial class Studio
         }
         void PlaceMenu()
         {
-            ShowPopup("在此处放置", [
+            ShowPopup(Ui.Tr("在此处放置"), [
                 new("Tap", () => PlaceSimple(lane.ToString(), 1, time), lane.ToString()),
                 new("Hold", () => PlaceSimple(lane.ToString(), 2, time), lane.ToString()),
-                new("Slide", () => StartNewSlide(lane, time), "起点 " + lane),
+                new("Slide", () => StartNewSlide(lane, time), Ui.Tr("起点 ") + lane),
                 new("Touch", () => PlaceSimple(touch, 4, time), touch),
                 new("Touch Hold", () => PlaceSimple(touch, 5, time), touch)
             ], at);
         }
-        ShowPopup($"轨道 {lane}    ·    {Stamp(time)}", [
-            new("粘贴到此时间", copied.Count > 0 ? () => Paste(time, copied) : null, Shortcut(Cmd.Paste)),
-            new("粘贴到此轨道", copied.Count > 0 ? () => PasteAtLane(time, lane) : null),
-            new("在此处放置", PlaceMenu, "›"),
-            new("添加 BPM 控制点", () => NumberDialog("BPM", EditMap.At(time).Bpm, v =>
+        ShowPopup(Ui.F($"轨道 {lane}    ·    {Stamp(time)}"), [
+            new(Ui.Tr("粘贴到此时间"), copied.Count > 0 ? () => Paste(time, copied) : null, Shortcut(Cmd.Paste)),
+            new(Ui.Tr("粘贴到此轨道"), copied.Count > 0 ? () => PasteAtLane(time, lane) : null),
+            new(Ui.Tr("在此处放置"), PlaceMenu, "›"),
+            new(Ui.Tr("添加 BPM 控制点"), () => NumberDialog("BPM", EditMap.At(time).Bpm, v =>
             {
                 if (v is < 1 or > 10000 || !double.IsFinite(v))
-                    throw new FormatException("BPM 范围 1 至 10000");
+                    throw new FormatException(Ui.Tr("BPM 范围 1 至 10000"));
                 Commit(Edits.Insert(body, chart, time, "(" + Number(v) + ")", true, EditStream));
             })),
-            new("设置循环起点", () => loopA = time),
-            new("设置循环终点", () => loopB = time),
-            CommandOption(Cmd.LoopClear), CommandOption(Cmd.All), new("取消选择", () => { selected.Clear(); tool = 0; })
+            new(Ui.Tr("设置循环起点"), () => loopA = time),
+            new(Ui.Tr("设置循环终点"), () => loopB = time),
+            CommandOption(Cmd.LoopClear), CommandOption(Cmd.All), new(Ui.Tr("取消选择"), () => { selected.Clear(); tool = 0; })
         ], at);
     }
     void StartNewSlide(int lane, double time)
@@ -130,18 +130,18 @@ public partial class Studio
         int branch = Math.Max(0, target.Branch);
         void Back() => ObjectMenu(at, target, choices);
         void Sub(string name, IEnumerable<Option> options) =>
-            ShowPopup(name, [.. options, new("‹   返回", Back)], at);
-        void MoreRotation() => Sub("旋转", [
-            TransformOption("逆时针 45°", -1, cmd: Cmd.Left45), TransformOption("顺时针 45°", 1, cmd: Cmd.Right45),
-            TransformOption("逆时针 90°", -2), TransformOption("顺时针 90°", 2), TransformOption("旋转 180°", 4),
-            new("自定义角度", () => NumberDialog("顺时针角度（45° 的整数倍）", 45, degrees =>
+            ShowPopup(name, [.. options, new(Ui.Tr("‹   返回"), Back)], at);
+        void MoreRotation() => Sub(Ui.Tr("旋转"), [
+            TransformOption(Ui.Tr("逆时针 45°"), -1, cmd: Cmd.Left45), TransformOption(Ui.Tr("顺时针 45°"), 1, cmd: Cmd.Right45),
+            TransformOption(Ui.Tr("逆时针 90°"), -2), TransformOption(Ui.Tr("顺时针 90°"), 2), TransformOption(Ui.Tr("旋转 180°"), 4),
+            new(Ui.Tr("自定义角度"), () => NumberDialog(Ui.Tr("顺时针角度（45° 的整数倍）"), 45, degrees =>
             {
                 if (!double.IsFinite(degrees) || degrees % 45 != 0)
-                    throw new FormatException("角度需要是 45° 的整数倍");
+                    throw new FormatException(Ui.Tr("角度需要是 45° 的整数倍"));
                 Transform(n => Edits.Transform(n.Raw, (int)(degrees % 360 / 45), false));
             }))
         ]);
-        void Types() => Sub("转换物件类型", [
+        void Types() => Sub(Ui.Tr("转换物件类型"), [
             .. new[] { "Tap", "Hold", "Touch", "Touch Hold" }
                 .Select((label, i) => new Option(label, () => Transform(n => Codec.ConvertNote(n, i > 1, i % 2 != 0, length)))),
             new("Slide", single && note.Slides.Count == 0 ? () =>
@@ -149,10 +149,10 @@ public partial class Studio
                 StartNewSlide(note.Lane == 0 ? 8 : note.Lane, note.Time);
                 converting = note;
                 conversionModifiers = new() { Head = new(note.Flags.Where(c => c is 'b' or 'x' or 'm' or '$').ToArray()) };
-                Msg("已固定起点，绘制后确认转换。Esc 保留原物件");
-            } : null, "绘制轨迹")
+                Msg(Ui.Tr("已固定起点，绘制后确认转换。Esc 保留原物件"));
+            } : null, Ui.Tr("绘制轨迹"))
         ]);
-        void Modifiers() => Sub("修饰符", [.. flagCommands.Select(kv =>
+        void Modifiers() => Sub(Ui.Tr("修饰符"), [.. flagCommands.Select(kv =>
         {
             var valid = selected.Where(n => Codec.SupportsFlag(n, kv.Value)).ToArray();
             int count = valid.Count(n => kv.Value == '!' ? n.Hidden : n.Flags.Contains(kv.Value));
@@ -167,46 +167,46 @@ public partial class Studio
             if (session != null)
                 action(session);
         }
-        void SlideOptions() => Sub("Slide   /   分支 " + (branch + 1), [
-            new("编辑轨迹", () => StartSlideEdit(note, branch), Shortcut(Cmd.EditSlide)),
-            new("追加一段", () => SlideAction(e => BeginInsert(e.Path.Parts.Count)), Shortcut(Cmd.Append)),
-            new("添加分支", () => SlideAction(_ => BeginInsert(-1)), Shortcut(Cmd.NewBranch)),
-            new("拆分段落", () => SlideAction(_ => StartSplit()), Shortcut(Cmd.Split)),
-            new("反转路径", () => SlideAction(e => e.Reverse())),
-            new("等待与滑动时长", () => DurationDialog(note, true)),
-            new(note.Hidden ? "显示星头" : "隐藏星头", () => Transform(n => Codec.SetFlag(n, n.Flags.Contains('?') ? '?' : '!', !n.Hidden)))
+        void SlideOptions() => Sub(Ui.Tr("Slide   /   分支 ") + (branch + 1), [
+            new(Ui.Tr("编辑轨迹"), () => StartSlideEdit(note, branch), Shortcut(Cmd.EditSlide)),
+            new(Ui.Tr("追加一段"), () => SlideAction(e => BeginInsert(e.Path.Parts.Count)), Shortcut(Cmd.Append)),
+            new(Ui.Tr("添加分支"), () => SlideAction(_ => BeginInsert(-1)), Shortcut(Cmd.NewBranch)),
+            new(Ui.Tr("拆分段落"), () => SlideAction(_ => StartSplit()), Shortcut(Cmd.Split)),
+            new(Ui.Tr("反转路径"), () => SlideAction(e => e.Reverse())),
+            new(Ui.Tr("等待与滑动时长"), () => DurationDialog(note, true)),
+            new(note.Hidden ? Ui.Tr("显示星头") : Ui.Tr("隐藏星头"), () => Transform(n => Codec.SetFlag(n, n.Flags.Contains('?') ? '?' : '!', !n.Hidden)))
         ]);
         List<Option> rows = [];
         if (page == 1 && composeStream == allStreams && single && chart.Alpha?.Streams.Length > 0)
-            rows.Add(new("只编辑此流", () => Isolate(note), StreamCaption(note.Stream)));
+            rows.Add(new(Ui.Tr("只编辑此流"), () => Isolate(note), StreamCaption(note.Stream)));
 #if !ANDROID && !WEB
-        if (InRoom) rows.Add(new("分享至聊天", () => ShareNote(note), "Note"));
-        rows.Add(new("写批注", () => MarkNote(note), Shortcut(Cmd.Annotate)));
+        if (InRoom) rows.Add(new(Ui.Tr("分享至聊天"), () => ShareNote(note), "Note"));
+        rows.Add(new(Ui.Tr("写批注"), () => MarkNote(note), Shortcut(Cmd.Annotate)));
 #endif
         if (choices.Length > 1)
-            rows.Add(new("切换重叠物件", () => Sub("选择物件或控制点", choices.Select(t =>
+            rows.Add(new(Ui.Tr("切换重叠物件"), () => Sub(Ui.Tr("选择物件或控制点"), choices.Select(t =>
                 new Option((t == target ? "●  " : "") + PickLabel(t), () => { Choose(t); ObjectMenu(at, t, choices); }, t.Hint, () => PreviewNote(t.Note)))),
                 choices.Length + "  ›"));
         if (slide)
         {
-            rows.Add(new("编辑 Slide", () => StartSlideEdit(note, branch), Shortcut(Cmd.EditSlide)));
-            rows.Add(new("Slide 操作", SlideOptions, "›"));
+            rows.Add(new(Ui.Tr("编辑 Slide"), () => StartSlideEdit(note, branch), Shortcut(Cmd.EditSlide)));
+            rows.Add(new(Ui.Tr("Slide 操作"), SlideOptions, "›"));
         }
         rows.AddRange([
             CommandOption(Cmd.Cut), CommandOption(Cmd.Copy), CommandOption(Cmd.Paste, enabled: copied.Count > 0),
-            CommandOption(Cmd.Duplicate), TransformOption("左右翻转", 0, true, Cmd.Mirror),
-            TransformOption("上下翻转", 4, true, Cmd.Flip), new("旋转", MoreRotation, "›"),
-            new("转换类型", Types, "›"), new("修饰符", Modifiers, "›"), CommandOption(Cmd.MoveHere),
-            new("物件属性", () =>
+            CommandOption(Cmd.Duplicate), TransformOption(Ui.Tr("左右翻转"), 0, true, Cmd.Mirror),
+            TransformOption(Ui.Tr("上下翻转"), 4, true, Cmd.Flip), new(Ui.Tr("旋转"), MoreRotation, "›"),
+            new(Ui.Tr("转换类型"), Types, "›"), new(Ui.Tr("修饰符"), Modifiers, "›"), CommandOption(Cmd.MoveHere),
+            new(Ui.Tr("物件属性"), () =>
             {
                 compact = false;
                 tool = 0;
                 if (single)
-                    Input("物件属性   /   Simai", note.Raw, value => Transform(_ => value));
+                    Input(Ui.Tr("物件属性   /   Simai"), note.Raw, value => Transform(_ => value));
             }),
             CommandOption(Cmd.Delete, danger: true)
         ]);
-        ShowPopup(single ? target.Label + "    ·    " + Stamp(note.Time) : $"已选择 {selected.Count} 个物件", rows, at);
+        ShowPopup(single ? target.Label + "    ·    " + Stamp(note.Time) : Ui.F($"已选择 {selected.Count} 个物件"), rows, at);
     }
 
     void ConnectionMenu(Segment bridge)
@@ -223,7 +223,7 @@ public partial class Studio
                 items.Add(new(s.From + SlideDraft.Token(s), () => TryChangePath(retryConnection!, s)));
             }
         }
-        ShowPopup("选择连接方式", items, mouse);
+        ShowPopup(Ui.Tr("选择连接方式"), items, mouse);
     }
 
     void PartMenu(Vector2 at)
@@ -244,20 +244,20 @@ public partial class Studio
                     shapes.Add(new(titleText, () => edit.EditNode(node, 0, shape),
                         SlideDraft.Token(changed.Slides[edit.Branch].Parts[edit.Part]), () => PreviewNote(changed)));
                 }
-                catch (FormatException) { shapes.Add(new(titleText, null, "不可连接")); }
+                catch (FormatException) { shapes.Add(new(titleText, null, Ui.Tr("不可连接"))); }
             }
-            shapes.Add(new("‹   返回", () => PartMenu(at)));
-            ShowPopup("更换滑型", shapes, at);
+            shapes.Add(new(Ui.Tr("‹   返回"), () => PartMenu(at)));
+            ShowPopup(Ui.Tr("更换滑型"), shapes, at);
         }
-        ShowPopup($"分支 {edit.Branch + 1}    /    第 {edit.Part + 1} 段", [
-            new("在前面插入", () => BeginInsert(edit.Part)), new("在后面插入", () => BeginInsert(edit.Part + 1)),
+        ShowPopup(Ui.F($"分支 {edit.Branch + 1}    /    第 {edit.Part + 1} 段"), [
+            new(Ui.Tr("在前面插入"), () => BeginInsert(edit.Part)), new(Ui.Tr("在后面插入"), () => BeginInsert(edit.Part + 1)),
             CommandOption(Cmd.Append), CommandOption(Cmd.Split, enabled: edit.Section.Shape != "w"),
-            new("更换滑型", Shape, "›"),
-            new("设置本段时长", () => EditBeats(edit, "本段时长，转为逐段计时", edit.PartDuration(edit.Part), v => edit.SetDuration(v))),
-            CommandOption(Cmd.Copy, "复制当前段"), CommandOption(Cmd.Paste, "粘贴到后面", copiedPart != null),
-            CommandOption(Cmd.Duplicate, "重复当前段"), CommandOption(Cmd.Delete, "删除当前段", danger: true),
-            new("删除后续全部段", edit.Part + 1 < edit.Path.Parts.Count ? () => TryChangePath(b => edit.Delete(true, b)) : null, Danger: true),
-            new("删除当前分支", edit.Current.Slides.Count > 1 ? () => TryChangePath(_ => edit.DeleteBranch()) : null, Danger: true)
+            new(Ui.Tr("更换滑型"), Shape, "›"),
+            new(Ui.Tr("设置本段时长"), () => EditBeats(edit, Ui.Tr("本段时长，转为逐段计时"), edit.PartDuration(edit.Part), v => edit.SetDuration(v))),
+            CommandOption(Cmd.Copy, Ui.Tr("复制当前段")), CommandOption(Cmd.Paste, Ui.Tr("粘贴到后面"), copiedPart != null),
+            CommandOption(Cmd.Duplicate, Ui.Tr("重复当前段")), CommandOption(Cmd.Delete, Ui.Tr("删除当前段"), danger: true),
+            new(Ui.Tr("删除后续全部段"), edit.Part + 1 < edit.Path.Parts.Count ? () => TryChangePath(b => edit.Delete(true, b)) : null, Danger: true),
+            new(Ui.Tr("删除当前分支"), edit.Current.Slides.Count > 1 ? () => TryChangePath(_ => edit.DeleteBranch()) : null, Danger: true)
         ], at);
     }
 }

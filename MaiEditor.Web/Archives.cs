@@ -45,10 +45,10 @@ public static partial class WebEditor
     public static string RegisterAlpha(int id, string name)
     {
         var transfer = transfers[id];
-        var path = AlphaPackage.Normalize(name) ?? throw new FormatException("Alpha 素材路径无效");
+        var path = AlphaPackage.Normalize(name) ?? throw new FormatException(Ui.Tr("Alpha 素材路径无效"));
         if (transfer.Alpha.Count >= AlphaPackage.MaxFiles ||
             transfer.Alpha.Values.Any(x => x.RelativePath.Equals(path, StringComparison.OrdinalIgnoreCase)))
-            throw new FormatException("Alpha 素材过多或存在重名");
+            throw new FormatException(Ui.Tr("Alpha 素材过多或存在重名"));
         string slot = "alpha" + transfer.Alpha.Count;
         transfer.Alpha.Add(slot, new(path, transfer.PathFor(slot + Path.GetExtension(path).ToLowerInvariant())));
         return slot;
@@ -58,7 +58,7 @@ public static partial class WebEditor
     public static void Append(int id, string slot, string extension, byte[] bytes)
     {
         var transfer = transfers[id];
-        if (bytes.Length is 0 or > 1048576) throw new FormatException("文件分块大小无效");
+        if (bytes.Length is 0 or > 1048576) throw new FormatException(Ui.Tr("文件分块大小无效"));
         transfer.Alpha.TryGetValue(slot, out var asset);
         long max = slot switch
         {
@@ -69,15 +69,15 @@ public static partial class WebEditor
             "background" when extension is ".jpg" or ".jpeg" or ".png" => MediaInfo.MaxBytes(MediaSlot.Background),
             "video" when extension is ".mp4" or ".webm" or ".avi" or ".m4v" or ".mkv" or ".mov" => MediaInfo.MaxBytes(MediaSlot.Video),
             _ when asset != null && extension == Path.GetExtension(asset.Source) => AlphaPackage.Limit(extension),
-            _ => throw new FormatException("曲包不支持此文件类型 " + extension)
+            _ => throw new FormatException(Ui.Tr("曲包不支持此文件类型 ") + extension)
         };
         if (asset != null && transfer.AlphaBytes + bytes.Length > AlphaPackage.MaxBytes)
-            throw new FormatException("Alpha 素材合计超过 768 MiB");
+            throw new FormatException(Ui.Tr("Alpha 素材合计超过 768 MiB"));
         string path = asset?.Source ?? transfer.PathFor(slot + extension);
         if (transfer.Files.TryGetValue(slot, out var old) && old != path)
-            throw new FormatException("同一素材不能混合不同格式");
+            throw new FormatException(Ui.Tr("同一素材不能混合不同格式"));
         using var output = new FileStream(path, FileMode.Append, FileAccess.Write);
-        if (output.Length + bytes.Length > max) throw new FormatException("文件过大");
+        if (output.Length + bytes.Length > max) throw new FormatException(Ui.Tr("文件过大"));
         output.Write(bytes);
         if (asset != null) transfer.AlphaBytes += bytes.Length;
         transfer.Files[slot] = path;
@@ -97,7 +97,7 @@ public static partial class WebEditor
     [JSExport]
     public static void CheckVideoHeader(string extension, byte[] bytes)
     {
-        if (bytes.Length != 12) throw new FormatException("视频文件头不完整");
+        if (bytes.Length != 12) throw new FormatException(Ui.Tr("视频文件头不完整"));
         using var input = new MemoryStream(bytes, false);
         MediaInfo.CheckHeader(input, extension, bytes.Length);
     }
@@ -121,7 +121,7 @@ public static partial class WebEditor
     public static string CreateFromOsz(int id, int index)
     {
         var transfer = transfers[id];
-        var source = transfer.Source ?? throw new FormatException("请先读取 .osz 难度");
+        var source = transfer.Source ?? throw new FormatException(Ui.Tr("请先读取 .osz 难度"));
         using var project = source.Create(transfer.Root.FullName, index);
         transfer.Files["music"] = project.Music;
         if (project.Background != null) transfer.Files["background"] = project.Background;
@@ -153,7 +153,7 @@ public static partial class WebEditor
         double position;
         if (archive.EndsWith(ReviewFile.Extension, StringComparison.Ordinal))
         {
-            if (Studio.PackageOnly) throw new FormatException("Toy 仅支持打开 .maiz 谱面包");
+            if (Studio.PackageOnly) throw new FormatException(Ui.Tr("Toy 仅支持打开 .maiz 谱面包"));
             var record = ReviewFile.Read(archive);
             reference = record.Music;
             review = record.Data;
@@ -199,8 +199,8 @@ public static partial class WebEditor
         var output = transfer.PathFor(reviewOnly ? "project.maireview" : "project.maiz");
         if (reviewOnly)
         {
-            if (Studio.PackageOnly) throw new FormatException("Toy 仅支持导出 .maiz 谱面包");
-            if (review == null) throw new FormatException("当前没有审阅记录");
+            if (Studio.PackageOnly) throw new FormatException(Ui.Tr("Toy 仅支持导出 .maiz 谱面包"));
+            if (review == null) throw new FormatException(Ui.Tr("当前没有审阅记录"));
             var reference = musicJson == "" ? null : JsonSerializer.Deserialize(musicJson, ArchiveJson.Strict.ReviewMusic);
             ReviewFile.Write(output, review, music, music != null, reference);
         }
@@ -210,7 +210,7 @@ public static partial class WebEditor
             {
                 new ChartPackage(text, level, position, review, music, files.GetValueOrDefault("background"),
                     files.GetValueOrDefault("video"), [.. transfer.Alpha.Values])
-                    { ImportedSource = Studio.ImportedSource }.Write(output);
+                    { ImportedSource = Studio.ImportedSource, FallbackMeter = Studio.FallbackMeter }.Write(output);
             }
             catch (ChartSyntaxException error)
             {

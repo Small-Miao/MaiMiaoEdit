@@ -10,7 +10,10 @@ public partial class Studio
 {
     sealed partial class AlphaWorkbench
     {
-        sealed record Entry(string Name, string Label, int Group, string[] Variants);
+        sealed record Entry(string Name, string LabelKey, int Group, string[] Variants)
+        {
+            public string Label => Ui.Tr(LabelKey);
+        }
 
         static readonly Dictionary<string, string> names = new()
         {
@@ -32,7 +35,8 @@ public partial class Studio
             ["Meter"] = "拍号", ["ClipStart"] = "片段起点", ["ClipEnd"] = "片段终点",
             ["SectionColor"] = "区段颜色", ["SectionReset"] = "取消着色"
         };
-        static readonly string[] groups = ["物件", "外观", "显示", "滤镜", "媒体", "标记", "变速"];
+        static readonly string[] groups = ["物件", "外观", "显示", "滤镜", "媒体", "标记", "轨道"];
+        static readonly int[] designCategories = [1, 2, 3, 4, 6];
         static string[] Templates(AlphaCommandDescriptor item) =>
             AlphaCommandExamples.Examples(item.name).Split(" / ", StringSplitOptions.RemoveEmptyEntries);
 
@@ -104,12 +108,14 @@ public partial class Studio
             left.Clear();
             left.Add(Block(0, 0, 240, app.workHeight, SidebarColour));
             left.Add(Block(0, 0, 240, 60, EditorTheme.Heading));
-            string heading = app.page switch { 1 => "扩展物件", 2 => browsing ? "谱面事件" : "新增事件", _ => "设计事件" };
-            Text(left, heading, 18, 30, 21, bright, true);
-            ActionButton(left, "搜索", 145, 14, 82, 32, () => app.Input("搜索事件名称或指令", search,
+            string heading = app.page switch { 1 => Ui.Tr("扩展物件"), 2 => browsing ? Ui.Tr("谱面事件") : Ui.Tr("新增事件"), _ => Ui.Tr("设计事件") };
+            if (app.page == 3)
+                ActionButton(left, app.DesignStreamCaption, 12, 12, 128, 36, app.PickDesignStream, cyan, true, 15).Framed(EditorTheme.Subtle);
+            else Text(left, heading, 18, 30, 21, bright, true, 122);
+            ActionButton(left, Ui.Tr("搜索"), 145, 14, 82, 32, () => app.Input(Ui.Tr("搜索事件名称或指令"), search,
                 s => { search = s.Trim(); offset = 0; Library(); }), muted, false, 15, false, FontAwesome.Solid.Search).Framed(EditorTheme.Subtle);
             int y = 72;
-            int[] categories = app.page switch { 1 => [0], 2 => [6, 5], _ => [1, 2, 3, 4] };
+            int[] categories = app.page switch { 1 => [0], 2 => [5], _ => designCategories };
             if (search != "")
             {
                 ActionButton(left, search + "   ×", 12, y, 216, 38, () => { search = ""; offset = 0; Library(); }, gold, true);
@@ -122,7 +128,7 @@ public partial class Studio
                 for (int i = 0; i < categories.Length; i++)
                 {
                     int k = categories[i];
-                    var tab = ActionButton(left, groups[k], 12 + i * width, y, width, 39, () =>
+                    var tab = ActionButton(left, Ui.Tr(groups[k]), 12 + i * width, y, width, 39, () =>
                     {
                         group = k;
                         if (app.page == 3) app.designGroup = k;
@@ -145,11 +151,11 @@ public partial class Studio
                 categories.Contains(x.Group) && (Match(x.Name) || Match(x.Label))).ToArray();
             var eventsHere = browsing && original.Alpha != null
                 ? original.Alpha.Markers.SelectMany(set => set)
-                    .Where(t => Match(t.Name) || Match(t.Raw) || Match(names.GetValueOrDefault(t.Name, ""))).ToArray()
+                    .Where(t => AlphaClip.IsMarker(t) && (Match(t.Name) || Match(t.Raw) || Match(NameOf(t.Name)))).ToArray()
                 : [];
             int length = browsing ? eventsHere.Length : list.Length;
             offset = Math.Clamp(offset, 0, Math.Max(0, length - count));
-            if (length == 0) Text(left, search != "" ? "没有匹配结果" : "当前难度还没有事件", 20, y + 21, 16, muted);
+            if (length == 0) Text(left, search != "" ? Ui.Tr("没有匹配结果") : Ui.Tr("当前难度还没有事件"), 20, y + 21, 16, muted);
             // 保留搜索、分类和页脚。滚轮只改可见行的文字与动作。
             var rows = new List<Action<int>>();
             var rail = new RowScrollbar(240 - railWidth, y, count * step - 5, first => scrollLibrary?.Invoke(first - offset));
@@ -233,8 +239,8 @@ public partial class Studio
         public static string ToolName(AlphaTool tool) =>
             tool <= AlphaTool.Reverse ? items[(int)tool].Name : items[(int)tool].Label;
 
-        public static string NameOf(string name) => names.GetValueOrDefault(name, name);
-        static string StreamName(int id) => id == 0 ? "主谱" : "叠加 " + id;
+        public static string NameOf(string name) => Ui.Tr(names.GetValueOrDefault(name, name));
+        static string StreamName(int id) => id == 0 ? Ui.Tr("主谱") : Ui.Tr("叠加 ") + id;
 
 #if !WEB
         void Choose(Entry item)

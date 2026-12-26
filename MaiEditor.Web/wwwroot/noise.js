@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 // SPDX-License-Identifier: GPL-3.0-only
 // 与桌面端共用 sh_AlphaNoiseComposite.fs、sh_AlphaNoiseZone.fs 和程序化双通道纹理。
 // 预警在物件之前相加，生效区在物件之后采样整个预览，时间轴和统计面板不参与合成。
@@ -34,7 +35,7 @@ export function prepareNoise(studio) {
             });
             return;
         } catch (error) {
-            console.warn('噪域切换到 Canvas 绘制', error);
+            console.warn(tr('噪域切换到 Canvas 绘制'), error);
         }
     }
     backend = software();

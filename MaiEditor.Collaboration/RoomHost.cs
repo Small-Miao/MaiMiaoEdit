@@ -116,7 +116,7 @@ public sealed partial class RoomHost : IAsyncDisposable
     {
         if (port is < 0 or > 65535 || (ip.Equals(IPAddress.Loopback) ? false :
             port == 0 || !RoomInvitation.Interfaces().Contains(ip)))
-            throw new FormatException("请选择当前可用的网卡和有效端口");
+            throw new FormatException(Ui.Tr("请选择当前可用的网卡和有效端口"));
         var room = new RoomHost(board, media, ip, port);
         try
         {
@@ -137,7 +137,7 @@ public sealed partial class RoomHost : IAsyncDisposable
     {
         lock (gate)
         {
-            if (closing || role is not (RoomRole.Editor or RoomRole.Viewer)) throw new FormatException("无法生成邀请");
+            if (closing || role is not (RoomRole.Editor or RoomRole.Viewer)) throw new FormatException(Ui.Tr("无法生成邀请"));
             if (invitations.Count >= 32) invitations.Remove(invitations.Keys.First());
             string ticket = Transport.Secret();
             invitations[ticket] = (DateTime.UtcNow.AddMinutes(10), role);
@@ -169,7 +169,7 @@ public sealed partial class RoomHost : IAsyncDisposable
                 peer.Removed.Cancel();
                 members.Remove(id);
                 board.Forget(id);
-                peer.Link?.Send(new(Event.End) { Text = "房主已移除你" });
+                peer.Link?.Send(new(Event.End) { Text = Ui.Tr("房主已移除你") });
             }
             else peer.Role = role.Value;
             dirty = grantsChanged = true;
@@ -183,7 +183,7 @@ public sealed partial class RoomHost : IAsyncDisposable
     {
         lock (gate)
         {
-            if (version < 0 || version > board.Current.Revision) throw new FormatException("未知保存版本");
+            if (version < 0 || version > board.Current.Revision) throw new FormatException(Ui.Tr("未知保存版本"));
             saved = version;
             dirty = true;
         }
@@ -193,7 +193,7 @@ public sealed partial class RoomHost : IAsyncDisposable
     {
         lock (gate)
         {
-            if (closing) throw new InvalidOperationException("房间已关闭");
+            if (closing) throw new InvalidOperationException(Ui.Tr("房间已关闭"));
             string? oldMusic = Music?.Hash;
             var nextMusic = next.Items.FirstOrDefault(m => m.Slot == MediaSlot.Music);
             if (oldMusic != nextMusic?.Hash)
@@ -263,7 +263,7 @@ public sealed partial class RoomHost : IAsyncDisposable
             closing = true;
             CancelInvites();
             foreach (var peer in members.Values) peer.Removed.Cancel();
-            Broadcast(new(Event.End) { Text = "房主已关闭房间" });
+            Broadcast(new(Event.End) { Text = Ui.Tr("房主已关闭房间") });
         }
         await Task.Delay(80);
         await shutdown.CancelAsync();

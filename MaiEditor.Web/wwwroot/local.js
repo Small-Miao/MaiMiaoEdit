@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 // 工作副本、恢复草稿与媒体分表。光标移动、逐字输入只会更新小记录。
 const stores = ['projects','drafts','media','sync'];
 let connection;
@@ -17,7 +18,7 @@ function open() {
             resolve(db);
         };
         request.onerror = () => reject(request.error);
-        request.onblocked = () => reject(Error('请关闭其他旧版编辑器窗口后重试'));
+        request.onblocked = () => reject(Error(tr('请关闭其他旧版编辑器窗口后重试')));
     }).catch(error => { connection = null; throw error; });
     return connection;
 }
@@ -28,7 +29,7 @@ export async function read(store, id) {
         const bucket = tx.objectStore(store);
         const request = id === undefined ? bucket.getAll() : bucket.get(id);
         tx.oncomplete = () => resolve(request.result);
-        tx.onabort = () => reject(tx.error || Error('读取工作副本失败'));
+        tx.onabort = () => reject(tx.error || Error(tr('读取工作副本失败')));
     });
 }
 export async function write(changes) {
@@ -36,7 +37,7 @@ export async function write(changes) {
     return new Promise((resolve, reject) => {
         const tx = db.transaction([...new Set(changes.map(c => c[0]))], 'readwrite');
         tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error || Error('浏览器未能提交存档'));
+        tx.onabort = () => reject(tx.error || Error(tr('浏览器未能提交存档')));
         try {
             for (const [name,key,value] of changes) {
                 const bucket = tx.objectStore(name);
@@ -52,7 +53,7 @@ export async function saveBackdrops(id, files, thumbnail) {
     return new Promise((resolve, reject) => {
         const tx = db.transaction(['media','projects'], 'readwrite');
         tx.oncomplete = () => resolve();
-        tx.onabort = () => reject(tx.error || Error('无法保存背景素材'));
+        tx.onabort = () => reject(tx.error || Error(tr('无法保存背景素材')));
         tx.objectStore('media').put(files, id);
         const projects = tx.objectStore('projects');
         const request = projects.get(id);
@@ -79,11 +80,11 @@ export async function remember(record, files, removeDraft = false) {
 }
 export async function retrieve(id, recovery = false) {
     const [item,files] = await Promise.all([read(recovery ? 'drafts' : 'projects',id), read('media',id)]);
-    if (!item) throw Error('未找到本机副本');
+    if (!item) throw Error(tr('未找到本机副本'));
     return { ...item, media: files || {} };
 }
 export function storageMessage(e) {
-    if (e.name === 'QuotaExceededError') return '本机存储空间不足，请导出曲包后再清理空间';
-    if (e.name === 'SecurityError' || e.name === 'InvalidStateError') return '当前容器禁止本机存储，请导出文件';
-    return e.message || '本机存储不可用';
+    if (e.name === 'QuotaExceededError') return tr('本机存储空间不足，请导出曲包后再清理空间');
+    if (e.name === 'SecurityError' || e.name === 'InvalidStateError') return tr('当前容器禁止本机存储，请导出文件');
+    return e.message || tr('本机存储不可用');
 }

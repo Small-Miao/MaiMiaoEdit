@@ -8,6 +8,7 @@ public partial class Studio
 {
     void PackageSmoke()
     {
+        SetMaster(0);
         var w = new WindowChecks(this, "packages");
         var temp = Directory.CreateTempSubdirectory("MaiEditor-PackageTest-");
         string song = DemoTrack.Create(temp.FullName);

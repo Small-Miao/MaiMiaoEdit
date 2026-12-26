@@ -10,12 +10,12 @@ public partial class Studio
     {
         if (wave is not { } source)
         {
-            Msg("请先载入音乐，再分析 BPM");
+            Msg(Ui.Tr("请先载入音乐，再分析 BPM"));
             return;
         }
         if (!Ready || track.Length <= 0)
         {
-            Msg("音轨尚未就绪，请稍后重试");
+            Msg(Ui.Tr("音轨尚未就绪，请稍后重试"));
             return;
         }
 
@@ -24,17 +24,17 @@ public partial class Studio
         double start = loop ? loopA : 0, end = loop ? Math.Min(loopB, length) : length;
         if (end - start < BpmAnalyzer.MinimumMs)
         {
-            Msg(loop ? "请将循环区间延长到至少 4 秒，或取消循环分析整曲" : "分析 BPM 需要至少 4 秒音频");
+            Msg(loop ? Ui.Tr("请将循环区间延长到至少 4 秒，或取消循环分析整曲") : Ui.Tr("分析 BPM 需要至少 4 秒音频"));
             return;
         }
 
         var original = chart;
         var target = Point;
-        var d = Popup("分析 BPM", 660, 382);
-        d.Caption((loop ? "循环区间" : "整首音频") + $"    {Stamp(start)}  –  {Stamp(end)}", 30, 108);
-        var result = d.Caption("正在分析节拍…", 30, 161, 28, cyan, true);
-        d.Caption($"目标控制点    {PointStamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM", 30, 268, 17, bright);
-        d.Button("关闭", 344, 312, 128, 46, d.Close);
+        var d = Popup(Ui.Tr("分析 BPM"), 660, 382);
+        d.Caption((loop ? Ui.Tr("循环区间") : Ui.Tr("整首音频")) + $"    {Stamp(start)}  –  {Stamp(end)}", 30, 108);
+        var result = d.Caption(Ui.Tr("正在分析节拍…"), 30, 161, 28, cyan, true);
+        d.Caption(Ui.F($"目标控制点    {PointStamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM"), 30, 268, 17, bright);
+        d.Button(Ui.Tr("关闭"), 344, 312, 128, 46, d.Close);
         var cancellation = new CancellationTokenSource();
         d.Closed = () =>
         {
@@ -54,7 +54,7 @@ public partial class Studio
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
             catch (Exception)
             {
-                Scheduler.Add(() => d.Run(() => result.Text = "无法读取波形，请重新载入音乐"));
+                Scheduler.Add(() => d.Run(() => result.Text = Ui.Tr("无法读取波形，请重新载入音乐")));
             }
         }
 
@@ -62,8 +62,8 @@ public partial class Studio
         {
             if (estimate is not double bpm)
             {
-                result.Text = "未检测到稳定节拍";
-                d.Caption("可在 Timing 菜单设置鼓点清晰的循环区间后重试。", 30, 216);
+                result.Text = Ui.Tr("未检测到稳定节拍");
+                d.Caption(Ui.Tr("可在 Timing 菜单设置鼓点清晰的循环区间后重试。"), 30, 216);
                 return;
             }
             double selected = bpm;
@@ -77,7 +77,7 @@ public partial class Studio
             void Select(double value)
             {
                 selected = value;
-                result.Text = $"{Number(value)} BPM    ·    每拍 {60000 / value:0.##} ms";
+                result.Text = Ui.F($"{Number(value)} BPM    ·    每拍 {60000 / value:0.##} ms");
                 foreach (var option in options)
                 {
                     bool active = option.Value == selected;
@@ -85,18 +85,18 @@ public partial class Studio
                     option.Button.Set(option.Text, 16, 192, active);
                 }
             }
-            Option("半速", bpm / 2);
-            Option("估算", bpm);
-            Option("倍速", bpm * 2);
+            Option(Ui.Tr("半速"), bpm / 2);
+            Option(Ui.Tr("估算"), bpm);
+            Option(Ui.Tr("倍速"), bpm * 2);
             Select(bpm);
-            d.Status.Text = cfg.Adjust ? "已有物件随节拍调整" : "保持已有物件的绝对时间";
-            d.Button("应用 BPM", 484, 312, 146, 46, Apply, true);
+            d.Status.Text = cfg.Adjust ? Ui.Tr("已有物件随节拍调整") : Ui.Tr("保持已有物件的绝对时间");
+            d.Button(Ui.Tr("应用 BPM"), 484, 312, 146, 46, Apply, true);
             d.Submit = Apply;
 
             void Apply()
             {
                 if (wave != source || chart != original)
-                    throw new InvalidOperationException("音轨或谱面已更换，请重新分析");
+                    throw new InvalidOperationException(Ui.Tr("音轨或谱面已更换，请重新分析"));
                 if (selected != target.Bpm)
                     SetTempo(selected, 0, target);
                 d.Close();

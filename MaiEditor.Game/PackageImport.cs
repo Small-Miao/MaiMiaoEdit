@@ -10,7 +10,7 @@ public partial class Studio
     IWindow? dropWindow;
     string? queuedDrop;
     bool multipleDrops;
-    string importRoot => Path.Combine(smoke ? Path.GetFullPath("MaiEditor.VisualTests/packages") : data, "Imports");
+    string importRoot => Path.Combine(smoke ? Path.GetFullPath("MaiEditor.VisualTests/packages") : AppContext.BaseDirectory, "Map");
 
     protected override void Dispose(bool isDisposing)
     {
@@ -21,6 +21,7 @@ public partial class Studio
         }
         if (isDisposing)
         {
+            movieExport?.Cancel.Cancel();
             updateCancellation?.Cancel();
             ReleaseAlphaAudio();
             ClearAlphaImages();
@@ -41,13 +42,13 @@ public partial class Studio
         Scheduler.AddDelayed(() =>
         {
             queuedDrop = null;
-            if (multipleDrops) { multipleDrops = false; Msg("一次请只拖入一个文件"); return; }
+            if (multipleDrops) { multipleDrops = false; Msg(Ui.Tr("一次请只拖入一个文件")); return; }
             if (modal || settings != null || full || EditingGesture || InRoom)
             {
-                Msg(InRoom ? "请先离开协作房间，再打开文件" : "请先结束当前操作，再拖入文件");
+                Msg(InRoom ? Ui.Tr("请先离开协作房间，再打开文件") : Ui.Tr("请先结束当前操作，再拖入文件"));
                 return;
             }
-            if (!IsPackage(path) && !ProjectInput(path)) { Msg("请拖入 .maiz、.maireview、.osz 或视频文件"); return; }
+            if (!IsPackage(path) && !ProjectInput(path)) { Msg(Ui.Tr("请拖入 .maiz、.maireview、.osz 或视频文件")); return; }
             Safe(() => Open(path));
         }, 100);
     });
@@ -55,7 +56,7 @@ public partial class Studio
     void PackageJob<T>(string caption, Func<CancellationToken, Action<double>, T> work, Action<T> finish, string? exportSource = null)
     {
         var d = Popup(caption, 686, 240, FontAwesome.Solid.Archive);
-        var info = d.Caption("正在校验谱面与审阅…", 30, 120, 18, bright);
+        var info = d.Caption(Ui.Tr("正在校验谱面与审阅…"), 30, 120, 18, bright);
         d.Status.MaxWidth = 624;
         var cancel = new CancellationTokenSource();
         int percent = -1;
@@ -63,9 +64,9 @@ public partial class Studio
         d.RefreshPanel = () =>
         {
             int value = Volatile.Read(ref percent);
-            if (value >= 0) info.Text = $"正在处理素材    ·    {value}%";
+            if (value >= 0) info.Text = Ui.F($"正在处理素材    ·    {value}%");
         };
-        d.Status.Text = "按 Esc 取消";
+        d.Status.Text = Ui.Tr("按 Esc 取消");
         RunFileTask(() => work(cancel.Token, p => Volatile.Write(ref percent, (int)(p * 100))), (value, error) =>
         {
             d.Closed -= cancel.Cancel;
@@ -82,7 +83,7 @@ public partial class Studio
             {
                 d.Status.Text = "";
                 info.Text = error is FormatException or IOException or UnauthorizedAccessException
-                    ? error.Message : "无法处理谱面包，请确认文件完整且版本兼容";
+                    ? error.Message : Ui.Tr("无法处理谱面包，请确认文件完整且版本兼容");
                 info.MaxWidth = 624;
                 return;
             }
@@ -96,9 +97,9 @@ public partial class Studio
         RequireFreeEditor();
         if (welcome == null && doc.Path == null && !UnsavedWork && doc.Text == Document.Empty && !smoke)
             ShowHome(false, false);
-        DocumentTask("打开谱面包", () => ChartPackage.Inspect(path), preview =>
+        DocumentTask(Ui.Tr("打开谱面包"), () => ChartPackage.Inspect(path), preview =>
         {
-            void Import(bool media) => PackageJob("导入谱面包",
+            void Import(bool media) => PackageJob(Ui.Tr("导入谱面包"),
                 (token, progress) => ChartPackage.Import(path, importRoot, preview.Digest, media, token, progress, preview),
                 LoadImport);
 
@@ -107,35 +108,35 @@ public partial class Studio
                 Import(false);
                 return;
             }
-            var d = Popup("导入谱面包", 834, 480, FontAwesome.Solid.Archive);
+            var d = Popup(Ui.Tr("导入谱面包"), 834, 480, FontAwesome.Solid.Archive);
             d.Caption(preview.Title, 30, 112, 23, bright, true).MaxWidth = 760;
             d.Caption(levels[preview.Level] + "    ·    " + Stamp(preview.Position) + "    ·    " +
-                (preview.Comments is int n ? $"含原稿与 {n} 条批注" : "无审阅记录"), 30, 153, 17, cyan, true);
+                (preview.Comments is int n ? Ui.F($"含原稿与 {n} 条批注") : Ui.Tr("无审阅记录")), 30, 153, 17, cyan, true);
             var media = preview.Items.Where(i => i.RelativePath == null && i.Name is not (ChartPackage.ChartName or ChartPackage.ReviewName))
                 .Select(i => i.Name + "   " + PackageSize(i.Bytes)).ToList();
             var alpha = preview.Items.Where(i => i.RelativePath != null).ToArray();
             if (alpha.Length > 0)
             {
-                media.Add($"Alpha   {alpha.Length} 个   " + PackageSize(alpha.Sum(i => i.Bytes)));
-                d.Button("素材清单", 672, 310, 130, 40, () => PackageAssetList(alpha.Select(i =>
+                media.Add(Ui.F($"Alpha   {alpha.Length} 个   ") + PackageSize(alpha.Sum(i => i.Bytes)));
+                d.Button(Ui.Tr("素材清单"), 672, 310, 130, 40, () => PackageAssetList(alpha.Select(i =>
                     PackageSize(i.Bytes) + "    ·    " + i.RelativePath).ToArray()));
             }
-            d.Caption(media.Count > 0 ? string.Join("    ·    ", media) : "未附带素材", 30, 210, 16, bright).MaxWidth = 766;
-            d.Caption("将保存为独立项目，可从「最近项目」继续编辑。收到的压缩包保持原样。", 30, 255, 16);
-            if (preview.HasMedia) d.Caption("只载入可信来源的素材。也可以跳过全部素材，保留谱面和审阅。", 30, 293, 16);
+            d.Caption(media.Count > 0 ? string.Join("    ·    ", media) : Ui.Tr("未附带素材"), 30, 210, 16, bright).MaxWidth = 766;
+            d.Caption(Ui.Tr("将导入程序目录下的 Map 文件夹，可从「最近项目」打开。原包保持不变。"), 30, 255, 16);
+            if (preview.HasMedia) d.Caption(Ui.Tr("只载入可信来源的素材。也可以跳过全部素材，保留谱面和审阅。"), 30, 293, 16);
             if (UnsavedWork)
-                d.Caption("打开后会放弃当前未保存的改动和批注。需要保留时请先取消并保存。", 30, 352, 17, gold, true);
+                d.Caption(Ui.Tr("打开后会放弃当前未保存的改动和批注。需要保留时请先取消并保存。"), 30, 352, 17, gold, true);
             if (preview.HasMedia)
-                d.Button(preview.Comments != null ? "仅谱面与审阅" : "仅导入谱面", 30, 410, 184, 46, () =>
+                d.Button(preview.Comments != null ? Ui.Tr("仅谱面与审阅") : Ui.Tr("仅导入谱面"), 30, 410, 184, 46, () =>
                 {
                     void WithoutMedia() { d.Close(); Import(false); }
                     if (UnsavedWork)
-                        Confirm("放弃未保存的更改？", "跳过素材仍会切换项目。请先保存需要保留的谱面和批注。",
-                            "放弃并打开", () => { }, WithoutMedia);
+                        Confirm(Ui.Tr("放弃未保存的更改？"), Ui.Tr("跳过素材仍会切换项目。请先保存需要保留的谱面和批注。"),
+                            Ui.Tr("放弃并打开"), () => { }, WithoutMedia);
                     else WithoutMedia();
                 });
-            d.Actions(UnsavedWork ? "放弃并打开" : "导入并打开", () => { d.Close(); Import(true); }, UnsavedWork ? EditorTheme.Danger : cyan);
-        }, "正在读取 .maiz 清单与谱面…");
+            d.Actions(UnsavedWork ? Ui.Tr("放弃并打开") : Ui.Tr("导入并打开"), () => { d.Close(); Import(true); }, UnsavedWork ? EditorTheme.Danger : cyan);
+        }, Ui.Tr("正在读取 .maiz 清单与谱面…"));
     }
 
     void LoadImport(ImportedChart project)
@@ -149,14 +150,15 @@ public partial class Studio
         Remember();
         if (project.Review != null) AttachImportedReview(project.Review, folder);
         else Seek(project.Position);
-        Msg(project.Review == null ? "已导入谱面包" : "已导入谱面、原稿与讨论");
+        Msg(project.Review == null ? Ui.Tr("已导入谱面包") : Ui.Tr("已导入谱面、原稿与讨论"));
     }
 
     // 仅自动接入本程序创建的项目目录，不读取普通曲包中恰好同名的文件。
     void CheckImportedReview(string folder)
     {
         if (!string.Equals(Path.GetFileName(doc.Path), ChartPackage.ChartName, StringComparison.OrdinalIgnoreCase) ||
-            !string.Equals(Path.GetDirectoryName(folder), importRoot, StringComparison.OrdinalIgnoreCase)) return;
+            !string.Equals(Path.GetDirectoryName(folder), importRoot, StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(Path.GetDirectoryName(folder), Path.Combine(data, "Imports"), StringComparison.OrdinalIgnoreCase)) return;
         var path = Path.Combine(folder, ChartPackage.ReviewName);
         if (!File.Exists(path) || new FileInfo(path).LinkTarget != null) return;
         // 文件选择与未保存确认会在当前回调结束时退栈，避免把它们留在读取对话框之下。
@@ -164,7 +166,7 @@ public partial class Studio
         Scheduler.Add(() =>
         {
             if (doc != opened || modal || InRoom) return;
-            DocumentTask("恢复审阅", () => ReviewFile.Read(path), package => AttachImportedReview(package.Data, folder));
+            DocumentTask(Ui.Tr("恢复审阅"), () => ReviewFile.Read(path), package => AttachImportedReview(package.Data, folder));
         });
     }
 
@@ -174,7 +176,7 @@ public partial class Studio
         if (doc.Level != snapshot.Level) { doc.Level = snapshot.Level; Reload(); }
         review = new(snapshot.Before, snapshot.After)
         {
-            SourceLabel = "谱面包原稿",
+            SourceLabel = Ui.Tr("谱面包原稿"),
             File = Path.Combine(folder, ChartPackage.ReviewName),
             Marks = [.. snapshot.Marks]
         };

@@ -75,11 +75,21 @@ public partial class Studio
         // 更新监视器或显示设置时保留正在播放的音效及其调度位置。
         bool offsetChanged = app.cfg.GlobalOffset != next.GlobalOffset;
         bool previewChanged = app.cfg.Background != next.Background || app.cfg.VideoBackground != next.VideoBackground;
+        bool languageChanged = app.cfg.Language != next.Language;
+        Ui.Language = next.Language;
         app.cfg = next;
+        if (languageChanged)
+        {
+            app.messageUntil = 0;
+            app.designReady = false;
+            app.designShelf?.SelectEffect(false);
+        }
         if (previewChanged) app.SyncWebBackground();
         if (offsetChanged) app.BuildSounds();
         Signal("preferences", JsonSerializer.Serialize(next, WebJson.Default.Settings));
     }
+    [JSExport]
+    public static string LocaleCatalog() => Ui.Catalog();
     [JSExport]
     public static string DefaultPreferences() => JsonSerializer.Serialize(new Settings(), WebJson.Default.Settings);
     [JSExport]
@@ -97,6 +107,7 @@ public partial class Studio
     // 解包和媒体解码之间只保留一个候选。取消、超时或切换谱面后不能套用旧难度。
     (int Level, PackageChart Source)? pendingImport;
     PackageChart? importedSource;
+    internal static int FallbackMeter => Instance.meter;
     internal static PackageChart? ImportedSource => Instance.importedSource;
     int importRevision;
     internal static void StageImport(int level, PackageChart source)
@@ -116,7 +127,7 @@ public partial class Studio
     void StartDocument(string text, int level, double position, int target, bool dirty, string? baseline = null)
     {
         EndProjectField();
-        if (text.Length > 8 * 1024 * 1024) throw new FormatException("谱面文本超过 8 MiB");
+        if (text.Length > 8 * 1024 * 1024) throw new FormatException(Ui.Tr("谱面文本超过 8 MiB"));
         var next = dirty ? Document.Recover(text, baseline ?? Document.Empty) : new Document(text);
         if (level is >= 1 and <= 7) next.Level = level;
         var prepared = pendingImport;
@@ -167,7 +178,7 @@ public partial class Studio
     {
         var record = string.IsNullOrEmpty(reviewJson) ? null : JsonSerializer.Deserialize(reviewJson, ArchiveJson.Strict.ReviewData);
         record?.Validate();
-        if (record != null && record.After != text) throw new FormatException("审阅新版与谱面内容不一致");
+        if (record != null && record.After != text) throw new FormatException(Ui.Tr("审阅新版与谱面内容不一致"));
         Instance.StartDocument(text, level, position, 1, baseline != null, baseline);
         if (record != null) Instance.EnterReview(record);
     }
@@ -187,8 +198,8 @@ public partial class Studio
     {
         var a = Instance;
         if (export && a.chart.Errors.Count != 0)
-            throw new FormatException("请先在 Simai 文本中修复错误");
-        var result = new BrowserSnapshot(a.project, a.title, a.doc.Get("artist"), export ? a.doc.ExportText() : a.doc.Text,
+            throw new FormatException(Ui.Tr("请先在 Simai 文本中修复错误"));
+        var result = new BrowserSnapshot(a.project, a.title, a.doc.Get("artist"), export ? a.doc.ExportText(a.meter) : a.doc.Text,
             a.doc.Level, a.Time, a.UnsavedWork, a.CurrentReview(), a.Reviewing, a.ReviewDirty, a.doc.Dirty,
             !export && a.doc.Dirty ? a.doc.SavedText : null, a.welcome != null, a.hasProject, a.page, a.full, a.tool, a.message, a.doc.LevelMask);
         return JsonSerializer.Serialize(result, WebJson.Default.BrowserSnapshot);
@@ -214,9 +225,9 @@ public partial class Studio
         var a = Instance;
         if (project != a.project) return;
         if (review) { a.MarkReviewSaved(text); return; }
-        if (a.doc.ExportText() != text) return;
+        if (a.doc.ExportText(a.meter) != text) return;
         var original = a.doc.Text;
-        a.doc.AcceptExport(text);
+        a.doc.AcceptExport(text, a.meter);
         if (original != text) a.Reload();
         if (a.page == simaiPage) Signal("script-saved", "");
     }
@@ -248,22 +259,22 @@ public partial class Studio
         var original = doc;
         Request("text", new(body, offset, doc.Level, title, doc.Text, levels[doc.Level] + "   " + level), value =>
         {
-            if (original != doc) throw new InvalidOperationException("工程已改变，请重新打开文本编辑器");
+            if (original != doc) throw new InvalidOperationException(Ui.Tr("工程已改变，请重新打开文本编辑器"));
             var source = SetBody(doc.Text, doc.Level, value);
             var candidate = new Document(source) { Level = doc.Level };
             var map = candidate.Read();
-            if (map.Errors.Count != 0) throw new FormatException(map.Errors[0].Message);
+            if (map.Errors.Count != 0) throw new FormatException(map.Errors[0].DisplayMessage);
             if (source != doc.Text) ApplySource(source, parsed: map);
         });
     }
     void ShortcutDialog() => Signal("shortcuts", JsonSerializer.Serialize(commands.Where(c => c.Id != Cmd.Chat)
         .Select(c => new ShortcutItem(c.Id.ToString(), toy ? c.Id switch
         {
-            Cmd.Open => "打开 .maiz 谱面包",
-            Cmd.Save => "保存本机副本",
-            Cmd.SaveAs or Cmd.ExportPackage => "导出 .maiz 谱面包",
+            Cmd.Open => Ui.Tr("打开 .maiz 谱面包"),
+            Cmd.Save => Ui.Tr("保存本机副本"),
+            Cmd.SaveAs or Cmd.ExportPackage => Ui.Tr("导出 .maiz 谱面包"),
             _ => c.Name
-        } : c.Name, c.Default, shortcutGroups[c.Group])).ToArray(), WebJson.Default.ShortcutItemArray));
+        } : c.Name, c.Default, Ui.Tr(shortcutGroups[c.Group]))).ToArray(), WebJson.Default.ShortcutItemArray));
     void OpenSettings() => Signal("settings", GetPreferences());
     void OpenExample() => OpenExample(false);
     void OpenExample(bool alpha) => Discard(() =>
@@ -298,7 +309,7 @@ public partial class Studio
         var app = Instance;
         if (!app.hasProject || app.welcome != null || app.pending.Active || app.DrawingExtension || app.session != null
             || app.designDrag != null || app.designShelf?.Adjusting == true)
-            throw new InvalidOperationException("请先完成当前编辑，再生成预览");
+            throw new InvalidOperationException(Ui.Tr("请先完成当前编辑，再生成预览"));
         var state = (app.full, app.page, app.shiftX, app.shiftY, app.designShelf, app.centre, app.R, app.localMatrix, app.movePivot);
         var view = (app.discMatrix, app.hitMatrix, app.filtering, app.filterEpoch);
         var captions = app.captionHits.ToArray();

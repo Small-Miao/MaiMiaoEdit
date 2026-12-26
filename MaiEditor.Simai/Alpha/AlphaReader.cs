@@ -102,7 +102,7 @@ public sealed partial class Codec
                 else if (text[i + 1] == '*')
                 {
                     int close = text.IndexOf("*|", i + 2, end - i - 2, StringComparison.Ordinal);
-                    if (close < 0) Error(i, "块注释缺少 *|");
+                    if (close < 0) Error(i, Ui.Tr("块注释缺少 *|"));
                     i = close < 0 ? end : close + 2;
                 }
                 else break;
@@ -117,14 +117,14 @@ public sealed partial class Codec
                 : text.IndexOfAny(['\r', '\n'], start, end - start);
             if (close < 0 || close > end)
             {
-                if (block) Error(i, "独立音符流缺少 *@");
+                if (block) Error(i, Ui.Tr("独立音符流缺少 *@"));
                 close = end;
             }
             int marker = i;
             i = Math.Min(end, close + (block ? 2 : 0));
             SkipTrivia(ref start, close);
-            if (current != 0) { Error(marker, "独立音符流不可嵌套"); return; }
-            if (start >= close || text[start] != '{') { Error(marker, "独立音符流应从 {分拍} 开始"); return; }
+            if (current != 0) { Error(marker, Ui.Tr("独立音符流不可嵌套")); return; }
+            if (start >= close || text[start] != '{') { Error(marker, Ui.Tr("独立音符流应从 {分拍} 开始")); return; }
             timeline.Tokens.Add(new(marker, text[marker..i], ms, ++streams, "叠加流"));
             ReadStream(start, close, streams, ms, bpm);
         }
@@ -152,7 +152,7 @@ public sealed partial class Codec
                 while (i < end && text[i] is ',' or '，')
                 {
                     if (limits != null) CheckCount(cells.Count, stream == 0 ? limits.MainCells : limits.OverlayCells,
-                        stream == 0 ? "主谱格数" : "叠加流格数");
+                        stream == 0 ? Ui.Tr("主谱格数") : Ui.Tr("叠加流格数"));
                     cells.Add(new((double)clock, step, division, i, 0, "") { Comma = i, Stream = stream });
                     clock += increment;
                     append = ++i;
@@ -161,8 +161,8 @@ public sealed partial class Codec
                 if (limits != null)
                 {
                     if (timeline.Tokens.Count + chart.Tempos.Count + timeline.OverlayTempos.Count > limits.Events)
-                        throw new InvalidDataException($"事件与变速点超过 {limits.Events} 个");
-                    if (chart.Errors.Count > 100) throw new InvalidDataException("语法错误过多");
+                        throw new InvalidDataException(Ui.F($"事件与变速点超过 {limits.Events} 个"));
+                    if (chart.Errors.Count > 100) throw new InvalidDataException(Ui.Tr("语法错误过多"));
                 }
                 if (i >= end) break;
                 int position = i;
@@ -186,13 +186,13 @@ public sealed partial class Codec
                     {
                         bool tempo = text[i] == '(';
                         int close = text.IndexOf(tempo ? ')' : '}', i + 1, end - i - 1);
-                        if (close < 0 || close > Boundary(i, end)) throw new FormatException(tempo ? "BPM 缺少 )" : "分拍缺少 }");
+                        if (close < 0 || close > Boundary(i, end)) throw new FormatException(tempo ? Ui.Tr("BPM 缺少 )") : Ui.Tr("分拍缺少 }"));
                         string value = text[(i + 1)..close].Trim();
                         i = close + 1;
                         if (tempo)
                         {
                             double parsed = Num(value);
-                            if (parsed is < 1 or > 10000) throw new FormatException("BPM 超出范围");
+                            if (parsed is < 1 or > 10000) throw new FormatException(Ui.Tr("BPM 超出范围"));
                             bpm = parsed;
                             tempos.Add(new(ms, bpm, position, i - position) { Stream = stream });
                         }
@@ -208,7 +208,7 @@ public sealed partial class Codec
                     if (text[i] == '<')
                     {
                         int close = AlphaCommandBoundary.FindClose(text, i);
-                        if (close < 0 || close >= end) throw new FormatException("Alpha 指令缺少 > 或引号未闭合");
+                        if (close < 0 || close >= end) throw new FormatException(Ui.Tr("Alpha 指令缺少 > 或引号未闭合"));
                         i = close + 1;
                         string raw = text[position..i];
                         if (raw.StartsWith("<H", StringComparison.Ordinal) && !raw.Contains('*'))
@@ -240,7 +240,7 @@ public sealed partial class Codec
                 }
 
                 if (limits != null) CheckCount(cells.Count, stream == 0 ? limits.MainCells : limits.OverlayCells,
-                    stream == 0 ? "主谱格数" : "叠加流格数");
+                    stream == 0 ? Ui.Tr("主谱格数") : Ui.Tr("叠加流格数"));
                 int last = ReadSlot(ref i, end, ms, bpm, stream);
                 cells.Add(new(ms, step, division, position, last - position, SlotText(text.AsSpan(position, last - position)))
                     { Comma = i, Stream = stream });
@@ -307,7 +307,7 @@ public sealed partial class Codec
                     int close = AlphaCommandBoundary.FindClose(text, i);
                     if (close >= 0 && close < end && AlphaCommandGrammar.TryReadCommand(text[(i + 1)..close], out _))
                     {
-                        Error(i, "Alpha 指令须放在本格物件之前");
+                        Error(i, Ui.Tr("Alpha 指令须放在本格物件之前"));
                         i = close + 1;
                         continue;
                     }
@@ -318,7 +318,7 @@ public sealed partial class Codec
                 {
                     if (ch != ',' || text.IndexOf(']', i + 1, end - i - 1) < 0)
                     {
-                        Error(start, "物件缺少闭合的 ]");
+                        Error(start, Ui.Tr("物件缺少闭合的 ]"));
                         depth = 0;
                         continue;
                     }
@@ -347,7 +347,7 @@ public sealed partial class Codec
 
         void AddNote(string raw, int pos, double ms, double bpm, int stream)
         {
-            if (limits != null) CheckCount(points.Count + legacy.Count, limits.Notes, "音符");
+            if (limits != null) CheckCount(points.Count + legacy.Count, limits.Notes, Ui.Tr("音符"));
             try
             {
                 // 旧版的 @ 圆头星不是独立流标记。保持它在混合谱中的原始写法。
@@ -375,7 +375,7 @@ public sealed partial class Codec
         var point = new SimaiTimingPoint(ms / 1000, _content: raw, bpm: (float)bpm,
             _sourcePosition: pos, _streamIndex: stream);
         if (point.getNotes().Count == 0 || !string.IsNullOrEmpty(point.noteParseError))
-            throw new FormatException(point.noteParseError ?? "无效物件 " + raw);
+            throw new FormatException(point.noteParseError ?? Ui.Tr("无效物件 ") + raw);
         return point;
     }
 
@@ -400,18 +400,18 @@ public sealed partial class Codec
                 else if (part.duration.Length != 0)
                 {
                     if (!SlideSyntaxValidator.TryGetLengthSeconds(part.duration, point.currentBpm, out var seconds))
-                        throw new FormatException("无效的轨迹时长 " + part.duration);
+                        throw new FormatException(Ui.Tr("无效的轨迹时长 ") + part.duration);
                     duration = seconds * 1000;
                 }
                 segments.Add(new(part.shape, part.start.position, part.hasMiddle ? part.middle.position : 0,
                     part.end.position, duration) { Alpha = part });
             }
             if (segments.Count == 0 || !double.IsFinite(branch.slideTime) || !double.IsFinite(branch.slideStartTime))
-                throw new FormatException("轨迹或时长无效");
+                throw new FormatException(Ui.Tr("轨迹或时长无效"));
             slides.Add(new((branch.slideStartTime - point.time) * 1000, segments, branch.isSlideBreak,
                 segments.Count > 1 && segments[0].Duration == 0) { Alpha = branch, Mine = branch.isMineSlide });
         }
-        if (!double.IsFinite(head.holdTime)) throw new FormatException("长按时长无效");
+        if (!double.IsFinite(head.holdTime)) throw new FormatException(Ui.Tr("长按时长无效"));
         return new(point.time * 1000, point.notesContent, point.sourcePosition, zone, zone == "C" ? 0 : head.startPosition,
             flags, head.holdTime * 1000, slides)
         {

@@ -109,7 +109,7 @@ public partial class Studio
         b.Action = () => { if (!modal) Safe(action); };
         b.Alpha = 1;
     }
-    void Label(string s, float x, float y, int size = 16, string colour = bright, bool bold = false, bool center = false, float max = 9999)
+    void Label(string s, float x, float y, int size = 16, string colour = bright, bool bold = false, bool center = false, float max = 9999, float opacity = 1)
     {
         if (string.IsNullOrEmpty(s))
             return;
@@ -127,7 +127,7 @@ public partial class Studio
         label.Colour = Col(colour);
         label.Origin = center ? Anchor.Centre : Anchor.CentreLeft;
         label.Position = new(x + shiftX, y + shiftY);
-        label.Alpha = 1;
+        label.Alpha = opacity;
         label.Scale = new Vector2(Math.Min(1, max / Math.Max(1, label.Width)), 1);
     }
     // 这里的原生侧栏只绘制底色和标题。列表与按钮在上层，空的内部滚动区不能吃掉滚轮。

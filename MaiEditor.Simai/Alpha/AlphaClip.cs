@@ -18,7 +18,19 @@ public sealed class AlphaClip
     public double Length { get; }
     public double End => Start + Length;
     public bool Transition { get; }
-    public bool Resizable => duration != null || Token.Name == "TEXT" || MediaOn;
+    public AutomationRun? Automation { get; }
+    public bool Resizable => Automation != null || duration != null || Token.Name == "TEXT" || MediaOn;
+
+    public AlphaClip Fold(AutomationRun group) => new(this, group);
+    AlphaClip(AlphaClip first, AutomationRun group)
+    {
+        Token = first.Token;
+        beat = first.beat;
+        Target = group.Target;
+        Caption = group.IsPair ? Ui.Tr("到时关闭") : Ui.F($"曲线 · {group.SegmentCount} 段");
+        Length = group.Duration;
+        Automation = group;
+    }
     public bool MediaOn { get; }
     public AlphaToken? Stop { get; }
     readonly AlphaArgument? duration;
@@ -77,14 +89,16 @@ public sealed class AlphaClip
         return result.ToArray();
     }
 
-    public static bool IsDesignEvent(AlphaToken item) => item.Command != null && item.Name is not
-        ("SV" or "HS" or "SPAWN" or "SPAWNMODE" or "BOUNCE" or "DESTROY" or "FAKE");
+    // 旧式 <H倍率> 也属于 HS，它没有命令描述符。
+    public static bool IsDesignEvent(AlphaToken item) => item.Command != null || item.Name == "HS";
+    public static bool IsMarker(AlphaToken item) => !IsDesignEvent(item);
 
     // 拖尾使用物件所在拍的网格。相同的拍值约成最短整数比例。
     public double SnapLength(double length, int divisor)
     {
         double step = beat / divisor;
-        double min = Math.Max(1, Math.Ceiling(edges / step - .00001));
+        double minimum = Automation is { IsPair: false } group ? group.SegmentCount : edges;
+        double min = Math.Max(1, Math.Ceiling(minimum / step - .00001));
         return Math.Max(min, Math.Round(length / step, MidpointRounding.AwayFromZero)) * step;
     }
 
@@ -94,14 +108,14 @@ public sealed class AlphaClip
         string span = BeatValue(ms, beat, divisor);
         if (duration != null) return duration.Replace(Token.Raw, span);
         if (content != null) return Token.Raw.Insert(content.Start + content.Count, "," + span);
-        throw new FormatException("这条事件没有单独的时长");
+        throw new FormatException(Ui.Tr("这条事件没有单独的时长"));
     }
 
     public static string BeatValue(double ms, double beat, int divisor)
     {
         double ticks = ms * divisor / beat;
         if (!double.IsFinite(ticks) || ticks < 0 || ticks > int.MaxValue || divisor is < 1 or > 192)
-            throw new FormatException("无效的节拍时长");
+            throw new FormatException(Ui.Tr("无效的节拍时长"));
         if (Math.Abs(ticks - Math.Round(ticks)) > .0001) return Chart.Number(Math.Round(ms / 1000, 9));
         int a = divisor * 4, b = (int)Math.Round(ticks);
         int x = a, y = b;
@@ -111,12 +125,18 @@ public sealed class AlphaClip
 
     public string Write(string source, Chart map, double first, double time, double length, int divisor, bool resize)
     {
+        if (Automation is { } run)
+        {
+            if (!resize) return AlphaEditing.EditEvents(source, map, first, run.Members.ToArray(), time - Start);
+            var plan = new AlphaAutomation(map, Token, Target, run).Retime(SnapLength(length, divisor));
+            return plan.Apply(source, first);
+        }
         if (!MediaOn)
             return AlphaEditing.Write(source, map, time, Token.Stream, resize ? Resize(length, divisor) : Token.Raw, Token);
         double end = resize ? Start + SnapLength(length, divisor) : time + Length;
         bool Paired(AlphaToken t) => t.Stream == Token.Stream && t.Name == Token.Name && t != Token && t != Stop;
         if (map.Alpha!.Tokens.Any(t => Paired(t) && t.Time >= Math.Min(Start, time) - .00001 && t.Time <= Math.Max(end, End) + .00001))
-            throw new FormatException("请勿跨过同轨的媒体事件");
+            throw new FormatException(Ui.Tr("请勿跨过同轨的媒体事件"));
         if (!resize && Stop == null) return AlphaEditing.Write(source, map, time, Token.Stream, Token.Raw, Token);
         if (Stop != null)
         {
@@ -126,7 +146,7 @@ public sealed class AlphaClip
         if (!resize)
         {
             var start = map.Alpha?.Tokens.FirstOrDefault(t => t.Stream == Token.Stream && t.Time == Start && t.Raw == Token.Raw)
-                ?? throw new FormatException("未找到媒体起点");
+                ?? throw new FormatException(Ui.Tr("未找到媒体起点"));
             source = AlphaEditing.Write(source, map, time, Token.Stream, Token.Raw, start);
             map = new Codec().Parse(source, first);
         }

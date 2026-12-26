@@ -121,7 +121,7 @@ public static class AlphaPackage
             ? head.StartsWith("ttcf"u8) && faces is > 0 and <= 4096 && 12L + 4L * faces <= size
             : (BinaryPrimitives.ReadUInt32BigEndian(head) == 0x00010000 || head.StartsWith("true"u8) ||
                head.StartsWith("OTTO"u8)) && tables > 0 && 12L + 16L * tables <= size;
-        if (!valid || input.Length != size) throw new FormatException("字体头或长度不正确");
+        if (!valid || input.Length != size) throw new FormatException(Ui.Tr("字体头或长度不正确"));
         input.Position = 0;
     }
 }

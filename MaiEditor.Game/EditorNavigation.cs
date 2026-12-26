@@ -38,7 +38,7 @@ public partial class Studio
 #endif
         if (EditingGesture || alphaDesk != null)
         {
-            Msg("请先完成当前操作，或按 Esc 取消");
+            Msg(Ui.Tr("请先完成当前操作，或按 Esc 取消"));
             return false;
         }
 #if !WEB
@@ -74,7 +74,7 @@ public partial class Studio
 #endif
         if (doc.Get("inote_" + id) == "")
         {
-            Confirm("新建难度", $"当前项目还没有 {levels[id]}，要创建空白谱面吗？", "新建", () => Switch(id), accent: cyan);
+            Confirm(Ui.Tr("新建难度"), Ui.F($"当前项目还没有 {levels[id]}，要创建空白谱面吗？"), Ui.Tr("新建"), () => Switch(id), accent: cyan);
             return;
         }
         Switch(id);
@@ -87,12 +87,12 @@ public partial class Studio
 #if !ANDROID
         if (Reviewing) available = ReviewLevels();
 #endif
-        ShowPopup("切换难度", available.Select(id =>
+        ShowPopup(Ui.Tr("切换难度"), available.Select(id =>
         {
             bool exists = doc.Get("inote_" + id) != "";
-            string hint = id == doc.Level ? "当前" : exists ? doc.Get("lv_" + id, "—") : "新建";
+            string hint = id == doc.Level ? Ui.Tr("当前") : exists ? doc.Get("lv_" + id, "—") : Ui.Tr("新建");
 #if !ANDROID
-            if (Reviewing && !exists && id != doc.Level) hint = "原稿";
+            if (Reviewing && !exists && id != doc.Level) hint = Ui.Tr("原稿");
 #endif
             return new Option(levels[id], () => ChangeDifficulty(id), hint, Tint: colours[id]);
         }), new(levelLeft, 40));
@@ -112,7 +112,7 @@ public partial class Studio
     {
         if (full || modal || session != null || popup != null || hoveringWorkspace < 0 || Clock.CurrentTime - hoverBegan < 330) return;
         var (id, label, name) = workspaces[hoveringWorkspace];
-        string caption = cfg.Language == 1 ? label : name;
+        string caption = cfg.Language == 2 ? Ui.Tr(label) : name;
         caption = id switch
         {
             0 => Caption(caption, Cmd.Setup),
@@ -159,7 +159,7 @@ public partial class Studio
             float glow = current ? 1 : Enabled(x, tabWidth) ? .64f : 0;
 #endif
             if (glow > 0) Box(x + 1, 0, tabWidth - 2, 40, cyan, .095f * glow);
-            var text = cfg.Language == 1 ? name : tabWidth < 96 ? label : label + " " + name;
+            var text = cfg.Language == 1 ? name : cfg.Language == 2 ? Ui.Tr(label) : tabWidth < 96 ? label : label + " " + name;
             Label(text, x + tabWidth / 2f, 20, tabWidth < 96 ? 16 : 14, current ? cyan : Enabled(x, tabWidth) ? bright : muted, true, true, tabWidth - 9);
             Hit(x, 0, tabWidth, 40, () => Navigate(id));
         }
@@ -177,16 +177,16 @@ public partial class Studio
             Label(caption, x + width / 2f, 20, 14, active ? tint : muted, true, true, width - 9);
             Hit(x, 0, width, 40, () => SwitchEditorMode(simai));
         }
-        Mode(modeLeft + 2, 75, "可视化", !split, false);
-        Mode(modeLeft + 77, 120, "Simai 分屏  " + Shortcut(Cmd.Simai), split, true);
+        Mode(modeLeft + 2, 75, Ui.Tr("可视化"), !split, false);
+        Mode(modeLeft + 77, 120, Ui.Tr("Simai 分屏  ") + Shortcut(Cmd.Simai), split, true);
 #if WEB
-        string status = toy ? "Toy" : "本机";
+        string status = toy ? "Toy" : Ui.Tr("本机");
         void OpenStatus() { if (toy) Signal("cloud", ""); else BrowseReview(); }
 #elif ANDROID
-        string status = "本机";
+        string status = Ui.Tr("本机");
         void OpenStatus() => OpenSettings();
 #else
-        string status = roomBadge;
+        string status = Ui.Tr(roomBadge);
         void OpenStatus() => RoomPanel();
 #endif
         Box(W - 90, 5, 81, 30, Enabled(W - 90, 81) ? EditorTheme.Hover : panel, 1, 15);

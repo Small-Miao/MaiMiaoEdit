@@ -166,7 +166,7 @@ internal static class UpdateTests
         string rejected = Path.Combine(root, "rejected");
         void Invalid(UpdateAsset asset) => Reject<InvalidDataException>(() => UpdateArchive.Extract(zip, rejected, asset, default), check, "拒绝非法包");
         foreach (string name in new[] { "../outside", "/outside", "a/../../outside", @"a\..\outside", "C:/outside", "a/./b",
-            "a//b", "AUX.txt", "foo.", "foo ", "main:stream", ".maieditor-update-other/app", "MAIEDITOR.dll", "data/音频.txt" })
+            "Map", "mAP/曲名/maidata.txt", "a//b", "AUX.txt", "foo.", "foo ", "main:stream", ".maieditor-update-other/app", "MAIEDITOR.dll", "data/音频.txt" })
             Invalid(Pack(win, name));
         Invalid(Pack(win, "link", unchecked((int)0xa1ff0000)));
         Invalid(Pack(win, "junction", (int)FileAttributes.ReparsePoint));

@@ -25,7 +25,7 @@ public sealed class ChartSyntaxException : FormatException
     {
         var prefix = body.AsSpan(0, Math.Clamp(position, 0, body.Length));
         int line = prefix.Count('\n') + 1, column = prefix.Length - prefix.LastIndexOf('\n');
-        return $"inote_{level} 第 {line} 行第 {column} 列，{(reason.Length > 80 ? reason[..80] + "…" : reason)}";
+        return Ui.F($"inote_{level} 第 {line} 行第 {column} 列，{(reason.Length > 80 ? reason[..80] + "…" : reason)}");
     }
 }
 
@@ -63,7 +63,7 @@ public sealed class Document
     public string Text
     {
         get => text;
-        private set { text = value; ranges = null; }
+        private set { text = value; ranges = null; cachedOutput = null; }
     }
     public int Level = 5;
     public string Key => "inote_" + Level;
@@ -168,7 +168,7 @@ public sealed class Document
         var text = Get(key, level.HasValue ? Get("first", "0") : "0");
         if (!decimal.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds)
             || Math.Abs(seconds) > 10000000)
-            throw new FormatException("&" + key + " 起始偏移无效");
+            throw new FormatException("&" + key + Ui.Tr(" 起始偏移无效"));
         return seconds * 1000;
     }
 
@@ -181,7 +181,7 @@ public sealed class Document
         {
             var start = FirstMilliseconds(level) + milliseconds;
             if (Math.Abs(start) > 10000000000m)
-                throw new FormatException("起始偏移超出范围");
+                throw new FormatException(Ui.Tr("起始偏移超出范围"));
             var key = level.HasValue ? "first_" + level : "first";
             source = Set(source, key, (start / 1000m).ToString("0.###########################", CultureInfo.InvariantCulture));
         }
@@ -204,45 +204,48 @@ public sealed class Document
         var valid = double.TryParse(offset, NumberStyles.Float, CultureInfo.InvariantCulture, out var seconds) && double.IsFinite(seconds);
         var chart = codec.Parse(Get(Key), valid ? seconds * 1000 : 0);
         if (!valid)
-            chart.Errors.Add(new(0, "起始偏移无效"));
+            chart.Errors.Add(new(0, Ui.Tr("起始偏移无效")));
         return chart;
     }
     // 文件保存和谱面包共用同一份输出，只有成功保存文件才更新文档和撤销栈。
-    public string ExportText()
+    string? cachedOutput;
+    int cachedMeter;
+    public string ExportText(int meter = 4)
     {
-        if (!Text.Contains("{#", StringComparison.Ordinal)) return Text;
+        if (cachedOutput != null && cachedMeter == meter) return cachedOutput;
         var output = new StringBuilder(Text.Length);
+        string newline = Text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         int cursor = 0;
-        foreach (Match field in fields.Matches(Text))
+        foreach (var (key, start, length) in Fields(Text))
         {
-            if (!field.Groups["key"].Value.StartsWith("inote_", StringComparison.OrdinalIgnoreCase)) continue;
-            int start = field.Index + field.Length;
-            var next = field.NextMatch();
-            int end = next.Success ? next.Index : Text.Length;
+            if (key.Length != 7 || !key.StartsWith("inote_", StringComparison.OrdinalIgnoreCase)
+                || key[^1] is < '1' or > '7' || length == 0) continue;
+            var body = Codec.StandardizeGaps(Text.Substring(start, length));
             output.Append(Text, cursor, start - cursor);
-            output.Append(Codec.StandardizeGaps(Text[start..end]));
-            cursor = end;
+            output.Append(SimaiFormatter.ByMeasure(body, meter, newline));
+            cursor = start + length;
         }
-        return output.Append(Text, cursor, Text.Length - cursor).ToString();
+        cachedMeter = meter;
+        return cachedOutput = output.Append(Text, cursor, Text.Length - cursor).ToString();
     }
-    public void Save(string path)
+    public void Save(string path, int meter = 4)
     {
-        string exported = ExportText();
+        string exported = ExportText(meter);
         string temp = path + "." + Guid.NewGuid() + ".tmp";
         File.WriteAllText(temp, exported, new UTF8Encoding(false));
         if (File.Exists(path))
             File.Replace(temp, path, path + "." + DateTime.Now.ToString("yyyyMMddHHmmssfff") + ".bak");
         else
             File.Move(temp, path);
-        AcceptExport(exported);
+        AcceptExport(exported, meter);
         Path = path;
     }
 
     // 浏览器文件提交是异步的。只有已持久化的内容仍等于当前导出文本，才清除修改标记。
-    public void AcceptExport(string exported)
+    public void AcceptExport(string exported, int meter = 4)
     {
-        if (exported != Text && exported != ExportText())
-            throw new InvalidOperationException("谱面在保存过程中发生了变化");
+        if (exported != Text && exported != ExportText(meter))
+            throw new InvalidOperationException(Ui.Tr("谱面在保存过程中发生了变化"));
         Change(exported);
         saved = Text;
     }

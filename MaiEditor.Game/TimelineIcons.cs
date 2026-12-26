@@ -187,12 +187,12 @@ public partial class Studio
         return false;
     }
 
-    string DragDuration(double ms, double beat) => cfg.DragTimecode ? Stamp(ms) : $"{ms / beat:0.###} 拍";
+    string DragDuration(double ms, double beat) => cfg.DragTimecode ? Stamp(ms) : Ui.F($"{ms / beat:0.###} 拍");
     string DragAt(double time, Chart? map = null)
     {
         if (cfg.DragTimecode) return Stamp(time);
         var timing = (map ?? EditMap).At(time);
-        return $"第 {1 + (time - timing.Time) / timing.Beat:0.###} 拍";
+        return Ui.F($"第 {1 + (time - timing.Time) / timing.Beat:0.###} 拍");
     }
 
     void DrawTimelineGhosts()
@@ -220,13 +220,13 @@ public partial class Studio
         {
             var slide = SlideDrag ? note.Slides[dragBranch] : null;
             double duration = drag == "slide-start" ? slide!.Delay : slide?.Duration ?? note.Hold;
-            string title = slide == null ? "Hold" : note.Slides.Count > 1 ? $"分支 {dragBranch + 1}" : "Slide";
+            string title = slide == null ? "Hold" : note.Slides.Count > 1 ? Ui.F($"分支 {dragBranch + 1}") : "Slide";
             if (drag == "slide-start")
-                title += " 等待";
+                title += Ui.Tr(" 等待");
             info = $"{title}   {DragDuration(duration, GridFor(note).At(note.Time).Beat)}";
         }
         else
-            info = drag == "move" ? $"{dragGhosts.Count} 个物件    →    {DragAt(moveTarget)}" : $"{note.Kind}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
+            info = drag == "move" ? Ui.F($"{dragGhosts.Count} 个物件    →    {DragAt(moveTarget)}") : $"{Ui.Tr(note.Kind)}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
         float left = Math.Clamp(mouse.X, NoteTracks.Gutter + 118, timelineW - 118);
         float top = mouse.Y < 108 ? mouse.Y + 35 : mouse.Y - 35;
         top = Math.Clamp(top, 58, NoteTracks.Bottom - 16);
@@ -324,7 +324,7 @@ public partial class Studio
             float left = Math.Max(NoteTracks.Gutter, start);
             float length = Math.Min(end, timelineW) - left;
             if (length > 0)
-                Box(left, centreY - height / 2, length, height, ghost ? cyan : tint, opacity);
+                Box(left, centreY - height / 2, length, height, reference ? referenceGrey : ghost ? cyan : tint, opacity);
         }
         void Tail(float end, float centreY, float radius, string tint, int branch, bool startGrip = false, int copies = 1)
         {
@@ -378,7 +378,7 @@ public partial class Studio
         if (!ghost && !reference || x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2)
             return;
         if (reference)
-            DrawTrackHead(n, tool, x, y, size, color, opacity);
+            DrawTrackHead(n, tool, x, y, size, referenceGrey, opacity);
         else if (drag is "move" or "lane" or "track" || ReferenceEquals(n, extensionPreview))
         {
             Dot(x, y, size * .68f, cyan, .24f);

@@ -57,11 +57,15 @@ public partial class Studio : IPreviewClock
         {
             var name = Path.GetFileName(audioFile);
             if (Path.GetFileNameWithoutExtension(name) is { Length: 64 } hash && hash.All(char.IsAsciiHexDigit))
-                return (InRoom ? "房间音乐" : "审阅音乐") + "    ·    " + Path.GetExtension(name).TrimStart('.').ToUpperInvariant();
+                return (InRoom ? Ui.Tr("房间音乐") : Ui.Tr("审阅音乐")) + "    ·    " + Path.GetExtension(name).TrimStart('.').ToUpperInvariant();
             return name.Length > 34 ? name[..20] + "…" + name[^11..] : name;
         }
     }
-    public new double Time => track.CurrentTime;
+    public new double Time =>
+#if !ANDROID
+        movieExport != null ? timelineTime :
+#endif
+        track.CurrentTime;
     double Duration => Math.Max(1, track.Length);
     double? deferredSeek;
     public void Seek(double t)
@@ -132,11 +136,11 @@ public partial class Studio : IPreviewClock
         else
         {
             var store = Audio.GetTrackStore(new StorageBackedResourceStore(new NativeStorage(Path.GetDirectoryName(file)!)));
-            next = store.Get(Path.GetFileName(file)) ?? throw new FormatException("音频无法打开");
+            next = store.Get(Path.GetFileName(file)) ?? throw new FormatException(Ui.Tr("音频无法打开"));
             Scheduler.AddDelayed(() =>
             {
                 if (track == next && (!next.IsLoaded || next.Length <= 0))
-                    Msg("音频无法解码");
+                    Msg(Ui.Tr("音频无法解码"));
             }, 3500);
         }
         var waveform = file == null ? null : new Waveform(File.OpenRead(file));
@@ -307,7 +311,7 @@ public partial class Studio : IPreviewClock
         Sound("clock");
         if (tapTimings.Count < 8)
         {
-            Msg("继续打拍  " + tapTimings.Count + " / 8");
+            Msg(Ui.Tr("继续打拍  ") + tapTimings.Count + " / 8");
             return;
         }
         double averageBeatLength = (tapTimings.Last() - tapTimings.Skip(4).First()) / (tapTimings.Count - 4 - 1);

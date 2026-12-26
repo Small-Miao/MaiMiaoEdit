@@ -28,7 +28,7 @@ internal static class VideoAudio
                         token.ThrowIfCancellationRequested();
                         int count = Bass.ChannelGetData(handle, buffer, buffer.Length);
                         if (count < 0 && Bass.LastError == Errors.Ended) break;
-                        if (count <= 0) throw new FormatException("视频音轨解码中断，请检查文件是否完整");
+                        if (count <= 0) throw new FormatException(Ui.Tr("视频音轨解码中断，请检查文件是否完整"));
                         output.Write(buffer.AsSpan(0, count));
                         done += count;
                         if (expected > 0) report(Math.Min(.99, (double)done / expected));
@@ -49,7 +49,7 @@ internal static class VideoAudio
         DecodeExternal(video, target, token, report);
     }
 
-    static string? FindFFmpeg()
+    internal static string? FindFFmpeg()
     {
         string name = OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg";
         var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator);
@@ -65,7 +65,7 @@ internal static class VideoAudio
 
     static void DecodeExternal(string video, string target, CancellationToken token, Action<double> report)
     {
-        string command = FindFFmpeg() ?? throw new FormatException("无可用音轨。请选带音频的 MP4，或安装 FFmpeg 并加入 PATH");
+        string command = FindFFmpeg() ?? throw new FormatException(Ui.Tr("无可用音轨。请选带音频的 MP4，或安装 FFmpeg 并加入 PATH"));
         string format = Path.GetExtension(video) switch { ".avi" => "avi", ".webm" or ".mkv" => "matroska", _ => "mov" };
         // 限定本地容器和第一条音轨。不经过 shell，也不接受播放列表或网络协议。
         var start = new ProcessStartInfo(command)
@@ -77,7 +77,7 @@ internal static class VideoAudio
                 // 校验视频流存在，只取一帧交给空输出，不向 PCM 管道混入画面。
                 "-map", "0:v:0", "-c:v", "copy", "-frames:v", "1", "-f", "null", "-" }
         };
-        using var process = Process.Start(start) ?? throw new IOException("无法启动 FFmpeg");
+        using var process = Process.Start(start) ?? throw new IOException(Ui.Tr("无法启动 FFmpeg"));
         void Stop()
         {
             try { if (!process.HasExited) process.Kill(); }
@@ -98,7 +98,7 @@ internal static class VideoAudio
             }
             process.WaitForExit();
             token.ThrowIfCancellationRequested();
-            if (process.ExitCode != 0) throw new FormatException("视频没有可提取的音轨，或文件已损坏");
+            if (process.ExitCode != 0) throw new FormatException(Ui.Tr("视频没有可提取的音轨，或文件已损坏"));
             writer.Complete();
             report(1);
         }

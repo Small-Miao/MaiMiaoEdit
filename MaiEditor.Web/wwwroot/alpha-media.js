@@ -1,3 +1,4 @@
+import { tr, format } from './locale.js';
 import { studio } from './core.js';
 import { scene, setAlphaImages } from './canvas.js';
 import { captionFonts } from './fonts.js';
@@ -16,9 +17,9 @@ export async function checkClip(kind, file) {
     let timer;
     try {
         await new Promise((resolve, reject) => {
-            timer = setTimeout(() => reject(Error('读取附加素材超时，原事件未更改')), 15000);
+            timer = setTimeout(() => reject(Error(tr('读取附加素材超时，原事件未更改'))), 15000);
             clip.onloadeddata = resolve;
-            clip.onerror = () => reject(Error('无法解码附加素材，原事件未更改'));
+            clip.onerror = () => reject(Error(tr('无法解码附加素材，原事件未更改')));
             clip.src = url;
         });
     } finally {
@@ -35,12 +36,12 @@ async function decodeImage(file) {
     const signature = new Uint8Array(await file.slice(0, 8).arrayBuffer());
     const png = [137,80,78,71,13,10,26,10].every((v,i) => signature[i] === v);
     const jpeg = signature[0] === 255 && signature[1] === 216 && signature[2] === 255;
-    if (!png && !jpeg) throw Error('不支持的图片格式');
+    if (!png && !jpeg) throw Error(tr('不支持的图片格式'));
     const image = new Image();
     image.src = URL.createObjectURL(file);
     try {
         await image.decode();
-        if (Math.max(image.naturalWidth, image.naturalHeight) > 4096) throw Error('图片边长超过 4096 像素');
+        if (Math.max(image.naturalWidth, image.naturalHeight) > 4096) throw Error(tr('图片边长超过 4096 像素'));
         return image;
     } finally { URL.revokeObjectURL(image.src); }
 }
@@ -56,7 +57,7 @@ export async function prepareAlpha(entries, cache) {
             if (alphaTypes.image.some(ext => key.endsWith(ext))) {
                 const image = reuse && cache.images.get(key) || await decodeImage(file);
                 const size = image.naturalWidth * image.naturalHeight;
-                if (pixels + size > 48 * 1024 * 1024) throw Error('图片像素合计超过限制');
+                if (pixels + size > 48 * 1024 * 1024) throw Error(tr('图片像素合计超过限制'));
                 pixels += size;
                 images.set(key, image);
             } else if (alphaTypes.font.some(ext => key.endsWith(ext))) {
@@ -97,7 +98,7 @@ class Overlay {
         video.playsInline = true;
         video.preload = 'auto';
         video.onloadeddata = video.onseeked = redraw;
-        video.onerror = () => this.owner.warn(key, 'Alpha 视频无法解码');
+        video.onerror = () => this.owner.warn(key, tr('Alpha 视频无法解码'));
         video.src = URL.createObjectURL(files.get(key));
     }
     sync(key, ms) {
@@ -116,7 +117,7 @@ class Overlay {
             video.play().catch(error => {
                 if (this.video !== video || error.name === 'AbortError') return;
                 this.blocked = true;
-                this.owner.warn(key, '无法播放 Alpha 视频，请检查浏览器支持的编码');
+                this.owner.warn(key, tr('无法播放 Alpha 视频，请检查浏览器支持的编码'));
             }).finally(() => { if (this.video === video) this.starting = false; });
         }
         return video.readyState >= 2 ? video : null;
@@ -154,7 +155,7 @@ export class AlphaMedia {
             if (key === 'allerta-regular.ttf') captionFonts.set('allerta', face.family);
             if (key === 'notosanssc-vf.ttf') captionFonts.set('notosanssc', face.family);
         }
-        if (assets.failed.size) this.playback.notice('有 ' + assets.failed.size + ' 个 Alpha 素材无法解码或超过大小限制');
+        if (assets.failed.size) this.playback.notice(format('有 {0} 个 Alpha 素材无法解码或超过大小限制', assets.failed.size));
         redraw();
     }
     stop() {
@@ -185,7 +186,7 @@ export class AlphaMedia {
                     if (sound === this.sound) { sound.buffer = buffer; redraw(); }
                 } catch {
                     if (sound !== this.sound) continue;
-                    this.warn(sound.key, 'Alpha 附加音轨无法解码');
+                    this.warn(sound.key, tr('Alpha 附加音轨无法解码'));
                     break;
                 }
             }

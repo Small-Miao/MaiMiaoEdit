@@ -2,6 +2,7 @@
   <PropertyGroup>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Locale.tsv" LogicalName="MaiEditor.Locale.tsv" />
     <EmbeddedResource Include="../helloagents/CHANGELOG.md" LogicalName="MaiEditor.CHANGELOG.md" />
   </ItemGroup>
 </Project>

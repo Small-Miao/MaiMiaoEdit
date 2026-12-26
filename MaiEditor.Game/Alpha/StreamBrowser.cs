@@ -6,7 +6,7 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    void StreamMenu() => OpenStreamBrowser(null, new(16, 243 + extraY / 2));
+    void StreamMenu() => OpenStreamBrowser(null, new(16, page == 3 ? NoteTracks.Bottom + 51 : 243 + extraY / 2));
 
     void OpenStreamBrowser(AlphaToken[]? markers, Vector2 anchor)
     {
@@ -84,8 +84,8 @@ public partial class Studio
             Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Elevated) });
             if (!node && pickTarget == null)
             {
-                Add(new QuietAction("全部", 9, 9, 84, 32, () => Open(allStreams), colour: cyan, centred: true) { Active = current == allStreams });
-                Add(new QuietAction("+ 新建", 187, 9, 88, 32, () =>
+                Add(new QuietAction(Ui.Tr("全部"), 9, 9, 84, 32, () => Open(allStreams), colour: cyan, centred: true) { Active = current == allStreams });
+                Add(new QuietAction(Ui.Tr("+ 新建"), 187, 9, 88, 32, () =>
                 {
                     if (app.popup != this) return;
                     close();
@@ -94,10 +94,10 @@ public partial class Studio
             }
             else
             {
-                Add(UiText(node ? "切换叠加流" : "目标流", 16, 25, 16, bright, true));
+                Add(UiText(node ? Ui.Tr("切换叠加流") : Ui.Tr("目标流"), 16, 25, 16, bright, true));
                 Add(new QuietAction("", 238, 9, 36, 32, close, FontAwesome.Solid.Times, muted));
             }
-            if (!node) Add(new QuietAction("主谱", 98, 9, 84, 32, () => Open(0), colour: cyan, centred: true) { Active = current == 0 });
+            if (!node) Add(new QuietAction(Ui.Tr("主谱"), 98, 9, 84, 32, () => Open(0), colour: cyan, centred: true) { Active = current == 0 });
             Add(new Container
             {
                 Position = new(10, 48), Size = new(148, 31), Masking = true, CornerRadius = 6,
@@ -106,8 +106,8 @@ public partial class Studio
             Add(Glyph(FontAwesome.Solid.Search, 25, 64, 13, muted));
             Add(search = UiText("", 39, 64, 15, muted, max: 89));
             Add(clear = new QuietAction("", 126, 48, 32, 31, () => Filter(""), FontAwesome.Solid.Times, muted));
-            Add(near = new QuietAction("附近", 166, 48, 53, 31, () => Sort(false), colour: cyan, size: 15, centred: true));
-            Add(number = new QuietAction("编号", 222, 48, 53, 31, () => Sort(true), colour: cyan, size: 15, centred: true));
+            Add(near = new QuietAction(Ui.Tr("附近"), 166, 48, 53, 31, () => Sort(false), colour: cyan, size: 15, centred: true));
+            Add(number = new QuietAction(Ui.Tr("编号"), 222, 48, 53, 31, () => Sort(true), colour: cyan, size: 15, centred: true));
             Add(Block(10, top - 5, 264, 1, muted, .15f));
             for (int i = 0; i < rows.Length; i++)
             {
@@ -124,10 +124,10 @@ public partial class Studio
                 rows[i] = (action, count, span);
                 Add(action);
             }
-            Add(empty = UiText("没有匹配的流", 20, top + rowHeight / 2, 15, muted));
+            Add(empty = UiText(Ui.Tr("没有匹配的流"), 20, top + rowHeight / 2, 15, muted));
             Add(footer);
             if (CanLocate)
-                footer.Add(new QuietAction("定位到流起点", 9, 2, 127, 32, () => Open(current, true), colour: cyan, size: 15));
+                footer.Add(new QuietAction(Ui.Tr("定位到流起点"), 9, 2, 127, 32, () => Open(current, true), colour: cyan, size: 15));
             footer.Add(pages);
             pages.Add(range = UiText("", 204, 17, 14, muted));
             range.Origin = Anchor.CentreRight;
@@ -140,6 +140,7 @@ public partial class Studio
         void Open(int id, bool locate = false)
         {
             if (pickTarget != null) pickTarget(id);
+            else if (app.popup == this && !node && app.page == 3) app.Safe(() => app.ChooseDesignStream(id, locate));
             else if (app.popup == this) app.Safe(() => app.ChooseStream(id, locate || node));
         }
 
@@ -157,7 +158,7 @@ public partial class Studio
         void Filter(string digits)
         {
             query = digits;
-            search.Text = digits == "" ? "输入流号" : "#" + digits;
+            search.Text = digits == "" ? Ui.Tr("输入流号") : "#" + digits;
             search.Colour = Col(digits == "" ? muted : bright);
             clear.Alpha = digits == "" ? 0 : 1;
             near.Active = !byNumber;
@@ -193,7 +194,7 @@ public partial class Studio
                 var item = results[index];
                 bool active = item.Id == current;
                 button.SetRow(StreamCaption(item.Id), active ? cyan : bright, index == cursor || cursor < 0 && active, button.Action!);
-                count.Text = item.Count == 0 ? "空" : $"{item.Count} 物件";
+                count.Text = item.Count == 0 ? Ui.Tr("空") : Ui.F($"{item.Count} 物件");
                 span.X = Plot(item.Start) - 1;
                 span.Width = Math.Max(3, Plot(item.End) - span.X + 1);
                 span.Alpha = item.Count == 0 ? .25f : item.Distance == 0 ? 1 : .62f;

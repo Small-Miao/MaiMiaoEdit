@@ -120,7 +120,8 @@
 .prefs .modes span { grid-column: 1/-1; }
 .prefs .modes button { justify-content: center; }
 .prefs .monitor-modes { grid-template-columns: 1.35fr repeat(3,1fr); align-items: center; padding: 6px 0; }
-.prefs .monitor-modes span { grid-column: auto; }
+.prefs .monitor-modes span { grid-column: auto; min-width: 0; line-height: 1.35; }
+.prefs .monitor-modes button { min-width: 0; padding: 0 4px; }
 
 .sheet.source-project { width: 896px; }
 .source-project section { max-height: 478px; }
@@ -204,7 +205,7 @@
 .simai-pane header { background: var(--heading); height: 61px; padding: 0 18px; }
 .simai-pane header strong { color: var(--simai); }
 .simai-pane section { flex: 1; min-height: 0; padding: 0 16px; display: flex; flex-direction: column; }
-.simai-pane .find { height: 68px; grid-template-columns: minmax(0,1fr) minmax(0,1fr) 106px 90px 60px 60px; gap: 8px; }
+.simai-pane .find { height: 68px; grid-template-columns: minmax(0,1fr) minmax(0,1fr) max-content max-content max-content max-content; gap: 8px; }
 .simai-pane .find input { min-width: 0; width: 100%; }
 .simai-pane button { min-height: 38px; padding: 0 10px; white-space: nowrap; }
 .simai-pane .source { flex: 1; min-height: 0; }

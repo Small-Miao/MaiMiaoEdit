@@ -7,10 +7,10 @@ public readonly record struct BeatStyle(string Colour, float Width, float Height
 {
     static readonly int[] predefined = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 16];
 
-    public static int GetDivisorForBeatIndex(long index, int beatDivisor)
+    public static int GetDivisorForBeatIndex(long index, int beatDivisor, int[]? validDivisors = null)
     {
         long beat = index % beatDivisor;
-        foreach (int divisor in predefined)
+        foreach (int divisor in validDivisors ?? predefined)
             if ((beat * divisor) % beatDivisor == 0)
                 return divisor;
         return 0;
@@ -19,9 +19,11 @@ public readonly record struct BeatStyle(string Colour, float Width, float Height
     public static BeatStyle At(long index, int beatDivisor, int meter) =>
         At(index, beatDivisor, index % ((long)meter * beatDivisor) == 0);
 
-    public static BeatStyle At(long index, int beatDivisor, bool downbeat)
+    public static BeatStyle At(long index, int beatDivisor, bool downbeat) =>
+        downbeat ? new("FFFFFF", 1.3f, 1) : ForDivisor(GetDivisorForBeatIndex(index, beatDivisor));
+
+    public static BeatStyle ForDivisor(int divisor)
     {
-        int divisor = GetDivisorForBeatIndex(index, beatDivisor);
         string colour = divisor switch
         {
             1 => "FFFFFF",
@@ -35,8 +37,6 @@ public readonly record struct BeatStyle(string Colour, float Width, float Height
             5 or 7 or 9 => "B3D944",
             _ => "FF0000"
         };
-        if (downbeat)
-            return new("FFFFFF", 1.3f, 1);
         return divisor switch
         {
             1 or 2 => new(colour, 1, .9f),

@@ -154,7 +154,7 @@ public partial class Studio
         float x = Math.Clamp(Tx(drag == "alpha-start" ? n.Time + span : n.End), NoteTracks.Gutter + 103, timelineW - 103);
         float y = NoteTracks.Y(n) + (NoteTracks.Y(n) < 115 ? 29 : -29);
         Box(x - 100, y - 14, 200, 28, ink, .96f, 5);
-        Label((drag == "alpha-start" ? "等待    " : "时长    ") + DragDuration(span, EditMap.At(n.Time).Beat), x, y, 16, cyan, true, true);
+        Label((drag == "alpha-start" ? Ui.Tr("等待    ") : Ui.Tr("时长    ")) + DragDuration(span, EditMap.At(n.Time).Beat), x, y, 16, cyan, true, true);
     }
 
     void DrawExtension()

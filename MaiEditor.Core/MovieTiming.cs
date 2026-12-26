@@ -62,7 +62,7 @@ public static class MovieTiming
             if (video && audio != default) break;
         }
         if (audio == default) return 0;
-        if (!video) throw new FormatException("所选文件没有视频画面");
+        if (!video) throw new FormatException(Ui.Tr("所选文件没有视频画面"));
 
         // 只处理明确的「开头留空 + 正常内容」。不从音视频总时长差猜测起点。
         var edits = Find(input, Find(input, audio, "edts"u8), "elst"u8);

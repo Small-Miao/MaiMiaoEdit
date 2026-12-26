@@ -50,7 +50,7 @@ public partial class Studio
         var hit = movePivot is { } pivot && (p - pivot.Anchor).Length < 23 ? pivot.Clip :
             captionHits.LastOrDefault(h => p.X >= h.Min.X && p.X <= h.Max.X && p.Y >= h.Min.Y && p.Y <= h.Max.Y &&
                 (alphaDesk == null || alphaDesk.Matches(h.Clip))).Clip;
-        if (hit == null || AlphaCoordinate.Read(hit.Token) is not { } at) return false;
+        if (hit == null || !InDesignStream(hit.Token) || AlphaCoordinate.Read(hit.Token) is not { } at) return false;
         if (Playing) Toggle();
         if (ShiftDown) { InspectDesign(hit.Token, true); return true; }
         designDrag = new(hit, false, p, alphaDesk?.PreviewBody ?? body, chart, chart) { Coordinate = at };

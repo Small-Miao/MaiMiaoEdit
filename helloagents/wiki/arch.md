@@ -22,6 +22,7 @@ Web 目标用 `WEB` 条件编译共享 `MaiEditor.Game` 的命令、面板、时
 
 ## 桌面谱面预览
 
+- [当前窗口导出 MP4](../history/2026-12/202612261542_preview_mp4/how.md#adr-1-当前窗口) 使用独立帧缓冲，仅合成场景和物件层。更新线程按帧定位，绘制线程在提交后读取纹理，后台线程混音并向本机 FFmpeg 发送像素数据。
 - [MajdataViewAlpha 82573f7](https://github.com/Jian04/MajdataViewAlpha/tree/82573f7d42c1f7162b7204390387b547f6be7915) 提供解析、轨迹、速度和过渡曲线代码。Core 与 Simai 的 `Alpha/Upstream` 文件保留来源与移植说明。扩展指令与音符流关联，按原始位置局部回写。
 - Design 与 F5 共用谱面时钟。物件几何交给 Rulesets，滤镜、字幕、音视频和判定交给 Game。特效以固定时间窗口回查并按位置合并，暂停、跳转或改变播放速度时与音符同步。
 - 判定、命中动画与纹理来自 [re-poem/MajdataViewX](https://github.com/re-poem/MajdataViewX/tree/9c7100c32705f99f05a55cf36e1e036afb2d1844/Assets/StreamingAssets/Skin)。感谢 [minepig](https://github.com/Minepig)、MajdataViewX 团队与烟花作者青山散人。版本、许可与来源见[第三方说明](../../MaiEditor.Resources/THIRD-PARTY-NOTICES.txt)。

@@ -29,7 +29,7 @@ internal static class UpdateInstaller
             part = Path.Combine(part, segment);
             UpdateArchive.NoLink(part);
         }
-        if (Directory.Exists(path)) throw new IOException("与更新文件同名的目录已存在");
+        if (Directory.Exists(path)) throw new IOException(Ui.Tr("与更新文件同名的目录已存在"));
         return path;
     }
 
@@ -48,7 +48,7 @@ internal static class UpdateInstaller
         string backup = Path.Combine(work, "backup");
         UpdateArchive.NoLink(work);
         if (Directory.Exists(incoming) || Directory.Exists(backup))
-            throw new IOException("更新暂存目录已被占用");
+            throw new IOException(Ui.Tr("更新暂存目录已被占用"));
         foreach (string name in files)
         {
             string path = UpdateArchive.Under(incoming, name);
@@ -56,12 +56,12 @@ internal static class UpdateInstaller
             File.Copy(Target(next, name), path);
         }
         if (UpdateArchive.Fingerprint(incoming, files, CancellationToken.None) != fingerprint)
-            throw new InvalidDataException("暂存文件已发生变化，已停止安装");
+            throw new InvalidDataException(Ui.Tr("暂存文件已发生变化，已停止安装"));
         var committed = new Stack<(string Target, string? Backup)>();
         var created = new Stack<string>();
         // 在改动安装目录之前保护备份。磁盘已满或恢复本身抛错时也不能误删原文件。
         string keep = Path.Combine(work, "keep-backup");
-        File.WriteAllText(keep, "更新尚未完成，请保留 backup 文件夹。");
+        File.WriteAllText(keep, Ui.Tr("更新尚未完成，请保留 backup 文件夹。"));
         bool finished = false;
         try
         {
@@ -111,7 +111,7 @@ internal static class UpdateInstaller
                 catch (IOException) { } // 只清理空目录。
             }
             if (errors.Count != 0)
-                throw new AggregateException($"回滚不完整，原始文件保留在 {backup}", [original, .. errors]);
+                throw new AggregateException(Ui.F($"回滚不完整，原始文件保留在 {backup}"), [original, .. errors]);
             finished = true;
             throw;
         }

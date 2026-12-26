@@ -32,7 +32,7 @@ public partial class Studio
             Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = preferencesPalette.Background5 });
             Add(Block(0, 60, 542, 522, "08070C"));
             Add(Glyph(FontAwesome.Solid.Play, 31, 30, 15, PaletteHex(preferencesPalette.Highlight1)));
-            Add(UiText("流速预览", 54, 30, 21, bright, true));
+            Add(UiText(Ui.Tr("流速预览"), 54, 30, 21, bright, true));
             Add(UiText("135 BPM", 335, 30, 16, PaletteHex(preferencesPalette.Light1), true));
             Add(pause = new QuietAction("", 432, 10, 42, 40, () =>
             {

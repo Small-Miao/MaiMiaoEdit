@@ -27,10 +27,10 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 - Timing → 谱面整体 Offset 可平移所有难度或仅当前难度。输入 1270、1.27s 或 1.27 秒均表示延后 1.27 秒。负值提前。校准本机音画请用设置 → 全局播放 Offset。
 - 从 0.9.0 免安装版升级时，退出程序后将相同 Windows 架构的增量包直接解压至 MaiEditor.exe 所在目录，替换同名文件。增量包不能独立启动。
 - 启动 publish/MaiEditor.exe 后按任意键或点击跳过动画。起始页可新建或打开项目，最多保留 8 个最近项目，一次显示 5 项，超出后可滚动。Starlight 和 Orbit 从编辑器的「文件」菜单打开。已有记录可显示曲封和难度色点，点击 × 只移除记录。编辑器通过文件菜单返回起始页，选择继续编辑或按 Esc 返回当前谱面。
-- Ctrl + N 可创建空谱，也可[从 .osz 或视频新建](wiki/MaiEditor-功能介绍.md#从曲包或视频新建)。空谱可填曲名、艺术家与初始 BPM，首次保存时选择 maidata.txt 的位置。文件新建会准备独立项目副本，曲包复用节拍和素材，视频保留 PV 并提取音轨。命令行可直接传入本地文件路径。
+- Ctrl + N 可创建空谱，也可[从 .osz 或视频新建](wiki/MaiEditor-功能介绍.md#从曲包或视频新建)。桌面空谱、素材建谱和导入 .maiz 默认写入程序目录的 `Map/曲名/`，重名自动加序号。文件新建会准备独立项目副本，曲包复用节拍和素材，视频保留 PV 并提取音轨。命令行可直接传入本地文件路径。
 - 起始页右上角可拖动总音量或点击扬声器静音。F10 静音或恢复音量。编辑器设置内可分别控制总音量、音乐、音效与分轨。
 - 按 Ctrl + O 打开谱面时，优先使用本机最近记录中的可用音乐，缺失时依次查找同目录的 track.mp3、track.ogg、track.wav、track.flac。起始页可单独打开示例。
-- 选择音乐打开项目时，优先读取同目录的 maidata.txt，其次是 majdata.txt，再查找最近项目中与该音乐关联的已有谱面。保留明确选中的音轨。没有匹配时，从起始页创建项目，已有项目内仅更换音乐。首次保存默认使用音轨所在目录。
+- 选择音乐打开项目时，优先读取同目录的 maidata.txt，其次是 majdata.txt，再查找最近项目中与该音乐关联的已有谱面。保留明确选中的音轨。没有匹配时，从起始页创建项目，已有项目内仅更换音乐。独立音频新建时保留原音轨路径。
 - 上方时间轴按起始键从上到下分为 1–8 轨。Touch 使用区域编号，中心 C 按 MajdataEdit 规则显示在第 8 轨。实线表示 Hold，彩色长条表示 Touch Hold，虚线表示 Slide 等待结束后的滑动时间。
 - 时间轴上拖动物件头移动时间，拖 Hold 尾点改时长。Slide 虚线左端的竖线调起滑等待，滑动时长保持不变。右端空心圆调滑动时长，保留等待。手柄与物件头重叠时按 Alt 优先拖手柄。选中后也可在圆盘按 Shift 横拖引导星调时长。
 - 上方时间轴按住物件头 300 毫秒可锁定时间，上下拖动换轨。支持重叠候选和多选，C 区保留在圆心。拖动时青色虚影表示结果，松开提交，Esc 或右键取消。Ctrl + Z 撤销一次完整拖动。
@@ -50,7 +50,9 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 ## 构建与测试
 
-[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.18.1) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
+桌面导出需要本地 FFmpeg 的 libx264 和 AAC 编码器，查找顺序为程序目录、系统 PATH。可运行 `MaiEditor --smoke --window --movie-audit`，静音验证普通谱和 Alpha 的 MP4、混音、取消及错误恢复。Linux 构建在两个目标架构分别用 FFmpeg 和 ffprobe 验证成片。
+
+[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.0) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
 
 [GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载桌面版)。
 

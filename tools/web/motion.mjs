@@ -164,7 +164,7 @@ await withBrowser(dir,'/motion/', async ({call,evaluate,waitFor,screenshot,url})
     await check('!box(786) && snapshot().full', '减少动态效果时按时隐藏控制条');
     await run('key("Escape");frame(0);');
     // 同一份长谱，分别检查对拍的主列表和演出页的设计事件侧栏。
-    await run(`window.testSource='&title=Events\\n&inote_5=(120){4}'+'<ALPHA*0.8>1,'.repeat(32)+'E';
+    await run(`window.testSource='&title=Events\\n&inote_5=(120){4}'+'\\n@66FFCC\\n<ALPHA*0.8>1,'.repeat(32)+'E';
         studio.OpenProject(testSource,5,1120,'',null);frame(0);key('F4');frame(0);
         window.topY=(h-820)/2;click(310,topY+144);frame(0);`);
     await check('parts.rail?.x===w-523 && parts.rail.y===topY+221', '谱面事件滚动条在首行');
@@ -174,7 +174,7 @@ await withBrowser(dir,'/motion/', async ({call,evaluate,waitFor,screenshot,url})
     await shot('event-scroll');
     await run('click(w-520,topY+222);frame(0);');
     await check('parts.rail.y===topY+221', '点击事件轨道回到开头');
-    await run('key("F3");frame(0);click(147,291);frame(0);');
+    await run('key("F3");frame(0);click(120,291);frame(0);');
     await check('parts.rail?.x===229 && parts.rail.y===322', '滤镜分类显示侧栏滑块');
     await run('pointer("down",232,356);pointer("move",222,892);pointer("up",222,892);frame(0);');
     await check('Math.abs(parts.rail.y+parts.rail.height-845)<.1 && snapshot().text===testSource', '左栏滚动不添加事件');

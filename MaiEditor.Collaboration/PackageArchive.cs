@@ -16,7 +16,7 @@ internal static class PackageArchive
                 e.Name.Length == 0 || e.FullName != e.Name || e.FullName.IndexOfAny(['/', '\\', ':', '\0']) >= 0 ||
                 !names.Add(e.FullName) || (e.ExternalAttributes & (int)FileAttributes.ReparsePoint) != 0 ||
                 ((e.ExternalAttributes >> 16) & 0xf000) == 0xa000))
-                throw new FormatException("压缩包中存在重复名称、路径或链接");
+                throw new FormatException(Ui.Tr("压缩包中存在重复名称、路径或链接"));
             return archive;
         }
         catch { file.Dispose(); throw; }
@@ -26,7 +26,7 @@ internal static class PackageArchive
     internal static ZipArchive OpenDirectory(Stream file, long maxBytes, int maxEntries, int maxDirectoryBytes, bool allowComment)
     {
         if (!file.CanSeek || file.Length < 22 || file.Length > maxBytes)
-            throw new FormatException("压缩包大小无效");
+            throw new FormatException(Ui.Tr("压缩包大小无效"));
         int length = allowComment ? (int)Math.Min(file.Length, 22 + ushort.MaxValue) : 22;
         Span<byte> tail = length == 22 ? stackalloc byte[22] : new byte[length];
         file.Position = file.Length - length;
@@ -49,16 +49,16 @@ internal static class PackageArchive
             archive.Dispose();
             break;
         }
-        throw new FormatException("压缩包目录错误或格式不受支持");
+        throw new FormatException(Ui.Tr("压缩包目录错误或格式不受支持"));
     }
 
     public static byte[] Read(ZipArchiveEntry entry, int maxBytes)
     {
-        if (entry.Length < 1 || entry.Length > maxBytes) throw new FormatException("包内文件大小异常");
+        if (entry.Length < 1 || entry.Length > maxBytes) throw new FormatException(Ui.Tr("包内文件大小异常"));
         using var stream = entry.Open();
         var bytes = new byte[entry.Length];
         stream.ReadExactly(bytes);
-        if (stream.ReadByte() != -1) throw new FormatException("包内文件长度异常");
+        if (stream.ReadByte() != -1) throw new FormatException(Ui.Tr("包内文件长度异常"));
         return bytes;
     }
 

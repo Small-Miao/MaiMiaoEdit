@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 import { studio } from './core.js';
 import { node, field, button, retireDialog } from './dialogs.js';
 import { names } from './audio.js';
@@ -15,17 +16,17 @@ function glyph(code) {
     render();
     return canvas;
 }
-export function settings(audio, value) {
+export function settings(audio, value, scroll = 0) {
     const p = JSON.parse(value);
     const dialog = node('dialog', '', 'sheet prefs');
-    dialog.ariaLabel = '设置';
-    const sidebar = node('nav'), search = field('搜索设置');
+    dialog.ariaLabel = tr('设置');
+    const sidebar = node('nav'), search = field(tr('搜索设置'));
     const bar = node('header'), body = node('main'), groups = [];
     dialog.append(sidebar, bar, body);
     const close = () => dialog.close();
-    const back = button('返回', close);
+    const back = button(tr('返回'), close);
     back.prepend(glyph(0xf060));
-    const title = node('strong', '设置');
+    const title = node('strong', tr('设置'));
     title.prepend(glyph(0xf013));
     sidebar.append(title);
     const stripe = node('span', '', 'stripe');
@@ -86,7 +87,7 @@ export function settings(audio, value) {
                 audio.stopVoices();
                 audio.sound(key, 0, 0, true);
             });
-            preview.ariaLabel = '试听 ' + label;
+            preview.ariaLabel = tr('试听 ') + label;
             container.append(preview);
         }
         row(label, container, () => {
@@ -100,7 +101,16 @@ export function settings(audio, value) {
     function command(label, code, action, state = () => '›') {
         const item = button(label, () => {
             if (typeof action === 'string') { close(); studio.PreferenceCommand(action); }
-            else { action(); update(); }
+            else {
+                const language = p.Language;
+                action();
+                update();
+                if (p.Language !== language) {
+                    const y = body.scrollTop;
+                    close();
+                    settings(audio, JSON.stringify(p), y);
+                }
+            }
         });
         const result = node('span');
         item.prepend(glyph(code));
@@ -113,7 +123,7 @@ export function settings(audio, value) {
         container.append(node('span', label));
         const buttons = values.map(([id,text]) => button(text, () => { p[key] = id; update(); }));
         container.append(...buttons);
-        const terms = key === 'PerformanceMonitor' ? ' 帧率 帧时间 FPS 调试' : '';
+        const terms = key === 'PerformanceMonitor' ? tr(' 帧率 帧时间 FPS 调试') : '';
         row(label + ' ' + values.map(v => v[1]).join(' ') + terms, container,
             () => buttons.forEach((b,i) => {
                 const active = p[key] === values[i][0];
@@ -121,67 +131,68 @@ export function settings(audio, value) {
                 b.setAttribute('aria-pressed', String(active));
             }));
     }
-    section('编辑器', 0xf303);
-    toggle('时间轴刻度','Ticks');
-    toggle('时间控制点','Timing');
-    toggle('休息区间','Breaks');
-    toggle('放置时自动定位','AutoSeek');
-    toggle('调整 BPM 时移动已有物件','Adjust');
-    range('波形透明度','Wave',0,100,1,'%',25);
-    choices('性能监视器','PerformanceMonitor',[[0,'关闭'],[1,'简洁'],[2,'详细']]);
-    command('全局播放 Offset',0xf017,'offset',() => p.GlobalOffset + ' ms');
-    command('拖动提示',0xf017,() => p.DragTimecode = !p.DragTimecode,() => p.DragTimecode ? '时间码' : '拍数');
-    command('语言',0xf0ac,() => p.Language = (p.Language+1)%3,() => ['简体中文','English','日本語'][p.Language]);
-    section('圆盘与背景',0xf03e);
-    toggle('显示背景图 BG','Background');
-    toggle('显示背景视频 PV','VideoBackground');
-    toggle('PV 铺满画面','FillVideo');
-    range('背景暗度','Dim',0,100,1,'%',25);
-    toggle('触摸区域','Sensors');
-    toggle('按键编号','Numbers');
-    range('圆盘大小','Scale',.6,1.05,.01,'×',1);
-    command('圆盘节奏线',0xf111,() => {
+    section(tr('编辑器'), 0xf303);
+    toggle(tr('时间轴刻度'),'Ticks');
+    toggle(tr('时间控制点'),'Timing');
+    toggle(tr('休息区间'),'Breaks');
+    toggle(tr('放置时自动定位'),'AutoSeek');
+    toggle(tr('调整 BPM 时移动已有物件'),'Adjust');
+    range(tr('波形透明度'),'Wave',0,100,1,'%',25);
+    choices(tr('性能监视器'),'PerformanceMonitor',[[0,tr('关')],[1,tr('简洁')],[2,tr('详细')]]);
+    command(tr('全局播放 Offset'),0xf017,'offset',() => p.GlobalOffset + ' ms');
+    command(tr('拖动提示'),0xf017,() => p.DragTimecode = !p.DragTimecode,() => p.DragTimecode ? tr('时间码') : tr('拍数'));
+    command(tr('语言'),0xf0ac,() => p.Language = (p.Language+1)%3,() => ['简体中文','English','日本語'][p.Language]);
+    section(tr('圆盘与背景'),0xf03e);
+    toggle(tr('显示背景图 BG'),'Background');
+    toggle(tr('显示背景视频 PV'),'VideoBackground');
+    toggle(tr('PV 铺满画面'),'FillVideo');
+    range(tr('背景暗度'),'Dim',0,100,1,'%',25);
+    toggle(tr('触摸区域'),'Sensors');
+    toggle(tr('按键编号'),'Numbers');
+    range(tr('圆盘大小'),'Scale',.6,1.05,.01,'×',1);
+    command(tr('圆盘节奏线'),0xf111,() => {
         const enabled = p.RhythmLines;
         p.RhythmLines = !enabled || !p.FollowNoteSpeed;
         p.FollowNoteSpeed = enabled && !p.FollowNoteSpeed;
-    },() => !p.RhythmLines ? '关闭' : p.FollowNoteSpeed ? '跟随流速' : '自适应');
-    range('节拍线亮度','RingBrightness',0,100,1,'%',75);
-    range('节拍线粗细','RingThickness',.5,6,.25,' px',1.5);
-    section('物件与流速',0xf005);
-    choices('物件皮肤','DxSkin',[[false,'经典'],[true,'maimai DX']]);
-    range('Tap / Slide 流速','Speed',1,20,.25,'',7.5);
-    range('Touch 流速','TouchSpeed',1,20,.25,'',7.5);
-    toggle('Hold 流速跟随 Tap',null,() => !p.HoldSpeed,() => p.HoldSpeed = p.HoldSpeed ? 0 : p.Speed);
-    range('Hold 流速','HoldSpeed',1,20,.25,'',7.5);
-    range('仅画面提前','Offset',-1000,1000,1,' ms',0);
-    range('星星大小','StarScale',.5,2,.05,'×',1);
-    command('星星后置',0xf005,'star');
-    toggle('星星旋转','Spin');
-    toggle('Slide 轨迹','Paths');
-    toggle('EACH 连线','Each');
-    command('恢复默认流速',0xf0e2,() => { p.Speed = p.TouchSpeed = 7.5; p.HoldSpeed = 0; });
-    section('音频',0xf028);
-    toggle('静音　' + (p.Shortcuts.Mute ?? 'F10'),'Muted');
-    range('总音量','Master');
-    range('音乐','Volume',0,100,1,'%',70);
-    range('音效总音量','Sfx',0,100,1,'%',65);
-    section('分轨音量',0xf1de);
-    command('停止试听',0xf04d,() => audio.stopVoices());
-    command('重置分轨',0xf0e2,() => { for (const name of names) delete p.Volumes[name]; });
+    },() => !p.RhythmLines ? tr('关') : p.FollowNoteSpeed ? tr('跟随流速') : tr('自适应'));
+    range(tr('节拍线亮度'),'RingBrightness',0,100,1,'%',75);
+    range(tr('节拍线粗细'),'RingThickness',.5,6,.25,' px',1.5);
+    section(tr('物件与流速'),0xf005);
+    choices(tr('物件皮肤'),'DxSkin',[[false,tr('经典')],[true,'maimai DX']]);
+    range(tr('Tap / Slide 流速'),'Speed',1,20,.25,'',7.5);
+    range(tr('Touch 流速'),'TouchSpeed',1,20,.25,'',7.5);
+    toggle(tr('Hold 流速跟随 Tap'),null,() => !p.HoldSpeed,() => p.HoldSpeed = p.HoldSpeed ? 0 : p.Speed);
+    range(tr('Hold 流速'),'HoldSpeed',1,20,.25,'',7.5);
+    range(tr('仅画面提前'),'Offset',-1000,1000,1,' ms',0);
+    range(tr('星星大小'),'StarScale',.5,2,.05,'×',1);
+    command(tr('星星后置'),0xf005,'star');
+    toggle(tr('星星旋转'),'Spin');
+    toggle(tr('Slide 轨迹'),'Paths');
+    toggle(tr('EACH 连线'),'Each');
+    command(tr('恢复默认流速'),0xf0e2,() => { p.Speed = p.TouchSpeed = 7.5; p.HoldSpeed = 0; });
+    section(tr('音频'),0xf028);
+    toggle(tr('静音　') + (p.Shortcuts.Mute ?? 'F10'),'Muted');
+    range(tr('总音量'),'Master');
+    range(tr('音乐'),'Volume',0,100,1,'%',70);
+    range(tr('音效总音量'),'Sfx',0,100,1,'%',65);
+    section(tr('分轨音量'),0xf1de);
+    command(tr('停止试听'),0xf04d,() => audio.stopVoices());
+    command(tr('重置分轨'),0xf0e2,() => { for (const name of names) delete p.Volumes[name]; });
     for (const name of names) range(name,name,0,100,1,'%',100,p.Volumes);
-    section('操作与快捷键',0xf11c);
-    toggle('使用 osu! 光标','OsuCursor');
-    range('光标大小','CursorSize',40,160,5,'%',80);
-    toggle('滚轮反向移轴','InvertWheel');
-    range('重叠物件悬停延迟','HoverDelay',0,2000,10,' ms',300);
-    command('编辑快捷键',0xf11c,'keys',() => p.Shortcuts.Keys ?? 'Ctrl+K');
-    section('预览判定',0xf04b);
-    toggle('演出页显示两侧统计','DesignStats');
-    toggle('判定信息','ShowJudgeInfo');
-    toggle('连击信息','ShowComboInfo');
-    toggle('判定文字','ShowJudgeText');
-    choices('圆心显示','ComboDisplay',[[0,'关闭'],[1,'连击数'],[2,'经典分数'],[3,'经典达成率'],[4,'经典达成率倒扣'],
-        [11,'DX 达成率'],[12,'DX 达成率倒扣'],[13,'DX 分数'],[101,'绝赞分数'],[102,'绝赞分数倒扣']]);
+    section(tr('操作与快捷键'),0xf11c);
+    toggle(tr('使用 osu! 光标'),'OsuCursor');
+    range(tr('光标大小'),'CursorSize',40,160,5,'%',80);
+    toggle(tr('滚轮反向移轴'),'InvertWheel');
+    range(tr('重叠物件悬停延迟'),'HoverDelay',0,2000,10,' ms',300);
+    command(tr('编辑快捷键'),0xf11c,'keys',() => p.Shortcuts.Keys ?? 'Ctrl+K');
+    section(tr('预览判定'),0xf04b);
+    toggle(tr('编排中显示渲染特效（含 SV）'),'ComposeEffects');
+    toggle(tr('演出页显示两侧统计'),'DesignStats');
+    toggle(tr('判定信息'),'ShowJudgeInfo');
+    toggle(tr('连击信息'),'ShowComboInfo');
+    toggle(tr('判定文字'),'ShowJudgeText');
+    choices(tr('圆心显示'),'ComboDisplay',[[0,tr('关')],[1,tr('连击数')],[2,tr('经典分数')],[3,tr('经典达成率')],[4,tr('经典达成率倒扣')],
+        [11,tr('DX 达成率')],[12,tr('DX 达成率倒扣')],[13,tr('DX 分数')],[101,tr('绝赞分数')],[102,tr('绝赞分数倒扣')]]);
     function highlight() {
         const current = groups.filter(g => !g.list.hidden && g.list.offsetTop <= body.scrollTop+4).at(-1);
         for (const g of groups) g.link.classList.toggle('active', g === current);
@@ -208,4 +219,6 @@ export function settings(audio, value) {
     document.querySelector('#app').append(dialog);
     dialog.showModal();
     filter();
+    body.scrollTop = scroll;
+    highlight();
 }

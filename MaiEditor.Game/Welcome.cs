@@ -27,11 +27,13 @@ public partial class Studio
         Container? opening;
         int first;
         public int FirstVisible => first;
+        public bool CanResume => resume;
         protected override bool BlockPositionalInput => true;
         protected override bool BlockScrollInput => true;
         protected override bool BlockNonPositionalInput => true;
-        public Welcome(Studio studio, bool intro, bool resume)
+        public Welcome(Studio studio, bool intro, bool resume, int start = 0)
         {
+            first = start;
             app = studio;
             this.resume = resume;
             RelativeSizeAxes = Axes.Both;
@@ -57,37 +59,37 @@ public partial class Studio
                     if (app.welcome == this && !app.modal && opening == null) app.Safe(open);
                 }, icon, HomeLayout.Link, 17));
             }
-            Link("更新日志", 300, 119, FontAwesome.Solid.History, app.ShowChangelog);
-            Link("快捷键", 423, 108, FontAwesome.Solid.Keyboard, app.ShortcutDialog);
+            Link(Ui.Tr("更新日志"), 300, 119, FontAwesome.Solid.History, app.ShowChangelog);
+            Link(Ui.Tr("快捷键"), 423, 108, FontAwesome.Solid.Keyboard, app.ShortcutDialog);
 #if !ANDROID
-            Link("加入协作", 535, 119, FontAwesome.Solid.Users, app.JoinDialog);
-            Link("打开审阅", 658, 119, FontAwesome.Solid.Comments, app.BrowseReview);
-            Link("设置", 781, 90, FontAwesome.Solid.Cog, app.OpenSettings);
+            Link(Ui.Tr("加入协作"), 535, 119, FontAwesome.Solid.Users, app.JoinDialog);
+            Link(Ui.Tr("打开审阅"), 658, 119, FontAwesome.Solid.Comments, app.BrowseReview);
+            Link(Ui.Tr("设置"), 781, 90, FontAwesome.Solid.Cog, app.OpenSettings);
 #else
-            Link("设置", 535, 90, FontAwesome.Solid.Cog, app.OpenSettings);
+            Link(Ui.Tr("设置"), 535, 90, FontAwesome.Solid.Cog, app.OpenSettings);
 #endif
             var actions = new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(540, 46) };
             header.Add(actions);
             audio = new MasterBar(app) { Position = new(101, 0) };
             actions.Add(audio);
 #if !ANDROID
-            actions.Add(new QuietAction("全屏", 332, 2, 98, 42, () => app.Safe(studio.WindowModeToggle), FontAwesome.Solid.Expand, HomeLayout.Link));
+            actions.Add(new QuietAction(Ui.Tr("全屏"), 332, 2, 98, 42, () => app.Safe(studio.WindowModeToggle), FontAwesome.Solid.Expand, HomeLayout.Link));
 #endif
-            actions.Add(new QuietAction("退出", 430, 2, 94, 42, () => { if (!app.OnExiting()) app.Exit(); }, FontAwesome.Solid.SignOutAlt, HomeLayout.Link));
+            actions.Add(new QuietAction(Ui.Tr("退出"), 430, 2, 94, 42, () => { if (!app.OnExiting()) app.Exit(); }, FontAwesome.Solid.SignOutAlt, HomeLayout.Link));
             if (resume)
-                actions.Add(ActionButton("继续编辑", -22, 2, 114, 42, studio.EnterEditor, true));
+                actions.Add(ActionButton(Ui.Tr("继续编辑"), -22, 2, 114, 42, studio.EnterEditor, true));
 
             var badge = Emblem(HomeLayout.Mark);
             badge.Position = pivot;
             canvas.Add(badge);
             canvas.Add(Text("MaiEditor", HomeLayout.CenterX, 326, 68, bright, true, true));
-            canvas.Add(Text("S I M A I    /    谱 面 编 辑 器", HomeLayout.CenterX, 378, 18, muted, true, true));
-            canvas.Add(ActionButton("新建项目", HomeLayout.ActionsX, HomeLayout.NewY, HomeLayout.ActionsWidth, 64, studio.NewDoc, true, FontAwesome.Solid.Plus, Cmd.New));
-            canvas.Add(ActionButton("打开项目", HomeLayout.ActionsX, HomeLayout.OpenY, HomeLayout.ActionsWidth, 64, () => studio.OpenDialog(), false, FontAwesome.Solid.FolderOpen, Cmd.Open));
+            canvas.Add(Text(Ui.Tr("S I M A I    /    谱 面 编 辑 器"), HomeLayout.CenterX, 378, 18, muted, true, true));
+            canvas.Add(ActionButton(Ui.Tr("新建项目"), HomeLayout.ActionsX, HomeLayout.NewY, HomeLayout.ActionsWidth, 64, studio.NewDoc, true, FontAwesome.Solid.Plus, Cmd.New));
+            canvas.Add(ActionButton(Ui.Tr("打开项目"), HomeLayout.ActionsX, HomeLayout.OpenY, HomeLayout.ActionsWidth, 64, () => studio.OpenDialog(), false, FontAwesome.Solid.FolderOpen, Cmd.Open));
             canvas.Add(recent);
             recent.Add(new Container { Masking = true, CornerRadius = 20, RelativeSizeAxes = Axes.Both, Child = new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Base) } });
             recent.Add(Glyph(FontAwesome.Solid.History, 46, 46, 23, cyan));
-            recent.Add(Text("最近项目", 74, 46, 27, bright, true));
+            recent.Add(Text(Ui.Tr("最近项目"), 74, 46, 27, bright, true));
             recent.Add(list);
             recent.Add(rail = new RowScrollbar(HomeLayout.Rail, HomeLayout.ListTop, HomeLayout.ListHeight, ScrollTo));
             RefreshList();
@@ -98,23 +100,23 @@ public partial class Studio
             home.Add(footer);
             footer.Add(new Fill { RelativeSizeAxes = Axes.X, Height = 1, Colour = Col(line), Alpha = .7f });
             footer.Add(Glyph(FontAwesome.Solid.FileAudio, 45, 32, 19, muted));
-            footer.Add(Text(OperatingSystem.IsAndroid() ? "打开 maidata.txt   ·   Android 横屏" : "maidata.txt 谱面    /    .maiz 谱面包    /    .maireview 审阅包", 68, 32, 17, muted));
+            footer.Add(Text(OperatingSystem.IsAndroid() ? Ui.Tr("打开 maidata.txt   ·   Android 横屏") : Ui.Tr("maidata.txt 谱面    /    .maiz 谱面包    /    .maireview 审阅包"), 68, 32, 17, muted));
             bool recover = !studio.smoke && File.Exists(recovery);
 #if !ANDROID
             var links = new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(recover ? 525 : 323, 44) };
             footer.Add(links);
-            links.Add(new QuietAction("第三方致谢", 0, 0, 151, 44, () =>
+            links.Add(new QuietAction(Ui.Tr("第三方致谢"), 0, 0, 151, 44, () =>
             {
                 if (app.welcome == this && !app.modal && opening == null) app.Safe(app.ShowCredits);
             }, FontAwesome.Solid.Heart, HomeLayout.Link, 17));
-            links.Add(new QuietAction("检查更新", 155, 0, 142, 44, () =>
+            links.Add(new QuietAction(Ui.Tr("检查更新"), 155, 0, 142, 44, () =>
             {
                 if (app.welcome == this && !app.modal && opening == null) app.Safe(app.OpenUpdates);
             }, FontAwesome.Solid.Download, HomeLayout.Link, 17));
 #endif
             RefreshKeys();
             if (recover)
-                footer.Add(new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(230, 44), Child = ActionButton("恢复上次编辑", 0, 0, 192, 44, studio.Recover) });
+                footer.Add(new Container { Anchor = Anchor.CentreRight, Origin = Anchor.CentreRight, Size = new(230, 44), Child = ActionButton(Ui.Tr("恢复上次编辑"), 0, 0, 192, 44, studio.Recover) });
             if (intro)
             {
                 home.Alpha = 0;
@@ -274,8 +276,8 @@ public partial class Studio
             zone.Add(new Circle { Position = new(x, y), Origin = Anchor.Centre, Size = new(110), Colour = Col(cyan), Alpha = .10f });
             zone.Add(Ring(110, 2, cyan, .48f, new(x, y)));
             zone.Add(Glyph(FontAwesome.Solid.FolderOpen, x + 2, y, 46, cyan));
-            zone.Add(Text(OperatingSystem.IsAndroid() ? "点击打开谱面" : "拖入谱面包，或点击打开", x, y + 96, 26, bright, true, true));
-            zone.Add(Text(count == 0 ? "打开过的项目会出现在这里" : "打开其他项目", x, y + 137, 18, muted, centered: true));
+            zone.Add(Text(OperatingSystem.IsAndroid() ? Ui.Tr("点击打开谱面") : Ui.Tr("拖入谱面包，或点击打开"), x, y + 96, 26, bright, true, true));
+            zone.Add(Text(count == 0 ? Ui.Tr("打开过的项目会出现在这里") : Ui.Tr("打开其他项目"), x, y + 137, 18, muted, centered: true));
             list.Add(zone);
         }
 
@@ -317,7 +319,7 @@ public partial class Studio
             center.Add(title);
             title.FadeOut().Delay(260).FadeIn(380);
             title.MoveToY(517).Delay(260).MoveToY(485, 430, Easing.OutQuint);
-            var skip = Text("按任意键跳过", 0, -54, 16, muted, false, true);
+            var skip = Text(Ui.Tr("按任意键跳过"), 0, -54, 16, muted, false, true);
             skip.Anchor = Anchor.BottomCentre;
             opening.Add(skip);
             Scheduler.AddDelayed(Skip, 1550);
@@ -393,7 +395,7 @@ public partial class Studio
                 icon.Icon = v == 0 ? FontAwesome.Solid.VolumeMute : FontAwesome.Solid.VolumeUp;
                 icon.Colour = Col(app.cfg.Muted ? gold : bright);
                 level.Sync(v * 100);
-                caption.Text = app.cfg.Muted ? "静音" : $"{v:0%}";
+                caption.Text = app.cfg.Muted ? Ui.Tr("静音") : $"{v:0%}";
             }
             protected override bool OnMouseDown(MouseDownEvent e)
             {

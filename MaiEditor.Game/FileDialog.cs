@@ -10,7 +10,7 @@ public partial class Studio
 {
     enum FileModeChoice
     {
-        Chart, Audio, Background = PictureFile, Video = MovieFile, Save, Baseline, Review, ExportReview, ExportPackage, NoteSkin, AlphaAudio, AlphaOverlay, AlphaFont, Osz, VideoProject
+        Chart, Audio, Background = PictureFile, Video = MovieFile, Save, Baseline, Review, ExportReview, ExportPackage, NoteSkin, AlphaAudio, AlphaOverlay, AlphaFont, Osz, VideoProject, ExportMovie
     }
     string? recentFolder;
     void OpenDialog(int kind = 0)
@@ -34,7 +34,7 @@ public partial class Studio
     }
     void Browse(FileModeChoice mode, Action<string>? useFile = null)
     {
-        bool save = mode is FileModeChoice.Save or FileModeChoice.ExportReview or FileModeChoice.ExportPackage;
+        bool save = mode is FileModeChoice.Save or FileModeChoice.ExportReview or FileModeChoice.ExportPackage or FileModeChoice.ExportMovie;
         string[] extensions = mode switch
         {
             FileModeChoice.AlphaFont => [".ttf", ".otf", ".ttc"],
@@ -48,25 +48,27 @@ public partial class Studio
             FileModeChoice.Save or FileModeChoice.Baseline => [".txt"],
             FileModeChoice.Review or FileModeChoice.ExportReview => [Collaboration.ReviewFile.Extension],
             FileModeChoice.ExportPackage => [Collaboration.ChartPackage.Extension],
+            FileModeChoice.ExportMovie => [".mp4"],
             _ => [".txt", Collaboration.ChartPackage.Extension, Collaboration.ReviewFile.Extension, ".osz", .. ProjectSource.AudioExtensions, .. videoTypes]
         };
         string heading = mode switch
         {
-            FileModeChoice.AlphaFont => "选择字幕字体",
-            FileModeChoice.AlphaAudio => "选择附加音轨",
-            FileModeChoice.AlphaOverlay => "选择叠加图片或视频",
-            FileModeChoice.NoteSkin => "选择单物件贴图",
-            FileModeChoice.Background => "选择背景图片 BG",
-            FileModeChoice.Video => "选择背景视频 PV",
-            FileModeChoice.VideoProject => "从视频新建项目",
-            FileModeChoice.Osz => "从 .osz 新建项目",
-            FileModeChoice.Audio => "载入音乐",
-            FileModeChoice.Save => "另存为",
-            FileModeChoice.Baseline => "选择旧版 maidata.txt",
-            FileModeChoice.Review => "打开审阅包",
-            FileModeChoice.ExportReview => "保存审阅包",
-            FileModeChoice.ExportPackage => "导出谱面包",
-            _ => "打开谱面、曲包或音视频"
+            FileModeChoice.AlphaFont => Ui.Tr("选择字幕字体"),
+            FileModeChoice.AlphaAudio => Ui.Tr("选择附加音轨"),
+            FileModeChoice.AlphaOverlay => Ui.Tr("选择叠加图片或视频"),
+            FileModeChoice.NoteSkin => Ui.Tr("选择单物件贴图"),
+            FileModeChoice.Background => Ui.Tr("选择背景图片 BG"),
+            FileModeChoice.Video => Ui.Tr("选择背景视频 PV"),
+            FileModeChoice.VideoProject => Ui.Tr("从视频新建项目"),
+            FileModeChoice.Osz => Ui.Tr("从 .osz 新建项目"),
+            FileModeChoice.Audio => Ui.Tr("载入音乐"),
+            FileModeChoice.Save => Ui.Tr("另存为"),
+            FileModeChoice.Baseline => Ui.Tr("选择旧版 maidata.txt"),
+            FileModeChoice.Review => Ui.Tr("打开审阅包"),
+            FileModeChoice.ExportReview => Ui.Tr("保存审阅包"),
+            FileModeChoice.ExportPackage => Ui.Tr("导出谱面包"),
+            FileModeChoice.ExportMovie => Ui.Tr("导出预览视频"),
+            _ => Ui.Tr("打开谱面、曲包或音视频")
         };
         var d = Popup(heading, 1000, 798);
         var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -82,23 +84,24 @@ public partial class Studio
         var summary = d.Caption("", 195, 605, 16);
         DialogField address = null!, name = null!, search = null!;
         var list = new FileList { Position = new(195, 193) };
-        address = d.Field(folder, 30, 93, 452, () => Go(), "输入文件或文件夹路径");
-        d.Button("转到", 491, 93, 72, 44, Go);
-        d.Button("上一级", 572, 93, 98, 44, () => Read(Directory.GetParent(folder)?.FullName ?? folder));
-        search = d.Field("", 682, 93, 288, () => { }, "筛选文件名    Ctrl+F");
-        d.Check("显示隐藏项", 704, 14, 212, () => hidden, value => { hidden = value; Filter(); });
-        d.Caption("名称", 207, 166, 15);
-        d.Caption("大小", 659, 166, 15);
-        d.Caption("修改日期", 757, 166, 15);
+        address = d.Field(folder, 30, 93, 452, () => Go(), Ui.Tr("输入文件或文件夹路径"));
+        d.Button(Ui.Tr("转到"), 491, 93, 72, 44, Go);
+        d.Button(Ui.Tr("上一级"), 572, 93, 98, 44, () => Read(Directory.GetParent(folder)?.FullName ?? folder));
+        search = d.Field("", 682, 93, 288, () => { }, Ui.Tr("筛选文件名    Ctrl+F"));
+        d.Check(Ui.Tr("显示隐藏项"), 704, 14, 212, () => hidden, value => { hidden = value; Filter(); });
+        d.Caption(Ui.Tr("名称"), 207, 166, 15);
+        d.Caption(Ui.Tr("大小"), 659, 166, 15);
+        d.Caption(Ui.Tr("修改日期"), 757, 166, 15);
         d.Card.Add(list);
         string suggested = mode == FileModeChoice.ExportPackage ? PackageName() :
-            mode == FileModeChoice.ExportReview ? Path.GetFileName(review?.File) ?? "谱面审阅.maireview" :
+            mode == FileModeChoice.ExportMovie ? Path.GetFileNameWithoutExtension(PackageName()) + " - " + levels[doc.Level].Replace(":", "") + ".mp4" :
+            mode == FileModeChoice.ExportReview ? Path.GetFileName(review?.File) ?? Ui.Tr("谱面审阅.maireview") :
             save ? Path.GetFileName(doc.Path) ?? "maidata.txt" : "";
-        name = d.Field(suggested, 195, 642, 775, () => Choose(), "选择文件或输入完整路径");
+        name = d.Field(suggested, 195, 642, 775, () => Choose(), Ui.Tr("选择文件或输入完整路径"));
         d.InitialFocus = save ? name : address;
-        d.Caption("文件名", 30, 664, 18, bright, true);
+        d.Caption(Ui.Tr("文件名"), 30, 664, 18, bright, true);
         d.Caption(string.Join("    ", extensions).ToUpperInvariant(), 195, 703, 14);
-        d.Actions(save ? "保存" : "打开", Choose);
+        d.Actions(save ? Ui.Tr("保存") : Ui.Tr("打开"), Choose);
         int nav = 150;
         void Place(string label, string? path, IconUsage icon)
         {
@@ -106,22 +109,23 @@ public partial class Studio
             d.Card.Add(new QuietAction(label, 24, nav, 159, 40, () => d.Run(() => Read(path)), icon, muted));
             nav += 42;
         }
-        Place("谱面目录", current, FontAwesome.Solid.Music);
-        Place("主目录", home, FontAwesome.Solid.Home);
-        Place("桌面", Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), FontAwesome.Solid.Desktop);
-        Place("文档", Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), FontAwesome.Solid.File);
-        Place("下载", Path.Combine(home, "Downloads"), FontAwesome.Solid.Download);
-        Place("此电脑", "", FontAwesome.Solid.Hdd);
-        d.Caption("最近曲包目录", 34, nav + 27, 15, cyan, true);
+        Place(Ui.Tr("谱面目录"), current, FontAwesome.Solid.Music);
+        if (Directory.Exists(importRoot)) Place("Map", importRoot, FontAwesome.Solid.Folder);
+        Place(Ui.Tr("主目录"), home, FontAwesome.Solid.Home);
+        Place(Ui.Tr("桌面"), Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), FontAwesome.Solid.Desktop);
+        Place(Ui.Tr("文档"), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), FontAwesome.Solid.File);
+        Place(Ui.Tr("下载"), Path.Combine(home, "Downloads"), FontAwesome.Solid.Download);
+        Place(Ui.Tr("此电脑"), "", FontAwesome.Solid.Hdd);
+        d.Caption(Ui.Tr("最近曲包目录"), 34, nav + 27, 15, cyan, true);
         nav += 49;
         foreach (string? path in history.Entries.Select(item => Path.GetDirectoryName(item.FileName))
-                     .Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).Take(3))
+                     .Where(p => !string.IsNullOrEmpty(p)).Distinct(StringComparer.OrdinalIgnoreCase).Take((585 - nav) / 42))
             Place(Path.GetFileName(path) is { Length: > 0 } leaf ? leaf : path!, path, FontAwesome.Solid.Folder);
         if (save)
-            d.Button("新建文件夹", 815, 585, 155, 40, () => Input("新建文件夹", "", value =>
+            d.Button(Ui.Tr("新建文件夹"), 815, 585, 155, 40, () => Input(Ui.Tr("新建文件夹"), "", value =>
             {
                 if (string.IsNullOrWhiteSpace(value) || value.Trim() is "." or ".." || value.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-                    throw new FormatException("文件夹名称无效");
+                    throw new FormatException(Ui.Tr("文件夹名称无效"));
                 Read(Directory.CreateDirectory(Path.Combine(folder, value)).FullName);
             }));
         bool Navigate(KeyDownEvent e)
@@ -149,12 +153,12 @@ public partial class Studio
                 else if (name.Text == item.Leaf && !save) Choose();
                 else name.Text = item.Leaf;
             }));
-            summary.Text = matches.Length == 0 ? "没有匹配的文件或文件夹" : $"共 {matches.Length} 项";
+            summary.Text = matches.Length == 0 ? Ui.Tr("没有匹配的文件或文件夹") : Ui.F($"共 {matches.Length} 项");
         }
         async void Read(string target)
         {
             int request = ++version;
-            d.Status.Text = "正在读取目录…";
+            d.Status.Text = Ui.Tr("正在读取目录…");
             try
             {
                 var result = await Task.Run(() =>
@@ -186,7 +190,7 @@ public partial class Studio
                         address.Text = folder = target;
                     }
                     else
-                        address.Text = "此电脑";
+                        address.Text = Ui.Tr("此电脑");
                     entries = result;
                     d.Status.Text = "";
                     search.Text = "";
@@ -226,15 +230,15 @@ public partial class Studio
             if (save && !Path.HasExtension(path))
                 path += extensions[0];
             if (!Supported(path))
-                throw new FormatException("不支持此文件格式");
+                throw new FormatException(Ui.Tr("不支持此文件格式"));
             if (!save && !File.Exists(path))
-                throw new FileNotFoundException("找不到所选文件");
+                throw new FileNotFoundException(Ui.Tr("找不到所选文件"));
             bool package = mode == FileModeChoice.Chart && (IsPackage(path) || ProjectInput(path));
             var source = mode == FileModeChoice.Chart && !package ? history.Resolve(path) : null;
             void Apply()
             {
                 if (save && smoke && mode == FileModeChoice.Save)
-                    throw new InvalidOperationException("界面测试不能写入谱面");
+                    throw new InvalidOperationException(Ui.Tr("界面测试不能写入谱面"));
                 if (package)
                     Scheduler.Add(() => Safe(() => Open(path)));
                 else if (useFile != null)
@@ -254,9 +258,9 @@ public partial class Studio
                 recentFolder = Path.GetDirectoryName(path);
             }
             if (save && File.Exists(path))
-                Confirm("覆盖已有文件？", Path.GetFileName(path) + "  ·  覆盖前将自动备份。", "覆盖", Apply, d.Close);
+                Confirm(Ui.Tr("覆盖已有文件？"), Path.GetFileName(path) + Ui.Tr("  ·  覆盖前将自动备份。"), Ui.Tr("覆盖"), Apply, d.Close);
             else if (source != null && UnsavedWork && (welcome != null || source.ChartFile != null))
-                Confirm("放弃未保存的更改？", "打开 " + Path.GetFileName(source.ChartFile ?? path) + " 将替换当前谱面。", "放弃并打开", Apply, d.Close);
+                Confirm(Ui.Tr("放弃未保存的更改？"), Ui.Tr("打开 ") + Path.GetFileName(source.ChartFile ?? path) + Ui.Tr(" 将替换当前谱面。"), Ui.Tr("放弃并打开"), Apply, d.Close);
             else
             {
                 Apply();

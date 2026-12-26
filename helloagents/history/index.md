@@ -2,6 +2,8 @@
 
 ## 2026 年 12 月
 
+- [202612261542_preview_mp4](2026-12/202612261542_preview_mp4/task.md) · [v0.19.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.0) 新增离线预览视频、Design 分流事件和曲线自动化，完善三语界面、Simai 排版和项目目录。
+
 - [202612252137_release_0_18_1](2026-12/202612252137_release_0_18_1/task.md) · [v0.18.1](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.18.1) 发布，圆盘支持圆外起拖，八轨时间轴支持按物件头中心框选。
 
 - [202612252011_note_box_selection](2026-12/202612252011_note_box_selection/task.md) · 圆盘允许从圆周外起拖，时间轴按物件头中心二维框选。

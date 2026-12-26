@@ -122,8 +122,16 @@ export async function withBrowser(directory, prefix, run, testEntry, { firstRun 
         await writeFile(path, Buffer.from(result.data, 'base64'));
     }
     try {
-        server.listen(0, '127.0.0.1');
-        await once(server, 'listening');
+        // 部分系统会分配 Chromium 限制访问的临时端口，遇到时让系统重新分配。
+        for (let attempt = 0; ; attempt++) {
+            server.listen(0, '127.0.0.1');
+            await once(server, 'listening');
+            const { port } = server.address();
+            if (![5060, 5061, 6000, 6566, 6665, 6666, 6667, 6668, 6669, 6697, 10080].includes(port)) break;
+            if (attempt === 7) throw Error('无法分配可供浏览器使用的本地端口');
+            server.close();
+            await once(server, 'close');
+        }
         const target = await call('Target.createTarget', { url: 'about:blank' });
         ({ sessionId } = await call('Target.attachToTarget', { ...target, flatten: true }));
         await call('Page.enable');

@@ -24,7 +24,7 @@ public sealed partial class AlphaPlayback
     // 速度调整后创建新的采样器。只有真正使用动画 HS 的物件会构造专属积分曲线。
     public AlphaPlayback(Chart chart, float rate = 7.5f, float touch = 7.5f, float hold = 0)
     {
-        var a = chart.Alpha ?? throw new ArgumentException("需要 Alpha 谱面", nameof(chart));
+        var a = chart.Alpha ?? throw new ArgumentException(Ui.Tr("需要 Alpha 谱面"), nameof(chart));
         ringSpeed = AlphaVisualTiming.ToViewNoteSpeed(rate);
         holdSpeed = hold > 0 ? AlphaVisualTiming.ToViewNoteSpeed(hold) : ringSpeed;
         touchSpeed = touch;

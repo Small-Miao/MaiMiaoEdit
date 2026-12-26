@@ -23,7 +23,7 @@ public sealed record AlphaCoordinate(string Raw, bool Move, bool Center, double 
 
     public string At(double x, double y)
     {
-        if (!double.IsFinite(x) || !double.IsFinite(y)) throw new FormatException("坐标无效");
+        if (!double.IsFinite(x) || !double.IsFinite(y)) throw new FormatException(Ui.Tr("坐标无效"));
         string result = Raw;
         string dx = Chart.Number(Math.Round(x, 5));
         string dy = Chart.Number(Math.Round(y, 5));
@@ -33,7 +33,7 @@ public sealed record AlphaCoordinate(string Raw, bool Move, bool Center, double 
         if (FieldX == null || FieldY == null)
         {
             int end = result.LastIndexOf(')');
-            if (end < 0) throw new FormatException("缺少字幕参数");
+            if (end < 0) throw new FormatException(Ui.Tr("缺少字幕参数"));
             // 位置参数仅写了 x 时继续补 y。其他省略项使用命名形式，保留原有命名参数和引号。
             string extra;
             if (!Named && FieldX != null) extra = "," + dy;

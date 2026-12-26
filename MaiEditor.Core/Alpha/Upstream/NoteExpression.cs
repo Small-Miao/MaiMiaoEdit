@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // 来源 Jian04/MajdataViewAlpha @ 82573f7d42c1f7162b7204390387b547f6be7915
 // Assets/MajdataCore/NoteExpression.cs。MaiEditor 于 2026-12-20 移植。详见 THIRD-PARTY-NOTICES.txt。
+// MaiEditor 于 2026-12-26 适配多语言错误提示。
 #nullable disable warnings
 using System;
 using System.Collections.Generic;
@@ -319,7 +320,7 @@ namespace MajdataCore
 
         internal static string InlinedCommandError(string commandName, string text) =>
             SlideSyntaxValidator.Diagnose(
-                $"命令 <{commandName}> 要写在本拍音符之前",
+                ParserMessageLocale.Format($"命令 <{commandName}> 要写在本拍音符之前"),
                 $"COMMAND <{commandName}> MUST COME BEFORE THE NOTES OF ITS BEAT",
                 text);
 
@@ -344,7 +345,7 @@ namespace MajdataCore
                     return true;
                 case RadiusOverrideResult.Invalid:
                     error = SlideSyntaxValidator.Diagnose(
-                        $"~ 的距离必须写成 ~[数字]，取值 0 到 {SlidePathParser.MaxRadiusOverride:0.#}（判定圈为 4.8）",
+                        ParserMessageLocale.Format($"~ 的距离必须写成 ~[数字]，取值 0 到 {SlidePathParser.MaxRadiusOverride:0.#}（判定圈为 4.8）"),
                         "RADIUS OVERRIDE MUST BE WRITTEN AS ~[NUMBER]",
                         text);
                     return false;
@@ -578,7 +579,7 @@ namespace MajdataCore
                 if (durationStart >= 0)
                 {
                     error = SlideSyntaxValidator.Diagnose(
-                        $"时长必须配合 h 写成 Hold（例 {Suggest(text, offset)}）",
+                        ParserMessageLocale.Format($"时长必须配合 h 写成 Hold（例 {Suggest(text, offset)}）"),
                         $"DURATION NEEDS 'h' FOR A HOLD, TRY '{Suggest(text, offset)}'",
                         text);
                     return false;

@@ -22,6 +22,7 @@ public partial class Studio
     bool scriptRoom;
     string? scriptDraft;
     Action? scriptFlush;
+    Action? refreshScriptLanguage;
 
     void SyncSimaiPage()
     {
@@ -81,7 +82,7 @@ public partial class Studio
         card.Add(Block(scriptWidth - 2, 0, 2, workHeight, EditorTheme.Border));
         card.ChangeChildDepth(pane.Status, -1);
         pane.Caption("Simai", 21, 30, 24, violet, true);
-        pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = scriptWidth - 505;
+        pane.Caption(levels[doc.Level] + "    " + level, 111, 31, 16, colours[doc.Level], true).MaxWidth = Math.Max(0, scriptWidth - 610);
         stage.Add(pane);
         pane.Show();
         return simaiPane = pane;
@@ -126,7 +127,7 @@ public partial class Studio
         d.Card.Add(view);
         d.InitialFocus = view;
         var summary = d.Caption("", x, side ? workHeight - 25 : 812, side ? 15 : 17, muted);
-        summary.MaxWidth = side ? scriptWidth - 194 : 650;
+        summary.MaxWidth = side ? scriptWidth - 194 : 510;
         ((SpriteText)summary).Truncate = true;
         d.Status.X = x;
         d.Status.Y = side ? workHeight - 63 : 750;
@@ -160,13 +161,13 @@ public partial class Studio
             {
                 bool active = roomDraft || pendingChanges || doc.Dirty;
                 inlineSave.BackgroundColour = Col(active ? cyan : EditorTheme.Button);
-                inlineSave.Set(roomDraft ? "提交" : "保存", 16, 90, active);
+                inlineSave.Set(roomDraft ? Ui.Tr("提交") : Ui.Tr("保存"), 16, 90, active);
             }
-            string state = pendingChanges ? "正在检查" : roomDraft ? "本地草稿" : doc.Dirty ? "未保存" : "已保存";
-            summary.Text = $"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      {state}";
-            d.Status.Text = err == null ? side ? "Ctrl + 空格 补全    ·    点击正文定位    ·    Ctrl + Enter 试听" : "" :
-                $"{currentError + 1} / {errors.Count}    {err.Message}" + (side ? "    ·    预览上一有效版本" : "");
-            if (rejectedField) d.Status.Text = "这里只能编辑当前难度正文，完整谱面请使用「打开项目」";
+            string state = pendingChanges ? Ui.Tr("正在检查") : roomDraft ? Ui.Tr("本地草稿") : doc.Dirty ? Ui.Tr("未保存") : Ui.Tr("已保存");
+            summary.Text = Ui.F($"行 {buffer.Row + 1}    列 {buffer.Column + 1}      /      {Displayed().Notes.Count} 物件      ·      {state}");
+            d.Status.Text = err == null ? side ? Ui.Tr("Ctrl + 空格 补全    ·    点击正文定位    ·    Ctrl + Enter 试听") : "" :
+                $"{currentError + 1} / {errors.Count}    {err.DisplayMessage}" + (side ? Ui.Tr("    ·    预览上一有效版本") : "");
+            if (rejectedField) d.Status.Text = Ui.Tr("这里只能编辑当前难度正文，完整谱面请使用「打开项目」");
             view.Error = err?.Position ?? -1;
         }
 
@@ -237,6 +238,18 @@ public partial class Studio
             if (buffer.Text.Length <= 32768) Flush();
             else Scheduler.AddDelayed(() => CheckLater(version), 180);
         }
+        void FormatMeasures()
+        {
+            Flush();
+            if (Displayed().Errors.Count != 0) { LocateError(false); return; }
+            if (buffer.FormatMeasures(meter))
+            {
+                Changed();
+                Flush();
+            }
+            view.Reveal();
+            d.Focus(view);
+        }
         void UndoText(bool redo)
         {
             Flush();
@@ -272,7 +285,7 @@ public partial class Studio
             Flush();
             if (Displayed().Errors.FirstOrDefault() is { } issue)
             {
-                ShowSyntaxProblem(new ChartSyntaxException(editing.Level, TextBody(), issue.Position, issue.Message), () =>
+                ShowSyntaxProblem(new ChartSyntaxException(editing.Level, TextBody(), issue.Position, issue.DisplayMessage), () =>
                 {
                     SelectProblem(issue.Position);
                     view.Reveal();
@@ -283,7 +296,7 @@ public partial class Studio
 #if !ANDROID
             if (roomDraft)
             {
-                if (roomClient?.HasLease(reservation) != true) throw new InvalidOperationException("尚未获得难度独占，请等待或复制草稿");
+                if (roomClient?.HasLease(reservation) != true) throw new InvalidOperationException(Ui.Tr("尚未获得难度独占，请等待或复制草稿"));
                 var value = buffer.Text.TrimEnd().ReplaceLineEndings(newline);
                 if (value != body) SendRoom(MaiEditor.Collaboration.EditKind.Level, text: value, draft: value);
                 if (side) page = lastVmPage;
@@ -329,7 +342,7 @@ public partial class Studio
                 d.Focus(view);
             }
             else
-                d.Status.Text = "未找到匹配项";
+                d.Status.Text = Ui.Tr("未找到匹配项");
         }
         void Replace()
         {
@@ -340,41 +353,56 @@ public partial class Studio
                 view.Reveal();
             }
             if (Displayed().Errors.Count == 0)
-                d.Status.Text = count == 0 ? "未找到匹配项" : $"已替换 {count} 处";
+                d.Status.Text = count == 0 ? Ui.Tr("未找到匹配项") : Ui.F($"已替换 {count} 处");
             d.Focus(view);
         }
         if (side)
         {
             int fieldWidth = (scriptWidth - 298) / 2;
-            query = d.Field("", x, 73, fieldWidth, Find, "查找    Ctrl + F");
-            replacement = d.Field("", x + fieldWidth + 8, 73, fieldWidth, Find, "替换为");
+            query = d.Field("", x, 73, fieldWidth, Find, Ui.Tr("查找    Ctrl + F"));
+            replacement = d.Field("", x + fieldWidth + 8, 73, fieldWidth, Find, Ui.Tr("替换为"));
             query.Cancel = replacement.Cancel = () => d.Focus(view);
-            d.Button("查找下一个", scriptWidth - 262, 73, 119, 44, Find);
-            d.Button("全部替换", scriptWidth - 135, 73, 119, 44, Replace);
-            d.Button("撤销", scriptWidth - 377, 12, 74, 37, () => { UndoText(false); d.Focus(view); });
-            d.Button("重做", scriptWidth - 295, 12, 74, 37, () => { UndoText(true); d.Focus(view); });
-            d.Button("定位  F8", scriptWidth - 213, 12, 99, 37, () => LocateError(false));
-            inlineSave = d.Button(InRoom ? "提交" : "保存", scriptWidth - 106, 12, 90, 37, () => SaveText(false), InRoom || doc.Dirty);
-            d.Button("从光标试听", scriptWidth - 154, workHeight - 55, 138, 40, PlayHere);
+            var nextMatch = d.Button(Ui.Tr("查找下一个"), scriptWidth - 262, 73, 119, 44, Find);
+            var replaceAll = d.Button(Ui.Tr("全部替换"), scriptWidth - 135, 73, 119, 44, Replace);
+            var formatCode = d.Button(Ui.Tr("格式化"), scriptWidth - 483, 12, 98, 37, FormatMeasures);
+            var undoCode = d.Button(Ui.Tr("撤销"), scriptWidth - 377, 12, 74, 37, () => { UndoText(false); d.Focus(view); });
+            var redoCode = d.Button(Ui.Tr("重做"), scriptWidth - 295, 12, 74, 37, () => { UndoText(true); d.Focus(view); });
+            var jumpError = d.Button(Ui.Tr("定位  F8"), scriptWidth - 213, 12, 99, 37, () => LocateError(false));
+            inlineSave = d.Button(InRoom ? Ui.Tr("提交") : Ui.Tr("保存"), scriptWidth - 106, 12, 90, 37, () => SaveText(false), InRoom || doc.Dirty);
+            var playHere = d.Button(Ui.Tr("从光标试听"), scriptWidth - 154, workHeight - 55, 138, 40, PlayHere);
+            refreshScriptLanguage = () =>
+            {
+                query.PlaceholderText = Ui.Tr("查找    Ctrl + F");
+                replacement.PlaceholderText = Ui.Tr("替换为");
+                nextMatch.Set(Ui.Tr("查找下一个"), 16, 119, false);
+                replaceAll.Set(Ui.Tr("全部替换"), 16, 119, false);
+                formatCode.Set(Ui.Tr("格式化"), 16, 98, false);
+                undoCode.Set(Ui.Tr("撤销"), 16, 74, false);
+                redoCode.Set(Ui.Tr("重做"), 16, 74, false);
+                jumpError.Set(Ui.Tr("定位  F8"), 16, 99, false);
+                playHere.Set(Ui.Tr("从光标试听"), 16, 138, false);
+                Refresh();
+            };
             scriptFlush = Flush;
             d.Closed += () =>
             {
                 scriptCaret = buffer.Caret + (newline.Length - 1) * buffer.Row;
                 scriptDraft = buffer.Text;
-                scriptFlush = null;
+                scriptFlush = refreshScriptLanguage = null;
                 simaiPane = null;
             };
         }
         else
         {
-            query = d.Field("", 30, 93, 280, Find, "查找    Ctrl + F");
-            replacement = d.Field("", 322, 93, 280, Find, "替换为");
-            d.Button("查找下一个", 614, 93, 147, 44, Find);
-            d.Button("全部替换", 773, 93, 131, 44, Replace);
-            d.Button("撤销", 916, 93, 100, 44, () => { UndoText(false); d.Focus(view); });
-            d.Button("重做", 1028, 93, 102, 44, () => { UndoText(true); d.Focus(view); });
-            d.Button(InRoom ? "提交   Ctrl S" : "保存   Ctrl S", 826, 790, 145, 46, () => SaveText(false), InRoom);
-            d.Button(InRoom ? "取消" : "完成", 984, 790, 146, 46, d.Close, !InRoom);
+            query = d.Field("", 30, 93, 280, Find, Ui.Tr("查找    Ctrl + F"));
+            replacement = d.Field("", 322, 93, 280, Find, Ui.Tr("替换为"));
+            d.Button(Ui.Tr("查找下一个"), 614, 93, 147, 44, Find);
+            d.Button(Ui.Tr("全部替换"), 773, 93, 131, 44, Replace);
+            d.Button(Ui.Tr("格式化"), 554, 790, 100, 46, FormatMeasures);
+            d.Button(Ui.Tr("撤销"), 916, 93, 100, 44, () => { UndoText(false); d.Focus(view); });
+            d.Button(Ui.Tr("重做"), 1028, 93, 102, 44, () => { UndoText(true); d.Focus(view); });
+            d.Button(InRoom ? Ui.Tr("提交   Ctrl S") : Ui.Tr("保存   Ctrl S"), 826, 790, 145, 46, () => SaveText(false), InRoom);
+            d.Button(InRoom ? Ui.Tr("取消") : Ui.Tr("完成"), 984, 790, 146, 46, d.Close, !InRoom);
         }
         void PlayHere()
         {
@@ -383,13 +411,13 @@ public partial class Studio
             if (Displayed().Errors.Count == 0) Toggle();
             else LocateError(false);
         }
-        var caption = side ? summary : d.Caption(InRoom ? "正在申请难度独占" : "Alpha 补全    Ctrl + 空格      ·      定位错误    F8", 770, 36, 16);
+        var caption = side ? summary : d.Caption(InRoom ? Ui.Tr("正在申请难度独占") : Ui.Tr("Alpha 补全    Ctrl + 空格      ·      定位错误    F8"), 770, 36, 16);
 #if !ANDROID
         if (InRoom)
         {
-            if (!side) d.Button("复制草稿", 665, 790, 145, 46, () => { roomClipboard.SetText(buffer.Text); d.Status.Text = "草稿已复制"; });
+            if (!side) d.Button(Ui.Tr("复制草稿"), 665, 790, 145, 46, () => { roomClipboard.SetText(buffer.Text); d.Status.Text = Ui.Tr("草稿已复制"); });
             d.RefreshPanel = () => caption.Text = roomClient?.HasLease(reservation) == true
-                ? "已独占本难度    ·    提交后同步" : "未取得独占    ·    仅本地草稿";
+                ? Ui.Tr("已独占本难度    ·    提交后同步") : Ui.Tr("未取得独占    ·    仅本地草稿");
             d.Closed += () =>
             {
                 if (reservation != default && (pendingChanges || editing.Dirty)) backupDraft = buffer.Text;
@@ -415,7 +443,8 @@ public partial class Studio
             switch (e.Key)
             {
                 case Key.F:
-                    d.Focus(query);
+                    if (e.ShiftPressed) FormatMeasures();
+                    else d.Focus(query);
                     break;
                 case Key.S:
                     SaveText(e.ShiftPressed);

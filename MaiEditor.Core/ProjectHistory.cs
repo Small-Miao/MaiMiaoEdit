@@ -22,7 +22,7 @@ public sealed class ProjectHistory
     {
         path = Path.GetFullPath(path);
         if (!File.Exists(path))
-            throw new FileNotFoundException("找不到所选文件", path);
+            throw new FileNotFoundException(Ui.Tr("找不到所选文件"), path);
         string folder = Path.GetDirectoryName(path)!;
         string? Nearby(string name)
         {
@@ -37,7 +37,7 @@ public sealed class ProjectHistory
             return new(chart, path);
         }
         if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
-            throw new FormatException("不支持此文件格式");
+            throw new FormatException(Ui.Tr("不支持此文件格式"));
         var audio = entries.FirstOrDefault(item => string.Equals(item.FileName, path, StringComparison.OrdinalIgnoreCase))?.AudioFile;
         if (audio == null || !File.Exists(audio))
             audio = ProjectSource.AudioExtensions.Select(ext => Nearby("track" + ext)).FirstOrDefault(file => file != null);

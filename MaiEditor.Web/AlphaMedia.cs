@@ -14,7 +14,7 @@ public partial class Studio
     readonly Dictionary<string, Texture> userTextures = new(StringComparer.OrdinalIgnoreCase);
     Texture? LocalImage(string? name)
     {
-        if (string.IsNullOrEmpty(name) || userTextures.Count == 0)
+        if (!RenderChartEffects || string.IsNullOrEmpty(name) || userTextures.Count == 0)
             return null;
         string key = name.Replace('\\', '/');
         if (key.Contains("./", StringComparison.Ordinal))

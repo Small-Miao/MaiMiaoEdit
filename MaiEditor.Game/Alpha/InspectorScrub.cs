@@ -34,7 +34,9 @@ public partial class Studio
         {
             if (scrub is not { } s || !dialog.Current || (!final && app.Clock.CurrentTime < nextSlide)) return;
             string value = ScrubValue(s.Argument, dx, app.cfg.Dim);
-            string next = s.Argument.Replace(s.Before.Raw, value);
+            string next;
+            try { next = value == s.Argument.Value ? s.Before.Raw : s.Argument.Replace(s.Before.Raw, value); }
+            catch (FormatException) { return; }
             if (next == raw) return;
             s.Value.Text = FieldValue(s.Argument, value);
             raw = next;

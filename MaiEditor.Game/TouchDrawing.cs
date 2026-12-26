@@ -107,21 +107,21 @@ public partial class Studio
     void ZoneTools()
     {
         Dot(25 + shiftX, 332 + shiftY, 6, allowedZone);
-        Label("可选", 39, 332, 15, allowedZone);
+        Label(Ui.Tr("可选"), 39, 332, 15, allowedZone);
         Dot(115 + shiftX, 332 + shiftY, 6, blockedZone);
-        Label("不可选", 129, 332, 15, blockedZone);
+        Label(Ui.Tr("不可选"), 129, 332, 15, blockedZone);
         Dot(235 + shiftX, 332 + shiftY, 6, gold);
-        Label("已选", 249, 332, 15, gold);
+        Label(Ui.Tr("已选"), 249, 332, 15, gold);
         var hover = HoverZone();
         var preview = ZonePreview(hover);
-        string hint = !pending.Active ? "点击外圈 A 区确定起点" :
-            FanComplete ? "扇形已就绪，按 Enter 完成" :
-            preview != null ? $"预览    {preview.From}{SlideDraft.Token(preview)}    →    A{preview.To}" :
-            pending.Complete ? $"已绘制 {pending.Segments.Count} 段，可从 A{pending.Last} 续画" : "点途经区改变轨迹，点 A 区定终点";
+        string hint = !pending.Active ? Ui.Tr("点击外圈 A 区确定起点") :
+            FanComplete ? Ui.Tr("扇形已就绪，按 Enter 完成") :
+            preview != null ? Ui.F($"预览    {preview.From}{SlideDraft.Token(preview)}    →    A{preview.To}") :
+            pending.Complete ? Ui.F($"已绘制 {pending.Segments.Count} 段，可从 A{pending.Last} 续画") : Ui.Tr("点途经区改变轨迹，点 A 区定终点");
         Label(hint, 18, 364, 16, bright, true, false, 322);
         var waypoints = touchRoute?.Waypoints;
         string path = waypoints?.Count > 0 ? $"A{pending.Last}  →  " + string.Join("  →  ", waypoints.Select(s => s.Name)) :
-            "Backspace 回退    ·    Esc 取消";
+            Ui.Tr("Backspace 回退    ·    Esc 取消");
         Label(path, 18, 397, 15, muted, false, false, 322);
     }
 }

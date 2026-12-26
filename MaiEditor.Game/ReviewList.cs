@@ -65,9 +65,9 @@ public partial class Studio
             Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(EditorTheme.Base) });
             Add(listing);
             listing.Add(Block(0, 0, reviewSide, 65, EditorTheme.Heading));
-            listing.Add(title = UiText("审阅", 21, 33, 25, bright, true));
+            listing.Add(title = UiText(Ui.Tr("审阅"), 21, 33, 25, bright, true));
             listing.Add(detail = UiText("", 106, 33, 15, muted, false, 127));
-            listing.Add(save = new QuietAction("保存", 237, 12, 108, 41, () => Run(app.SaveReviewDialog),
+            listing.Add(save = new QuietAction(Ui.Tr("保存"), 237, 12, 108, 41, () => Run(app.SaveReviewDialog),
                 FontAwesome.Solid.Save, cyan, 17) { Active = true });
             listing.Add(new QuietAction("", 352, 12, 49, 41, () => Run(app.ReviewOptions), FontAwesome.Solid.EllipsisH, bright));
             for (int i = 0; i < categories.Length; i++)
@@ -88,16 +88,16 @@ public partial class Studio
             empty.Add(emptyHeading = UiText("", reviewSide / 2, 84, 20, bright, true));
             empty.Add(emptyDetail = UiText("", reviewSide / 2, 117, 16, muted));
             emptyHeading.Origin = emptyDetail.Origin = Anchor.Centre;
-            empty.Add(compare = new QuietAction("选择原稿", 124, 155, 168, 44, () => Run(app.PickBaseline),
+            empty.Add(compare = new QuietAction(Ui.Tr("选择原稿"), 124, 155, 168, 44, () => Run(app.PickBaseline),
                 FontAwesome.Solid.FolderOpen, cyan, 17) { Active = true });
             var footer = new Container { Anchor = Anchor.BottomLeft, Origin = Anchor.BottomLeft, Size = new(reviewSide, 65) };
             listing.Add(footer);
             footer.Add(Block(0, 0, reviewSide, 1, line));
-            footer.Add(previous = new QuietAction("上一处", 12, 11, 123, 43, () => Run(() => app.ReviewStep(-1)),
+            footer.Add(previous = new QuietAction(Ui.Tr("上一处"), 12, 11, 123, 43, () => Run(() => app.ReviewStep(-1)),
                 FontAwesome.Solid.ChevronUp, cyan));
             footer.Add(counter = UiText("", reviewSide / 2, 32, 15, muted, true));
             counter.Origin = Anchor.Centre;
-            footer.Add(next = new QuietAction("下一处", reviewSide - 126, 11, 114, 43, () => Run(() => app.ReviewStep(1)),
+            footer.Add(next = new QuietAction(Ui.Tr("下一处"), reviewSide - 126, 11, 114, 43, () => Run(() => app.ReviewStep(1)),
                 FontAwesome.Solid.ChevronDown, cyan));
         }
 
@@ -130,7 +130,7 @@ public partial class Studio
                 return;
             }
             bool viewer = app.ReviewReadOnly;
-            title.Text = app.ReviewDirty ? "审阅  *" : "审阅";
+            title.Text = app.ReviewDirty ? Ui.Tr("审阅  *") : Ui.Tr("审阅");
             save.Alpha = viewer ? 0 : 1;
             save.Active = app.ReviewDirty;
             save.Title.Colour = Col(app.ReviewDirty ? cyan : muted);
@@ -140,12 +140,12 @@ public partial class Studio
                 rows = state.Rows;
                 navigation = state.Navigation;
                 target = state.Index >= 0 ? state.Index : listChanged ? 0 : -1;
-                counter.Text = state.Index < 0 ? $"共 {rows.Length} 项" : $"{state.Index + 1}  /  {rows.Length}";
+                counter.Text = state.Index < 0 ? Ui.F($"共 {rows.Length} 项") : $"{state.Index + 1}  /  {rows.Length}";
                 previous.Alpha = next.Alpha = rows.Length == 0 ? .35f : 1;
-                detail.Text = $"{state.Threads.Count(m => !m.Resolved)} 条待解决";
-                categories[0].Title.Text = "全部";
-                categories[1].Title.Text = state.Filter == ReviewFilter.Deleted ? $"删除  {rows.Length}" : $"改动  {state.Changes.Length}";
-                categories[2].Title.Text = state.Filter == ReviewFilter.Unresolved ? $"待解决  {rows.Length}" : $"讨论  {state.Threads.Length}";
+                detail.Text = Ui.F($"{state.Threads.Count(m => !m.Resolved)} 条待解决");
+                categories[0].Title.Text = Ui.Tr("全部");
+                categories[1].Title.Text = state.Filter == ReviewFilter.Deleted ? Ui.F($"删除  {rows.Length}") : Ui.F($"改动  {state.Changes.Length}");
+                categories[2].Title.Text = state.Filter == ReviewFilter.Unresolved ? Ui.F($"待解决  {rows.Length}") : Ui.F($"讨论  {state.Threads.Length}");
                 int selected = state.Filter switch { ReviewFilter.Unresolved => 2, ReviewFilter.Deleted => 1, _ => (int)state.Filter };
                 for (int i = 0; i < 3; i++) categories[i].Active = selected == i;
                 filter.Active = state.Filter is ReviewFilter.Unresolved or ReviewFilter.Deleted;
@@ -153,12 +153,12 @@ public partial class Studio
                 bool comments = selected == 2;
                 emptyHeading.Text = state.Filter switch
                 {
-                    ReviewFilter.Unresolved => "全部讨论已解决",
-                    ReviewFilter.Deleted => "没有删除的物件",
-                    ReviewFilter.Discussions => "还没有批注",
-                    _ => "当前难度没有改动"
+                    ReviewFilter.Unresolved => Ui.Tr("全部讨论已解决"),
+                    ReviewFilter.Deleted => Ui.Tr("没有删除的物件"),
+                    ReviewFilter.Discussions => Ui.Tr("还没有批注"),
+                    _ => Ui.Tr("当前难度没有改动")
                 };
-                emptyDetail.Text = comments ? "在谱面上右键或点「写批注」" : "直接编辑新版，或选择另一张谱面对照";
+                emptyDetail.Text = comments ? Ui.Tr("在谱面上右键或点「写批注」") : Ui.Tr("直接编辑新版，或选择另一张谱面对照");
                 compare.Alpha = comments || viewer || filter.Active ? 0 : 1;
             }
         }
@@ -233,12 +233,12 @@ public partial class Studio
             emphasis.Alpha = selected ? .14f : IsHovered ? .095f : .043f;
             badge.Text = item.Title;
             time.Text = Stamp(item.Time);
-            lane.Text = item.Lane == 0 ? "" : $"第 {item.Lane} 轨";
+            lane.Text = item.Lane == 0 ? "" : Ui.F($"第 {item.Lane} 轨");
             if (item.Mark is { } mark)
             {
                 type.Icon = mark.Resolved ? FontAwesome.Solid.Check : FontAwesome.Solid.Comment;
                 lane.Text = mark.Author;
-                caption.Text = mark.Replies?.Length > 0 ? $"[{mark.Replies.Length} 条回复]   {mark.Text}" : mark.Text;
+                caption.Text = mark.Replies?.Length > 0 ? Ui.F($"[{mark.Replies.Length} 条回复]   {mark.Text}") : mark.Text;
                 return;
             }
             var change = item.Change!;

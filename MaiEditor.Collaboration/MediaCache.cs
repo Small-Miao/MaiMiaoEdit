@@ -7,7 +7,7 @@ public class MediaCache
     readonly string folder;
     public MediaCache(string root, Guid room)
     {
-        if (room == Guid.Empty) throw new FormatException("缺少房间编号");
+        if (room == Guid.Empty) throw new FormatException(Ui.Tr("缺少房间编号"));
         folder = Path.Combine(Path.GetFullPath(root), room.ToString("N"));
         VerifyDirectory();
     }
@@ -17,7 +17,7 @@ public class MediaCache
         var directory = Directory.CreateDirectory(folder);
         if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint) ||
             directory.Parent!.Attributes.HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException("协作缓存不能使用链接");
+            throw new IOException(Ui.Tr("协作缓存不能使用链接"));
     }
 
     string PathFor(MediaInfo asset)
@@ -27,7 +27,7 @@ public class MediaCache
         string path = Path.Combine(folder, asset.Hash + asset.Extension);
         foreach (string name in new[] { path, path + ".part" })
             if (new FileInfo(name).LinkTarget != null)
-                throw new IOException("拒绝写入缓存文件链接");
+                throw new IOException(Ui.Tr("拒绝写入缓存文件链接"));
         return path;
     }
 
@@ -65,7 +65,7 @@ public class MediaCache
     public async Task<string> ReceiveAsync(MediaInfo asset, Func<int, CancellationToken, Task<byte[]>> download,
         Action<long>? progress, CancellationToken token)
     {
-        if (!asset.Shared) throw new FormatException("房主只允许匹配本地素材");
+        if (!asset.Shared) throw new FormatException(Ui.Tr("房主只允许匹配本地素材"));
         string path = PathFor(asset);
         if (Existing(asset) is { } existing) return existing;
         string part = path + ".part";
@@ -73,7 +73,7 @@ public class MediaCache
         {
             var root = Path.GetPathRoot(folder);
             if (root != null && new DriveInfo(root).AvailableFreeSpace < asset.Bytes - Math.Min(file.Length, asset.Bytes) + 8L * 1024 * 1024)
-                throw new IOException("磁盘空间不足，请清理后继续");
+                throw new IOException(Ui.Tr("磁盘空间不足，请清理后继续"));
             byte[] buffer = new byte[MediaInfo.ChunkSize];
             for (int index = 0; index < asset.Blocks.Length; index++)
             {
@@ -100,14 +100,14 @@ public class MediaCache
                         progress?.Invoke(file.Position);
                         break;
                     }
-                    if (attempt >= 2) throw new IOException("分块校验失败，可重试下载");
+                    if (attempt >= 2) throw new IOException(Ui.Tr("分块校验失败，可重试下载"));
                 }
             }
             file.SetLength(asset.Bytes);
             await file.FlushAsync(token);
             asset.VerifyHeader(file);
             if (Convert.ToHexString(await SHA256.HashDataAsync(file, token)) != asset.Hash)
-                throw new IOException("素材校验失败");
+                throw new IOException(Ui.Tr("素材校验失败"));
         }
         token.ThrowIfCancellationRequested();
         File.Move(part, path, true);

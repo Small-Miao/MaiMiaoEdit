@@ -42,7 +42,7 @@ public static class AlphaEditing
     {
         if (stream == 0) return chart;
         var alpha = chart.Alpha;
-        if (alpha == null || stream < 1 || stream > alpha.Streams.Length) throw new FormatException("未找到叠加流");
+        if (alpha == null || stream < 1 || stream > alpha.Streams.Length) throw new FormatException(Ui.Tr("未找到叠加流"));
         var start = alpha.Streams[stream - 1];
         var result = new Chart { Alpha = alpha };
         var tempos = alpha.OverlayTempos;
@@ -76,12 +76,12 @@ public static class AlphaEditing
     public static string Write(string source, Chart chart, double when, int stream, string raw,
         AlphaToken? token = null, Note? note = null, bool isNote = false)
     {
-        if (chart.Errors.Count > 0) throw new FormatException("请先在 Simai 文本中修复错误");
-        if (!double.IsFinite(when)) throw new FormatException("时间无效");
+        if (chart.Errors.Count > 0) throw new FormatException(Ui.Tr("请先在 Simai 文本中修复错误"));
+        if (!double.IsFinite(when)) throw new FormatException(Ui.Tr("时间无效"));
         if (token != null)
         {
             if (token.Position < 0 || token.End > source.Length || source[token.Position..token.End] != token.Raw)
-                throw new FormatException("指令已变化，请重新选择");
+                throw new FormatException(Ui.Tr("指令已变化，请重新选择"));
             if (Math.Abs(when - token.Time) < .00001 && (stream == token.Stream || token.Name == "叠加流") || raw == "")
                 return new Patch(token.Position, token.Raw.Length, raw).Apply(source);
             source = new Patch(token.Position, token.Raw.Length, "").Apply(source);
@@ -100,7 +100,7 @@ public static class AlphaEditing
         if (!isNote && raw[0] is '@' or '&')
         {
             if (stream > 0 && raw.StartsWith('@') && raw.Length > 1 && raw[1] is '*' or '{')
-                throw new FormatException("叠加流不能嵌套");
+                throw new FormatException(Ui.Tr("叠加流不能嵌套"));
             raw = "\n" + raw + "\n";
         }
         return Insert(source, chart, when, stream, raw, prefixOnly: !isNote);
@@ -110,9 +110,9 @@ public static class AlphaEditing
         bool directive = false, bool prefixOnly = false)
     {
         var map = Stream(chart, stream);
-        if (map.Errors.Count != 0 || !double.IsFinite(when)) throw new FormatException("请检查谱面和放置时间");
+        if (map.Errors.Count != 0 || !double.IsFinite(when)) throw new FormatException(Ui.Tr("请检查谱面和放置时间"));
         if (stream != 0 && when < map.Tempos[0].Time - .00001)
-            throw new FormatException("物件不能早于叠加流起点");
+            throw new FormatException(Ui.Tr("物件不能早于叠加流起点"));
         if (map.Alpha?.Continuations.TryGetValue(stream, out var tail) == true)
         {
             var last = map.Cells.LastOrDefault();
@@ -137,9 +137,26 @@ public static class AlphaEditing
                 source = source.Insert(comma, ",");
                 map.Cells[^1] = last with { Comma = comma };
             }
-            if (map.Cells.Count == 0) throw new FormatException("请先向前调整起始偏移");
+            if (map.Cells.Count == 0) throw new FormatException(Ui.Tr("请先向前调整起始偏移"));
         }
         return Edits.InsertCore(source, map, when, raw, directive, prefixOnly);
+    }
+
+    // 解析器按绝对毫秒排序。拆分拍格后同拍的主谱和叠加流可能因浮点尾差互换前后。
+    // 常规路径不分配排序数组，只有次序变化时才改用原文顺序核对每一个物件。
+    internal static bool SameNotes(Chart original, Chart next)
+    {
+        if (original.Notes.Count != next.Notes.Count) return false;
+        static bool Same(Note a, Note b) => a.Stream == b.Stream && a.Raw == b.Raw &&
+            Math.Abs(a.Time - b.Time) <= .001 && Math.Abs(a.End - b.End) <= .001;
+        for (int i = 0; i < original.Notes.Count; i++)
+        {
+            if (Same(original.Notes[i], next.Notes[i])) continue;
+            if (original.Alpha?.Streams.Length is not > 0) return false;
+            return original.Notes.OrderBy(n => n.Position).Zip(next.Notes.OrderBy(n => n.Position))
+                .All(p => Same(p.First, p.Second));
+        }
+        return true;
     }
 
     // 先从后向前移除，再按独立流和节拍合并插入，避免同拍命令顺序反转。
@@ -150,7 +167,7 @@ public static class AlphaEditing
         var items = selected.DistinctBy(t => t.Position).OrderBy(t => t.Position).ToArray();
         if (items.Any(t => !AlphaClip.IsDesignEvent(t) || t.Position < 0 || t.End > source.Length ||
             !source.AsSpan(t.Position, t.Raw.Length).SequenceEqual(t.Raw)))
-            throw new FormatException("事件已更新，请重新选择");
+            throw new FormatException(Ui.Tr("事件已更新，请重新选择"));
         if (!duplicate)
         {
             var text = new StringBuilder(source.Length);
@@ -167,14 +184,19 @@ public static class AlphaEditing
     }
 
     // 剪贴板的源位置可能已经失效，例如刚刚剪切或跨难度粘贴。只读取指令及相对时间。
-    public static string PasteEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> items, double delta)
+    public static string PasteEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> items, double delta) =>
+        PasteEvents(source, original, first, items, delta, out _);
+
+    internal static string PasteEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> items, double delta, out Chart after)
     {
+        after = original;
         if (items.Count == 0) return source;
         if (original.Errors.Count > 0 || !double.IsFinite(delta) || items.Any(t => !AlphaClip.IsDesignEvent(t)))
-            throw new FormatException("请选择有效的设计事件");
+            throw new FormatException(Ui.Tr("请选择有效的设计事件"));
         var grid = new Dictionary<int, Chart> { [0] = original };
         var cursors = new Dictionary<int, int>();
         var existing = new List<(int Position, string Raw)>();
+        var split = new Dictionary<Cell, List<(double Time, string Raw)>>();
         var extra = new List<(int Stream, double Time, string Raw)>();
         foreach (var g in items.GroupBy(t => (t.Stream, t.Time)).OrderBy(g => g.Key.Time))
         {
@@ -188,28 +210,62 @@ public static class AlphaEditing
             cursors[stream] = i;
             if (i < cells.Count && Math.Abs(cells[i].Time - time) < .00001)
                 existing.Add((cells[i].Position, raw));
-            else
-                extra.Add((stream, time, raw));
+            else if (i > 0 && cells[i - 1] is { } cell && time < cell.Time + cell.Step - .00001 &&
+                cell.Comma < source.Length && source[cell.Comma] is ',' or '，')
+            {
+                if (!split.TryGetValue(cell, out var points)) split.Add(cell, points = []);
+                points.Add((time, raw));
+            }
+            else extra.Add((stream, time, raw));
         }
-        // 已有拍格一次性回写，只有需要拆格时才重新解析变速与分拍。
-        if (existing.Count > 0)
+        // 同一拍格的采样点集中拆分。保留原物件、命令、注释以及逗号，按各流当时的 BPM 写入间隔。
+        // 后半格必须排在相邻下一格的插入点前面，最后恢复原分拍，不改变后面的音符时间。
+        var endings = new List<(int Position, string Raw)>();
+        foreach (var (cell, points) in split)
+        {
+            double bpm = grid[cell.Stream].At(cell.Time).Bpm;
+            double start = cell.Time;
+            string division = cell.Division;
+            var suffix = new StringBuilder();
+            for (int i = 0; i <= points.Count; i++)
+            {
+                double end = i == points.Count ? cell.Time + cell.Step : points[i].Time;
+                double ms = end - start;
+                var gap = Codec.BeatGap(ms, bpm, "#" + Chart.Number(ms / 1000));
+                if (i == 0)
+                {
+                    if (division != gap.Division) existing.Add((cell.Position, gap.Grid));
+                    suffix.Append(gap.Commas.AsSpan(1));
+                }
+                else
+                {
+                    if (division != gap.Division) suffix.Append(gap.Grid);
+                    suffix.Append(points[i - 1].Raw).Append(gap.Commas);
+                }
+                division = gap.EndDivision;
+                start = end;
+            }
+            if (division != cell.Division) suffix.Append('{').Append(cell.Division).Append('}');
+            endings.Add((cell.Comma + 1, suffix.ToString()));
+        }
+        if (existing.Count > 0 || endings.Count > 0)
         {
             var text = new StringBuilder(source.Length);
             int cursor = 0;
-            foreach (var (position, raw) in existing.OrderBy(e => e.Position))
+            foreach (var (position, raw) in endings.Concat(existing).OrderBy(e => e.Position))
             {
                 text.Append(source, cursor, position - cursor).Append(raw);
                 cursor = position;
             }
             source = text.Append(source, cursor, source.Length - cursor).ToString();
         }
+        // 尚未建立拍格的流尾或省略逗号的单行流继续按原有边界规则追加。
         foreach (var (stream, time, raw) in extra)
             source = Write(source, new Codec().Parse(source, first), time, stream, raw);
-        var after = new Codec().Parse(source, first);
-        if (after.Errors.Count != 0) throw new FormatException(after.Errors[0].Message);
-        if (after.Notes.Count != original.Notes.Count || after.Notes.Zip(original.Notes)
-                .Any(pair => pair.First.Raw != pair.Second.Raw || pair.First.Stream != pair.Second.Stream || Math.Abs(pair.First.Time - pair.Second.Time) > .001))
-            throw new FormatException("此位置会改变原谱物件，请换一个拍格");
+        after = new Codec().Parse(source, first);
+        if (after.Errors.Count != 0) throw new FormatException(after.Errors[0].DisplayMessage);
+        if (!SameNotes(original, after))
+            throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
         return source;
     }
 

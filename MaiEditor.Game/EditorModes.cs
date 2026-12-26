@@ -16,7 +16,7 @@ public partial class Studio
         scriptFlush?.Invoke();
 #endif
         if (chart.Errors.FirstOrDefault() is not { } issue) return true;
-        ShowSyntaxProblem(new ChartSyntaxException(doc.Level, body, issue.Position, issue.Message));
+        ShowSyntaxProblem(new ChartSyntaxException(doc.Level, body, issue.Position, issue.DisplayMessage));
         return false;
     }
 
@@ -24,14 +24,14 @@ public partial class Studio
     {
         var original = doc;
         string source = doc.Text;
-        var d = Popup("谱面有语法错误", 788, 298);
+        var d = Popup(Ui.Tr("谱面有语法错误"), 788, 298);
         d.Caption(issue.Message, 30, 114, 17, EditorTheme.Danger, true).MaxWidth = 724;
-        d.Caption($"请检查 {levels[issue.Level]} 的 Simai 正文。原文和已有文件均已保留。", 30, 164, 16);
-        d.Actions("跳转并修复", () =>
+        d.Caption(Ui.F($"请检查 {levels[issue.Level]} 的 Simai 正文。原文和已有文件均已保留。"), 30, 164, 16);
+        d.Actions(Ui.Tr("跳转并修复"), () =>
         {
             d.Close();
             if (locateDraft != null) { locateDraft(); return; }
-            if (doc != original || doc.Text != source) { Msg("谱面已有更新，请重新检查"); return; }
+            if (doc != original || doc.Text != source) { Msg(Ui.Tr("谱面已有更新，请重新检查")); return; }
             if (Playing) Toggle();
             if (page != simaiPage) ChooseEditorMode(true);
             if (page != simaiPage) return;
@@ -64,11 +64,11 @@ public partial class Studio
         if (modal || session != null || full || designDrag != null) return;
         if (pending.Active || ObjectDrag || DrawingExtension || alphaDesk != null)
         {
-            Msg("完成当前绘制或按 Esc 取消后即可切换");
+            Msg(Ui.Tr("完成当前绘制或按 Esc 取消后即可切换"));
             return;
         }
 #if !ANDROID
-        if (Reviewing && !ReviewEditing) { Msg("请先退出只读审阅"); return; }
+        if (Reviewing && !ReviewEditing) { Msg(Ui.Tr("请先退出只读审阅")); return; }
 #endif
 #if !WEB
         scriptFlush?.Invoke();
@@ -114,7 +114,7 @@ public partial class Studio
 #if !WEB && !ANDROID
         bool autoUpdate = cfg.AutoUpdate;
 #endif
-        string heading = chosen == 0 ? "欢迎使用 MaiEditor" : script ? "开始使用 Simai" : "开始使用 VM 可视化";
+        string heading = chosen == 0 ? Ui.Tr("欢迎使用 MaiEditor") : script ? Ui.Tr("开始使用 Simai") : Ui.Tr("开始使用 VM 可视化");
         const int width = 944, height = 612;
         var d = Popup(heading, width, height);
         void Bar(int x, int y, int w, int h, string color)
@@ -145,7 +145,7 @@ public partial class Studio
         {
             if (chosen != 0) Next(0);
             else if (!first) d.Close();
-            else d.Status.Text = "请选择一种编辑模式，之后可以随时切换。";
+            else d.Status.Text = Ui.Tr("请选择一种编辑模式，之后可以随时切换。");
         }
         d.Back = Back;
         void DefaultAction()
@@ -164,8 +164,8 @@ public partial class Studio
         Bar(865, 30, 21, 5, chosen == 0 ? EditorTheme.Hover : cyan);
         if (chosen == 0)
         {
-            d.Caption("选择你的编辑方式", 35, 118, 26, bright, true);
-            d.Caption("两种模式共用同一份谱面。可在编辑器顶部切换，或按 F6。", 36, 158, 17);
+            d.Caption(Ui.Tr("选择你的编辑方式"), 35, 118, 26, bright, true);
+            d.Caption(Ui.Tr("两种模式共用同一份谱面。可在编辑器顶部切换，或按 F6。"), 36, 158, 17);
             void Card(int x, bool text)
             {
                 string color = text ? EditorTheme.Simai : cyan;
@@ -194,18 +194,18 @@ public partial class Studio
                     }
                     Bar(x + 302, 264, 12, 12, cyan);
                 }
-                d.Caption(text ? "Simai 文本" : "VM 可视化", x + 21, 359, 22, bright, true);
-                d.Caption(text ? "左侧输入谱面，右侧实时预览圆盘。" : "在圆盘和时间轴上放置、拖动和选择物件。", x + 21, 401, 16);
-                d.Button(text ? "使用 Simai" : "使用 VM 可视化", x + 20, 435, 386, 48,
+                d.Caption(text ? Ui.Tr("Simai 文本") : Ui.Tr("VM 可视化"), x + 21, 359, 22, bright, true);
+                d.Caption(text ? Ui.Tr("左侧输入谱面，右侧实时预览圆盘。") : Ui.Tr("在圆盘和时间轴上放置、拖动和选择物件。"), x + 21, 401, 16);
+                d.Button(text ? Ui.Tr("使用 Simai") : Ui.Tr("使用 VM 可视化"), x + 20, 435, 386, 48,
                     () => Next(text ? 2 : 1), true, color);
             }
             Card(35, false);
             Card(483, true);
-            d.Caption("选择会保存在本机，之后仍可重新打开向导。", 36, 538, 15, muted);
-            if (!first) d.Button("取消", 768, 539, 141, 43, d.Close);
+            d.Caption(Ui.Tr("选择会保存在本机，之后仍可重新打开向导。"), 36, 538, 15, muted);
+            if (!first) d.Button(Ui.Tr("取消"), 768, 539, 141, 43, d.Close);
             return;
         }
-        d.Caption("记住这三个操作", 36, 122, 26, bright, true);
+        d.Caption(Ui.Tr("记住这三个操作"), 36, 122, 26, bright, true);
         void Tip(int row, string key, string description)
         {
             int y = 174 + 78 * row;
@@ -214,16 +214,16 @@ public partial class Studio
             d.Caption(key, 61, y + 32, 18, cyan, true);
             d.Caption(description, 333, y + 32, 17, bright);
         }
-        Tip(0, script ? "Ctrl + 空格" : "Compose   /   编排", script ? "输入指令时打开补全列表。" : "在圆盘放置物件，拖动时间轴上的音符调整位置。");
-        Tip(1, script ? "Ctrl + Enter" : "Design   /   设计", script ? "从光标所在物件开始试听，再按一次暂停。" : "从左侧选择效果，在右侧调节参数并预览。");
-        Tip(2, script ? "F8" : "F5", script ? "定位下一个语法错误，Shift + F8 返回上一个。" : "打开全屏预览，按 Esc 返回编排。");
+        Tip(0, script ? Ui.Tr("Ctrl + 空格") : Ui.Tr("Compose   /   编排"), script ? Ui.Tr("输入指令时打开补全列表。") : Ui.Tr("在圆盘放置物件，拖动时间轴上的音符调整位置。"));
+        Tip(1, script ? "Ctrl + Enter" : Ui.Tr("Design   /   设计"), script ? Ui.Tr("从光标所在物件开始试听，再按一次暂停。") : Ui.Tr("从左侧选择效果，在右侧调节参数并预览。"));
+        Tip(2, script ? "F8" : "F5", script ? Ui.Tr("定位下一个语法错误，Shift + F8 返回上一个。") : Ui.Tr("打开全屏预览，按 Esc 返回编排。"));
 #if !WEB && !ANDROID
-        d.Check("启动时检查 GitHub 并自动下载更新包", 36, 424, 650, () => autoUpdate, value => autoUpdate = value);
-        d.Caption("下载完成后会询问何时重启，未保存的谱面不会被自动关闭。", 38, 492, 16);
+        d.Check(Ui.Tr("启动时检查 GitHub 并自动下载更新包"), 36, 424, 650, () => autoUpdate, value => autoUpdate = value);
+        d.Caption(Ui.Tr("下载完成后会询问何时重启，未保存的谱面不会被自动关闭。"), 38, 492, 16);
 #else
-        d.Caption("使用顶部按钮或按 F6，即可切回另一种编辑方式。", 38, 468, 17);
+        d.Caption(Ui.Tr("使用顶部按钮或按 F6，即可切回另一种编辑方式。"), 38, 468, 17);
 #endif
-        d.Button("上一步", 36, 539, 152, 46, Back);
-        d.Button("开始使用", 719, 539, 190, 46, Finish, true);
+        d.Button(Ui.Tr("上一步"), 36, 539, 152, 46, Back);
+        d.Button(Ui.Tr("开始使用"), 719, 539, 190, 46, Finish, true);
     }
 }

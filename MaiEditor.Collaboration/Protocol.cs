@@ -35,7 +35,7 @@ public record ChangeSet(long Parent, long Revision, Guid Member, Guid Operation,
 
 public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, string Digest)
 {
-    public LevelMap Map(int level) => level is >= 1 and <= 7 ? Levels[level - 1] : throw new FormatException("难度无效");
+    public LevelMap Map(int level) => level is >= 1 and <= 7 ? Levels[level - 1] : throw new FormatException(Ui.Tr("难度无效"));
 
     public static Sheet Create(string source, long revision = 0)
     {
@@ -51,7 +51,7 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
     internal static void GuardSource(string source)
     {
         if (string.IsNullOrWhiteSpace(source) || source.Contains('\0') || !FitsSource(source))
-            throw new FormatException("谱面为空、过大或包含无效字符");
+            throw new FormatException(Ui.Tr("谱面为空、过大或包含无效字符"));
     }
 
     internal static Chart Read(string source, int level)
@@ -65,9 +65,9 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
     internal static void Verify(Chart chart)
     {
         if (chart.Errors.Count > 0)
-            throw new FormatException("谱面有语法错误，请先在本地修复");
+            throw new FormatException(Ui.Tr("谱面有语法错误，请先在本地修复"));
         if (!InRange(chart))
-            throw new FormatException("谱面超出协作模式的容量或时间范围");
+            throw new FormatException(Ui.Tr("谱面超出协作模式的容量或时间范围"));
     }
 
     internal static bool InRange(Chart chart) =>
@@ -110,7 +110,7 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
     {
         if (Revision < 0 || Levels is not { Length: 7 } || Levels.Any(m => m?.Keys is not { Length: <= 30000 }) ||
             Levels.Sum(l => l.Keys.Length) > 60000 || Pack(Revision, Source, Levels).Digest != Digest)
-            throw new FormatException("谱面版本或摘要无效");
+            throw new FormatException(Ui.Tr("谱面版本或摘要无效"));
         ValidateContents(null);
     }
 
@@ -124,17 +124,17 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
             var map = Map(i);
             if (map.Epoch < 0 || map.LastEdit < map.Epoch || map.LastEdit > Revision ||
                 map.Keys.Any(k => k.Id <= 0 || k.Version > Revision || k.Version < map.Epoch || !ids.Add(k.Id)))
-                throw new FormatException("物件索引无效");
+                throw new FormatException(Ui.Tr("物件索引无效"));
             // 同时核验文本和 Offset。不允许增量漏报其他难度的变化。
             if (previous != null && ReferenceEquals(map, prior!.Map(i)))
             {
-                if (!current.SameDifficulty(previous, i)) throw new FormatException("缺少难度索引更新");
+                if (!current.SameDifficulty(previous, i)) throw new FormatException(Ui.Tr("缺少难度索引更新"));
                 continue;
             }
             current.Level = i;
             var chart = current.Read();
             Verify(chart);
-            if (map.Keys.Length != chart.Notes.Count) throw new FormatException("物件数量与谱面不一致");
+            if (map.Keys.Length != chart.Notes.Count) throw new FormatException(Ui.Tr("物件数量与谱面不一致"));
         }
     }
 
@@ -172,24 +172,24 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
             change.Text?.Text == null || change.Text.Start < 0 || change.Text.Count < 0 ||
             change.Text.Start > Source.Length - change.Text.Count ||
             change.Parent != Revision || change.Revision != Revision + 1)
-            throw new FormatException("谱面版本不连续");
+            throw new FormatException(Ui.Tr("谱面版本不连续"));
         var levels = Levels.ToArray();
         int updated = 0;
         foreach (var patch in change.Maps)
         {
             if (patch == null || patch.Level is < 1 or > 7 || (updated & (1 << patch.Level)) != 0)
-                throw new FormatException("难度索引重复或无效");
+                throw new FormatException(Ui.Tr("难度索引重复或无效"));
             updated |= 1 << patch.Level;
             var keys = Map(patch.Level).Keys;
             if (patch.Keys is not { Length: <= 30000 } || patch.At < 0 || patch.Count < 0 || patch.At > keys.Length - patch.Count ||
                 keys.Length - patch.Count + patch.Keys.Length > 30000)
-                throw new FormatException("物件索引差异无效");
+                throw new FormatException(Ui.Tr("物件索引差异无效"));
             levels[patch.Level - 1] = new(patch.Epoch, change.Revision,
                 [.. keys.AsSpan(0, patch.At), .. patch.Keys, .. keys.AsSpan(patch.At + patch.Count)]);
         }
-        if (levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException("物件总数超限");
+        if (levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException(Ui.Tr("物件总数超限"));
         var result = Pack(change.Revision, change.Text.Apply(Source), levels);
-        if (result.Digest != change.Digest) throw new FormatException("谱面摘要不匹配");
+        if (result.Digest != change.Digest) throw new FormatException(Ui.Tr("谱面摘要不匹配"));
         result.ValidateContents(this);
         return result;
     }

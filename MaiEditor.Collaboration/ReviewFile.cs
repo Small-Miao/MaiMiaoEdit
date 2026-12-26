@@ -19,7 +19,7 @@ public sealed record ReviewData(string Before, string After, ReviewMark[] Marks,
         static bool Time(double t) => double.IsFinite(t) && Math.Abs(t) <= 86400000;
         static bool SingleLine(string? s, int max) => s != null && s.Length <= max && !s.Any(char.IsControl);
         if (Level is < 1 or > 7 || !Time(Position) || Marks == null || Marks.Length > 2000)
-            throw new FormatException("审阅难度、播放位置或批注数量异常");
+            throw new FormatException(Ui.Tr("审阅难度、播放位置或批注数量异常"));
         static bool Stamp(long at) => at is >= 0 and <= 253402214400000;
         var ids = new HashSet<Guid>();
         foreach (var m in Marks)
@@ -28,14 +28,14 @@ public sealed record ReviewData(string Before, string After, ReviewMark[] Marks,
                 m.Occurrence is < 0 or > 30000 || !Time(m.Time) || !SingleLine(m.Subject, 256) ||
                 !SingleLine(m.Author, 24) || string.IsNullOrWhiteSpace(m.Author) || !SingleLine(m.Text, 480) ||
                 string.IsNullOrWhiteSpace(m.Text) || !Stamp(m.Created) || m.Replies?.Length > 100)
-                throw new FormatException("审阅批注超限或包含无效内容");
+                throw new FormatException(Ui.Tr("审阅批注超限或包含无效内容"));
             foreach (var reply in m.Replies ?? [])
                 if (reply == null || reply.Id == default || !ids.Add(reply.Id) || ids.Count > 4000 ||
                     !SingleLine(reply.Author, 24) || string.IsNullOrWhiteSpace(reply.Author) ||
                     !SingleLine(reply.Text, 480) || string.IsNullOrWhiteSpace(reply.Text) || !Stamp(reply.Created))
-                    throw new FormatException("审阅回复超限或包含无效内容");
+                    throw new FormatException(Ui.Tr("审阅回复超限或包含无效内容"));
         }
-        if (ids.Count > 4000) throw new FormatException("批注和回复总数超过 4000 条");
+        if (ids.Count > 4000) throw new FormatException(Ui.Tr("批注和回复总数超过 4000 条"));
         if (room)
         {
             ValidateRoomChart(Before);
@@ -52,7 +52,7 @@ public sealed record ReviewData(string Before, string After, ReviewMark[] Marks,
     {
         Sheet.GuardSource(text);
         if (Enumerable.Range(1, 7).Sum(i => Sheet.Read(text, i).Notes.Count) > 60000)
-            throw new FormatException("谱面包含过多物件");
+            throw new FormatException(Ui.Tr("谱面包含过多物件"));
     }
 }
 
@@ -65,7 +65,7 @@ public record ReviewMusic(string Hash, string Extension, long Bytes, bool Includ
     {
         if (Extension is not (".wav" or ".mp3" or ".flac" or ".ogg") || Hash is not { Length: 64 } ||
             !Hash.All(char.IsAsciiHexDigit) || Bytes < 12 || Bytes > MediaInfo.MaxBytes(MediaSlot.Music))
-            throw new FormatException("审阅音轨格式或长度无效");
+            throw new FormatException(Ui.Tr("审阅音轨格式或长度无效"));
     }
 }
 
@@ -81,17 +81,17 @@ public sealed record ReviewFile(int Version, ReviewData Data, ReviewMusic? Music
     internal static ReviewFile Read(Stream file)
     {
         using var zip = Open(file);
-        var entry = zip.GetEntry(manifest) ?? throw new FormatException("审阅清单丢失");
+        var entry = zip.GetEntry(manifest) ?? throw new FormatException(Ui.Tr("审阅清单丢失"));
         var json = PackageArchive.Read(entry, maxManifest);
         var result = JsonSerializer.Deserialize(json, ArchiveJson.Strict.ReviewFile);
-        if (result is not { Version: 1, Data: not null }) throw new FormatException("无法打开此版本的审阅文件");
+        if (result is not { Version: 1, Data: not null }) throw new FormatException(Ui.Tr("无法打开此版本的审阅文件"));
         result.Music?.Validate();
         if (result.Music is { Included: true } music)
         {
             if (zip.Entries.Count != 2 || zip.GetEntry("music" + music.Extension)?.Length != music.Bytes)
-                throw new FormatException("审阅文件的音轨长度不符");
+                throw new FormatException(Ui.Tr("审阅文件的音轨长度不符"));
         }
-        else if (zip.Entries.Count != 1) throw new FormatException("审阅包包含未声明的文件");
+        else if (zip.Entries.Count != 1) throw new FormatException(Ui.Tr("审阅包包含未声明的文件"));
         result.Data.Validate();
         return result;
     }
@@ -111,7 +111,7 @@ public sealed record ReviewFile(int Version, ReviewData Data, ReviewMusic? Music
     void WriteManifest(ZipArchive archive)
     {
         var bytes = JsonSerializer.SerializeToUtf8Bytes(this, ArchiveJson.Strict.ReviewFile);
-        if (bytes.Length > maxManifest) throw new FormatException("审阅文件过大，请减少批注");
+        if (bytes.Length > maxManifest) throw new FormatException(Ui.Tr("审阅文件过大，请减少批注"));
         using var entry = archive.CreateEntry(manifest, CompressionLevel.Fastest).Open();
         entry.Write(bytes);
     }
@@ -119,9 +119,9 @@ public sealed record ReviewFile(int Version, ReviewData Data, ReviewMusic? Music
     public static ReviewFile Write(string path, ReviewData data, string? music, bool include, ReviewMusic? reference = null)
     {
         if (!path.EndsWith(Extension, StringComparison.OrdinalIgnoreCase))
-            throw new FormatException("请选择 .maireview 审阅文件");
+            throw new FormatException(Ui.Tr("请选择 .maireview 审阅文件"));
         data.Validate();
-        if (string.IsNullOrEmpty(music) && include) throw new FormatException("没有可附带的音轨");
+        if (string.IsNullOrEmpty(music) && include) throw new FormatException(Ui.Tr("没有可附带的音轨"));
         ReviewMusic? audio = reference == null ? null : reference with { Included = false };
         string temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -132,7 +132,7 @@ public sealed record ReviewFile(int Version, ReviewData Data, ReviewMusic? Music
                 if (!string.IsNullOrEmpty(music))
                 {
                     using var input = File.OpenRead(music);
-                    if (input.Length > MediaInfo.MaxBytes(MediaSlot.Music)) throw new FormatException("音乐超过 256 MiB");
+                    if (input.Length > MediaInfo.MaxBytes(MediaSlot.Music)) throw new FormatException(Ui.Tr("音乐超过 256 MiB"));
                     var hash = Convert.ToHexString(SHA256.HashData(input));
                     audio = new(hash, Path.GetExtension(music).ToLowerInvariant(), input.Length, include);
                     audio.Validate();
@@ -155,20 +155,20 @@ public sealed record ReviewFile(int Version, ReviewData Data, ReviewMusic? Music
 
     public string LoadMusic(string file, string cache)
     {
-        if (Music is not { Included: true } song) throw new FormatException("文件中没有音乐");
+        if (Music is not { Included: true } song) throw new FormatException(Ui.Tr("文件中没有音乐"));
         song.Validate();
         string folder = Path.GetFullPath(cache);
         if (Directory.CreateDirectory(folder).Attributes.HasFlag(FileAttributes.ReparsePoint))
-            throw new IOException("审阅缓存不能使用目录链接");
+            throw new IOException(Ui.Tr("审阅缓存不能使用目录链接"));
         string path = Path.Combine(folder, song.Hash + song.Extension);
-        if (new FileInfo(path).LinkTarget != null) throw new IOException("拒绝访问缓存链接");
+        if (new FileInfo(path).LinkTarget != null) throw new IOException(Ui.Tr("拒绝访问缓存链接"));
         if (song.Matches(path)) return path;
         string temporary = Path.Combine(folder, Guid.NewGuid().ToString("N") + ".part");
         try
         {
             using var zip = Open(File.OpenRead(file));
             var entry = zip.GetEntry("music" + song.Extension);
-            if (entry == null || entry.Length != song.Bytes) throw new FormatException("审阅文件已更改");
+            if (entry == null || entry.Length != song.Bytes) throw new FormatException(Ui.Tr("审阅文件已更改"));
             using (var input = entry.Open())
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None))
             {
@@ -176,12 +176,12 @@ public sealed record ReviewFile(int Version, ReviewData Data, ReviewMusic? Music
                 int read;
                 while ((read = input.Read(buffer)) != 0)
                 {
-                    if (output.Length + read > song.Bytes) throw new FormatException("音乐内容过长");
+                    if (output.Length + read > song.Bytes) throw new FormatException(Ui.Tr("音乐内容过长"));
                     output.Write(buffer, 0, read);
                 }
                 MediaInfo.VerifyAudio(output, song.Extension);
                 if (output.Length != song.Bytes || Convert.ToHexString(SHA256.HashData(output)) != song.Hash)
-                    throw new FormatException("音轨校验失败");
+                    throw new FormatException(Ui.Tr("音轨校验失败"));
             }
             File.Move(temporary, path, true);
             return path;

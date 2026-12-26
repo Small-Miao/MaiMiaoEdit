@@ -17,7 +17,7 @@ public sealed record RoomInvitation(string Address, string Fingerprint, string T
         if (fields.Length != 4 || fields[0] != "MAI1" ||
             fields[2].Length != 64 || !fields[2].All(char.IsAsciiHexDigit) ||
             fields[3].Length != 64 || !fields[3].All(char.IsAsciiHexDigit))
-            throw new FormatException("请粘贴房主复制的完整邀请");
+            throw new FormatException(Ui.Tr("请粘贴房主复制的完整邀请"));
         return new(CheckAddress(fields[1]), fields[2].ToUpperInvariant(), fields[3]);
     }
 
@@ -28,7 +28,7 @@ public sealed record RoomInvitation(string Address, string Fingerprint, string T
             text.LastIndexOf(':') is not > 0 || !int.TryParse(text[(text.LastIndexOf(':') + 1)..], out int port) ||
             port is < 1 or > 65535 || !Uri.TryCreate("https://" + text, UriKind.Absolute, out var uri) ||
             uri.Port != port || uri.HostNameType is not (UriHostNameType.IPv4 or UriHostNameType.IPv6 or UriHostNameType.Dns))
-            throw new FormatException("请输入主机名或 IP 和端口，例如 192.168.1.20:39210");
+            throw new FormatException(Ui.Tr("请输入主机名或 IP 和端口，例如 192.168.1.20:39210"));
         return text;
     }
 
@@ -104,7 +104,7 @@ internal static class Transport
     public static async Task Send(WebSocket socket, Packet packet, CancellationToken token)
     {
         byte[] payload = JsonSerializer.SerializeToUtf8Bytes(packet, Wire.Json);
-        if (payload.Length > 12 * 1024 * 1024) throw new FormatException("房间消息超过上限");
+        if (payload.Length > 12 * 1024 * 1024) throw new FormatException(Ui.Tr("房间消息超过上限"));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(25));
         await socket.SendAsync(payload.AsMemory(), WebSocketMessageType.Text, true, timeout.Token);
@@ -122,7 +122,7 @@ internal static class Transport
                 var part = await socket.ReceiveAsync(chunk.AsMemory(0, 8192), token);
                 if (part.MessageType == WebSocketMessageType.Close) throw new EndOfStreamException();
                 if (part.MessageType != WebSocketMessageType.Text || (stream?.Length ?? 0) + part.Count > limit)
-                    throw new FormatException("不允许的消息类型或大小");
+                    throw new FormatException(Ui.Tr("不允许的消息类型或大小"));
                 if (stream == null && part.EndOfMessage) return Parse(chunk.AsSpan(0, part.Count));
                 stream ??= new MemoryStream();
                 stream.Write(chunk, 0, part.Count);
@@ -135,7 +135,7 @@ internal static class Transport
         {
             var message = JsonSerializer.Deserialize<Packet>(bytes, Wire.Json);
             if (message == null || message.Version != Wire.Version || !Enum.IsDefined(message.Kind))
-                throw new FormatException("房间版本不兼容，请使用相同版本的 MaiEditor");
+                throw new FormatException(Ui.Tr("房间版本不兼容，请使用相同版本的 MaiEditor"));
             return message;
         }
     }

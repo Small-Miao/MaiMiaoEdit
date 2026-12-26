@@ -46,7 +46,7 @@ public sealed partial class RoomBoard
     Update EditNotes(RoomEdit edit, long version, HashSet<long>? restore)
     {
         if (edit.Changes is not { Length: > 0 and <= 4096 } changes || changes.Any(c => c == null || c.Id < 0 || c.Raw == null))
-            throw new FormatException("无效的物件操作");
+            throw new FormatException(Ui.Tr("无效的物件操作"));
         var map = Current.Map(edit.Level);
         var doc = new Document(Current.Source) { Level = edit.Level };
         var chart = doc.Read();
@@ -63,10 +63,10 @@ public sealed partial class RoomBoard
             int index = -1;
             bool restoring = restore?.Contains(mutation.Id) == true;
             if (restoring && indices.ContainsKey(mutation.Id))
-                throw new FormatException("物件已经存在，无法重复恢复");
+                throw new FormatException(Ui.Tr("物件已经存在，无法重复恢复"));
             if (!restoring && mutation.Id != 0 &&
                 (!indices.TryGetValue(mutation.Id, out index) || map.Keys[index].Version != mutation.Version))
-                throw new FormatException("物件已被修改或删除，操作未覆盖他人的改动");
+                throw new FormatException(Ui.Tr("物件已被修改或删除，操作未覆盖他人的改动"));
             if (index >= 0 && !mutation.Duplicate)
             {
                 var prior = chart.Notes[index];
@@ -91,8 +91,8 @@ public sealed partial class RoomBoard
         var levels = Current.Levels.ToArray();
         levels[edit.Level - 1] = new(map.Epoch, version, keys);
         var source = Document.Set(Current.Source, doc.Key, output.Body);
-        if (Current.Source == source) throw new FormatException("物件没有变化");
-        if (levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException("协作物件数已达上限");
+        if (Current.Source == source) throw new FormatException(Ui.Tr("物件没有变化"));
+        if (levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException(Ui.Tr("协作物件数已达上限"));
         var next = Sheet.Pack(version, source, levels);
         var back = new RoomEdit(Guid.Empty, edit.Level, map.Epoch, version, Music, EditKind.Notes, reverse.ToArray());
         return new(next, new(back, deleted, previous), allocated.Where(id => !deleted.Contains(id)).ToArray());
@@ -100,11 +100,11 @@ public sealed partial class RoomBoard
 
     Update EditText(RoomEdit edit, long version, RoomRole role)
     {
-        if (edit.Text == null || edit.Text.Length > 768 * 1024) throw new FormatException("文本过长或为空");
+        if (edit.Text == null || edit.Text.Length > 768 * 1024) throw new FormatException(Ui.Tr("文本过长或为空"));
         if (edit.Kind == EditKind.Project)
         {
             if (edit.Basis != Current.Revision || edit.Text == Current.Source)
-                throw new FormatException("项目有新修改，请刷新后重试");
+                throw new FormatException(Ui.Tr("项目有新修改，请刷新后重试"));
             var project = Sheet.Create(edit.Text, version);
             project.Validate();
             var undo = new RoomEdit(Guid.Empty, edit.Level, version, version, Music, EditKind.Project, Text: Current.Source);
@@ -112,22 +112,22 @@ public sealed partial class RoomBoard
         }
         if (edit.Kind != EditKind.Level || Current.Map(edit.Level).LastEdit > edit.Basis ||
             Regex.IsMatch(edit.Text, @"(?m)^[ \t]*&"))
-            throw new FormatException("难度有新修改，或包含额外字段");
+            throw new FormatException(Ui.Tr("难度有新修改，或包含额外字段"));
         var doc = new Document(Current.Source) { Level = edit.Level };
         string original = doc.Get(doc.Key);
-        if (original == edit.Text || string.IsNullOrWhiteSpace(edit.Text)) throw new FormatException("内容为空或未变化");
+        if (original == edit.Text || string.IsNullOrWhiteSpace(edit.Text)) throw new FormatException(Ui.Tr("内容为空或未变化"));
         var source = Document.Set(doc.Text, doc.Key, edit.Text);
         Sheet.GuardSource(source);
         if (role != RoomRole.Host)
         {
-            if (original == "") throw new FormatException("请由房主创建难度");
+            if (original == "") throw new FormatException(Ui.Tr("请由房主创建难度"));
             static IEnumerable<(double, double)> Timing(Chart c) => c.Tempos.Select(t => (t.Time, t.Bpm));
             if (!Timing(doc.Read()).SequenceEqual(Timing(Sheet.Read(source, edit.Level))))
-                throw new FormatException("只有房主可以修改 Timing");
+                throw new FormatException(Ui.Tr("只有房主可以修改 Timing"));
         }
         var levels = Current.Levels.ToArray();
         levels[edit.Level - 1] = Sheet.BuildMap(source, edit.Level, version);
-        if (levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException("协作物件数已达上限");
+        if (levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException(Ui.Tr("协作物件数已达上限"));
         var next = Sheet.Pack(version, source, levels);
         var reverse = new RoomEdit(Guid.Empty, edit.Level, version, version, Music, EditKind.Level, Text: original);
         return new(next, new(reverse, null, null), []);
@@ -136,7 +136,7 @@ public sealed partial class RoomBoard
     public NoteLink Link(int level, long id)
     {
         int i = Array.FindIndex(Current.Map(level).Keys, k => k.Id == id);
-        if (i < 0) throw new FormatException("要分享的物件已删除或难度已重建");
+        if (i < 0) throw new FormatException(Ui.Tr("要分享的物件已删除或难度已重建"));
         var n = Sheet.Read(Current.Source, level).Notes[i];
         string label = n.Raw.Length <= 44 ? n.Raw : n.Raw[..43] + "…";
         return new(level, id, n.Time, NoteTracks.Lane(n), n.Kind, label);

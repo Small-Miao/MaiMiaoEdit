@@ -56,6 +56,6 @@ public partial class Studio
         else
             Pic("tap", point.X, point.Y, R * .21f, 0, .72f);
         Box(centre.X - 117, NoteTracks.Bottom + 10, 234, 33, ink, .94f, 7);
-        Label($"吸附   {lane}     {DragAt(hit.Time)}", centre.X, NoteTracks.Bottom + 26, 16, cyan, true, true);
+        Label(Ui.F($"吸附   {lane}     {DragAt(hit.Time)}"), centre.X, NoteTracks.Bottom + 26, 16, cyan, true, true);
     }
 }

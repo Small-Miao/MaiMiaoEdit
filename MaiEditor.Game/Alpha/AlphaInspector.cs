@@ -31,13 +31,19 @@ public partial class Studio
             bar = null;
             right.Add(Block(0, 0, 360, app.workHeight, SidebarColour));
             right.Add(Block(0, 0, 360, 60, EditorTheme.Heading));
-            Text(right, title == "" ? "可视化编辑" : names.GetValueOrDefault(title, title), 18, 30, 22, bright, true, 171);
+            Text(right, title == "" ? Ui.Tr("可视化编辑") : NameOf(title), 18, 30, 22, bright, true, 171);
             if (title != "" && names.ContainsKey(title)) Text(right, title, 170, 31, 15, cyan, true, 121);
             ActionButton(right, "", 306, 10, 42, 41, dialog.Docked ? app.ClearEffects : dialog.Close, muted, icon: FontAwesome.Solid.Times);
+            if (dialog.Docked && token != null && AutomationSummary(token))
+            {
+                dialog.Status.Text = "";
+                rawLabel = null;
+                return;
+            }
             Text(right, Stamp(time), 18, 83, 16, muted, true);
-            Text(right, "音符流", 229, 83, 15, muted, true);
+            Text(right, Ui.Tr("音符流"), 229, 83, 15, muted, true);
             ActionButton(right, "‹", 16, 101, 34, 36, () => Move(-1), cyan, true, 21).Framed(EditorTheme.Subtle);
-            ActionButton(right, "移至当前拍", 53, 101, 124, 36, () => Move(0), bright, true).Framed(EditorTheme.Filled);
+            ActionButton(right, Ui.Tr("移至当前拍"), 53, 101, 124, 36, () => Move(0), bright, true).Framed(EditorTheme.Filled);
             ActionButton(right, "›", 180, 101, 34, 36, () => Move(1), cyan, true, 21).Framed(EditorTheme.Subtle);
             if (token is { Name: "叠加流" } marker)
                 Text(right, StreamCaption(marker.Stream), 229, 119, 17, cyan, true, 114);
@@ -46,54 +52,53 @@ public partial class Studio
             else
                 ActionButton(right, StreamName(stream) + "   ›", 227, 101, 116, 36, SelectStream, cyan, true).Framed(EditorTheme.Subtle);
             right.Add(Block(18, 152, 324, 1, line));
-            ActionButton(right, "", 16, 164, 328, 32, () => app.Input("编辑 Simai Alpha", raw, v =>
+            ActionButton(right, "", 16, 164, 328, 32, () => app.Input(Ui.Tr("编辑 Simai Alpha"), raw, v =>
             {
-                if (dialog.Docked && v.Trim().Length == 0) throw new FormatException("请填写事件指令，删除请使用删除按钮");
+                if (dialog.Docked && v.Trim().Length == 0) throw new FormatException(Ui.Tr("请填写事件指令，删除请使用删除按钮"));
                 Change(v.Trim());
             })).Framed(EditorTheme.Source);
-            right.Add(rawLabel = UiText(Short(raw.Length == 0 ? "待删除" : raw, 44), 25, 180, 14, EditorTheme.Code, false, 282));
+            right.Add(rawLabel = UiText(Short(raw.Length == 0 ? Ui.Tr("待删除") : raw, 44), 25, 180, 14, EditorTheme.Code, false, 282));
             Text(right, "…", 318, 178, 17, muted, true);
-            if (dialog.Docked && examples.Length > 1)
-                ActionButton(right, $"模板  {examples.Length}  ›", 16, 214, 116, 34, () =>
-                    app.ShowPopup("替换为模板", examples.Select(example => new Option(example, () => Change(example, 0))), app.mouse))
-                    .Framed(EditorTheme.Subtle);
-            else if (!isNote && raw != "" && (title == "COMBODISPLAY" ||
-                AlphaArgument.Parse(raw).FirstOrDefault() is { Label: "模式", Options.Length: > 1 }))
-                Text(right, "参数", 18, 231, 15, muted, true);
-            else if (examples.Length > 1)
+            ReadProperties(raw);
+            if (!isNote && properties.Command != null)
+                PropertyTools(token);
+            else
             {
-                ActionButton(right, "‹", 16, 215, 31, 32, () => Cycle(-1), muted, false, 19);
-                ActionButton(right, $"模板  {variant + 1} / {examples.Length}", 48, 215, 115, 32, () => Cycle(1), muted, false, 16);
-                ActionButton(right, "›", 164, 215, 31, 32, () => Cycle(1), muted, false, 19);
+                if (isNote && examples.Length > 1)
+                {
+                    ActionButton(right, "‹", 16, 215, 31, 32, () => Cycle(-1), muted, false, 19);
+                    ActionButton(right, Ui.F($"模板  {variant + 1} / {examples.Length}"), 48, 215, 115, 32, () => Cycle(1), muted, false, 16);
+                    ActionButton(right, "›", 164, 215, 31, 32, () => Cycle(1), muted, false, 19);
+                }
+                else Text(right, isNote ? Ui.Tr("物件节点") : Ui.Tr("参数"), 18, 231, 15, muted, true);
+                ActionButton(right, Ui.Tr("撤销"), 210, 214, 63, 34, () => History(false))
+                    .Framed(dialog.Docked || undo.Count > 0 ? EditorTheme.Subtle : EditorTheme.Source);
+                ActionButton(right, Ui.Tr("重做"), 280, 214, 64, 34, () => History(true))
+                    .Framed(dialog.Docked || redo.Count > 0 ? EditorTheme.Subtle : EditorTheme.Source);
             }
-            else Text(right, isNote ? "物件节点" : "参数", 18, 231, 15, muted, true);
-            ActionButton(right, "撤销", 210, 214, 63, 34, () => History(false))
-                .Framed(dialog.Docked || undo.Count > 0 ? EditorTheme.Subtle : EditorTheme.Source);
-            ActionButton(right, "重做", 280, 214, 64, 34, () => History(true))
-                .Framed(dialog.Docked || redo.Count > 0 ? EditorTheme.Subtle : EditorTheme.Source);
             right.Add(fields = new Container { RelativeSizeAxes = Axes.Both });
             RefreshFields();
             right.Add(Block(16, 580, 328, 1, line));
-            ActionButton(right, "定位", 16, 590, 93, 37, () => app.Seek(time), muted, false, 15).Framed(EditorTheme.Subtle);
-            ActionButton(right, "播放 / 暂停", 116, 590, 111, 37, app.Toggle, cyan, false, 15).Framed(EditorTheme.Subtle);
+            ActionButton(right, Ui.Tr("定位"), 16, 590, 93, 37, () => app.Seek(time), muted, false, 15).Framed(EditorTheme.Subtle);
+            ActionButton(right, Ui.Tr("播放 / 暂停"), 116, 590, 111, 37, app.Toggle, cyan, false, 15).Framed(EditorTheme.Subtle);
             right.Add(Block(244, 595, 1, 27, line));
             if (token != null || note != null)
-                ActionButton(right, "删除", 262, 590, 82, 37, () => Change(""), warning, false, 15).Framed(EditorTheme.Delete);
+                ActionButton(right, Ui.Tr("删除"), 262, 590, 82, 37, () => Change(""), warning, false, 15).Framed(EditorTheme.Delete);
             else
-                ActionButton(right, "重置", 262, 590, 82, 37, () => Change(examples[variant], 0), muted, true, 15);
+                ActionButton(right, Ui.Tr("重置"), 262, 590, 82, 37, () => Change(examples[variant], 0), muted, true, 15);
             Status();
             if (dialog.Docked)
             {
                 var separator = Block(15, -65, 330, 1, line);
                 separator.Anchor = Anchor.BottomLeft;
                 right.Add(separator);
-                Solid(right, "事件列表   Esc", 16, -53, 155, 40, app.ClearEffects, anchor: Anchor.BottomLeft);
-                Solid(right, "复制到当前拍", 178, -53, 166, 40,
+                Solid(right, Ui.Tr("事件列表   Esc"), 16, -53, 155, 40, app.ClearEffects, anchor: Anchor.BottomLeft);
+                Solid(right, Ui.Tr("复制到当前拍"), 178, -53, 166, 40,
                     () => app.CopyDesignTo(app.WithMediaEnds(app.designSelection), app.Snap(app.Time)), anchor: Anchor.BottomLeft);
                 return;
             }
-            Solid(right, "取消   Esc", 18, 669, 140, 42, dialog.Close);
-            Solid(right, raw == "" ? "确认删除" : "应用   Enter", 170, 669, 172, 42, Apply,
+            Solid(right, Ui.Tr("取消   Esc"), 18, 669, 140, 42, dialog.Close);
+            Solid(right, raw == "" ? Ui.Tr("确认删除") : Ui.Tr("应用   Enter"), 170, 669, 172, 42, Apply,
                 preview == null ? null : raw == "" ? warning : cyan);
         }
 
@@ -115,6 +120,11 @@ public partial class Studio
             {
                 menu.Close();
                 if (!dialog.Current || stream == id) return;
+                if (dialog.Docked && token != null && app.FoldedRun(token) is { } run)
+                {
+                    app.MoveAutomation(run, id, token.Time);
+                    return;
+                }
                 Remember();
                 stream = id;
                 if (id > 0) time = Math.Max(time, original.Alpha!.Streams[id - 1].Time);
@@ -133,6 +143,11 @@ public partial class Studio
 
         void Move(int direction)
         {
+            if (dialog.Docked && token != null)
+            {
+                MoveEvent(token, direction);
+                return;
+            }
             Remember();
             if (direction == 0) time = app.Snap(app.Time);
             else
@@ -201,20 +216,20 @@ public partial class Studio
 
         void ArgumentFields()
         {
-            var args = AlphaArgument.Parse(raw);
+            var args = properties.Fields;
             if (args.Count == 0)
             {
                 if (title == "SectionColor") Palette(270, value => Change("@" + value));
                 if (title == "叠加流")
                 {
                     if (token is { } layer && preview == source)
-                        Solid(fields, "编辑此流    Compose", 18, 374, 324, 42, () =>
+                        Solid(fields, Ui.Tr("编辑此流    Compose"), 18, 374, 324, 42, () =>
                         {
-                            if (app.Body != source) throw new FormatException("谱面已更新，请重新选择");
+                            if (app.Body != source) throw new FormatException(Ui.Tr("谱面已更新，请重新选择"));
                             dialog.Close();
                             app.ChooseStream(layer.Stream, true);
                         }, cyan);
-                    Text(fields, "分拍", 18, 285, 18, muted);
+                    Text(fields, Ui.Tr("分拍"), 18, 285, 18, muted);
                     int open = raw.IndexOf('{'), close = raw.IndexOf('}');
                     if (open >= 0 && close > open)
                     {
@@ -230,7 +245,7 @@ public partial class Studio
                 }
                 else if (title == "Meter")
                 {
-                    Text(fields, "拍号", 18, 282, 16, muted);
+                    Text(fields, Ui.Tr("拍号"), 18, 282, 16, muted);
                     string[] signatures = ["2/4", "3/4", "4/4", "5/4", "6/8", "7/8", "9/8", "12/8"];
                     for (int i = 0; i < signatures.Length; i++)
                     {
@@ -241,7 +256,7 @@ public partial class Studio
                 }
                 else if (title is "ClipStart" or "ClipEnd")
                 {
-                    ActionButton(fields, "试听标记范围", 18, 278, 200, 39, app.PlayAlphaClip, cyan, true);
+                    ActionButton(fields, Ui.Tr("试听标记范围"), 18, 278, 200, 39, app.PlayAlphaClip, cyan, true);
                 }
                 return;
             }
@@ -268,84 +283,91 @@ public partial class Studio
                     content.Add(Block(237, row.Y + 14, 103, 1, line));
                     continue;
                 }
-                AddField(row.Left, 14, row.Y, row.Right >= 0);
-                if (row.Right >= 0) AddField(row.Right, 182, row.Y, true);
+                AddField(row.Left, row.Y + 5);
             }
-            void AddField(int at, int x, int y, bool paired)
+            void AddField(int at, int y)
             {
                 var arg = args[at];
                 bool active = at == current, draggable = Scrubbable(arg);
                 void Focus() { current = at; Properties(); }
+                var tone = active ? EditorTheme.Current : EditorTheme.Subtle;
                 if (!draggable)
-                    ActionButton(content, arg.Label, x, y, paired ? 73 : 104, 35, Focus, size: 14)
-                        .Framed(active ? EditorTheme.Current : EditorTheme.Subtle);
+                {
+                    ActionButton(content, "", 14, y - 3, 132, 43, Focus).Framed(tone);
+                    Text(content, Ui.Tr(arg.Label.Trim()), 23, y + 10, 15, tone.Text, true, 118);
+                    Text(content, Purpose(title, arg), 23, y + 28, 12, muted, false, 118);
+                }
                 if (arg.Kind == AlphaValueKind.MediaPath || arg.Label == "字体")
                 {
                     var kind = arg.Label == "字体" ? FileModeChoice.AlphaFont :
                         title == "AUDIO" ? FileModeChoice.AlphaAudio : FileModeChoice.AlphaOverlay;
-                    ActionButton(content, arg.Value, 124, y, 175, 35, () =>
-                        app.Input(arg.Label, arg.Value, s => Change(arg.Replace(raw, s.Trim()), at)), bright, false, 16).Framed(EditorTheme.Filled);
+                    ActionButton(content, FieldValue(arg, arg.Value), 154, y, 144, 36, () =>
+                        app.Input(Ui.Tr(arg.Label), arg.Value, s => Change(arg.Replace(raw, s.Trim()), at)), bright, false, 16).Framed(EditorTheme.Filled);
                     ActionButton(content, "…", 303, y, 40, 35, () => app.PickLocalAsset(kind, path =>
                     {
-                        if (path.IndexOfAny([',', '(', ')', '<', '>', '"']) >= 0) throw new FormatException("文件名包含指令分隔符");
+                        if (path.IndexOfAny([',', '(', ')', '<', '>', '"']) >= 0) throw new FormatException(Ui.Tr("文件名包含指令分隔符"));
                         Change(arg.Replace(raw, path), at);
                     }), cyan, true, 20);
                     return;
                 }
                 if (arg.Label == "模式" && arg.Options.Length > 1)
                 {
-                    int span = 222 / arg.Options.Length;
+                    int span = 194 / arg.Options.Length;
                     for (int k = 0; k < arg.Options.Length; k++)
                     {
                         string option = arg.Options[k];
                         bool selected = arg.Value.Equals(option, StringComparison.OrdinalIgnoreCase);
-                        ActionButton(content, option, 124 + k * span, y, span - 4, 35, () => SwitchMode(arg, option),
+                        ActionButton(content, OptionName(option), 154 + k * span, y, span - 4, 36, () => SwitchMode(arg, option),
                             selected ? cyan : muted, selected, 15);
                     }
                     return;
                 }
-                bool step = !paired && (arg.Options.Length > 0 || draggable);
-                if (step) ActionButton(content, "−", 124, y, 31, 35, () => Change(arg.Replace(raw, arg.StepValue(-1)), at), muted, true, 17);
+                bool step = arg.Options.Length > 0 || draggable;
+                if (step) ActionButton(content, "−", 154, y, 26, 36, () => Change(arg.Replace(raw, arg.StepValue(-1)), at), muted, true, 17);
                 string displayValue = arg.Label == "暗度" ? Number(Math.Round(CoverValue(arg), 4)) : arg.Value;
                 var value = ActionButton(content, FieldValue(arg, displayValue),
-                    paired ? x + 76 : step ? 159 : 124, y, paired ? 85 : step ? 150 : 218, 35, () =>
+                    step ? 184 : 154, y, step ? 128 : 190, 36, () =>
                 {
                     current = at;
                     if (arg.Label == "暗度")
                     {
-                        app.NumberDialog("暗度    0 – 1", CoverValue(arg), v =>
+                        app.NumberDialog(Ui.Tr("暗度    0 – 1"), CoverValue(arg), v =>
                             Change(arg.Replace(raw, Number(Math.Round(Math.Clamp(v, 0, 1), 4)))));
                         return;
                     }
-                    if (arg.Options.Length > 0) { Change(arg.Replace(raw, arg.StepValue(1))); return; }
+                    if (arg.Options.Length > 0)
+                    {
+                        app.ShowPopup(Ui.Tr(arg.Label), arg.Options.Select(opt => new Option(FieldValue(arg with { Implicit = false }, opt),
+                            () => Change(arg.Replace(raw, opt), at), opt.Equals(arg.Value, StringComparison.OrdinalIgnoreCase) ? "●" : "")), app.mouse);
+                        return;
+                    }
                     if (arg.Kind == AlphaValueKind.Text && arg.Value.StartsWith('"') && arg.Value.EndsWith('"') && arg.Value.Length >= 2)
                     {
                         string plain = arg.Value[1..^1].Replace("\\\"", "\"").Replace("\\\\", "\\");
-                        app.Input(arg.Label, plain, s => Change(arg.Replace(raw, "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")));
+                        app.Input(Ui.Tr(arg.Label), plain, s => Change(arg.Replace(raw, "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"")));
                     }
-                    else app.Input(arg.Label, arg.Value, s => Change(arg.Replace(raw, s.Trim())));
-                }, bright, true, paired ? 15 : 16).Framed(EditorTheme.Filled);
-                if (step) ActionButton(content, "+", 313, y, 31, 35, () => Change(arg.Replace(raw, arg.StepValue(1)), at), muted, true, 17);
+                    else app.Input(Ui.Tr(arg.Label), arg.Value, s => Change(arg.Replace(raw, s.Trim())));
+                }, bright, true, 15).Framed(EditorTheme.Filled);
+                if (step) ActionButton(content, "+", 316, y, 28, 36, () => Change(arg.Replace(raw, arg.StepValue(1)), at), muted, true, 17);
                 if (active) selectedLabel = value.Title;
                 if (draggable)
                 {
-                    int width = paired ? 73 : 104;
-                    var tone = active ? EditorTheme.Current : EditorTheme.Subtle;
                     var handle = new ScrubHandle(this, at, arg, value.Title)
                     {
-                        Position = new(x, y), Size = new(width, 35), Action = () => dialog.Run(Focus),
+                        Position = new(14, y - 3), Size = new(132, 43), Action = () => dialog.Run(Focus),
                         Masking = true, CornerRadius = 6, BorderThickness = 1, BorderColour = Col(tone.Edge),
                         Children = [
-                            Block(0, 0, width, 35, tone.Fill),
-                            Glyph(FontAwesome.Solid.ArrowsAltH, 11, 17, 12, tone.Text),
-                            UiText(arg.Label, 21, 17, 14, tone.Text, true, width - 21)
+                            Block(0, 0, 132, 43, tone.Fill),
+                            Glyph(FontAwesome.Solid.ArrowsAltH, 14, 13, 12, tone.Text),
+                            UiText(Ui.Tr(arg.Label.Trim()), 26, 13, 15, tone.Text, true, 100),
+                            UiText(Purpose(title, arg), 9, 31, 12, muted, false, 118)
                         ]
                     };
                     content.Add(handle);
                 }
             }
             var focus = args[current];
-            if (args.Count > 2 && Folded(Section(focus))) return;
+            if (Folded(Section(focus))) return;
             int yTool = FieldToolsY;
             if (focus.Label == "字体")
             {
@@ -365,16 +387,16 @@ public partial class Studio
                 {
                     var choice = AlphaArgument.ComboChoices[i];
                     bool active = !reset && selected == ComboMode(choice.Key);
-                    ActionButton(fields, choice.Label, 16 + i % 2 * 166, yTool + i / 2 * 38, 161, 34,
-                        () => Change(focus.Replace(raw, choice.Key)), active ? cyan : muted, active, 16);
+                    ActionButton(fields, Ui.Tr(choice.Label), 16 + i % 3 * 110, yTool + i / 3 * 36, 106, 33,
+                        () => Change(focus.Replace(raw, choice.Key)), active ? cyan : muted, active, 14);
                 }
-                ActionButton(fields, "恢复默认", 16, yTool + 190, 327, 34,
+                ActionButton(fields, Ui.Tr("恢复默认"), 126, yTool + 108, 216, 33,
                     () => Change(focus.Replace(raw, "Default")), reset ? cyan : muted, reset, 16);
             }
             else if (focus.Label == "暗度")
             {
                 AddSlider(focus, yTool, CoverValue(focus), 0, 1);
-                ActionButton(fields, "恢复默认", 16, yTool + 51, 326, 38, () => Change(focus.Replace(raw, "Default")),
+                ActionButton(fields, Ui.Tr("恢复默认"), 16, yTool + 51, 326, 38, () => Change(focus.Replace(raw, "Default")),
                     focus.Value.Equals("Default", StringComparison.OrdinalIgnoreCase) ? cyan : muted, true, 16);
             }
             else if (focus.Kind == AlphaValueKind.Color) Palette(yTool, v => Change(focus.Replace(raw, v)));
@@ -397,7 +419,8 @@ public partial class Studio
             {
                 string value = Number(Math.Round((double)v, 3));
                 if (selectedLabel != null) selectedLabel.Text = FieldValue(field, value);
-                sliderPending = field.Replace(before, value);
+                try { sliderPending = field.Replace(before, value); }
+                catch (FormatException) { return; }
                 if (rawLabel != null) rawLabel.Text = Short(sliderPending, 44);
             }) { Position = new(22, y + 5), Width = 316 });
         }

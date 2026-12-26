@@ -34,9 +34,9 @@ public sealed class SlideDraft
                 _ => "-"
             };
         if ((shape == "w" && segments.Count > 0) || segments.Any(s => s.Shape == "w"))
-            throw new FormatException("扇形 Slide 请单独绘制");
+            throw new FormatException(Ui.Tr("扇形 Slide 请单独绘制"));
         if (shape == "V" && Via == 0)
-            throw new FormatException("请先选择折返点");
+            throw new FormatException(Ui.Tr("请先选择折返点"));
         var s = new Segment(shape, Last, shape == "V" ? Via : 0, lane, 1);
         Codec.ParseNote(Last + Token(s) + "[4:1]", 0, 0, 500);
         return s;
@@ -45,7 +45,7 @@ public sealed class SlideDraft
     public void Add(int lane, string shape, double time)
     {
         if (lane is < 1 or > 8)
-            throw new FormatException("无效键位");
+            throw new FormatException(Ui.Tr("无效键位"));
         if (!Active)
         {
             Start = lane;
@@ -55,7 +55,7 @@ public sealed class SlideDraft
         if (shape == "V" && Via == 0)
         {
             if (Math.Abs(Last - lane) is not (2 or 6))
-                throw new FormatException("折返点应距上一点两个键位");
+                throw new FormatException(Ui.Tr("折返点应距上一点两个键位"));
             Via = lane;
             return;
         }
@@ -84,7 +84,7 @@ public sealed class SlideDraft
     public string Build(string flags, string length)
     {
         if (!Complete)
-            throw new FormatException("请补齐轨迹终点");
+            throw new FormatException(Ui.Tr("请补齐轨迹终点"));
         string raw = Start + flags + string.Concat(segments.Select(Token)) + "[" + length + "]";
         Codec.ParseNote(raw, 0, Time, 500);
         return raw;

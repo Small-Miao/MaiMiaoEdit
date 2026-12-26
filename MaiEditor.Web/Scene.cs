@@ -28,9 +28,9 @@ public partial class Studio
     {
         captionLayer.Position = backgroundArea.Position = new(DiscLeft, full ? 0 : NoteTracks.Bottom);
         captionLayer.Size = backgroundArea.Size = new(DiscWidth, full ? H : workHeight);
-        if (shownAlpha != chart.Alpha)
+        if (shownAlpha != SceneTimeline)
         {
-            shownAlpha = chart.Alpha;
+            shownAlpha = SceneTimeline;
             screen = shownAlpha == null ? null : new AlphaScreen(shownAlpha);
             filterEpoch++;
             if (screen?.HasEffects == true)

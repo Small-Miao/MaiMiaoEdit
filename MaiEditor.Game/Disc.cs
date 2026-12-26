@@ -16,14 +16,16 @@ public partial class Studio
     Vector2 OnDisc(System.Numerics.Vector2 v, float r = 1) => centre + new Vector2(v.X, v.Y) * R * r;
     Vector2 KeyAt(int lane, string zone = "", float r = 1) => OnDisc(Geometry.Key(lane, zone), r);
     static float Angle(Vector2 d) => (float)(Math.Atan2(d.Y, d.X) * 180 / Math.PI);
-    static double Speed(Note n, Settings cfg) => Math.Max(.01, n.Speed) * (n.Touch ? cfg.TouchSpeed : PreviewSpeed.Units(n.IsHold && cfg.HoldSpeed > 0 ? cfg.HoldSpeed : cfg.Speed));
-    static double Lead(Note n, Settings cfg) => PreviewSpeed.Lead(Speed(n, cfg), n.Touch);
+    // 旧版 HS 也会写入 Note.Speed，关闭编排特效时不能再叠加一次。
+    double Speed(Note n, Settings cfg) => (RenderChartEffects ? Math.Max(.01, n.Speed) : 1) *
+        (n.Touch ? cfg.TouchSpeed : PreviewSpeed.Units(n.IsHold && cfg.HoldSpeed > 0 ? cfg.HoldSpeed : cfg.Speed));
+    double Lead(Note n, Settings cfg) => PreviewSpeed.Lead(Speed(n, cfg), n.Touch);
     // 采用 osu! 圆形吸附网格同款 CircularProgress，按连续半径绘制边缘。
 #if !WEB
     readonly Container<osu.Framework.Graphics.UserInterface.CircularProgress> beatLayer = new() { RelativeSizeAxes = Axes.Both };
 #endif
     BeatDisplay BeatMode => !cfg.RhythmLines ? BeatDisplay.Off : cfg.FollowNoteSpeed ? BeatDisplay.FollowSpeed : BeatDisplay.Adaptive;
-    string BeatModeName => BeatMode switch { BeatDisplay.Adaptive => "自适应", BeatDisplay.FollowSpeed => "跟随流速", _ => "关闭" };
+    string BeatModeName => BeatMode switch { BeatDisplay.Adaptive => Ui.Tr("自适应"), BeatDisplay.FollowSpeed => Ui.Tr("跟随流速"), _ => Ui.Tr("关") };
     void CycleBeatMode()
     {
         var current = BeatMode;
@@ -175,6 +177,9 @@ public partial class Studio
         DrawMapNotes(EditMap, now, 0, null);
         if (PreviewIndicatorsVisible)
             DrawJudgements(now);
+#if !ANDROID && !WEB
+        if (movieExport != null) return;
+#endif
         if (extensionShelf != null)
         {
             if (DrawingExtension && !Playing) Dot(centre.X, centre.Y, R * 1.13f, "000000", .57f);

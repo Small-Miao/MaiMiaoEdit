@@ -25,7 +25,7 @@ public partial class Studio
         mouse.Y >= H - 50 - chatDrawer.Height + chatDrawer.Y && mouse.Y < H - 50;
     void DockChat(bool docked)
     {
-        if (docked && !CanDockChat) { Msg("在编排或演出页展开侧栏后可以停靠聊天"); return; }
+        if (docked && !CanDockChat) { Msg(Ui.Tr("在编排或演出页展开侧栏后可以停靠聊天")); return; }
         cfg.DockChat = docked;
         saveAt = Clock.CurrentTime + 500;
         ChatDialog();
@@ -36,7 +36,7 @@ public partial class Studio
     {
         if (roomSheet == null || roomClient == null) { RoomPanel(); return; }
         if (session != null || pending.Active || ObjectDrag || drag != "" || full || modal || welcome != null)
-            throw new InvalidOperationException("请先完成当前操作");
+            throw new InvalidOperationException(Ui.Tr("请先完成当前操作"));
         ClosePopup();
         if (chatDrawer == null)
         {
@@ -75,7 +75,7 @@ public partial class Studio
         if (chatArea != null) stage.Remove(chatArea, true);
         chatArea = null;
         chatDrawer = null;
-        roomBadge = "本机";
+        roomBadge = Ui.Tr("本机");
     }
 
     void ShareNote(Note? note, string messageText = "")
@@ -87,25 +87,25 @@ public partial class Studio
 
     void SendNote(Note? note, string messageText)
     {
-        if (roomSheet == null || roomClient == null) throw new InvalidOperationException("请先加入协作房间");
-        if (note == null) throw new InvalidOperationException("请先选中一个要分享的 Note");
+        if (roomSheet == null || roomClient == null) throw new InvalidOperationException(Ui.Tr("请先加入协作房间"));
+        if (note == null) throw new InvalidOperationException(Ui.Tr("请先选中一个要分享的 Note"));
         var id = KeyAtIndex(NoteIndex(note)).Id;
         roomClient.Say(messageText, doc.Level, id);
     }
 
-    static string ReviewCaption(ReviewLink link) => $"审阅  r{link.Revision}  ·  {levels[link.Level]}  ·  {link.Count} 条批注";
+    static string ReviewCaption(ReviewLink link) => Ui.F($"审阅  r{link.Revision}  ·  {levels[link.Level]}  ·  {link.Count} 条批注");
 
     static string LinkCaption(NoteLink link, bool switchLevel = false)
     {
-        string lane = link.Raw.StartsWith('C') ? "中心" : $"{link.Lane} 轨";
-        string target = switchLevel ? $"切至 {levels[link.Level]}  ›" : levels[link.Level] + " ·";
-        return $"{target} {Stamp(link.Time)} · {lane} · {link.Kind}";
+        string lane = link.Raw.StartsWith('C') ? Ui.Tr("中心") : Ui.F($"{link.Lane} 轨");
+        string target = switchLevel ? Ui.F($"切至 {levels[link.Level]}  ›") : levels[link.Level] + " ·";
+        return $"{target} {Stamp(link.Time)} · {lane} · {Ui.Tr(link.Kind)}";
     }
 
     void OpenNoteLink(NoteLink link)
     {
         if (roomClient?.Current is not { } sheet || roomSheet == null) return;
-        if (EditingGesture || modal || sentEdit != default) throw new InvalidOperationException("请先完成当前操作");
+        if (EditingGesture || modal || sentEdit != default) throw new InvalidOperationException(Ui.Tr("请先完成当前操作"));
         following = default;
         if (Playing) Toggle();
         ApplyRoomSheet(sheet);
@@ -122,12 +122,12 @@ public partial class Studio
             if (page == 1 && !IncludesStream(target.Stream)) ChooseStream(target.Stream);
             selected.Add(target);
             Seek(target.Time);
-            Msg($"{levels[link.Level]}   ·   {Stamp(target.Time)}   ·   {target.Kind}  {target.Raw}");
+            Msg($"{levels[link.Level]}   ·   {Stamp(target.Time)}   ·   {Ui.Tr(target.Kind)}  {target.Raw}");
         }
         else
         {
             Seek(link.Time);
-            Msg(exists ? "物件已删除或难度已重建，已跳到分享时刻" : "原难度已删除，仅定位分享时刻");
+            Msg(exists ? Ui.Tr("物件已删除或难度已重建，已跳到分享时刻") : Ui.Tr("原难度已删除，仅定位分享时刻"));
         }
     }
 
@@ -144,7 +144,7 @@ public partial class Studio
         {
             textHasF8 = inText;
             lastUnread = unread;
-            chatLauncher.Title.Text = unread > 0 ? "聊天   " + unread : inText ? "房间聊天" : Caption("聊天", Cmd.Chat);
+            chatLauncher.Title.Text = unread > 0 ? Ui.Tr("聊天   ") + unread : inText ? Ui.Tr("房间聊天") : Caption(Ui.Tr("聊天"), Cmd.Chat);
             chatLauncher.Active = unread > 0;
         }
         int count = lines.Count;

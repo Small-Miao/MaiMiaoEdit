@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 // SPDX-License-Identifier: GPL-3.0-only
 // 独立预览缓冲只含背景和圆盘。噪域先合成，字幕、统计、选框和面板留在最终画布上。
 import { adaptShader, program } from './noise.js';
@@ -20,7 +21,7 @@ export function prepareFilters(studio, glass) {
     function init() {
         try { renderer = gpu(gl); }
         catch (error) {
-            console.warn('Alpha 滤镜降级到 Canvas', error);
+            console.warn(tr('Alpha 滤镜降级到 Canvas'), error);
             renderer = fallback;
         }
     }
@@ -54,7 +55,7 @@ export function endFilters(target,x,y,w,h,capture) {
                 target.drawImage(img,x,y,w,h);
                 return;
             } catch (error) {
-                console.warn('无法绘制 Alpha 滤镜，使用 Canvas', error);
+                console.warn(tr('无法绘制 Alpha 滤镜，使用 Canvas'), error);
                 renderer = fallback;
             }
         }
@@ -185,7 +186,7 @@ function glassMaps(gl,texture) {
             for (let i=0; i<2; i++) {
                 gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,maps[i],0);
                 if (resized && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-                    throw Error('碎裂贴图尺寸超过浏览器限制');
+                    throw Error(tr('碎裂贴图尺寸超过浏览器限制'));
                 gl.uniform4f(shader.frame,width,height,width/height,i);
                 gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
                 gl.drawArrays(gl.TRIANGLES,0,mesh.length/12);

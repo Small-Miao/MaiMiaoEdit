@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 // 来源 Jian04/MajdataViewAlpha @ 82573f7d42c1f7162b7204390387b547f6be7915
 // Assets/MajdataCore/SlideShapeResolver.cs。MaiEditor 于 2026-12-20 移植。详见 THIRD-PARTY-NOTICES.txt。
+// MaiEditor 于 2026-12-26 适配多语言错误提示。
 #nullable disable warnings
 using System;
 
@@ -213,7 +214,7 @@ namespace MajdataCore
                 default:
                     return Fail(
                         SlideShapeIssue.UnknownShape,
-                        $"不存在的星星形状「{segment.shape}」",
+                        ParserMessageLocale.Format($"不存在的星星形状「{segment.shape}」"),
                         $"UNKNOWN SLIDE SHAPE '{segment.shape}'",
                         token, out issue, out error);
             }

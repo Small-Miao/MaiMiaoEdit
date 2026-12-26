@@ -39,17 +39,17 @@ public partial class Studio
         strokeStart = Lane(DiscPointer);
         if ((DiscPointer - centre).Length < .74f * R)
         {
-            Msg("请从外圈按住左键起笔");
+            Msg(Ui.Tr("请从外圈按住左键起笔"));
             return;
         }
         if (pending.Active && pending.Last != strokeStart)
         {
-            Msg("请从上一段的终点续画，或按 Enter 完成");
+            Msg(Ui.Tr("请从上一段的终点续画，或按 Enter 完成"));
             return;
         }
         if (pending.Segments.Any(s => s.Shape == "w"))
         {
-            Msg("扇形只能单独绘制，请先完成当前 Slide");
+            Msg(Ui.Tr("扇形只能单独绘制，请先完成当前 Slide"));
             return;
         }
         if (Playing)
@@ -75,13 +75,13 @@ public partial class Studio
         var radius = (DiscPointer - centre).Length / R;
         if (radius is < .7f or > 1.3f)
         {
-            Msg("请在外圈松开鼠标，已保留之前的段落");
+            Msg(Ui.Tr("请在外圈松开鼠标，已保留之前的段落"));
             return;
         }
         var result = SlideBrush.Recognize(stroke, strokeStart, Lane(DiscPointer), !pending.Active || session != null && insertAt < 0 && !pending.Complete);
         if (result.Length == 0 || result[0].Error > .56)
         {
-            Msg("未识别出滑型，请重画或分段绘制");
+            Msg(Ui.Tr("未识别出滑型，请重画或分段绘制"));
             return;
         }
         if (!pending.Active)
@@ -122,9 +122,9 @@ public partial class Studio
     }
     void SlideTools()
     {
-        Btn("触摸区", 18, 272, 102, () => SetSlideMode(SlideMode.Sensors), slideMode == SlideMode.Sensors, 35);
-        Btn("逐点", 129, 272, 102, () => SetSlideMode(SlideMode.Points), slideMode == SlideMode.Points, 35);
-        Btn("画笔识别", 240, 272, 102, () => SetSlideMode(SlideMode.Brush), brushMode, 35);
+        Btn(Ui.Tr("触摸区"), 18, 272, 102, () => SetSlideMode(SlideMode.Sensors), slideMode == SlideMode.Sensors, 35);
+        Btn(Ui.Tr("逐点"), 129, 272, 102, () => SetSlideMode(SlideMode.Points), slideMode == SlideMode.Points, 35);
+        Btn(Ui.Tr("画笔识别"), 240, 272, 102, () => SetSlideMode(SlideMode.Brush), brushMode, 35);
         if (slideMode == SlideMode.Sensors)
             ZoneTools();
         else if (brushMode)
@@ -135,20 +135,20 @@ public partial class Studio
                 var last = pending.Segments[^1];
                 Label($"{last.From}{SlideDraft.Token(last)}     {choice + 1} / {choices.Length}", 180, 335, 18, cyan, true, true);
                 Btn("›", 296, 318, 46, () => CycleStroke(1), false, 33);
-                Label("从终点续画   ·   箭头或盘内滚轮切换滑型", 18, 372, 15, bright);
+                Label(Ui.Tr("从终点续画   ·   箭头或盘内滚轮切换滑型"), 18, 372, 15, bright);
             }
             else
             {
-                Label(pending.Active ? $"从 {pending.Last} 号键续画下一段" : "在外圈按住左键，沿滑轨绘制", 18, 334, 16, bright);
-                Label("扇形示例    1 → 盘心 → 4 → 6 → 5", 18, 365, 15, muted);
+                Label(pending.Active ? Ui.F($"从 {pending.Last} 号键续画下一段") : Ui.Tr("在外圈按住左键，沿滑轨绘制"), 18, 334, 16, bright);
+                Label(Ui.Tr("扇形示例    1 → 盘心 → 4 → 6 → 5"), 18, 365, 15, muted);
             }
-            Label("Enter 完成    ·    Backspace 撤段    ·    Esc 取消", 18, 400, 13, muted);
+            Label(Ui.Tr("Enter 完成    ·    Backspace 撤段    ·    Esc 取消"), 18, 400, 13, muted);
         }
         else
         {
-            Label(pending.Active ? "当前段    " + (route == 0 ? "自动" : routes[route]) : "点击外圈设置起点", 18, 331, 16, muted, true);
-            Label("点击盘内控制点选曲线，再点外圈设终点", 18, 362, 15, bright);
-            Label("右键完成    ·    Backspace 撤点", 18, 395, 14, muted);
+            Label(pending.Active ? Ui.Tr("当前段    ") + (route == 0 ? Ui.Tr("自动") : routes[route]) : Ui.Tr("点击外圈设置起点"), 18, 331, 16, muted, true);
+            Label(Ui.Tr("点击盘内控制点选曲线，再点外圈设终点"), 18, 362, 15, bright);
+            Label(Ui.Tr("右键完成    ·    Backspace 撤点"), 18, 395, 14, muted);
         }
     }
 }

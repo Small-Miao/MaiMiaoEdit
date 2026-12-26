@@ -6,6 +6,10 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+    // 这里只改变绘制和命中计算。始终用完整谱面解析时间、音效和事件，F5 与离线渲染走全谱。
+    bool RenderChartEffects => full || page != 1 || cfg.ComposeEffects;
+    AlphaTimeline? SceneTimeline => RenderChartEffects ? chart.Alpha : null;
+
     readonly record struct Camera(Vector2 Position, Vector2 Scale, float Rotation)
     {
         public Matrix Transform(Vector2 pivot) => Matrix.CreateTranslation(-pivot.X, -pivot.Y)
@@ -66,9 +70,9 @@ public partial class Studio
 
     void PrepareAlpha()
     {
-        stage.Add(backgroundSlot);
+        sceneSlot.Add(backgroundSlot);
         backgroundSlot.Add(backgroundArea);
-        stage.Add(alphaSurface);
+        sceneSlot.Add(alphaSurface);
         alphaSurface.Add(alphaWorld);
         alphaWorld.Add(alphaBackground);
         PrepareMedia();
@@ -76,12 +80,12 @@ public partial class Studio
         alphaWorld.Add(alphaDisc);
         alphaDisc.Add(alphaDisc.Arcs);
         alphaDisc.Add(alphaSurface.Warnings);
-        stage.Add(captionLayer);
+        sceneSlot.Add(captionLayer);
     }
 
     void SyncAlpha()
     {
-        bool active = chart.Alpha != null && ShowingDisc && welcome == null;
+        bool active = SceneTimeline != null && ShowingDisc && welcome == null;
 #if !ANDROID
         active &= !Reviewing;
 #endif
@@ -106,9 +110,9 @@ public partial class Studio
             onAlphaSurface = active;
             alphaSurface.ResetHistory();
         }
-        if (shownAlpha != chart.Alpha)
+        if (shownAlpha != SceneTimeline)
         {
-            shownAlpha = chart.Alpha;
+            shownAlpha = SceneTimeline;
             screen = shownAlpha == null ? null : new AlphaScreen(shownAlpha);
             alphaSurface.ResetHistory();
         }

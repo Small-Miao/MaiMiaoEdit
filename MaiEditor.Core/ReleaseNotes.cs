@@ -8,7 +8,7 @@ public record ReleaseNotes(string Version, DateOnly Date, IReadOnlyList<ReleaseE
     public static readonly Lazy<IReadOnlyList<ReleaseNotes>> All = new(() =>
     {
         using var stream = typeof(ReleaseNotes).Assembly.GetManifestResourceStream("MaiEditor.CHANGELOG.md")
-            ?? throw new InvalidOperationException("未找到内置更新日志");
+            ?? throw new InvalidOperationException(Ui.Tr("未找到内置更新日志"));
         using var reader = new StreamReader(stream);
         return Parse(reader.ReadToEnd());
     });

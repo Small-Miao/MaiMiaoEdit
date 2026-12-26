@@ -118,7 +118,7 @@ public partial class Studio
         }
         if (!File.Exists(item.FileName))
         {
-            Confirm("找不到这个项目", item.FileName, "移出列表", () => RemoveRecent(item));
+            Confirm(Ui.Tr("找不到这个项目"), item.FileName, Ui.Tr("移出列表"), () => RemoveRecent(item));
             return;
         }
         Discard(() => Open(item.FileName));

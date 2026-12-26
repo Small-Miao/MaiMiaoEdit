@@ -21,6 +21,7 @@ public partial class Studio
         public ChartVideo? Movie { get; private set; }
         public Sprite? Picture { get; private set; }
         public bool Ready => Picture != null || Movie is { FrameTime: >= 0 } && !ended;
+        public bool Settled => ended || Movie == null || Movie.Settled;
         bool ended;
 
         public void Layout(float radius, Vector2 area, bool fill)
@@ -63,7 +64,7 @@ public partial class Studio
                     }
                     catch (Exception e) when (e is IOException or InvalidOperationException or NotSupportedException or FormatException or ArgumentException or UnauthorizedAccessException)
                     {
-                        app.Msg("无法打开 Alpha 视频  " + Path);
+                        app.Msg(Ui.Tr("无法打开 Alpha 视频  ") + Path);
                     }
                 }
                 else if (app.LocalImage(Path) is { } picture)
@@ -77,7 +78,7 @@ public partial class Studio
             {
                 Clear();
                 Movie = null;
-                app.Msg("Alpha 视频解码失败  " + Path);
+                app.Msg(Ui.Tr("Alpha 视频解码失败  ") + Path);
                 return;
             }
             double local = AlphaMediaFrame.LocalTime(change, app.VisualTime);
@@ -119,7 +120,10 @@ public partial class Studio
     void SyncMedia()
     {
         var frame = chart.Alpha?.Clips?.Sample(PlaybackTime, VisualTime) ?? default;
-        SyncAlphaAudio(frame.Audio);
+#if !ANDROID
+        if (movieExport == null)
+#endif
+            SyncAlphaAudio(frame.Audio);
         bool draw = onAlphaSurface;
         alphaVideoArea.Size = backgroundArea.Size;
         alphaVideoArea.Position = backgroundArea.Position;
@@ -167,7 +171,7 @@ public partial class Studio
                     alphaAudio = null;
                 }
             }
-            if (alphaAudio == null) Msg("无法打开 Alpha 附加音轨  " + change.path);
+            if (alphaAudio == null) Msg(Ui.Tr("无法打开 Alpha 附加音轨  ") + change.path);
         }
         if (alphaAudio is not { IsLoaded: true, Length: > 0 } extra) return;
         double target = AlphaMediaFrame.LocalTime(change, PlaybackTime);

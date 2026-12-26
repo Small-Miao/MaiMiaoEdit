@@ -1,4 +1,3 @@
-using osu.Framework.Graphics.Sprites;
 using osu.Game.Graphics.Sprites;
 
 namespace MaiEditor;
@@ -36,7 +35,9 @@ public partial class Studio
 
     sealed partial class AlphaWorkbench
     {
-        AlphaTimeline? visibleMap;
+        RowScrollbar? listRail;
+        OsuSpriteText? listRange;
+        QuietAction? followAction;
         int firstEvent = -1;
         readonly List<Action<int>> nearbyRows = [];
 
@@ -65,82 +66,64 @@ public partial class Studio
                 app.SetDesignSelection(app.chart.Alpha?.Tokens.Where(t => positions.Contains((t.Position, t.Stream, t.Name))) ?? []);
                 return;
             }
-            var map = app.chart.Alpha;
-            if (!ReferenceEquals(visibleMap, map))
+            if (RefreshEventIndex())
             {
-                visibleMap = map;
                 firstEvent = -1;
-                effects = map?.Markers.SelectMany(set => set).Where(AlphaClip.IsDesignEvent).ToArray() ?? [];
+                Library();
             }
-            double time = app.Time - .5;
-            int nearby = 0, end = effects.Length;
-            while (nearby < end)
-            {
-                int mid = nearby + (end - nearby) / 2;
-                if (effects[mid].Time < time) nearby = mid + 1;
-                else end = mid;
-            }
-            int first = Math.Clamp(nearby - 2, 0, Math.Max(0, effects.Length - 9));
-            if (firstEvent == first) return;
-            if (firstEvent >= 0)
+            int first = ListFirst();
+            if (firstEvent < 0) BuildEventList();
+            if (first != firstEvent)
             {
                 firstEvent = first;
                 for (int i = 0; i < nearbyRows.Count; i++) nearbyRows[i](first + i);
-                return;
+                listRail?.Sync(effects.Length, listRows, first);
+                if (listRange != null)
+                    listRange.Text = effects.Length == 0 ? "0" : $"{first + 1} – {first + nearbyRows.Count} / {effects.Length}";
             }
-            firstEvent = first;
+            if (followAction != null) followAction.Active = manualFirst < 0;
+        }
+
+        void BuildEventList()
+        {
             nearbyRows.Clear();
             right.Clear();
             right.Add(Block(0, 0, 360, app.workHeight, SidebarColour));
             right.Add(Block(0, 0, 360, 60, EditorTheme.Heading));
-            Text(right, "事件轨道", 18, 30, 22, bright, true);
-            Text(right, effects.Length == 0 ? "新建效果" : "附近事件", 18, 91, 17, muted, true);
+            Text(right, Ui.Tr("事件列表"), 18, 30, 22, bright, true, 175);
+            right.Add(listRange = UiText("", 204, 30, 14, muted, true, 137));
+            ActionButton(right, FilterCaption + "   ›", 16, 70, 208, 36, PickFilter, cyan, true).Framed(EditorTheme.Subtle);
+            followAction = ActionButton(right, Ui.Tr("跟随定位"), 231, 70, 110, 36, () => manualFirst = -1, cyan, manualFirst < 0, 15);
             if (effects.Length == 0)
-            {
-                string[] quick = ["TEXT", "COLOR", "JUDGELINE", "NEON", "PVOVERLAY", "AUDIO"];
-                for (int i = 0; i < quick.Length; i++)
-                {
-                    var item = items.First(e => e.Name == quick[i]);
-                    ActionButton(right, "+   " + item.Label, 17 + i % 2 * 166, 120 + i / 2 * 56, 158, 48,
-                        () => Choose(item), i == 0 ? cyan : bright, true, 17);
-                }
-                return;
-            }
-            for (int row = 0; row < Math.Min(9, effects.Length); row++)
+                Text(right, filterGroup != 0 || filterType != null ? Ui.Tr("没有匹配的事件") : Ui.Tr("从左侧添加第一个事件"), 24, 154, 17, muted, width: 304);
+            for (int row = 0; row < Math.Min(listRows, effects.Length); row++)
             {
                 int y = 116 + row * 59;
-                var action = ActionButton(right, "", 14, y, 332, 54, () => { });
+                var action = ActionButton(right, "", 14, y, 326, 54, () => { });
                 var tint = Block(15, y + 8, 3, 38, cyan);
                 var heading = UiText("", 29, y + 17, 17, cyan, true, 173);
-                var at = UiText("", 225, y + 17, 15, muted, true, 112);
+                var at = UiText("", 216, y + 17, 15, muted, true, 116);
                 var description = UiText("", 29, y + 38, 15, bright, false, 299);
                 right.Add(tint);
                 right.Add(heading);
                 right.Add(at);
                 right.Add(description);
-                void Bind(int index)
+                nearbyRows.Add(index =>
                 {
                     var item = effects[index];
                     var colour = EventColour(item);
-                    action.SetRow("", colour, true, () => dialog.Run(() => app.InspectDesign(item, app.ShiftDown)));
+                    action.SetRow("", colour, true, () => dialog.Run(() => OpenListItem(item)));
                     heading.Colour = tint.Colour = Col(colour);
-                    heading.Text = NameOf(item.Name);
+                    heading.Text = EventTitle(item);
                     at.Text = Stamp(item.Time);
-                    description.Text = Short(item.Raw[(item.Raw.IndexOf('*') + 1)..^1]);
-                }
-                nearbyRows.Add(Bind);
-                Bind(first + row);
+                    description.Text = Short(EventDetails(item));
+                });
             }
+            right.Add(listRail = new RowScrollbar(360 - railWidth, 116, listRows * 59 - 5, ScrollList));
             right.Add(Block(16, 657, 328, 1, line));
-            ActionButton(right, "谱面事件", 16, 670, 328, 41, () =>
-            {
-                app.page = 2;
-                app.eventsTab = true;
-                app.eventGroup = 0;
-                app.eventQuery = "";
-                app.FilterEvents();
-            }, muted, true, 17, icon: FontAwesome.Solid.List);
+            ActionButton(right, Ui.Tr("上一页"), 16, 670, 101, 40, () => ScrollList(ListFirst() - listRows), muted, true, 15);
+            ActionButton(right, Ui.Tr("下一页"), 124, 670, 101, 40, () => ScrollList(ListFirst() + listRows), muted, true, 15);
+            ActionButton(right, Ui.Tr("编辑 Simai"), 232, 670, 110, 40, app.ShowEditor, muted, true, 15);
         }
-        AlphaToken[] effects = [];
     }
 }

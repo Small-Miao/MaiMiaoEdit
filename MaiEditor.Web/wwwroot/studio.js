@@ -1,6 +1,7 @@
+import { tr, setLanguage } from './locale.js';
 import { studio, connect } from './core.js';
 import { FrameMonitor } from './monitor.js';
-import { isToy } from './platform.js';
+import { isToy, preferencesKey } from './platform.js';
 import { scene, paint, makeTexture, summaryTexture, imageSize } from './canvas.js';
 import { captionWidth } from './fonts.js';
 
@@ -19,7 +20,7 @@ const app = document.querySelector('#app');
 const monitor = new FrameMonitor(app, () => studio.ManagedBytes());
 const audio = new Playback(notice);
 const projects = new Projects(audio, notice);
-const preferencesKey = isToy ? 'maieditor.preferences:' + new URL('.',location.href).pathname : 'maieditor.preferences';
+const storageKey = preferencesKey();
 let form, toy;
 function notice(msg) {
     queueMicrotask(() => { studio.Notice(msg); refresh(); });
@@ -68,9 +69,9 @@ function editProjectField(state) {
         projectEntry = { state, input };
         app.append(input);
         if (toy && f.profile) {
-            const profile = projectEntry.profile = node('button', 'B 站昵称', 'project-profile');
+            const profile = projectEntry.profile = node('button', tr('B 站昵称'), 'project-profile');
             profile.type = 'button';
-            profile.title = '使用 B 站昵称  Alt+N';
+            profile.title = tr('使用 B 站昵称  Alt+N');
             profile.tabIndex = -1;
             profile.onpointerdown = e => e.preventDefault();
             profile.onclick = async () => {
@@ -134,9 +135,9 @@ async function action(name, value) {
         else if (document.documentElement.requestFullscreen) {
             await document.documentElement.requestFullscreen();
             if (navigator.maxTouchPoints) await screen.orientation?.lock?.('landscape').catch(() => {});
-        } else notice('当前容器不支持全屏，请旋转设备或使用双指缩放');
+        } else notice(tr('当前容器不支持全屏，请旋转设备或使用双指缩放'));
     } else if (name === 'bpm') {
-        if (!audio.assets.wave) throw Error('请先加载音乐');
+        if (!audio.assets.wave) throw Error(tr('请先加载音乐'));
         studio.Estimate(new Uint8Array(audio.assets.wave.frames.buffer));
     } else if (name === 'text') {
         openText(JSON.parse(value), {
@@ -151,7 +152,7 @@ async function action(name, value) {
     else if (name === 'exit') {
         if (toy?.abilities.has('closeBrowser')) await toy.sdk.closeBrowser();
         else if (document.fullscreenElement) await document.exitFullscreen();
-        else notice('可以关闭当前标签页退出编辑器');
+        else notice(tr('可以关闭当前标签页退出编辑器'));
     } else await projects.handle(name, value);
     refresh();
 }
@@ -201,10 +202,12 @@ function signal(name, value) {
     else if (name === 'fields') queueMicrotask(() => fields(JSON.parse(value)));
     else if (name === 'preferences') {
         const preferences = JSON.parse(value);
+        if (setLanguage(preferences.Language))
+            queueMicrotask(() => scriptPane?.dispatchEvent(new Event('languagechange')));
         audio.configure(preferences);
         monitor.configure(preferences.PerformanceMonitor);
         toy?.changed(value);
-        try { localStorage.setItem(preferencesKey, value); } catch { notice('设置仅在本次打开期间有效'); }
+        try { localStorage.setItem(storageKey, value); } catch { notice(tr('设置仅在本次打开期间有效')); }
     }
     else if (name === 'background') audio.select(value);
     else if (name === 'sound') {
@@ -249,9 +252,9 @@ export async function start() {
         isVideoFrame: () => scene.media instanceof HTMLVideoElement,
         syncMedia: (...args) => audio.alpha.sync(...args) });
     let pref = '';
-    try { pref = localStorage.getItem(preferencesKey) || ''; } catch { }
+    try { pref = localStorage.getItem(storageKey) || ''; } catch { }
     try { studio.Initialise(pref, isToy); }
-    catch { studio.Initialise('', isToy); notice('设置读取失败，已载入默认设置'); }
+    catch { studio.Initialise('', isToy); notice(tr('设置读取失败，已载入默认设置')); }
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const syncMotion = () => { studio.ReduceMotion(motion.matches); refresh(); };
     motion.addEventListener('change', syncMotion);
@@ -265,7 +268,7 @@ export async function start() {
     if (isToy) {
         const { Toy } = await import('./toy/index.js');
         toy = new Toy(window.toy, projects, notice);
-        const startup = toy.start().catch(() => notice('Toy 初始化失败，可继续在本机编辑'));
+        const startup = toy.start().catch(() => notice(tr('Toy 初始化失败，可继续在本机编辑')));
         // 首次能力探测较慢时，已开启同步的本机项目也不能漏掉保存。
         const pending = (...args) => {
             startup.then(() => { if (projects.afterSave !== pending) projects.afterSave(...args); });

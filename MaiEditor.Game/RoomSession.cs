@@ -34,7 +34,7 @@ public partial class Studio
             if (journal != null && host?.Current.Revision == 0) Safe(() => File.Delete(journal));
         }
         d.Closed += Cancel;
-        d.Status.Text = "正在核对房间身份";
+        d.Status.Text = Ui.Tr("正在核对房间身份");
         d.RefreshPanel = () =>
         {
             d.Status.Text = candidate.Status;
@@ -63,7 +63,7 @@ public partial class Studio
     void EnterRoom(RoomClient client, RoomHost? host = null, string? journal = null)
     {
         if (InRoom || client.Current == null || client.Lobby == null)
-            throw new InvalidOperationException("尚未取得房间快照");
+            throw new InvalidOperationException(Ui.Tr("尚未取得房间快照"));
         if (Playing) Toggle();
         if (host == null)
         {
@@ -90,7 +90,7 @@ public partial class Studio
         ApplyRoomSheet(client.Current);
         MapRoomNotes();
         UpdateRoomMedia(client, client.Lobby);
-        Msg(host == null ? "已加入房间    ·    从底栏或按 " + Shortcut(Cmd.Chat) + " 展开聊天" : "房间已创建");
+        Msg(host == null ? Ui.Tr("已加入房间    ·    从底栏或按 ") + Shortcut(Cmd.Chat) + Ui.Tr(" 展开聊天") : Ui.Tr("房间已创建"));
     }
 
     void UpdateRoom()
@@ -111,7 +111,7 @@ public partial class Studio
             if (!client.Online && submittedDraft != null) backupDraft = submittedDraft;
             if (client.Online && client.Self?.Ready != true && received.TryGetValue(MediaSlot.Music, out var song))
                 song.CheckingMusic = false;
-            Msg(client.Status + (client.Online ? "" : "    ·    当前只读"));
+            Msg(client.Status + (client.Online ? "" : Ui.Tr("    ·    当前只读")));
         }
         if (client.Online && !full && !EditingGesture && (!modal || dialogs.Peek().LiveRoom))
         {
@@ -127,29 +127,29 @@ public partial class Studio
         if (request != null && request.Id != shownRequest)
         {
             shownRequest = request.Id;
-            Msg(request.Name + " 正在申请加入，请点「协作」处理");
+            Msg(request.Name + Ui.Tr(" 正在申请加入，请点「协作」处理"));
         }
-        roomBadge = request != null ? "待审批" : !client.Online ? "断线" :
-            !client.CanWrite ? "只读" : lobby.Members.Length + " 人";
+        roomBadge = request != null ? Ui.Tr("待审批") : !client.Online ? Ui.Tr("断线") :
+            !client.CanWrite ? Ui.Tr("只读") : lobby.Members.Length + Ui.Tr(" 人");
     }
 
     void SaveRoom(string path)
     {
         if (roomClient is not { Online: true } client || roomSheet is not { } snapshot ||
             client.Busy || sentEdit != default || snapshot.Revision != client.Current?.Revision)
-            throw new InvalidOperationException("请等待房间同步完成后再保存");
+            throw new InvalidOperationException(Ui.Tr("请等待房间同步完成后再保存"));
         if (client.Self?.Role == RoomRole.Viewer)
-            throw new InvalidOperationException("旁观者不能导出房间谱面");
+            throw new InvalidOperationException(Ui.Tr("旁观者不能导出房间谱面"));
         path = Path.GetFullPath(path);
         if (!path.EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
-            throw new FormatException("请选择 .txt 谱面文件");
+            throw new FormatException(Ui.Tr("请选择 .txt 谱面文件"));
         if (roomHost == null && File.Exists(path))
-            throw new IOException("请使用新文件名另存协作副本，避免覆盖本机谱面");
+            throw new IOException(Ui.Tr("请使用新文件名另存协作副本，避免覆盖本机谱面"));
         if (roomPath != null && string.Equals(path, Path.GetFullPath(roomPath), StringComparison.OrdinalIgnoreCase) &&
             (!File.Exists(path) || File.ReadAllText(path) != roomFileText))
-            throw new IOException("磁盘中的谱面已被更改，请另存为新文件");
+            throw new IOException(Ui.Tr("磁盘中的谱面已被更改，请另存为新文件"));
         var output = new Document(snapshot.Source) { Level = doc.Level };
-        output.Save(path);
+        output.Save(path, meter);
         if (roomHost != null)
         {
             roomPath = path;
@@ -158,27 +158,27 @@ public partial class Studio
             doc = new Document(snapshot.Source, path) { Level = doc.Level };
             Remember();
         }
-        Msg((roomHost == null ? "已另存副本" : "房主已保存") + $"   r{snapshot.Revision}");
+        Msg((roomHost == null ? Ui.Tr("已另存副本") : Ui.Tr("房主已保存")) + $"   r{snapshot.Revision}");
     }
 
     void LeaveRoomDialog(bool exit = false, bool home = false)
     {
-        if (!InRoom) { Msg("当前没有加入协作房间"); return; }
+        if (!InRoom) { Msg(Ui.Tr("当前没有加入协作房间")); return; }
         bool host = roomHost != null;
-        string prompt = host ? "成员将断开，最新谱面留在本机。未保存的改动会保留恢复记录。" :
-            "将恢复入房前的本机项目。需要副本时，请先另存为。";
+        string prompt = host ? Ui.Tr("成员将断开，最新谱面留在本机。未保存的改动会保留恢复记录。") :
+            Ui.Tr("将恢复入房前的本机项目。需要副本时，请先另存为。");
         if (exit || EditingGesture || sentEdit != default)
-            prompt = "未确认的编辑和本机草稿可能丢失。房主的已提交版本有恢复记录。";
+            prompt = Ui.Tr("未确认的编辑和本机草稿可能丢失。房主的已提交版本有恢复记录。");
         if (ReviewDirty && (!host || exit)) prompt = ReviewReadOnly
-            ? "本机仍有未保存的审阅改动。请联系房主恢复编辑权限，离开将丢失这些改动。"
-            : "尚有未保存的审阅批注，离开前请先保存审阅包。";
-        Confirm(host ? "关闭协作房间？" : "离开房间？", prompt, host ? "关闭房间" : "离开", () => { }, () =>
+            ? Ui.Tr("本机仍有未保存的审阅改动。请联系房主恢复编辑权限，离开将丢失这些改动。")
+            : Ui.Tr("尚有未保存的审阅批注，离开前请先保存审阅包。");
+        Confirm(host ? Ui.Tr("关闭协作房间？") : Ui.Tr("离开房间？"), prompt, host ? Ui.Tr("关闭房间") : Ui.Tr("离开"), () => { }, () =>
         {
             while (dialogs.TryPeek(out var parent)) parent.Close();
             LeaveRoom(home);
             if (!exit) return;
             if (!host && ReviewDirty)
-                Confirm("本机审阅尚未保存", "已恢复入房前的项目。直接退出将丢失原有的对照或讨论，请取消后先保存审阅包。", "仍然退出", () => { }, ExitAfterRoom);
+                Confirm(Ui.Tr("本机审阅尚未保存"), Ui.Tr("已恢复入房前的项目。直接退出将丢失原有的对照或讨论，请取消后先保存审阅包。"), Ui.Tr("仍然退出"), () => { }, ExitAfterRoom);
             else ExitAfterRoom();
 
             void ExitAfterRoom()
@@ -234,7 +234,7 @@ public partial class Studio
             doc = local;
             Reload();
             if (saved && roomJournal != null) Safe(() => File.Delete(roomJournal));
-            Msg(saved ? "房间已关闭，谱面已保存" : "房间已关闭，最新版本已保留在编辑器中");
+            Msg(saved ? Ui.Tr("房间已关闭，谱面已保存") : Ui.Tr("房间已关闭，最新版本已保留在编辑器中"));
         }
         else if (beforeRoom is { } project)
         {
@@ -246,7 +246,7 @@ public partial class Studio
             Seek(project.Position);
             compact = project.Compact;
             home |= project.Home;
-            Msg("已离开房间，已恢复本机项目");
+            Msg(Ui.Tr("已离开房间，已恢复本机项目"));
         }
         beforeRoom = null;
         roomPath = roomFileText = roomJournal = null;
@@ -259,14 +259,14 @@ public partial class Studio
         RequireOffline();
         var journals = Directory.Exists(roomData) ? new DirectoryInfo(roomData).GetFiles("*.mjr")
             .Where(f => !f.Attributes.HasFlag(FileAttributes.ReparsePoint)).OrderByDescending(f => f.LastWriteTime).ToArray() : [];
-        var d = Popup("协作恢复记录", 714, 585, FontAwesome.Solid.History);
-        d.Caption("以未保存的本地谱面打开。如需继续协作，请重新开房邀请。", 30, 112, 16);
+        var d = Popup(Ui.Tr("协作恢复记录"), 714, 585, FontAwesome.Solid.History);
+        d.Caption(Ui.Tr("以未保存的本地谱面打开。如需继续协作，请重新开房邀请。"), 30, 112, 16);
         int start = 0;
-        if (journals.Length == 0) d.Caption("暂无恢复记录", 30, 185, 20, bright);
+        if (journals.Length == 0) d.Caption(Ui.Tr("暂无恢复记录"), 30, 185, 20, bright);
         var buttons = Enumerable.Range(0, 6).Select(i => d.Button("", 30, 150 + 55 * i, 654, 45, () =>
         {
             var path = journals[start + i].FullName;
-            DocumentTask("协作恢复", () => new RoomJournal(path).Read(), sheet =>
+            DocumentTask(Ui.Tr("协作恢复"), () => new RoomJournal(path).Read(), sheet =>
             {
                 void OpenRecovered()
                 {
@@ -275,9 +275,9 @@ public partial class Studio
                     StartDocument(next, null, 1);
                     d.Close();
                 }
-                if (UnsavedWork) Confirm("先放弃本机更改？", "请先保存需要保留的内容。", "放弃", () => { }, OpenRecovered);
+                if (UnsavedWork) Confirm(Ui.Tr("先放弃本机更改？"), Ui.Tr("请先保存需要保留的内容。"), Ui.Tr("放弃"), () => { }, OpenRecovered);
                 else OpenRecovered();
-            }, "正在核对快照与操作记录…");
+            }, Ui.Tr("正在核对快照与操作记录…"));
         })).ToArray();
         void Page(int n)
         {
@@ -288,12 +288,12 @@ public partial class Studio
                 if (buttons[i].Alpha > 0)
                 {
                     var record = journals[start + i];
-                    buttons[i].Set($"{record.LastWriteTime:yyyy-MM-dd HH:mm:ss}     ·     {record.Length / 1024d:0.#} KiB     ·     恢复为本地谱面", 16, 654, false);
+                    buttons[i].Set(Ui.F($"{record.LastWriteTime:yyyy-MM-dd HH:mm:ss}     ·     {record.Length / 1024d:0.#} KiB     ·     恢复为本地谱面"), 16, 654, false);
                 }
             }
         }
-        d.Button("上一页", 362, 511, 152, 44, () => Page(start - 6));
-        d.Button("下一页", 529, 511, 155, 44, () => Page(start + 6));
+        d.Button(Ui.Tr("上一页"), 362, 511, 152, 44, () => Page(start - 6));
+        d.Button(Ui.Tr("下一页"), 529, 511, 155, 44, () => Page(start + 6));
         Page(0);
     }
 }

@@ -12,6 +12,7 @@ public partial class Studio
         designPicks.Clear();
         foreach (var hit in designHits)
         {
+            if (!InDesignStream(hit.Clip.Token)) continue;
             if (p.X < hit.Left || p.X > hit.Right + 1 || Math.Abs(p.Y - hit.Y) >= designHeight / 2f) continue;
             if (alphaDesk == null || alphaDesk.Matches(hit.Clip))
                 designPicks.Add(hit);
@@ -63,14 +64,14 @@ public partial class Studio
             foreach (var hit in designPicks)
             {
                 var t = hit.Clip.Token;
-                string stream = t.Stream == 0 ? "主谱" : "流 " + t.Stream;
+                string stream = t.Stream == 0 ? Ui.Tr("主谱") : Ui.Tr("流 ") + t.Stream;
                 string label = (visibleSelection.Contains(t.Position) ? "●  " : "") + stream + " · " + AlphaWorkbench.NameOf(t.Name);
                 string value = t.Raw[(t.Raw.IndexOf('*') + 1)..^1].Replace('\r', ' ').Replace('\n', ' ');
                 if (value.Length > 16) value = value[..15] + "…";
                 yield return new(label, () => InspectDesign(t, ShiftDown || menuExtend), value, () => previewEffect = t);
             }
         }
-        ShowPopup($"重叠事件 · {designPicks.Count}", Options(), origin, hover);
+        ShowPopup(Ui.F($"重叠事件 · {designPicks.Count}"), Options(), origin, hover);
         designHoverSince = Clock.CurrentTime;
     }
 }

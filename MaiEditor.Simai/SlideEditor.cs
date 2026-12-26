@@ -24,7 +24,7 @@ public sealed class SlideEditor
     public SlideEditor(Note note, double beat, int divisor, Func<Segment, double> measure)
     {
         if (note.Slides.Count == 0 || !(beat > 0) || divisor < 1)
-            throw new FormatException("请选择有效的 Slide");
+            throw new FormatException(Ui.Tr("请选择有效的 Slide"));
         Original = note;
         Beat = beat;
         Divisor = divisor;
@@ -35,7 +35,7 @@ public sealed class SlideEditor
     public void Select(int branch, int part = 0)
     {
         if ((uint)branch >= Current.Slides.Count || (uint)part >= Current.Slides[branch].Parts.Count)
-            throw new FormatException("分支或段落已改变");
+            throw new FormatException(Ui.Tr("分支或段落已改变"));
         state = state with { Branch = branch, Part = part };
     }
     public void Undo(bool forward = false)
@@ -67,14 +67,14 @@ public sealed class SlideEditor
     public void SetHeadFlags(string flags)
     {
         if (flags.Any(c => !"bxm$@!?".Contains(c)))
-            throw new FormatException("无效星头修饰符");
+            throw new FormatException(Ui.Tr("无效星头修饰符"));
         Apply(Current.Lane + flags + Current.Raw[Head.Length..], Branch, Part);
     }
     public void ReplaceRaw(string raw)
     {
         var note = Codec.ParseNote(raw.Trim(), Original.Position, Original.Time, Beat);
         if (note.Slides.Count == 0)
-            throw new FormatException("草稿必须保留至少一条 Slide");
+            throw new FormatException(Ui.Tr("草稿必须保留至少一条 Slide"));
         if (note.Raw == Current.Raw)
             return;
         Apply(note.Raw, 0, 0, note.Slides.Select(s => s.Shared || s.Parts.Count == 1).ToArray());
@@ -86,7 +86,7 @@ public sealed class SlideEditor
     double Snap(double beats, bool zero = false)
     {
         if (!double.IsFinite(beats) || beats < 0 || (!zero && beats == 0))
-            throw new FormatException("请填写有效的拍数");
+            throw new FormatException(Ui.Tr("请填写有效的拍数"));
         return Math.Max(zero ? 0 : 1, Math.Round(beats * Divisor, MidpointRounding.AwayFromZero)) * Beat / Divisor;
     }
     string Span(double duration)
@@ -128,9 +128,9 @@ public sealed class SlideEditor
     string Build(IReadOnlyList<Piece> parts, bool unified, double delay, string total, bool br, bool mine)
     {
         if (parts.Count == 0)
-            throw new FormatException("分支至少保留一段");
+            throw new FormatException(Ui.Tr("分支至少保留一段"));
         if (parts.Count > 1 && parts.Any(p => p.Curve.Shape == "w"))
-            throw new FormatException("扇形 Slide 请单独作为一条分支");
+            throw new FormatException(Ui.Tr("扇形 Slide 请单独作为一条分支"));
         var path = new System.Text.StringBuilder();
         for (int i = 0; i < parts.Count; i++)
         {
@@ -241,7 +241,7 @@ public sealed class SlideEditor
     public void DeleteBranch()
     {
         if (Current.Slides.Count == 1)
-            throw new FormatException("至少保留一条分支。如需删除整个 Slide，请退出编辑后删除");
+            throw new FormatException(Ui.Tr("至少保留一条分支。如需删除整个 Slide，请退出编辑后删除"));
         var paths = Branches.ToList();
         paths.RemoveAt(Branch);
         Apply(Head + string.Join("*", paths), Math.Min(Branch, paths.Count - 1), 0,
@@ -253,7 +253,7 @@ public sealed class SlideEditor
         int delta = (to - from + 8) % 8;
         return new(delta switch { 0 => "v", 1 or 7 => "^", _ => "-" }, from, 0, to, 1);
     }
-    public sealed class InvalidConnection(Segment proposal) : FormatException("下一段无法衔接，请选择新的连接方式")
+    public sealed class InvalidConnection(Segment proposal) : FormatException(Ui.Tr("下一段无法衔接，请选择新的连接方式"))
     {
         public Segment Proposal => proposal;
     }
@@ -276,7 +276,7 @@ public sealed class SlideEditor
     public void Insert(int index, IReadOnlyList<Segment> segments, Segment? bridge = null, Piece? copy = null)
     {
         if (segments.Count == 0 || (uint)index > Path.Parts.Count)
-            throw new FormatException("请先绘制新段");
+            throw new FormatException(Ui.Tr("请先绘制新段"));
         int from = index == 0 ? Current.Lane : Path.Parts[index - 1].To;
         var parts = Parts();
         foreach (var segment in segments)
@@ -312,7 +312,7 @@ public sealed class SlideEditor
     public (Segment First, Segment Second) SplitPreview(int via)
     {
         if (via is < 1 or > 8 || via == Section.From || via == Section.To || Section.Shape == "w")
-            throw new FormatException("请在其他外圈键位拆分普通轨迹");
+            throw new FormatException(Ui.Tr("请在其他外圈键位拆分普通轨迹"));
         int from = Section.From, to = Section.To;
         if (Section.Shape is "<" or ">" or "^")
         {
@@ -340,14 +340,14 @@ public sealed class SlideEditor
     {
         int end = Path.Parts[^1].To;
         if (Current.Slides.Count > 1 && end != Current.Lane)
-            throw new FormatException("多分支共用起点，只有回到起点的分支可独立反向");
+            throw new FormatException(Ui.Tr("多分支共用起点，只有回到起点的分支可独立反向"));
         var parts = Parts();
         parts.Reverse();
         for (int i = 0; i < parts.Count; i++)
         {
             var s = parts[i].Curve;
             if (s.Shape == "V" && Math.Abs(s.Via - s.To) is not (2 or 6))
-                throw new FormatException("反向后的 V 折返点距离不合法，请先拆分");
+                throw new FormatException(Ui.Tr("反向后的 V 折返点距离不合法，请先拆分"));
             // S/Z 的两端相隔半圈，交换起终点后同一形状恰好沿原轨迹返回。
             string shape = s.Shape is "s" or "z" ? s.Shape : Codec.RemapShape(s.Shape, s.From, s.To, true);
             parts[i] = parts[i] with

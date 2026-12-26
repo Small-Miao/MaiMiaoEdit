@@ -32,7 +32,7 @@ public partial class Studio
 #else
         using var image = D.Image.FromFile(file);
         if (image.Width > 16384 || image.Height > 16384 || (long)image.Width * image.Height > 64000000)
-            throw new FormatException("背景图过大");
+            throw new FormatException(Ui.Tr("背景图过大"));
         double scale = Math.Min(1, 4096d / Math.Max(image.Width, image.Height));
         int width = Math.Max(1, (int)(image.Width * scale)), height = Math.Max(1, (int)(image.Height * scale));
         using var bitmap = new D.Bitmap(image, width, height);
@@ -65,7 +65,7 @@ public partial class Studio
 
     void ChangeHostFile(int kind, string file)
     {
-        if (hostFiles is not { } old || roomHost == null) throw new InvalidOperationException("请先创建房间");
+        if (hostFiles is not { } old || roomHost == null) throw new InvalidOperationException(Ui.Tr("请先创建房间"));
         var replacement = kind == 1 ? old with { Music = file, MusicMode = Math.Max(1, old.MusicMode), Length = 0 }
             : IsVideo(file) ? old with { Video = file } : old with { Background = file };
         Scheduler.Add(() =>
@@ -79,7 +79,7 @@ public partial class Studio
         if (roomHost is not { } server || hostFiles is not { } old || mediaChanging) return;
         var cancel = mediaPublish = new CancellationTokenSource();
         mediaChanging = true;
-        d.Status.Text = "正在准备新素材…";
+        d.Status.Text = Ui.Tr("正在准备新素材…");
         d.Closed += cancel.Cancel;
         _ = Task.Run(() => PrepareMedia(files, cancel.Token)).ContinueWith(task => Scheduler.Add(() =>
         {
@@ -92,7 +92,7 @@ public partial class Studio
             mediaChanging = false;
             if (!task.IsCompletedSuccessfully)
             {
-                d.Status.Text = task.Exception?.GetBaseException().Message ?? "准备失败";
+                d.Status.Text = task.Exception?.GetBaseException().Message ?? Ui.Tr("准备失败");
                 return;
             }
             bool newSong = files.Music != old.Music;
@@ -118,7 +118,7 @@ public partial class Studio
             if (newVideo && files.Video != null) SetPreview(true, true);
             hostFiles = files;
             d.Close();
-            Msg("共享范围已更新");
+            Msg(Ui.Tr("共享范围已更新"));
         }), TaskScheduler.Default);
     }
 
@@ -126,7 +126,7 @@ public partial class Studio
     {
         public MediaInfo Info = asset;
         public string? Local;
-        public string Status = "尚未同步";
+        public string Status = Ui.Tr("尚未同步");
         public long Progress;
         public bool Enabled = true, CheckingMusic;
         public double Deadline;
@@ -165,7 +165,7 @@ public partial class Studio
                 if (info?.Hash == prior.Info.Hash)
                 {
                     prior.Info = info;
-                    if (prior.Local == null) prior.Status = "请重新同步";
+                    if (prior.Local == null) prior.Status = Ui.Tr("请重新同步");
                     continue;
                 }
                 received.Remove(slot);
@@ -187,9 +187,9 @@ public partial class Studio
                 double position = Time;
                 ChangeTrack(null);
                 Seek(position);
-                Msg(received.ContainsKey(MediaSlot.Music) ? "房主已换曲，打开协作菜单同步音乐" : "已切换为无音频房间");
+                Msg(received.ContainsKey(MediaSlot.Music) ? Ui.Tr("房主已换曲，打开协作菜单同步音乐") : Ui.Tr("已切换为无音频房间"));
             }
-            else if (!initial) Msg("素材清单已更新，请在协作菜单查看");
+            else if (!initial) Msg(Ui.Tr("素材清单已更新，请在协作菜单查看"));
         }
         if (received.TryGetValue(MediaSlot.Music, out var song) && song.Local is { } path && song.Work == null)
         {
@@ -200,19 +200,19 @@ public partial class Studio
                     double time = Time;
                     ChangeTrack(path);
                     Seek(time);
-                    song.Status = "正在加载音轨…";
+                    song.Status = Ui.Tr("正在加载音轨…");
                     song.Deadline = Clock.CurrentTime + 8000;
                 }
-                catch { song.Status = "音频无法打开，请重新选择"; song.Local = null; }
+                catch { song.Status = Ui.Tr("音频无法打开，请重新选择"); song.Local = null; }
             }
             else if (track.IsLoaded && track.Length > 0)
             {
                 if (!song.CheckingMusic && client.Self?.Ready != true) ConfirmSong(client, song, path);
-                if (client.Self?.Ready == true) song.Status = "音轨已就绪";
+                if (client.Self?.Ready == true) song.Status = Ui.Tr("音轨已就绪");
             }
             else if (Clock.CurrentTime > song.Deadline)
             {
-                song.Status = "音乐无法解码，暂时只读";
+                song.Status = Ui.Tr("音乐无法解码，暂时只读");
                 song.Local = null;
                 ChangeTrack(null);
             }
@@ -229,7 +229,7 @@ public partial class Studio
                 catch
                 {
                     SetBackdrop(movie, null);
-                    if (value != null) { value.Status = "无法解码，已停用"; value.Enabled = false; }
+                    if (value != null) { value.Status = Ui.Tr("无法解码，已停用"); value.Enabled = false; }
                 }
             }
         }

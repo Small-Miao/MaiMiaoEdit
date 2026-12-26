@@ -160,7 +160,7 @@ public partial class Studio
         taps.Add(now);
         if (taps.Count > 132) taps.RemoveAt(0);
         Sound("clock");
-        if (taps.Count < 8) { Msg($"继续打拍  {taps.Count} / 8"); return; }
+        if (taps.Count < 8) { Msg(Ui.F($"继续打拍  {taps.Count} / 8")); return; }
         SetTempo(Math.Round(TapBpm(taps) / (Playing ? rate : 1)), 0);
     }
 
@@ -221,7 +221,7 @@ public partial class Studio
         MixLast(bright, pulse * .65f);
         if (over > 0) Dot(centre.X, centre.Y, radius, "C3DDCE", .08f * over);
         string colour = Math.Max(press, pulse) > .47f ? ink : "E9FFF7";
-        Label("打拍", centre.X, centre.Y - 11, 29, colour, true, true, 88);
+        Label(Ui.Tr("打拍"), centre.X, centre.Y - 11, 29, colour, true, true, 88);
         var value = times.Count == 0 ? "(T)" : times.Count < 8 ? new string('.', times.Count) : $"{Math.Round(TapBpm(times))} BPM";
         Label(value, centre.X, centre.Y + 12, 19, colour, false, true, 88);
         Hit(centre.X - radius, centre.Y - radius, radius * 2, radius * 2, () =>
@@ -244,7 +244,7 @@ public partial class Studio
         double start = loop ? loopA : 0, end = loop ? Math.Min(loopB, Duration) : Duration;
         if (end - start < BpmAnalyzer.MinimumMs)
         {
-            Msg(loop ? "请将循环区间延长到至少 4 秒，或取消循环分析整曲" : "分析 BPM 需要至少 4 秒音频");
+            Msg(loop ? Ui.Tr("请将循环区间延长到至少 4 秒，或取消循环分析整曲") : Ui.Tr("分析 BPM 需要至少 4 秒音频"));
             return;
         }
         var source = chart;
@@ -253,34 +253,34 @@ public partial class Studio
         int first = Math.Clamp((int)(start / BpmAnalyzer.FrameMs), 0, frames.Length);
         int count = Math.Min(frames.Length - first, (int)((end - start) / BpmAnalyzer.FrameMs));
         var estimate = BpmAnalyzer.Estimate(frames.Slice(first, count));
-        var d = Popup("分析 BPM", 660, 382);
-        d.Caption((loop ? "循环区间" : "整首音频") + $"    {Stamp(start)}  –  {Stamp(end)}", 30, 108);
+        var d = Popup(Ui.Tr("分析 BPM"), 660, 382);
+        d.Caption((loop ? Ui.Tr("循环区间") : Ui.Tr("整首音频")) + $"    {Stamp(start)}  –  {Stamp(end)}", 30, 108);
         var label = d.Caption("", 30, 161, 28, cyan, true);
-        d.Caption($"目标控制点    {PointStamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM", 30, 268, 17, bright);
+        d.Caption(Ui.F($"目标控制点    {PointStamp(target.Time)}    ·    当前 {Number(target.Bpm)} BPM"), 30, 268, 17, bright);
         if (estimate is not { } bpm)
         {
-            label.Text = "未检测到稳定节拍";
-            d.Caption("可在 Timing 菜单设置鼓点清晰的循环区间后重试。", 30, 216);
-            d.Button("关闭", 484, 312, 146, 46, d.Close);
+            label.Text = Ui.Tr("未检测到稳定节拍");
+            d.Caption(Ui.Tr("可在 Timing 菜单设置鼓点清晰的循环区间后重试。"), 30, 216);
+            d.Button(Ui.Tr("关闭"), 484, 312, 146, 46, d.Close);
             return;
         }
         double selected = bpm;
         void Select(double value)
         {
             selected = value;
-            label.Text = $"{Number(value)} BPM    ·    每拍 {60000 / value:0.##} ms";
+            label.Text = Ui.F($"{Number(value)} BPM    ·    每拍 {60000 / value:0.##} ms");
         }
         void Option(int index, string title, double value) =>
             d.Option($"{title}    {Number(value)}", 30 + index * 204, 198, 192, 40, () => Select(value), () => selected == value);
-        Option(0, "半速", bpm / 2);
-        Option(1, "估算", bpm);
-        Option(2, "倍速", bpm * 2);
+        Option(0, Ui.Tr("半速"), bpm / 2);
+        Option(1, Ui.Tr("估算"), bpm);
+        Option(2, Ui.Tr("倍速"), bpm * 2);
         Select(bpm);
-        d.Status.Text = cfg.Adjust ? "已有物件随节拍调整" : "保持已有物件的绝对时间";
-        d.Actions("应用 BPM", () =>
+        d.Status.Text = cfg.Adjust ? Ui.Tr("已有物件随节拍调整") : Ui.Tr("保持已有物件的绝对时间");
+        d.Actions(Ui.Tr("应用 BPM"), () =>
         {
             if (source != chart || trackId != audioRevision)
-                throw new InvalidOperationException("音轨或谱面已更换，请重新分析");
+                throw new InvalidOperationException(Ui.Tr("音轨或谱面已更换，请重新分析"));
             if (selected != target.Bpm) SetTempo(selected, 0, target);
             d.Close();
         });

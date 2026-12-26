@@ -13,7 +13,7 @@ public partial class Studio
 
     void SetDesignSelection(IEnumerable<AlphaToken> selectedEvents, bool reveal = false)
     {
-        var next = selectedEvents.DistinctBy(t => t.Position).OrderBy(t => t.Time).ThenBy(t => t.Position).ToArray();
+        var next = selectedEvents.Where(InDesignStream).Select(t => FoldedRun(t)?.Anchor ?? t).DistinctBy(t => t.Position).OrderBy(t => t.Time).ThenBy(t => t.Position).ToArray();
         designSelection.Clear();
         designSelection.AddRange(next);
         UpdateDesignHighlight();
@@ -22,7 +22,7 @@ public partial class Studio
 
     void InspectDesign(AlphaToken token, bool extend = false)
     {
-        if (page != 3 || modal) return;
+        if (page != 3 || modal || !InDesignStream(token)) return;
         if (Playing) Toggle();
         if (!extend) SetDesignSelection([token], true);
         else SetDesignSelection(designSelection.Contains(token) ? designSelection.Where(e => e != token) : [.. designSelection, token]);
@@ -32,7 +32,8 @@ public partial class Studio
     {
         if (chart.Errors.Count > 0) { ShowEditorAt(chart.Errors[0].Position); return; }
         if (Playing) Toggle();
-        double time = at ?? Snap(Time);
+        double time = at ?? DesignTime(Time);
+        int stream = DesignTarget;
         if (name == "TEXT" && chart.Alpha != null)
         {
             var occupied = chart.Alpha.Captions.Where(c => c.time * 1000 <= time &&
@@ -42,26 +43,32 @@ public partial class Studio
             var field = AlphaArgument.Parse(initial).FirstOrDefault(a => a.Label == "图层");
             if (field != null) initial = field.Replace(initial, free.ToString());
         }
-        string text = AlphaEditing.Write(body, chart, time, 0, initial);
-        CommitDesign(text, [(initial, time, 0)]);
+        string text = AlphaEditing.Write(body, chart, time, stream, initial);
+        CommitDesign(text, [(initial, time, stream)]);
     }
 
     void CommitDesign(string text, IEnumerable<(string Raw, double Time, int Stream)> wanted)
     {
         var remember = wanted.ToArray();
         var map = new Codec().Parse(text, (double)doc.FirstMilliseconds(doc.Level));
-        if (map.Errors.Count != 0) throw new FormatException(map.Errors[0].Message);
+        if (map.Errors.Count != 0) throw new FormatException(map.Errors[0].DisplayMessage);
         var candidates = map.Alpha?.Tokens.Where(AlphaClip.IsDesignEvent).ToList() ?? [];
         var keep = new List<AlphaToken>();
         foreach (var (raw, time, stream) in remember.Reverse())
         {
             int i = candidates.FindLastIndex(t => t.Raw == raw && t.Stream == stream && Math.Abs(t.Time - time) < .01);
-            if (i < 0) throw new FormatException("在目标拍格找不到事件");
+            if (i < 0) throw new FormatException(Ui.Tr("在目标拍格找不到事件"));
             keep.Add(candidates[i]);
             candidates.RemoveAt(i);
         }
         if (text != body) Commit(text);
-        if (text == body) SetDesignSelection(keep, true);
+        if (text == body)
+        {
+            // 用户在属性中将事件迁到另一流时，跟随其新归属。
+            if (keep.Count > 0 && keep.Any(t => !InDesignStream(t)))
+                ChooseDesignStream(keep.All(t => t.Stream == keep[0].Stream) ? keep[0].Stream : allStreams);
+            SetDesignSelection(keep, true);
+        }
     }
 
     void ClearEffects() => SetDesignSelection([]);
@@ -70,6 +77,8 @@ public partial class Studio
     AlphaToken[] WithMediaEnds(IEnumerable<AlphaToken> selection)
     {
         var active = selection.ToHashSet();
+        foreach (var item in active.ToArray())
+            if (FoldedRun(item) is { } run) active.UnionWith(run.Members);
         foreach (var clip in designRowsCache.SelectMany(r => r.Clips))
             if (clip.Stop != null && active.Contains(clip.Token)) active.Add(clip.Stop);
         return active.OrderBy(t => t.Position).ToArray();
@@ -97,26 +106,35 @@ public partial class Studio
         if (full || modal || designShelf == null || mouse.X >= timelineW || designDrag != null) return;
         if (Playing) Toggle();
         var hit = DesignHitAt(mouse);
-        double at = mouse.X < trackGutter ? Snap(Time) : Snap(Ms(mouse.X));
-        Option paste = new("粘贴到此拍", copiedEffects.Length > 0 ? () => CopyDesignTo(copiedEffects, at) : null, Shortcut(Cmd.Paste));
+        double at = DesignTime(mouse.X < trackGutter ? Time : Ms(mouse.X));
+        Option paste = new(Ui.Tr("粘贴到此拍"), copiedEffects.Length > 0 ? () => CopyDesignTo(copiedEffects, at) : null, Shortcut(Cmd.Paste));
         if (hit.Clip != null)
         {
             var t = hit.Clip.Token;
             if (!designSelection.Contains(t)) InspectDesign(t, ShiftDown);
-            string title = designSelection.Count == 1 ? AlphaWorkbench.NameOf(t.Name) : $"已选 {designSelection.Count} 个事件";
+            string title = designSelection.Count == 1 ? AlphaWorkbench.NameOf(t.Name) : Ui.F($"已选 {designSelection.Count} 个事件");
             var actions = new List<Option>
             {
-                CommandOption(Cmd.Cut, "剪切"),
-                CommandOption(Cmd.Copy, "复制"),
+                CommandOption(Cmd.Cut, Ui.Tr("剪切")),
+                CommandOption(Cmd.Copy, Ui.Tr("复制")),
                 paste,
-                CommandOption(Cmd.Duplicate, "复制一份"),
-                new("定位到开头", () => Seek(t.Time)),
-                CommandOption(Cmd.Delete, "删除", danger: true)
+                CommandOption(Cmd.Duplicate, Ui.Tr("复制一份")),
+                new(Ui.Tr("定位到开头"), () => Seek(t.Time)),
+                CommandOption(Cmd.Delete, Ui.Tr("删除"), danger: true)
             };
+            if (automationByPoint.TryGetValue(t.Position, out var run))
+            {
+                bool folded = FoldedRun(t) != null;
+                string action = folded ? run.IsPair ? Ui.Tr("展开事件") : Ui.Tr("展开原始点") :
+                    run.IsPair ? Ui.Tr("折叠事件") : Ui.Tr("折叠曲线");
+                actions.Insert(0, new(action, () => ToggleRun(run)));
+                if (folded) actions.Insert(0, new(run.IsPair ? Ui.Tr("时长与自动化") : Ui.Tr("编辑曲线"),
+                    () => EditAutomation(run.Anchor, run.Target, run)));
+            }
             if (designPicks.Count > 1)
             {
                 Vector2 origin = mouse;
-                actions.Insert(0, new("切换重叠事件", () => ShowDesignChoices(origin, false), designPicks.Count.ToString()));
+                actions.Insert(0, new(Ui.Tr("切换重叠事件"), () => ShowDesignChoices(origin, false), designPicks.Count.ToString()));
             }
             ShowPopup(title, actions, mouse);
             return;
@@ -126,14 +144,14 @@ public partial class Studio
         var row = designRowsCache.ElementAtOrDefault(i);
         var options = new List<Option> { paste };
         if (row != null)
-            options.Add(new("添加" + AlphaWorkbench.NameOf(row.Type),
+            options.Add(new(Ui.Tr("添加") + AlphaWorkbench.NameOf(row.Type),
                 () => ShowAlpha(at: at, category: AlphaWorkbench.GroupOf(row.Type), effect: row.Type)));
-        options.Add(new("定位到此拍", () => Seek(at)));
+        options.Add(new(Ui.Tr("定位到此拍"), () => Seek(at)));
         if (row?.Clips.Length > 0)
-            options.Add(new("选择此轨事件", () => SetDesignSelection(row.Clips.Select(c => c.Token))));
-        options.Add(CommandOption(Cmd.All, "全选事件", designRowsCache.Any(r => r.Clips.Length > 0)));
-        if (designSelection.Count > 0) options.Add(new("取消选择", ClearEffects));
-        ShowPopup(row?.Name ?? "事件", options, mouse);
+            options.Add(new(Ui.Tr("选择此轨事件"), () => SetDesignSelection(row.Clips.Select(c => c.Token))));
+        options.Add(CommandOption(Cmd.All, Ui.Tr("全选事件"), designRowsCache.Any(r => r.Clips.Length > 0)));
+        if (designSelection.Count > 0) options.Add(new(Ui.Tr("取消选择"), ClearEffects));
+        ShowPopup(row?.Name ?? Ui.Tr("事件"), options, mouse);
     }
 
     bool DesignCommand(Cmd cmd)
@@ -195,7 +213,11 @@ public partial class Studio
         public void SelectEffect(bool reveal)
         {
             var next = app.designSelection.FirstOrDefault();
-            if (token?.Position != next?.Position || token?.Stream != next?.Stream || token?.Name != next?.Name) ResetFields();
+            if (token?.Position != next?.Position || token?.Stream != next?.Stream || token?.Name != next?.Name)
+            {
+                ResetFields();
+                if (token?.Position != next?.Position || token?.Stream != next?.Stream) propertyTarget = "";
+            }
             if (token != next && !changingMode) modeValues.Clear();
             original = app.chart;
             source = app.body;
@@ -233,7 +255,7 @@ public partial class Studio
             if (title != token.Name || examples.Length == 0)
             {
                 page = current = 0;
-                examples = Templates(token.Command!);
+                examples = token.Command == null ? [token.Raw] : Templates(token.Command);
             }
             title = token.Name;
             raw = token.Raw;
@@ -251,8 +273,8 @@ public partial class Studio
             right.Add(Block(0, 0, 360, app.workHeight, SidebarColour));
             right.Add(Block(0, 0, 360, 60, EditorTheme.Heading));
             var selectedEvents = app.designSelection;
-            Text(right, "已选事件    " + selectedEvents.Count, 18, 30, 22, cyan, true);
-            ActionButton(right, "取消选择", 237, 12, 108, 38, app.ClearEffects, muted);
+            Text(right, Ui.Tr("已选事件    ") + selectedEvents.Count, 18, 30, 22, cyan, true);
+            ActionButton(right, Ui.Tr("取消选择"), 237, 12, 108, 38, app.ClearEffects, muted);
             Text(right, Stamp(selectedEvents[0].Time) + "   –   " + Stamp(selectedEvents[^1].Time), 18, 92, 18, muted, true);
             int row = 0;
             foreach (var e in selectedEvents.Take(9))
@@ -264,15 +286,15 @@ public partial class Studio
                 Text(right, Stamp(e.Time), 226, y + 20, 16, bright);
             }
             if (selectedEvents.Count > row) Text(right, "+ " + (selectedEvents.Count - row), 18, 565, 16, muted);
-            ActionButton(right, "复制", 16, 593, 105, 40, () => app.DesignCommand(Cmd.Copy), cyan, true);
-            ActionButton(right, "移至当前拍", 128, 593, 111, 40, () => app.DesignCommand(Cmd.MoveHere), cyan, true);
-            ActionButton(right, "删除", 260, 593, 82, 40, app.DeleteEffects, warning).Framed(EditorTheme.Delete);
-            Solid(right, "取消选择   Esc", 16, 667, 326, 43, app.ClearEffects);
+            ActionButton(right, Ui.Tr("复制"), 16, 593, 105, 40, () => app.DesignCommand(Cmd.Copy), cyan, true);
+            ActionButton(right, Ui.Tr("移至当前拍"), 128, 593, 111, 40, () => app.DesignCommand(Cmd.MoveHere), cyan, true);
+            ActionButton(right, Ui.Tr("删除"), 260, 593, 82, 40, app.DeleteEffects, warning).Framed(EditorTheme.Delete);
+            Solid(right, Ui.Tr("取消选择   Esc"), 16, 667, 326, 43, app.ClearEffects);
         }
 
         void CommitFieldEdit()
         {
-            if (token == null || app.body != source) throw new FormatException("事件已更新，请重新选择");
+            if (token == null || app.body != source) throw new FormatException(Ui.Tr("事件已更新，请重新选择"));
             if (raw == "") { app.DeleteEffects(); return; }
             try
             {

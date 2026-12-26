@@ -28,6 +28,14 @@ namespace osu.Game.Screens.Edit.Components
     {
         private IconButton playButton = null!;
         private PlaybackSpeedControl playbackSpeedControl = null!;
+        private OsuSpriteText speedTitle = null!;
+
+        internal void RefreshLanguage()
+        {
+            speedTitle.Text = MaiEditor.Ui.Tr("播放速度");
+            playbackSpeedControl.TooltipText = currentScreenMode.Value == EditorScreenMode.Timing
+                ? MaiEditor.Ui.Tr("对拍时固定为原速，避免重采样影响校准。") : default(LocalisableString);
+        }
 
         [Resolved]
         private MaiEditor.Studio editorClock { get; set; } = null!;
@@ -61,10 +69,7 @@ namespace osu.Game.Screens.Edit.Components
                     Direction = FillDirection.Vertical,
                     Children = new Drawable[]
                     {
-                        new OsuSpriteText
-                        {
-                            Text = "播放速度",
-                        },
+                        speedTitle = new OsuSpriteText(),
                         new PlaybackTabControl
                         {
                             Current = tempoAdjustment,
@@ -76,6 +81,7 @@ namespace osu.Game.Screens.Edit.Components
             };
 
             editorClock.BindPlayback(tempoAdjustment, currentScreenMode);
+            RefreshLanguage();
         }
 
         protected override void LoadComplete()
@@ -89,14 +95,13 @@ namespace osu.Game.Screens.Edit.Components
                     tempoAdjustment.Value = 1;
                     tempoAdjustment.Disabled = true;
                     playbackSpeedControl.FadeTo(0.5f, 400, Easing.OutQuint);
-                    playbackSpeedControl.TooltipText = "对拍时固定为原速，避免重采样影响校准。";
                 }
                 else
                 {
                     tempoAdjustment.Disabled = false;
                     playbackSpeedControl.FadeTo(1, 400, Easing.OutQuint);
-                    playbackSpeedControl.TooltipText = default;
                 }
+                RefreshLanguage();
             });
         }
 

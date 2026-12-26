@@ -52,12 +52,12 @@ public partial class Studio
         designMap = chart.Alpha;
         designReady = true;
         var rows = new List<DesignRow>();
-        var clips = AlphaClip.Read(chart);
+        var clips = FoldClips(AlphaClip.Read(chart));
         captionClips.Clear();
         if (designMap != null)
             foreach (var (caption, clip) in designMap.Captions.Zip(clips.Where(c => c.Token.Name == "TEXT")))
                 captionClips[caption] = clip;
-        moveClips = clips.Where(c => c.Token.Name == "MOVE").ToArray();
+        moveClips = clips.Where(c => c.Token.Name == "MOVE" && c.Automation is null or { IsPair: true }).ToArray();
         foreach (var group in clips.OrderBy(RowOrder).GroupBy(c => c.Key))
             rows.Add(new(AlphaWorkbench.NameOf(group.Key), EventTint(group.Key), group.Key, group.ToArray()));
         foreach (var lane in emptyLanes)
@@ -97,20 +97,20 @@ public partial class Studio
                 Label("+", trackGutter - 13, y + 12, 16, cyan, true, true);
             Hit(0, y, trackGutter, designHeight, () => ShowAlpha(category: AlphaWorkbench.GroupOf(row.Type), effect: row.Type));
         }
-        OutlineButton(cfg.DesignStats ? "统计  ·  开" : "统计  ·  关", W - 112, 46, 99, 30, () =>
+        OutlineButton(cfg.DesignStats ? Ui.Tr("统计  ·  开") : Ui.Tr("统计  ·  关"), SnapLeft, snapTop + snapHeight + 4, snapWidth, 30, () =>
         {
             cfg.DesignStats = !cfg.DesignStats;
             saveAt = Clock.CurrentTime + 100;
             if (cfg.DesignStats && display.JudgeInfo <= .001f && display.ComboInfo <= .001f)
-                Msg("设置或当前谱面已隐藏两侧统计");
+                Msg(Ui.Tr("设置或当前谱面已隐藏两侧统计"));
         }, cfg.DesignStats ? EditorTheme.Current : EditorTheme.Subtle);
         bool more = designRowsCache.Length > designRows;
-        if (!more) Label("事件", 12, 48, 12, muted, true);
+        if (!more) Label(Ui.Tr("事件"), 12, 48, 12, muted, true);
         else
         {
             Label($"{designOffset + 1} – {designOffset + designRows} / {designRowsCache.Length}", 9, 48, 12, muted, true, false, 96);
-            Btn("↑", W - 114, 157, 46, () => ScrollDesign(-1), false, 30, cyan, 17);
-            Btn("↓", W - 60, 157, 46, () => ScrollDesign(1), false, 30, cyan, 17);
+            Btn("↑", SnapLeft, 158, 54, () => ScrollDesign(-1), false, 30, cyan, 17);
+            Btn("↓", SnapLeft + 58, 158, 54, () => ScrollDesign(1), false, 30, cyan, 17);
         }
     }
 
@@ -121,7 +121,12 @@ public partial class Studio
         designHits.Clear();
         designOutlines.Clear();
         for (int r = 0; r < designRows && r + designOffset < designRowsCache.Length; r++)
-            DrawDesignRow(designRowsCache[r + designOffset], NoteTracks.Top + r * designHeight + designHeight / 2f);
+        {
+            var row = designRowsCache[r + designOffset];
+            float y = NoteTracks.Top + r * designHeight + designHeight / 2f;
+            if (EventStream != allStreams) DrawDesignRow(row, y, true);
+            DrawDesignRow(row, y, false);
+        }
         foreach (var outline in designOutlines) DrawOutline(outline, cyan);
         if (previewEffect != null)
             foreach (var hit in designHits)
@@ -132,7 +137,7 @@ public partial class Studio
         {
             float x = Math.Clamp(mouse.X, trackGutter + 114, timelineW - 114);
             Box(x - 111, 41, 222, 15, ink, .98f, 3);
-            Label((d.Resize ? "时长   " + DragDuration(d.Length, d.Grid.At(d.Time).Beat) : "起点   " + DragAt(d.Time, d.Grid)), x, 48, 13, cyan, true, true);
+            Label((d.Resize ? Ui.Tr("时长   ") + DragDuration(d.Length, d.Grid.At(d.Time).Beat) : Ui.Tr("起点   ") + DragAt(d.Time, d.Grid)), x, 48, 13, cyan, true, true);
         }
     }
 
@@ -149,7 +154,7 @@ public partial class Studio
         else foreach (var t in designSelection) visibleSelection.Add(t.Position);
     }
 
-    void DrawDesignRow(DesignRow row, float y)
+    void DrawDesignRow(DesignRow row, float y, bool reference)
     {
         var clips = row.Clips;
         int i = row.FirstVisible(Ms(trackGutter - 78));
@@ -164,9 +169,13 @@ public partial class Studio
             int before = designHits.Count;
             ClipHit front = default;
             float right = trackGutter;
+            bool hasCurrent = false;
             for (int k = start; k < i; k++)
             {
                 var clip = clips[k];
+                bool current = InDesignStream(clip.Token);
+                hasCurrent |= current;
+                if (current == reference) continue;
                 float head = Tx(clip.Start), end = Tx(clip.End);
                 float left = Math.Max(trackGutter, head);
                 float last = Math.Min(timelineW, clip.Length > .001 ? Math.Max(end, head + 9)
@@ -182,6 +191,14 @@ public partial class Studio
             int count = designHits.Count - before;
             float origin = designHits[before].Left;
             float width = right - origin;
+            if (reference)
+            {
+                Box(origin, y - 10, width, 20, referenceGrey, .12f, 3);
+                Box(origin, y - 9, Math.Min(3, width), 18, referenceGrey, .42f, 1);
+                if (cut - origin > 31 && !hasCurrent)
+                    Label(AlphaWorkbench.NameOf(front.Clip.Token.Name), origin + 7, y, 14, referenceGrey, true, false, cut - origin - 8, .45f);
+                continue;
+            }
             string color = EventColour(front.Clip.Token);
             bool active = visibleSelection.Contains(front.Clip.Token.Position);
             if (active) designOutlines.Add(front);
@@ -245,6 +262,7 @@ public partial class Studio
         public AlphaToken[] Selected = [], Members = [];
         public HashSet<AlphaToken> Moved = [];
         public string? Error;
+        public int Conflicts;
     }
 
     DesignDrag? designDrag;
@@ -269,6 +287,11 @@ public partial class Studio
         {
             designDrag.Selected = designSelection.ToArray();
             designDrag.Members = WithMediaEnds(designSelection);
+        }
+        else if (!resize && hit.Clip.Automation is { } run)
+        {
+            designDrag.Selected = [run.Anchor];
+            designDrag.Members = run.Members.ToArray();
         }
         return true;
     }
@@ -311,15 +334,25 @@ public partial class Studio
         {
             double first = (double)doc.FirstMilliseconds(doc.Level);
             double delta = time - d.Clip.Start;
-            string text = d.Members.Length > 0 ? AlphaEditing.EditEvents(d.Source, d.Map, first, d.Members, delta) :
-                placement == null ? d.Clip.Write(d.Source, d.Map, first, time, length, divisor, d.Resize)
-                : AlphaEditing.Write(d.Source, d.Map, time, d.Clip.Token.Stream, placement, d.Clip.Token);
-            var next = new Codec().Parse(text, first);
-            if (next.Errors.Count > 0) throw new FormatException(next.Errors[0].Message);
+            var stretch = d.Resize && d.Clip.Automation is { } run
+                ? new AlphaAutomation(d.Map, run.Anchor, run.Target, run).Retime(length) : null;
+            d.Conflicts = stretch?.Conflicts.Length ?? 0;
+            string text;
+            Chart next;
+            if (stretch != null)
+                text = stretch.Apply(d.Source, first, out next, confirmed: true);
+            else
+            {
+                text = d.Members.Length > 0 ? AlphaEditing.EditEvents(d.Source, d.Map, first, d.Members, delta) :
+                    placement == null ? d.Clip.Write(d.Source, d.Map, first, time, length, divisor, d.Resize)
+                    : AlphaEditing.Write(d.Source, d.Map, time, d.Clip.Token.Stream, placement, d.Clip.Token);
+                next = new Codec().Parse(text, first);
+            }
+            if (next.Errors.Count > 0) throw new FormatException(next.Errors[0].DisplayMessage);
             var token = d.Clip.Token;
-            string expected = placement ?? (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
+            string expected = placement ?? stretch?.Output[0].Raw ?? (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
             d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time - time) < .01)
-                ?? throw new FormatException("目标位置无法放置事件");
+                ?? throw new FormatException(Ui.Tr("目标位置无法放置事件"));
             d.Moved = next.Alpha!.Tokens.Where(t => d.Selected.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
                 Math.Abs(t.Time - e.Time - delta) < .001)).ToHashSet();
             UpdateDesignHighlight();
@@ -348,12 +381,22 @@ public partial class Studio
             return;
         }
         if (d.Preview == null || d.Source == d.Preview) return;
-        if (body == d.Source)
+        if (body != d.Source) return;
+        var owner = doc;
+        int level = doc.Level;
+        double start = (double)doc.FirstMilliseconds(level);
+        void Write()
         {
+            if (owner != doc || level != doc.Level || (double)doc.FirstMilliseconds(level) != start || body != d.Source)
+                throw new FormatException(Ui.Tr("谱面已更新，请重新选择"));
             if (d.Selected.Length > 0)
                 CommitDesign(d.Preview, d.Selected.Select(t => (t.Raw, t.Time + d.Time - d.Clip.Start, t.Stream)));
             else CommitDesign(d.Preview, [(d.Current.Raw, d.Current.Time, d.Current.Stream)]);
         }
+        if (d.Conflicts > 0)
+            Confirm(Ui.Tr("替换已有事件？"), Ui.F($"范围内另有 {d.Conflicts} 条同流同类事件。应用将替换这些事件，整次可撤销。"),
+                Ui.Tr("确认替换"), Write);
+        else Write();
     }
 
     sealed partial class AlphaWorkbench

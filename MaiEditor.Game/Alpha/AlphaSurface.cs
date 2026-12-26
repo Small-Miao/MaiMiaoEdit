@@ -14,7 +14,7 @@ internal sealed partial class AlphaSurface : Container, IBufferedDrawable
     readonly Shared buffers = new();
     public Color4 BackgroundColour => Color4.Black;
     public DrawColourInfo? FrameBufferDrawColour => null;
-    public Vector2 FrameBufferScale => Vector2.One;
+    public Vector2 FrameBufferScale { get; set; } = Vector2.One;
     public IShader TextureShader { get; private set; } = null!;
     IShader copy = null!, noiseShader = null!, glassShader = null!;
     NoisePatch[] regions = [];

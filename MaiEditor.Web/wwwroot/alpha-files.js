@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 // 路径只用于从用户本次选择的文件中查表，不传给 fetch、图片或字体 URL。
 export const alphaTypes = {
     image: ['.png', '.jpg', '.jpeg'],
@@ -21,13 +22,13 @@ export const assetKey = path => relative(path).toLowerCase();
 export function appendAsset(entries, path, file) {
     const key = assetKey(path);
     if (!key || !(file instanceof File) || suffix(file.name) !== suffix(key))
-        throw Error('请选择曲包内支持的素材文件');
+        throw Error(tr('请选择曲包内支持的素材文件'));
     const type = suffix(key);
     const mb = type === '.mp4' ? 512 : alphaTypes.audio.includes(type) ? 128 : alphaTypes.font.includes(type) ? 64 : 32;
-    if (!file.size || file.size > mb * MiB) throw Error('素材为空或超过 ' + mb + ' MiB');
+    if (!file.size || file.size > mb * MiB) throw Error(tr('素材为空或超过 ') + mb + ' MiB');
     const next = entries.filter(entry => assetKey(entry.path) !== key);
     if (next.length >= 256 || next.reduce((n, item) => n + item.file.size, file.size) > 768 * MiB)
-        throw Error('Alpha 素材合计不能超过 256 个或 768 MiB');
+        throw Error(tr('Alpha 素材合计不能超过 256 个或 768 MiB'));
     next.push({ path, file });
     return next;
 }
@@ -35,7 +36,7 @@ export function appendAsset(entries, path, file) {
 export async function selectedAsset(kind, item) {
     const file = item.file || await item.handle.getFile();
     if (!alphaTypes[kind]?.includes(suffix(file.name)) || !assetKey(file.name) || /[,()[\]\\/]/.test(file.name))
-        throw Error('请选择格式匹配且文件名不含路径分隔符、括号或逗号的素材');
+        throw Error(tr('请选择格式匹配且文件名不含路径分隔符、括号或逗号的素材'));
     return file;
 }
 

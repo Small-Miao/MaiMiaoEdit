@@ -90,6 +90,6 @@ public partial class Studio
         if (pending.Via != 0)
             AnchorPoint(pending.Via, "V");
         Box(centre.X - 211, H - 99, 422, 36, ink, .94f, 8);
-        Label(slideMode == SlideMode.Sensors ? "点 A 区定终点    右键 / Enter 完成    Backspace 回退" : brushMode ? "从终点续画     右键 / Enter 完成     Esc 取消" : "左键加点     Backspace 撤回     右键 / Enter 完成", centre.X, H - 81, 14, cyan, true, true);
+        Label(slideMode == SlideMode.Sensors ? Ui.Tr("点 A 区定终点    右键 / Enter 完成    Backspace 回退") : brushMode ? Ui.Tr("从终点续画     右键 / Enter 完成     Esc 取消") : Ui.Tr("左键加点     Backspace 撤回     右键 / Enter 完成"), centre.X, H - 81, 14, cyan, true, true);
     }
 }

@@ -53,7 +53,7 @@ public partial class Studio
         var app = Instance;
         if (app.page != simaiPage || app.scriptId != id || app.scriptDoc != app.doc ||
             app.doc.Level != app.scriptLevel || app.scriptSnapshot != app.doc.Text)
-            throw new InvalidOperationException("当前难度已更改");
+            throw new InvalidOperationException(Ui.Tr("当前难度已更改"));
         return app;
     }
 
@@ -65,6 +65,15 @@ public partial class Studio
         app.scriptSnapshot = app.doc.Text;
         app.ApplyScriptSnapshot(app.doc.Read());
         return app.body;
+    }
+
+    [JSExport]
+    public static string FormatMeasures(string text, int start, int end)
+    {
+        var next = SimaiFormatter.ByMeasure(text, Instance.meter);
+        var result = new FormatResult(next, SimaiFormatter.Position(text, next, start),
+            SimaiFormatter.Position(text, next, end, end > start));
+        return JsonSerializer.Serialize(result, WebJson.Default.FormatResult);
     }
 
     [JSExport]
@@ -82,7 +91,7 @@ public partial class Studio
             app.doc.Change(next);
             app.ApplyScriptSnapshot(parsed);
         }
-        var errors = parsed.Errors.Take(100).Select(e => new SyntaxError(e.Message,
+        var errors = parsed.Errors.Take(100).Select(e => new SyntaxError(e.DisplayMessage,
             value[..Math.Clamp(e.Position, 0, value.Length)].ReplaceLineEndings("\n").Length)).ToArray();
         return JsonSerializer.Serialize(new CheckResult(parsed.Notes.Count, errors), WebJson.Default.CheckResult);
     }
@@ -130,7 +139,7 @@ public partial class Studio
         var value = source.Contains("\r\n", StringComparison.Ordinal) ? body.ReplaceLineEndings("\r\n") : body;
         var next = Document.Set(source, "inote_" + level, value);
         var map = new Document(next) { Level = level }.Read();
-        var errors = map.Errors.Take(100).Select(e => new SyntaxError(e.Message,
+        var errors = map.Errors.Take(100).Select(e => new SyntaxError(e.DisplayMessage,
             value[..Math.Clamp(e.Position, 0, value.Length)].ReplaceLineEndings("\n").Length)).ToArray();
         return JsonSerializer.Serialize(new CheckResult(map.Notes.Count, errors), WebJson.Default.CheckResult);
     }

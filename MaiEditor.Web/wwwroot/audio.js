@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 import { scene } from './canvas.js';
 import { AlphaMedia, prepareAlpha } from './alpha-media.js';
 import { analyseWaveform } from './waveform.js';
@@ -69,7 +70,7 @@ export class Playback {
     unlock() {
         if (!window.AudioContext) return;
         const context = this.init();
-        if (context.state !== 'running') context.resume().catch(() => this.notice('请点击页面后再播放'));
+        if (context.state !== 'running') context.resume().catch(() => this.notice(tr('请点击页面后再播放')));
     }
     configure(settings) {
         this.settings = settings;
@@ -84,7 +85,7 @@ export class Playback {
         if (!this.samples.has(name)) {
             const task = fetch('./SFX/' + name + '.wav')
                 .then(r => r.arrayBuffer()).then(b => this.init().decodeAudioData(b))
-                .catch(() => { this.samples.delete(name); this.notice('音效加载失败 ' + name); });
+                .catch(() => { this.samples.delete(name); this.notice(tr('音效加载失败 ') + name); });
             this.samples.set(name, task);
         }
         return this.samples.get(name);
@@ -139,7 +140,7 @@ export class Playback {
         this.position = clamp(position, this.schedule.duration);
         this.running = running && !!window.AudioContext;
         this.rate = rate;
-        if (running && !this.running) this.notice('此浏览器不支持 Web Audio，无法试听');
+        if (running && !this.running) this.notice(tr('此浏览器不支持 Web Audio，无法试听'));
         if (this.running) {
             const ctx = this.init();
             this.started = ctx.currentTime;
@@ -190,7 +191,7 @@ export class Playback {
         }
         if (video?.error && this.failedVideo !== video) {
             this.failedVideo = video;
-            this.notice(media ? 'PV 无法解码，已显示 BG 并保留视频文件' : 'PV 无法解码，已保留视频文件');
+            this.notice(media ? tr('PV 无法解码，已显示 BG 并保留视频文件') : tr('PV 无法解码，已保留视频文件'));
         }
     }
     syncVideo(force) {
@@ -206,7 +207,7 @@ export class Playback {
             this.resuming = video;
             video.play().catch(e => {
                 if (this.assets.video === video && this.showVideo && e.name === 'NotAllowedError')
-                    this.notice('请轻触页面后播放视频');
+                    this.notice(tr('请轻触页面后播放视频'));
             }).finally(() => { if (this.resuming === video) this.resuming = null; });
         }
         this.refreshMedia();
@@ -216,8 +217,8 @@ export class Playback {
             const image = new Image();
             image.src = URL.createObjectURL(file);
             try {
-                await image.decode().catch(() => { throw Error('无法解码背景图片'); });
-                if (Math.max(image.width, image.height) > 16384) throw Error('背景图片尺寸过大');
+                await image.decode().catch(() => { throw Error(tr('无法解码背景图片')); });
+                if (Math.max(image.width, image.height) > 16384) throw Error(tr('背景图片尺寸过大'));
                 return image;
             } catch (e) { URL.revokeObjectURL(image.src); throw e; }
         }
@@ -249,13 +250,13 @@ export class Playback {
                     next.wave = this.assets.wave;
                 } else {
                     try { next.track = decoded ?? await this.init().decodeAudioData(await files.music.arrayBuffer()); }
-                    catch { throw Error('无法解码音乐，请选择浏览器支持的音频文件'); }
+                    catch { throw Error(tr('无法解码音乐，请选择浏览器支持的音频文件')); }
                     next.wave = { frames:analyse(next.track), graph:await analyseWaveform(next.track) };
                 }
             }
             if (files.background) {
                 try { next.background = await this.prepareBackdrop('background', files.background); }
-                catch (error) { this.notice(error.message + '，已保留原文件'); }
+                catch (error) { this.notice(error.message + tr('，已保留原文件')); }
             }
             if (files.video) next.video = await this.prepareBackdrop('video', files.video);
             if (files.alpha?.length) next.alpha = await prepareAlpha(files.alpha, this.alpha.assets);

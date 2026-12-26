@@ -21,7 +21,7 @@ public partial class Studio
         var builds = ReleaseNotes.All.Value;
         if (builds.Count == 0)
         {
-            Msg("暂无更新记录");
+            Msg(Ui.Tr("暂无更新记录"));
             return;
         }
         if (changelogBanner == null)
@@ -75,7 +75,7 @@ public partial class Studio
                 });
             header.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = theme.Dark6, Alpha = .25f });
             header.Add(Icon(OsuIcon.ChangelogB, 68, 52, 44, Color4.White));
-            header.Add(Text("更新日志", 109, 51, 34, Color4.White, true));
+            header.Add(Text(Ui.Tr("更新日志"), 109, 51, 34, Color4.White, true));
             header.Add(Text("MaiEditor", 238, 55, 22, theme.Content2));
             var close = Button(1059, 27, 52, 50, popup.Close);
             close.Add(Icon(FontAwesome.Solid.Times, 26, 25, 23, Color4.White));
@@ -93,7 +93,7 @@ public partial class Studio
                 if (last != release.Date)
                 {
                     var date = new Container { Size = new(1140, 71) };
-                    date.Add(Text(release.Date.ToString("yyyy 年 M 月 d 日"), 575, 37, 24, theme.Content1, false, true));
+                    date.Add(Text(release.Date.ToString(Ui.Tr("yyyy 年 M 月 d 日")), 575, 37, 24, theme.Content1, false, true));
                     contents.Add(date);
                     last = release.Date;
                 }
@@ -158,7 +158,7 @@ public partial class Studio
             navigation.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = theme.Background5 });
             var all = Button(32, 6, 135, 50, () => Select(-1));
             all.Add(Icon(FontAwesome.Solid.List, 25, 25, 17, theme.Light1));
-            all.Add(Text("全部版本", 46, 25, 21, Index < 0 ? Color4.White : theme.Light1, true));
+            all.Add(Text(Ui.Tr("全部版本"), 46, 25, 21, Index < 0 ? Color4.White : theme.Light1, true));
             navigation.Add(all);
             if (Index >= 0)
             {
@@ -172,7 +172,7 @@ public partial class Studio
             else
             {
                 var current = Button(883, 6, 235, 50, () => Select(0));
-                current.Add(Text("当前版本", 16, 25, 20, theme.Light1));
+                current.Add(Text(Ui.Tr("当前版本"), 16, 25, 20, theme.Light1));
                 current.Add(Text("v" + builds[0].Version, 108, 24, 21, Col(cyan), true));
                 current.Add(Icon(FontAwesome.Solid.ChevronRight, 211, 25, 15, theme.Light1));
                 navigation.Add(current);
@@ -199,7 +199,7 @@ public partial class Studio
             var title = new Container { Size = new(1048, 42) };
             content.Add(title);
             if (single)
-                title.Add(Text(release.Date.ToString("yyyy 年 M 月 d 日"), 1040, 22, 20, theme.Light1).With(t => t.Origin = Anchor.CentreRight));
+                title.Add(Text(release.Date.ToString(Ui.Tr("yyyy 年 M 月 d 日")), 1040, 22, 20, theme.Light1).With(t => t.Origin = Anchor.CentreRight));
             Container version = single ? new Container { Size = new(246, 42) } : Button(0, 0, 246, 42, () => Select(index));
             version.Add(Text("MaiEditor", 10, 20, 23, theme.Content1, true));
             version.Add(Text("v" + release.Version, 121, 20, 23, theme.Colour0, true));
@@ -210,13 +210,13 @@ public partial class Studio
             {
                 var tag = new Container { Position = new(256, 6), Size = new(89, 30), Masking = true, CornerRadius = 15 };
                 tag.Add(new Fill { RelativeSizeAxes = Axes.Both, Colour = Col(cyan), Alpha = .13f });
-                tag.Add(Text("当前版本", 44, 15, 18, Col(cyan), true, true));
+                tag.Add(Text(Ui.Tr("当前版本"), 44, 15, 18, Col(cyan), true, true));
                 title.Add(tag);
             }
             foreach (var category in release.Entries.GroupBy(e => e.Category))
             {
                 var heading = new Container { Size = new(1040, 25) };
-                heading.Add(Text(category.Key, 10, 13, 22, theme.Light1, true));
+                heading.Add(Text(Ui.Tr(category.Key), 10, 13, 22, theme.Light1, true));
                 content.Add(heading);
                 foreach (var entry in category)
                 {
@@ -227,7 +227,7 @@ public partial class Studio
                         FontAwesome.Solid.Plus : FontAwesome.Regular.Circle;
                     var row = new Container { RelativeSizeAxes = Axes.X, AutoSizeAxes = Axes.Y };
                     row.Add(Icon(icon, 24, 12, 14, colour).With(i => i.Alpha = .64f));
-                    var text = Text(entry.Text, 47, 0, 22, colour);
+                    var text = Text(Ui.Tr(entry.Text), 47, 0, 22, colour);
                     text.Origin = Anchor.TopLeft;
                     text.Width = 980;
                     text.AllowMultiline = true;

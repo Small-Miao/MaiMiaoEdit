@@ -1,0 +1,215 @@
+using MaiEditor;
+
+internal static class AutomationTests
+{
+    public static void Run(Action<bool, string> check)
+    {
+        var codec = new Codec();
+        Chart Read(string source)
+        {
+            var chart = codec.Parse(source, 0);
+            check(chart.Errors.Count == 0 && chart.Alpha != null, "自动化产物可重读 " + source);
+            return chart;
+        }
+        foreach (var preset in new[] { AutomationCurve.Linear, AutomationCurve.In, AutomationCurve.Out, AutomationCurve.InOut })
+        {
+            var values = Enumerable.Range(0, 9).Select(i => preset.Evaluate(i / 8d)).ToArray();
+            check(values[0] == 0 && values[^1] == 1 && values.SequenceEqual(values.Order()), "贝塞尔端点与单调性");
+            check(AutomationCurve.Fit(values) == preset, "预设曲线能由原始点识别");
+        }
+        check(AutomationCurve.In.Evaluate(.25) < .25 && AutomationCurve.Out.Evaluate(.25) > .25, "按时间反解贝塞尔横轴");
+        const string motion = "(120){4}<ROTATE*(True,30,0.25,True)>1,2,3,4,E";
+        var map = Read(motion);
+        var model = new AlphaAutomation(map, map.Alpha!.Tokens[0]);
+        check(model.CanClose && model.Stop == null && model.ParseDuration("4:1") == 500, "关闭时间独立于过渡时长");
+        string closed = model.Prepare(new(1000, true)).Apply(motion, 0);
+        check(closed.Contains("<ROTATE*(False,True)>3") && closed.Contains("<ROTATE*(True,30,0.25,True)>"), "自动关闭保留视频开关");
+        map = Read(closed);
+        var pair = AlphaAutomation.Recognize(map).Single();
+        check(pair.IsPair && pair.EventCount == 2 && pair.Duration == 1000 && pair.Stop == map.Alpha!.Tokens[1],
+            "没有数值曲线的开启与自动关闭也折叠为一个事件");
+        var paired = new AlphaAutomation(map, pair.Anchor, pair.Target, pair);
+        var longerPair = paired.Retime(1500);
+        var stretchedPair = AlphaAutomation.Recognize(Read(longerPair.Apply(closed, 0))).Single();
+        check(!longerPair.NeedsConfirmation && stretchedPair.IsPair && stretchedPair.Duration == 1500 &&
+            stretchedPair.Anchor.Raw == pair.Anchor.Raw && stretchedPair.Stop?.Raw == pair.Stop?.Raw,
+            "拖尾只移动配对关闭点，保留开启过渡和作用范围");
+        var disable = paired.Prepare(new(500, false));
+        check(paired.Duration == 1000 && disable.NeedsConfirmation, "已有关闭点需确认");
+        check(disable.Apply(closed, 0, true) == motion, "取消自动关闭只移除配对点");
+
+        var straight = new AutomationRequest(1000, true, new("角度", 0, 80), AutomationCurve.Linear);
+        var line = model.Prepare(straight);
+        check(model.SegmentCount(straight) == 1 && line.Output.Length == 3,
+            "直线自动化只需起点、一段原生过渡与关闭");
+        var one = AlphaAutomation.Recognize(Read(line.Apply(motion, 0))).Single();
+        check(!one.IsPair && one.Values.SequenceEqual([0d, 80d]) && one.Stop != null && one.Duration == 1000,
+            "同拍起点和一段状态过渡也可折叠和再次编辑");
+        var curved = straight with { Curve = AutomationCurve.InOut };
+        int auto = model.SegmentCount(curved);
+        check(auto > 2 && auto <= AlphaAutomation.MaxSteps && model.Prepare(curved).Output.Length == auto + 2,
+            "自动分段检测曲线两侧，预览和写入段数一致");
+        check(model.SegmentCount(curved with { Duration = 10 }) == 2 &&
+            model.SegmentCount(curved with { Duration = 1 }) == 1 &&
+            model.SegmentCount(curved with { Steps = 7 }) == 7 &&
+            model.SegmentCount(curved with { Field = new("角度", 45, 45) }) == 1,
+            "短时长限制密度，可手动调整，常量不重复");
+        foreach (int bad in new[] { 0, -1, 65 })
+        {
+            bool rejected = false;
+            try { model.Prepare(curved with { Steps = bad }); }
+            catch (FormatException) { rejected = true; }
+            check(rejected, "不把错误的手动段数当作自动值 " + bad);
+        }
+        var plan = model.Prepare(new(1000, true, new("角度", 0, 80), AutomationCurve.Linear, 8));
+        check(plan.Output.Length == 10 && !plan.NeedsConfirmation, "开启点、八段过渡与关闭点");
+        string raw = plan.Apply(motion, 0);
+        var rebuilt = Read(raw);
+        var run = AlphaAutomation.Recognize(rebuilt).Single();
+        check(run.Points.Length == 9 && run.Stop != null && run.Values[^1] == 80 &&
+            !raw.Contains("||") && run.Members.Count() == rebuilt.Alpha!.Tokens.Count, "原文无注释，重读保留全部采样点");
+        var replay = new AlphaScreen(rebuilt.Alpha!);
+        replay.Seek(500);
+        check(Math.Abs(replay.Value("Rotate") - 40) < .001, "同拍先给起点再向下个值过渡");
+        replay.Seek(1001);
+        check(replay.Value("Rotate") == 0, "持续结束时立即关闭");
+        var edit = new AlphaAutomation(rebuilt, run.Anchor, run.Target, run);
+        var stretched = edit.Retime(1500);
+        var longMap = Read(stretched.Apply(raw, 0));
+        var longRun = AlphaAutomation.Recognize(longMap).Single();
+        check(longRun.Stop?.Time == 1500 && longRun.Duration == 1500 && run.Values.SequenceEqual(longRun.Values) &&
+            longRun.EventCount == run.EventCount && longRun.Points[1].Time == longRun.Anchor.Time &&
+            longRun.Points[2].Time == 187.5, "状态曲线等比例延长，联动关闭并保留同拍起点");
+        var replayLong = new AlphaScreen(longMap.Alpha!);
+        replayLong.Seek(750);
+        check(Math.Abs(replayLong.Value("Rotate") - 40) < .001, "延长曲线按新时长插值");
+        var replacement = edit.Prepare(new(500, false, new("角度", 80, 0), AutomationCurve.In, 4));
+        check(replacement.NeedsConfirmation && replacement.Conflicts.Length == 0, "重写识别曲线需确认且不误报自身");
+        check(Read(replacement.Apply(raw, 0, true)).Alpha!.Tokens.Count == 5, "缩短曲线不留下旧尾点");
+
+        const string multi = "(120){4}\n@{4}<SV*tap=2>1,2,\n<SV*tap=1,hold=3>1,<SV*tap=5,hold=4>2,<SV*hold=6>3,4,E";
+        map = Read(multi);
+        var sv = new AlphaAutomation(map, map.Alpha!.Tokens.First(t => t.Name == "SV" && t.Stream == 0), "tap");
+        var change = sv.Prepare(new(1000, false, new("倍率", 1, 2), AutomationCurve.InOut, 4));
+        check(change.NeedsConfirmation && change.Conflicts is [{ Stream: 0, Time: 500 }], "只提示同流同对象冲突");
+        bool refused = false;
+        try { change.Apply(multi, 0); }
+        catch (InvalidOperationException) { refused = true; }
+        check(refused, "未确认不能覆盖手写事件");
+        string modified = change.Apply(multi, 0, true);
+        check(modified.Contains("@{4}<SV*tap=2>1,2,") && modified.Contains("<SV*hold=3>") &&
+            modified.Contains("<SV*hold=4>") && modified.Contains("<SV*hold=6>"), "保留其他目标与叠加流");
+        var multiple = Read(modified);
+        check(multiple.Notes.Count == 6, "叠加流与主谱均不丢失音符");
+        var tap = AlphaAutomation.Recognize(multiple).Single(r => r.Target == "tap");
+        check(tap.Anchor.Stream == 0 && tap.Values.Length == 5 && tap.Members.All(t => !t.Raw.Contains("hold")),
+            "拆出同指令的其他作用对象后，自动化仍只占一行");
+        var removed = AlphaEditing.EditEvents(modified, multiple, 0, tap.Members.ToArray(), remove: true);
+        check(removed.Contains("<SV*hold=3>") && removed.Contains("<SV*hold=4>") && removed.Contains("<SV*hold=6>") &&
+            removed.Contains("@{4}<SV*tap=2>") && Read(removed).Notes.Count == 6, "删除整组保留交错的其他对象与叠加流");
+        var alternate = Read("(120){8}<HS*tap=1>,<HS*hold=4>,<HS*tap=2>,<HS*hold=3>,<HS*tap=3>,<HS*hold=2>,E");
+        var alternating = AlphaAutomation.Recognize(alternate);
+        check(alternating.Count == 2 && alternating[0].Target == "tap" && alternating[1].Target == "hold" &&
+            alternating.All(r => r.Points.Length == 3) && alternating.SelectMany(r => r.Members).Distinct().Count() == 6,
+            "交错的两组同类指令各自折叠，成员互不重叠");
+        var parallel = Read("(120){4}<FAKE*tap=1><FAKE*hold=True>,<FAKE*tap=0>,<FAKE*hold=False>,E");
+        var flags = AlphaAutomation.Recognize(parallel);
+        check(flags.Count == 2 && flags.All(r => r.IsPair) && flags[0].Duration == 500 && flags[1].Duration == 1000,
+            "同拍开启的多个对象分别配对关闭事件");
+        var unchanged = model.Prepare(new(1000, true, new("角度", 25, 25), AutomationCurve.InOut, 16));
+        check(unchanged.Output.Length == 2 && AlphaAutomation.Recognize(Read(unchanged.Apply(motion, 0))).Single().IsPair,
+            "起止值相同时不写入重复采样点");
+
+        const string layered = "(120){4}\n@{8}<ALPHA*tap=0.2>1,2,3,4,\n1,2,3,E";
+        map = Read(layered);
+        var opacity = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "ALPHA"), "tap");
+        var tween = opacity.Prepare(new(500, false, new("不透明度", .2, .8), AutomationCurve.Out, 4));
+        var group = AlphaAutomation.Recognize(Read(tween.Apply(layered, 0))).Single();
+        check(group.Target == "tap" && group.Anchor.Stream == 1 && group.Points.Length == 4 && group.Duration == 500,
+            "副流使用本流时间写入线性分段，支持无注释回读");
+
+        // 三连拍和秒数不应在分界处生成额外的极短空格。拆格不能移动变速点及后续物件。
+        const string dense = "(180){4}<ALPHAV*0>1,2,(150)3,4,5,6,7,8,E";
+        var initial = Read(dense);
+        var many = new AlphaAutomation(initial, initial.Alpha!.Tokens[0]);
+        check(Math.Abs(many.ParseDuration("12:1") - 240000d / 180 / 12) < 1e-9 &&
+            Math.Abs(many.ParseDuration("0.7") - 700) < 1e-9, "秒数与三连拍使用时间轴精度");
+        var custom = new AutomationCurve(.22, .05, .47, .91);
+        var single = many.Prepare(new(700, false, new("不透明度", 0, 1), AutomationCurve.Linear));
+        var scalar = Read(single.Apply(dense, 0));
+        var linear = new AlphaAutomation(scalar, scalar.Alpha!.Tokens.Single());
+        check(single.Output.Length == 1 && linear.Duration == 700 && linear.Fields.Single() is { Start: 0, End: 1 },
+            "可插值标量写为一条原生指令并保留起止值与时长");
+        var samples = many.Prepare(new(1600, false, new("不透明度", 0, 1), custom, AlphaAutomation.MaxSteps));
+        string formatted = SimaiFormatter.ByMeasure(samples.Apply(dense, 0));
+        var reopened = Read(formatted);
+        var saved = AlphaAutomation.Recognize(reopened).Single();
+        check(saved.Points.Length == AlphaAutomation.MaxSteps && saved.EventCount == 64 && saved.Values.Length == 65 &&
+            Math.Abs(saved.Duration - 1600) < .001 && reopened.Notes.Count == 8 && !formatted.Contains("||"),
+            "自定义曲线在跨变速点拆格、小节格式化并重开后仍为一组");
+        check(initial.Notes.Zip(reopened.Notes).All(p => p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - p.Second.Time) < .001)
+            && initial.Tempos.Zip(reopened.Tempos).All(p => Math.Abs(p.First.Time - p.Second.Time) < .001),
+            "跨拍格批量插入保持音符及 BPM 位置");
+        var moved = Read(AlphaEditing.EditEvents(formatted, reopened, 0, saved.Members.ToArray(), 150));
+        var relocated = AlphaAutomation.Recognize(moved).Single();
+        check(Math.Abs(relocated.Anchor.Time - 150) < .001 && saved.Members.Select(p => p.Raw)
+            .SequenceEqual(relocated.Members.Select(p => p.Raw)), "整组平移不拟合也不重采样");
+        var clip = AlphaClip.Read(reopened).First(c => c.Token == saved.Anchor).Fold(saved);
+        check(clip.Automation == saved && clip.Start == saved.Anchor.Time && clip.Length == saved.Duration && clip.Resizable,
+            "顶部单个片段覆盖整条曲线，避免误改首段时长");
+
+        var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
+        var shortened = AlphaAutomation.Recognize(shorterMap).Single();
+        check(Math.Abs(shortened.Duration - 833.3333333) < .001 && saved.Values.SequenceEqual(shortened.Values) &&
+            saved.Points.Length == shortened.Points.Length && shortened.Stop == null,
+            "64 段曲线按所在流吸附缩短，跨 BPM 保留原值与段数");
+        check(clip.SnapLength(1, 192) >= 64, "高分拍拖到最左仍为每段保留至少 1 毫秒");
+        const string points = "(120){8}<SV*-2>1,<SV*0>2,<SV*2>3,<SV*1>4,5,E";
+        var pointMap = Read(points);
+        var originalRun = AlphaAutomation.Recognize(pointMap).Single();
+        var plain = new AlphaAutomation(pointMap, originalRun.Anchor, "", originalRun);
+        var shrunk = plain.Retime(250);
+        var newRun = AlphaAutomation.Recognize(Read(shrunk.Apply(points, 0))).Single();
+        check(newRun.Duration == 250 && newRun.Points.Select(p => p.Raw).SequenceEqual(originalRun.Points.Select(p => p.Raw)),
+            "手写连续 SV 拖尾不改采样值，不转换成过渡指令");
+        var collide = plain.Retime(1000);
+        check(collide.NeedsConfirmation && collide.Conflicts is [{ Raw: "<SV*1>" }], "拖尾跨越额外 SV 须确认");
+        bool denied = false;
+        try { collide.Apply(points, 0); }
+        catch (InvalidOperationException) { denied = true; }
+        check(denied && AlphaAutomation.Recognize(Read(collide.Apply(points, 0, true))).Single().Duration == 1000,
+            "未经确认不修改原文，确认后覆盖目标内冲突");
+        const string overlap = "(120){16}\n@{16}8,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,7,\n" +
+            ",,,<SV*-2>,{4}{2}{4}<VIGNETTE*(False,8:1)>{16}<ALPHAV*0.99>,<SV*0>,{8}{16},<SV*2>," +
+            "{8}{4}{16}<SV*1>2h[16:2]/1h[16:2],,,4/6,{4}{8},{8}2/1,3/4,5/7,4/8,E";
+        var multiStream = codec.Parse(overlap, 11935.678);
+        var simultaneous = AlphaAutomation.Recognize(multiStream).Single();
+        var overlayEdit = new AlphaAutomation(multiStream, simultaneous.Anchor, "", simultaneous);
+        var newSv = overlayEdit.Prepare(new(2026.53, false, new("倍率", -2, 2), AutomationCurve.InOut, 19));
+        var checkedMap = codec.Parse(newSv.Apply(overlap, 11935.678, true), 11935.678);
+        check(checkedMap.Errors.Count == 0 && checkedMap.Notes.Count == multiStream.Notes.Count &&
+            checkedMap.Notes.OrderBy(n => n.Position).Zip(multiStream.Notes.OrderBy(n => n.Position)).All(p =>
+                p.First.Raw == p.Second.Raw && p.First.Stream == p.Second.Stream && Math.Abs(p.First.Time - p.Second.Time) <= .001),
+            "分拍尾差造成同拍跨流排序变化时，按原文顺序核对，不误报音符改变");
+
+        const string axis = "(120){4}<SIZE*tap=(1,0.5)>1,2,3,4,E";
+        var originalScale = Read(axis);
+        var scale = new AlphaAutomation(originalScale, originalScale.Alpha!.Tokens[0], "tap");
+        var horizontal = scale.Fields.Single(f => f.Label.Trim() == "X 倍率");
+        var scaled = scale.Prepare(new(500, false, horizontal with { End = 1.5 }, AutomationCurve.Out, 4));
+        var scaleRun = AlphaAutomation.Recognize(Read(scaled.Apply(axis, 0))).Single();
+        check(scaleRun.Label == horizontal.Label && scaleRun.Target == "tap" && scaleRun.Points.All(t => t.Raw.Contains(",0.5)")),
+            "独立 X 轴缩放的折叠保留 Y 轴和作用对象");
+
+        const string handmade = "(120){8}<HS*1>1,<HS*1.5>2,<HS*2>3,,<HS*3>4,E";
+        var original = Read(handmade);
+        var recognized = AlphaAutomation.Recognize(original).Single();
+        check(recognized.Points.Length == 3 && original.Alpha!.Tokens.Count == 4, "等间隔手写点折叠，间隔断开不跨组");
+        foreach (string text in new[] {
+            "<HS*1>,<HS*2>,<HS*1>,", "<SV*tap=1>,<SV*hold=2>,<SV*tap=3>,",
+            "<HS*tap=1>,<HS*tap=2,hold=3>,<HS*tap=3>,", "<FAKE*tap=True,hold=True>,<FAKE*tap=False>,",
+            "<MOVE*(True,1,2)>,<MOVE*(True,2,3)>,<MOVE*(True,3,4)>,",
+            "<ALPHA*0.2>,<ALPHA*0.4>,,<ALPHA*0.6>," })
+            check(AlphaAutomation.Recognize(Read("(120){4}" + text + "E")).Count == 0, "不误合并 " + text);
+    }
+}

@@ -104,18 +104,18 @@ internal static class LinuxRaster
     // 只读取静态背景的首帧，先限制解码面积。房间与本地预览使用同样的尺寸和像素顺序。
     public static SKBitmap Background(string path)
     {
-        using var codec = SKCodec.Create(path) ?? throw new FormatException("无法读取背景图片");
+        using var codec = SKCodec.Create(path) ?? throw new FormatException(Ui.Tr("无法读取背景图片"));
         int w = codec.Info.Width, h = codec.Info.Height;
         if (w is < 1 or > 16384 || h is < 1 or > 16384 || (long)w * h > 64000000)
-            throw new FormatException("背景图片尺寸过大");
+            throw new FormatException(Ui.Tr("背景图片尺寸过大"));
         var info = new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
-        var image = SKBitmap.Decode(codec, info) ?? throw new FormatException("无法解码背景图片");
+        var image = SKBitmap.Decode(codec, info) ?? throw new FormatException(Ui.Tr("无法解码背景图片"));
         if (Math.Max(w, h) <= 4096) return image;
         using (image)
         {
             double scale = 4096d / Math.Max(w, h);
             var target = info.WithSize(Math.Max(1, (int)(w * scale)), Math.Max(1, (int)(h * scale)));
-            return image.Resize(target, new SKSamplingOptions(SKFilterMode.Linear)) ?? throw new FormatException("无法缩放背景图片");
+            return image.Resize(target, new SKSamplingOptions(SKFilterMode.Linear)) ?? throw new FormatException(Ui.Tr("无法缩放背景图片"));
         }
     }
 
@@ -139,7 +139,7 @@ public partial class Studio
         // osu!framework 要求直通 Alpha，预乘像素直接上传会使抗锯齿边缘变暗。
         using var rgba = new SKBitmap(w, h, SKColorType.Rgba8888, SKAlphaType.Unpremul);
         if (!surface.ReadPixels(rgba.Info, rgba.GetPixels(), rgba.RowBytes, 0, 0))
-            throw new InvalidOperationException("无法读取绘制结果");
+            throw new InvalidOperationException(Ui.Tr("无法读取绘制结果"));
         return cache[key] = UploadPixels(rgba, key == "dot" || key.StartsWith("timeline/", StringComparison.Ordinal));
     }
 

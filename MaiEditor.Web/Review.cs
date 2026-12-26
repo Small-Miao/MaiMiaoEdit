@@ -36,7 +36,7 @@ public partial class Studio
     }
     void EnterReview(ReviewData record)
     {
-        review = new(record.Before, doc.Text) { Marks = [.. record.Marks], SourceLabel = "审阅原稿" };
+        review = new(record.Before, doc.Text) { Marks = [.. record.Marks], SourceLabel = Ui.Tr("审阅原稿") };
         reviewOffset = replyOffset = 0;
         lastNavigation = -1;
         EnterReview();
@@ -65,20 +65,20 @@ public partial class Studio
         Box(0, top, width, reviewToolbar, EditorTheme.Heading);
         Btn(levels[doc.Level], 8, top + 10, 156, ReviewLevelMenu, true, 44, colours[doc.Level]);
         Btn(state.SourceLabel, 170, top + 10, 181, PickBaseline, false, 44);
-        Label($"按住 {Shortcut(Cmd.Panels)} 快速对照", 373, top + 32, 15, muted, max: width - 732);
-        string[] modes = ["原稿", "新版", "并排"];
+        Label(Ui.F($"按住 {Shortcut(Cmd.Panels)} 快速对照"), 373, top + 32, 15, muted, max: width - 732);
+        string[] modes = [Ui.Tr("原稿"), Ui.Tr("新版"), Ui.Tr("并排")];
         for (int i = 0; i < 3; i++)
         {
             int mode = i;
             Btn(modes[i], width - 350 + i * 112, top + 11, 104, () => SetReviewMode(mode),
                 (!state.Single ? 2 : ShowingOriginal ? 0 : 1) == i, 42, i == 0 ? oldTint : cyan);
         }
-        if (state.Single) Label(ShowingOriginal ? "原稿   /   只读" : "新版   /   编辑", 20, top + 92, 15, ShowingOriginal ? oldTint : cyan, true);
+        if (state.Single) Label(ShowingOriginal ? Ui.Tr("原稿   /   只读") : Ui.Tr("新版   /   编辑"), 20, top + 92, 15, ShowingOriginal ? oldTint : cyan, true);
         if (ReviewEditing)
         {
             float y = top + (workHeight - 421) * .5f;
             Box(7, y, reviewRail - 9, 421, panel, .86f);
-            string[] tools = ["选择", "Tap", "Hold", "Slide", "Touch", "T-Hold", "Simai"];
+            string[] tools = [Ui.Tr("选择"), "Tap", "Hold", "Slide", "Touch", "T-Hold", "Simai"];
             for (int i = 0; i < tools.Length; i++)
             {
                 var cmd = i == 6 ? Cmd.Text : Cmd.Select + i;
@@ -88,27 +88,27 @@ public partial class Studio
         Box(0, bottom, width, reviewFooter, EditorTheme.Base);
         if (pending.Active)
         {
-            Label("正在绘制 Slide", 20, bottom + 23, 19, bright, true);
-            Label("Enter 完成    ·    Backspace 撤点    ·    Esc 取消", 20, bottom + 52, 15, muted);
-            Btn("撤点", width - 434, bottom + 16, 128, UndoDraftPoint);
-            Btn("取消", width - 287, bottom + 16, 113, CancelDrawing);
-            Btn("完成", width - 159, bottom + 16, 142, FinishSlide, true);
+            Label(Ui.Tr("正在绘制 Slide"), 20, bottom + 23, 19, bright, true);
+            Label(Ui.Tr("Enter 完成    ·    Backspace 撤点    ·    Esc 取消"), 20, bottom + 52, 15, muted);
+            Btn(Ui.Tr("撤点"), width - 434, bottom + 16, 128, UndoDraftPoint);
+            Btn(Ui.Tr("取消"), width - 287, bottom + 16, 113, CancelDrawing);
+            Btn(Ui.Tr("完成"), width - 159, bottom + 16, 142, FinishSlide, true);
         }
         else
         {
             var row = state.Selected;
-            var detail = row != null ? row.Title + "    " + Stamp(row.Time) + (row.Lane > 0 ? $"    第 {row.Lane} 轨" : "") :
-                focus == null ? "在谱面上检查改动" : focus.Kind + "    " + Stamp(focus.Time) + "    " + focus.Raw;
+            var detail = row != null ? row.Title + "    " + Stamp(row.Time) + (row.Lane > 0 ? Ui.F($"    第 {row.Lane} 轨") : "") :
+                focus == null ? Ui.Tr("在谱面上检查改动") : Ui.Tr(focus.Kind) + "    " + Stamp(focus.Time) + "    " + focus.Raw;
             var hint = row?.Mark?.Text ?? (row?.Change is { } c ? ChangeDescription(c) :
-                ShowingOriginal && state.Single ? "切回新版即可编辑    ·    红边虚影表示删除" : "绿色描边表示改动    ·    红边虚影表示删除    ·    右键添加批注");
+                ShowingOriginal && state.Single ? Ui.Tr("切回新版即可编辑    ·    红边虚影表示删除") : Ui.Tr("绿色描边表示改动    ·    红边虚影表示删除    ·    右键添加批注"));
             Label(detail, 20, bottom + 23, 17, bright, true, max: width - 502);
             Label(ReviewFooterMessage ? message : hint, 20, bottom + 52, 15, ReviewFooterMessage ? gold : muted, max: width - 502);
             if (ActiveChange is { } change && CanRestore(change))
-                OutlineButton("还原这处", width - 465, bottom + 16, 150, 44, RestoreChange, EditorTheme.Caution);
+                OutlineButton(Ui.Tr("还原这处"), width - 465, bottom + 16, 150, 44, RestoreChange, EditorTheme.Caution);
             else if (CanUndoRestore)
-                OutlineButton("已还原 · 撤销", width - 465, bottom + 16, 150, 44, UndoRestore, EditorTheme.Current);
-            Btn(snippetEnd >= 0 ? "停止" : "试听此拍", width - 285, bottom + 16, 113, PlaySnippet, false, 44);
-            Btn("写批注", width - 159, bottom + 16, 142, MarkSelection, true, 44, gold);
+                OutlineButton(Ui.Tr("已还原 · 撤销"), width - 465, bottom + 16, 150, 44, UndoRestore, EditorTheme.Current);
+            Btn(snippetEnd >= 0 ? Ui.Tr("停止") : Ui.Tr("试听此拍"), width - 285, bottom + 16, 113, PlaySnippet, false, 44);
+            Btn(Ui.Tr("写批注"), width - 159, bottom + 16, 142, MarkSelection, true, 44, gold);
         }
         Box(width, top, reviewSide, workHeight, EditorTheme.Base);
         Box(width, top, reviewSide, 65, EditorTheme.Heading);
@@ -116,21 +116,21 @@ public partial class Studio
         else DrawReviewRows(state, width, top);
     }
 
-    static string ChangeDescription(ChartChange c) => ShortReviewText(c.Before?.Raw ?? "无", 29) +
-        "    →    " + ShortReviewText(c.After?.Raw ?? "无", 29);
+    static string ChangeDescription(ChartChange c) => ShortReviewText(c.Before?.Raw ?? Ui.Tr("无"), 29) +
+        "    →    " + ShortReviewText(c.After?.Raw ?? Ui.Tr("无"), 29);
     void DrawReviewRows(ReviewState state, int x, int top)
     {
-        Label("审阅", x + 21, top + 33, 23, bright, true);
-        Label(ReviewDirty ? "未保存" : $"{state.Rows.Length} 条", x + 106, top + 33, 14, muted);
-        Btn("保存", x + 237, top + 12, 108, SaveReviewDialog, ReviewDirty, 41);
+        Label(Ui.Tr("审阅"), x + 21, top + 33, 23, bright, true);
+        Label(ReviewDirty ? Ui.Tr("未保存") : Ui.F($"{state.Rows.Length} 条"), x + 106, top + 33, 14, muted);
+        Btn(Ui.Tr("保存"), x + 237, top + 12, 108, SaveReviewDialog, ReviewDirty, 41);
         Btn("…", x + 352, top + 12, 49, ReviewOptions, false, 41);
-        string[] labels = ["全部", "改动", "讨论"];
+        string[] labels = [Ui.Tr("全部"), Ui.Tr("改动"), Ui.Tr("讨论")];
         for (int i = 0; i < 3; i++)
         {
             var filter = (ReviewFilter)i;
             Btn(labels[i], x + 12 + i * 114, top + 74, 109, () => FilterReview(filter), state.Filter == filter, 39, i == 2 ? gold : cyan);
         }
-        Btn("筛选", x + 357, top + 74, 46, FilterMenu, false, 39);
+        Btn(Ui.Tr("筛选"), x + 357, top + 74, 46, FilterMenu, false, 39);
         int count = Math.Max(1, (workHeight - 189) / reviewRowHeight);
         if (lastNavigation != state.Navigation)
         {
@@ -143,9 +143,9 @@ public partial class Studio
         {
             var mid = top + workHeight / 2;
             Icon(0xf058, x + 208, mid - 80, 42, cyan);
-            Label("没有匹配的审阅条目", x + 208, mid - 22, 19, bright, true, true);
-            Label("可选择原稿对照，或在谱面上写批注", x + 208, mid + 11, 15, muted, false, true);
-            Btn("选择原稿", x + 124, mid + 49, 168, PickBaseline, true, 44);
+            Label(Ui.Tr("没有匹配的审阅条目"), x + 208, mid - 22, 19, bright, true, true);
+            Label(Ui.Tr("可选择原稿对照，或在谱面上写批注"), x + 208, mid + 11, 15, muted, false, true);
+            Btn(Ui.Tr("选择原稿"), x + 124, mid + 49, 168, PickBaseline, true, 44);
         }
         for (int i = 0; i < count && i + reviewOffset < state.Rows.Length; i++)
         {
@@ -157,31 +157,31 @@ public partial class Studio
             Box(x + 12, y + 6, 3, 61, row.Tint);
             Label(row.Title, x + 27, y + 22, 17, row.Tint, true);
             Label(Stamp(row.Time), x + 120, y + 22, 15, muted);
-            Label(row.Mark is { } m ? m.Author : row.Lane > 0 ? $"第 {row.Lane} 轨" : "", x + 264, y + 22, 14, muted, max: 121);
+            Label(row.Mark is { } m ? m.Author : row.Lane > 0 ? Ui.F($"第 {row.Lane} 轨") : "", x + 264, y + 22, 14, muted, max: 121);
             Label(row.Change != null ? ChangeDescription(row.Change) : row.Mark!.Text, x + 27, y + 51, 15, bright, max: 360);
             Hit(x + 12, y, 391, 73, () => OpenReviewRow(row));
         }
         var bottom = H - 115;
         Box(x,bottom,reviewSide,1,line);
-        Btn("上一处",x+12,bottom+11,123,() => ReviewStep(-1),false,43);
+        Btn(Ui.Tr("上一处"),x+12,bottom+11,123,() => ReviewStep(-1),false,43);
         Label($"{state.Index+1} / {state.Rows.Length}",x+208,bottom+32,14,muted,true,true);
-        Btn("下一处",W-126,bottom+11,114,() => ReviewStep(1),false,43);
+        Btn(Ui.Tr("下一处"),W-126,bottom+11,114,() => ReviewStep(1),false,43);
     }
 
     void DrawThread(ReviewState state, ReviewMark mark, int x, int top)
     {
-        Btn("返回", x + 12, top + 12, 86, () => FinishDiscussion(), false, 41);
-        Label(state.Writing ? "写批注" : "讨论", x + 115, top + 33, 20, gold, true);
+        Btn(Ui.Tr("返回"), x + 12, top + 12, 86, () => FinishDiscussion(), false, 41);
+        Label(state.Writing ? Ui.Tr("写批注") : Ui.Tr("讨论"), x + 115, top + 33, 20, gold, true);
         Btn(Stamp(mark.Time), x + 216, top + 12, 135, () => JumpToMark(mark), false, 41);
         if (!state.Writing) Btn("…", x + 355, top + 12, 46, () => DiscussionOptions(state, mark, mouse), false, 41);
-        Btn("署名   " + reviewer, x + 16, top + 81, 183, () => Input("审阅署名", reviewer, name =>
+        Btn(Ui.Tr("署名   ") + reviewer, x + 16, top + 81, 183, () => Input(Ui.Tr("审阅署名"), reviewer, name =>
         {
-            if (name.Trim().Length is 0 or > 24 || name.Any(char.IsControl)) throw new FormatException("请填写 1 至 24 字的署名");
+            if (name.Trim().Length is 0 or > 24 || name.Any(char.IsControl)) throw new FormatException(Ui.Tr("请填写 1 至 24 字的署名"));
             reviewer = name.Trim();
         }));
-        if (!state.Writing) Btn(mark.Resolved ? "重新打开" : "标记解决", x + 216, top + 81, 184,
+        if (!state.Writing) Btn(mark.Resolved ? Ui.Tr("重新打开") : Ui.Tr("标记解决"), x + 216, top + 81, 184,
             () => UpdateMark(state, mark with { Resolved = !mark.Resolved }), mark.Resolved);
-        Label((mark.Old ? "原稿" : "新版") + "   ·   " + (mark.Subject == "" ? "播放位置" : mark.Subject), x + 20, top + 143, 16, muted, max: 375);
+        Label((mark.Old ? Ui.Tr("原稿") : Ui.Tr("新版")) + "   ·   " + (mark.Subject == "" ? Ui.Tr("播放位置") : mark.Subject), x + 20, top + 143, 16, muted, max: 375);
         var lines = new List<(string Text, string Tint)>();
         void Append(string author, string text)
         {
@@ -211,7 +211,7 @@ public partial class Studio
             Btn("↑",x+16,H-148,61,() => ReviewScroll(-capacity));
             Btn("↓",x+85,H-148,61,() => ReviewScroll(capacity));
         }
-        var action = state.Writing ? "添加批注" : state.Editing ? "修改批注" : "回复";
+        var action = state.Writing ? Ui.Tr("添加批注") : state.Editing ? Ui.Tr("修改批注") : Ui.Tr("回复");
         Btn(action, x + 16, H - 106, 384, () => Input(action, state.Draft,
             text => SubmitDiscussion(state,mark,text)), true, 42);
     }

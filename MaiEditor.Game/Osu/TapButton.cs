@@ -49,6 +49,8 @@ namespace osu.Game.Screens.Edit.Timing
         private Container lights = null!;
         private Container lightsGlow = null!;
         private OsuSpriteText bpmText = null!;
+        private OsuSpriteText tapTitle = null!;
+        internal void RefreshLanguage() => tapTitle.Text = MaiEditor.Ui.Tr("打拍");
         private Container textContainer = null!;
 
         private bool grabbedMouseDown;
@@ -147,13 +149,13 @@ namespace osu.Game.Screens.Edit.Timing
                                 Colour = Color4Extensions.FromHex("E9FFF7"),
                                 Children = new Drawable[]
                                 {
-                                    new OsuSpriteText
+                                    tapTitle = new OsuSpriteText
                                     {
                                         Font = OsuFont.Torus.With(size: 29, weight: FontWeight.SemiBold),
                                         Anchor = Anchor.Centre,
                                         Origin = Anchor.BottomCentre,
                                         Y = 5,
-                                        Text = "打拍",
+                                        Text = MaiEditor.Ui.Tr("打拍"),
                                     },
                                     bpmText = new OsuSpriteText
                                     {

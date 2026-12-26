@@ -1,3 +1,4 @@
+import { tr } from './locale.js';
 import { studio } from './core.js';
 import { panel, field, button, node, confirmAction } from './dialogs.js';
 
@@ -8,16 +9,16 @@ export function openText({ id, data }, hooks) {
     const docked = !!hooks.pane;
     const { body, dialog, info, status, foot } = hooks.pane ?? panel('Simai    /    ' + data.difficulty, 'code');
     const input = node('textarea'), lines = node('pre'), ink = node('pre'), bar = node('div', '', 'find');
-    const search = field('查找　Ctrl + F'), replace = field('替换为'), content = node('div', '', 'source');
+    const search = field(tr('查找　Ctrl + F')), replace = field(tr('替换为')), content = node('div', '', 'source');
     const suggestions = node('div', '', 'suggestions');
-    info.textContent = 'Alpha 补全　Ctrl + 空格　　·　　定位错误　F8';
+    info.textContent = tr('Alpha 补全　Ctrl + 空格　　·　　定位错误　F8');
     const initial = data.body.replaceAll('\r\n','\n');
     input.value = hooks.restore ?? initial;
     input.spellcheck = false;
     input.autocapitalize = 'off';
     input.setAttribute('autocorrect', 'off');
     input.wrap = 'off';
-    input.ariaLabel = 'Simai 谱面文本';
+    input.ariaLabel = tr('Simai 谱面文本');
     let current = input.value, offsets, rows, report, timer, options, choice, resolved, busy;
     let undo = [], redo = [];
     let playing, visibleFrom, markedRow, markedNumber, followTimer, composing = false;
@@ -43,7 +44,7 @@ export function openText({ id, data }, hooks) {
     }
     const marker = node('span', '', 'playing-cell');
     marker.ariaHidden = 'true';
-    const saveButton = docked ? button('保存', () => finish(true)) : null;
+    const saveButton = docked ? button(tr('保存'), () => finish(true)) : null;
     function parse() {
         clearTimeout(timer);
         try { report = JSON.parse(studio.CheckBody(data.source, data.level, input.value)); }
@@ -119,9 +120,9 @@ export function openText({ id, data }, hooks) {
         const [line, col] = location();
         const dirty = docked && studio.HasChanges();
         saveButton?.classList.toggle('primary', dirty);
-        status.textContent = '行 ' + (line+1) + '　列 ' + (col+1) + '　　 /　　 ' +
-            (!report ? '检查中…' : report.errors.length ? report.errors[0].message : report.count + ' 物件') +
-            (docked ? (dirty ? '　　 ·　 未保存' : '　　 ·　 已保存') : input.value !== initial ? '　　 ·　 已修改' : '');
+        status.textContent = tr('行 ') + (line+1) + tr('　列 ') + (col+1) + '　　 /　　 ' +
+            (!report ? tr('检查中…') : report.errors.length ? report.errors[0].message : report.count + tr(' 物件')) +
+            (docked ? (dirty ? tr('　　 ·　 未保存') : tr('　　 ·　 已保存')) : input.value !== initial ? tr('　　 ·　 已修改') : '');
         status.classList.toggle('error', !!report?.errors.length);
         const step = parseFloat(getComputedStyle(input).lineHeight);
         const from = Math.max(0, Math.floor(input.scrollTop/step)-1);
@@ -161,7 +162,7 @@ export function openText({ id, data }, hooks) {
             if (!result) {
                 const at = Math.max(0, input.selectionStart + current.length - input.value.length);
                 input.value = current;
-                report = { errors: [{ message: '这里只能编辑当前难度正文，完整谱面请使用「打开项目」', offset: at }] };
+                report = { errors: [{ message: tr('这里只能编辑当前难度正文，完整谱面请使用「打开项目」'), offset: at }] };
                 move(at);
                 return;
             }
@@ -221,7 +222,22 @@ export function openText({ id, data }, hooks) {
         let pos = input.value.indexOf(search.value, input.selectionEnd);
         if (pos < 0) pos = input.value.indexOf(search.value);
         if (pos >= 0) move(pos, pos+search.value.length);
-        else status.textContent = '未找到匹配的内容';
+        else status.textContent = tr('未找到匹配的内容');
+    }
+    function formatMeasures() {
+        if (composing) return;
+        parse();
+        if (report?.errors.length) { locateError(); return; }
+        const direction = input.selectionDirection;
+        const result = JSON.parse(studio.FormatMeasures(input.value, input.selectionStart, input.selectionEnd));
+        if (result.text !== input.value) {
+            options = null;
+            showChoices();
+            input.value = result.text;
+            changed();
+        }
+        move(result.start, result.end);
+        input.setSelectionRange(result.start, result.end, direction);
     }
     function replaceAll() {
         if (!search.value) return;
@@ -253,7 +269,7 @@ export function openText({ id, data }, hooks) {
         suggestions.style.top = (top+226 > input.clientHeight ? Math.max(0, top-226) : top+8) + 'px';
         const from = Math.max(0, Math.min(choice - 4, options.Choices.length - 6));
         for (const [i,c] of options.Choices.slice(from,from+6).entries())
-            suggestions.append(button(c.Label + '　　 ' + c.Example, () => applyChoice(i+from), choice === i+from ? 'primary' : ''));
+            suggestions.append(button(tr(c.Label) + '　　 ' + c.Example, () => applyChoice(i+from), choice === i+from ? 'primary' : ''));
     }
     function applyChoice(i) {
         input.setRangeText(options.Choices[i].Example, options.Start, options.End, 'end');
@@ -278,7 +294,7 @@ export function openText({ id, data }, hooks) {
         if (busy) return;
         parse();
         if (report.errors.length) {
-            if (!save || await confirmAction('谱面有语法错误', report.errors[0].message, '跳转并修复')) {
+            if (!save || await confirmAction(tr('谱面有语法错误'), report.errors[0].message, tr('跳转并修复'))) {
                 const start = report.errors[0].offset;
                 move(start, start + 1);
             }
@@ -294,7 +310,7 @@ export function openText({ id, data }, hooks) {
         if (options) { e.preventDefault(); options = null; showChoices(); return; }
         if (input.value === initial) return;
         e.preventDefault();
-        if (await confirmAction('放弃文本修改？', '尚未应用的谱面文本将被丢弃。', '放弃更改')) {
+        if (await confirmAction(tr('放弃文本修改？'), tr('尚未应用的谱面文本将被丢弃。'), tr('放弃更改'))) {
             hooks.recover?.(null, data);
             dialog.close();
         }
@@ -342,7 +358,7 @@ export function openText({ id, data }, hooks) {
             else e.target.blur();
         }
         else if (ctrl && e.code === 'KeyS') finish(true);
-        else if (ctrl && e.code === 'KeyF') search.focus();
+        else if (ctrl && e.code === 'KeyF') e.shiftKey ? formatMeasures() : search.focus();
         else if (e.code === 'F8') locateError(e.shiftKey);
         else if (e.target !== input) return;
         else if (ctrl && e.code === 'Space') suggest(true);
@@ -355,16 +371,31 @@ export function openText({ id, data }, hooks) {
         e.preventDefault();
         if (docked) e.stopPropagation();
     });
-    bar.append(search, replace, button('查找下一个', find), button('全部替换', replaceAll),
-        button('撤销', () => history()), button('重做', () => history(true)));
+    bar.append(search, replace, button(tr('查找下一个'), find), button(tr('全部替换'), replaceAll),
+        button(tr('撤销'), () => history()), button(tr('重做'), () => history(true)));
     content.append(ink, lines, input, suggestions);
     body.append(bar, content);
-    if (docked) foot.append(button('定位错误', locateError), button('从光标试听', () => locate(true)),
+    const format = button(tr('格式化'), formatMeasures);
+    format.title = tr('按小节换行    Ctrl + Shift + F');
+    foot.append(format);
+    if (docked) foot.append(button(tr('定位错误'), locateError), button(tr('从光标试听'), () => locate(true)),
         saveButton);
     else {
-        foot.append(button('保存　Ctrl S', () => finish(true)));
-        foot.append(button('完成', () => finish(false), 'primary'));
+        foot.append(button(tr('保存　Ctrl S'), () => finish(true)));
+        foot.append(button(tr('完成'), () => finish(false), 'primary'));
     }
+    if (docked) dialog.addEventListener('languagechange', () => {
+        // 保留文本、滚动位置、光标及撤销栈，只更新控件标题。
+        search.placeholder = search.ariaLabel = tr('查找　Ctrl + F');
+        replace.placeholder = replace.ariaLabel = tr('替换为');
+        input.ariaLabel = tr('Simai 谱面文本');
+        info.textContent = tr('Alpha 补全　Ctrl + 空格　　·　　定位错误　F8');
+        format.title = tr('按小节换行    Ctrl + Shift + F');
+        const keys = ['查找下一个','全部替换','撤销','重做','格式化','定位错误','从光标试听','保存'];
+        const actions = [...bar.querySelectorAll('button'), ...foot.querySelectorAll('button')];
+        actions.forEach((b,i) => { b.textContent = tr(keys[i]); });
+        parse();
+    });
     changed(false);
     const start = data.body.slice(0,data.offset).replaceAll('\r\n','\n').length;
     move(start, data.selectError ? start + (input.value.codePointAt(start) > 0xffff ? 2 : 1) : start);

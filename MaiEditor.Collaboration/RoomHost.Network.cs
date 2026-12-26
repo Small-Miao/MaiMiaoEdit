@@ -11,17 +11,17 @@ public sealed partial class RoomHost
     {
         if (hello.Kind != Event.Hello || hello.Key is not { Length: 64 } || hello.Text is not { Length: > 0 and <= 24 } ||
             hello.Text.Any(char.IsControl) || string.IsNullOrWhiteSpace(hello.Text))
-            throw new FormatException("邀请或昵称格式错误");
+            throw new FormatException(Ui.Tr("邀请或昵称格式错误"));
         string name = hello.Text.Trim();
         JoinRequest request;
         TaskCompletionSource<bool> decision = new(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (gate)
         {
-            if (closing) throw new FormatException("房间已关闭");
+            if (closing) throw new FormatException(Ui.Tr("房间已关闭"));
             if (hello.Room != default)
             {
                 var existing = members.Values.FirstOrDefault(m => m.Key == hello.Key);
-                if (hello.Room != RoomId || existing == null) throw new FormatException("重连凭据已失效，请重新申请邀请");
+                if (hello.Room != RoomId || existing == null) throw new FormatException(Ui.Tr("重连凭据已失效，请重新申请邀请"));
                 return existing;
             }
             if (local && !hostUsed && hello.Key == hostKey)
@@ -30,10 +30,10 @@ public sealed partial class RoomHost
                 return new(name, RoomRole.Host) { Ready = true };
             }
             if (!invitations.Remove(hello.Key, out var invite) || invite.Until <= DateTime.UtcNow)
-                throw new FormatException("邀请已过期或已使用");
-            if (members.Count + waiting.Count >= 8) throw new FormatException("房间已满");
+                throw new FormatException(Ui.Tr("邀请已过期或已使用"));
+            if (members.Count + waiting.Count >= 8) throw new FormatException(Ui.Tr("房间已满"));
             if (members.Values.Any(m => m.Name == name) || waiting.Values.Any(w => w.Request.Name == name))
-                throw new FormatException("该昵称已使用");
+                throw new FormatException(Ui.Tr("该昵称已使用"));
             request = new(Guid.NewGuid(), name, invite.Role);
             waiting.Add(request.Id, (request, decision));
         }
@@ -41,10 +41,10 @@ public sealed partial class RoomHost
         {
             await Transport.Send(socket, new(Event.Pending), token);
             if (!await decision.Task.WaitAsync(TimeSpan.FromSeconds(90), token))
-                throw new FormatException("房主未同意加入");
+                throw new FormatException(Ui.Tr("房主未同意加入"));
             lock (gate) return new(name, request.Role) { Ready = Music == null };
         }
-        catch (TimeoutException) { throw new FormatException("等待房主确认超时"); }
+        catch (TimeoutException) { throw new FormatException(Ui.Tr("等待房主确认超时")); }
         finally { lock (gate) waiting.Remove(request.Id); }
     }
 
@@ -73,9 +73,9 @@ public sealed partial class RoomHost
                 lock (gate)
                 {
                     if (closing || peer.Removed.IsCancellationRequested || members.Count >= 8 && !members.ContainsKey(peer.Id))
-                        throw new FormatException("房间已关闭或已满");
+                        throw new FormatException(Ui.Tr("房间已关闭或已满"));
                     members[peer.Id] = peer;
-                    peer.Link?.Send(new(Event.End) { Text = "已重新连接" });
+                    peer.Link?.Send(new(Event.End) { Text = Ui.Tr("已重新连接") });
                     peer.Link = link;
                     board.Release(peer.Id);
                     var current = board.Current;
@@ -95,7 +95,7 @@ public sealed partial class RoomHost
             }
             catch (Exception e) when (e is FormatException or JsonException)
             {
-                await Transport.Send(socket, new(Event.End) { Text = e is FormatException ? e.Message : "协议不兼容" }, token);
+                await Transport.Send(socket, new(Event.End) { Text = e is FormatException ? e.Message : Ui.Tr("协议不兼容") }, token);
                 return;
             }
 
@@ -116,7 +116,7 @@ public sealed partial class RoomHost
                         {
                             if (closing || peer.Link != link || !members.ContainsKey(peer.Id)) return;
                             CheckShare(peer, request);
-                            if ((DateTime.UtcNow - peer.SharedAt).TotalSeconds < 5) throw new FormatException("请稍后再分享审阅");
+                            if ((DateTime.UtcNow - peer.SharedAt).TotalSeconds < 5) throw new FormatException(Ui.Tr("请稍后再分享审阅"));
                             peer.SharedAt = DateTime.UtcNow;
                         }
                         ReviewTransfer.Validate(request.Review!);
@@ -168,7 +168,7 @@ public sealed partial class RoomHost
                 link.Send(new(Event.Snapshot) { Snapshot = board.Current, Receipt = board.Result(peer.Id, request.Id) });
                 return;
             case Event.Presence when request.Pointer is { } p:
-                if (!p.Valid) throw new FormatException("无效的光标");
+                if (!p.Valid) throw new FormatException(Ui.Tr("无效的光标"));
                 peer.Cursor = p;
                 break;
             case Event.Presence:
@@ -176,21 +176,21 @@ public sealed partial class RoomHost
                 break;
             case Event.Ready:
                 peer.Ready = Music == null || request.Revision == board.Music && request.Digest == Music.Hash;
-                if (!peer.Ready) throw new FormatException("音乐与房主不一致");
+                if (!peer.Ready) throw new FormatException(Ui.Tr("音乐与房主不一致"));
                 break;
             case Event.Release:
                 board.Release(peer.Id, request.Id);
                 break;
             case Event.Renew:
-                if (!board.Renew(peer.Id, request.Id)) throw new FormatException("占用已过期，请重新选择");
+                if (!board.Renew(peer.Id, request.Id)) throw new FormatException(Ui.Tr("占用已过期，请重新选择"));
                 break;
             case Event.Acquire when request.Lock is { } hold && hold.Id == request.Id:
-                if (!peer.Ready || request.Revision != board.Music) throw new FormatException("请先同步音乐");
+                if (!peer.Ready || request.Revision != board.Music) throw new FormatException(Ui.Tr("请先同步音乐"));
                 board.Acquire(peer.Id, peer.Role, hold);
                 link.Send(new(Event.Occupied) { Id = hold.Id });
                 break;
             case Event.Submit when request.Edit is { } edit && request.Id == edit.Id:
-                if (!peer.Ready) throw new FormatException("请先同步音乐");
+                if (!peer.Ready) throw new FormatException(Ui.Tr("请先同步音乐"));
                 var submission = board.Submit(peer.Id, peer.Role, edit);
                 if (submission.Change is { } update)
                     Broadcast(new(Event.Delta) { Change = update });
@@ -205,7 +205,7 @@ public sealed partial class RoomHost
             case Event.Chat:
                 Chat(peer, request);
                 return;
-            default: throw new FormatException("未知的房间命令");
+            default: throw new FormatException(Ui.Tr("未知的房间命令"));
         }
         dirty = true;
     }
@@ -215,10 +215,10 @@ public sealed partial class RoomHost
         DateTime now = DateTime.UtcNow;
         while (peer.ChatTimes.TryPeek(out var t) && (now - t).TotalSeconds > 5)
             peer.ChatTimes.Dequeue();
-        if (peer.ChatTimes.Count >= 6) throw new FormatException("发送频率过高，请稍后再试");
+        if (peer.ChatTimes.Count >= 6) throw new FormatException(Ui.Tr("发送频率过高，请稍后再试"));
         string text = (packet.Text ?? "").Trim();
         if (text.Length > 320 || text.Any(char.IsControl) || text.Length == 0 && packet.Note == 0 && review == null)
-            throw new FormatException("聊天请使用 1 至 320 个字符的单行消息");
+            throw new FormatException(Ui.Tr("聊天请使用 1 至 320 个字符的单行消息"));
         peer.ChatTimes.Enqueue(now);
         var note = packet.Note == 0 ? null : board.Link(packet.Level, packet.Note);
         var line = new ChatLine(++serial, peer.Id, peer.Name, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), text, note, review);

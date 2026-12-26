@@ -7,7 +7,7 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    sealed class WindowChecks(Studio app, string folder)
+    sealed class WindowChecks(Studio app, string folder, int timeout = 14000)
     {
         readonly Queue<(int Delay, string Label, Func<bool>? Ready, Action? Run, string? Image)> steps = [];
         readonly string root = Path.GetFullPath("MaiEditor.VisualTests/" + folder);
@@ -45,7 +45,7 @@ public partial class Studio
                     Finish();
                     return;
                 }
-                double deadline = app.Clock.CurrentTime + 14000;
+                double deadline = app.Clock.CurrentTime + timeout;
                 async void Execute()
                 {
                     try
