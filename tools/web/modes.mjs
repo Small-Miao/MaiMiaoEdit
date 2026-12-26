@@ -108,18 +108,22 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     assert.match((await snapshot()).text,/1z9/);
     await key('KeyZ',2);
     assert.equal((await snapshot()).text, original.text);
-    // 用当前同一个示例进入校验，检查两条错误提示与分屏定位，再撤销到未修改状态。
+    // 第一条是普通零等待提示，筛选无理后应跳到第一个重叠物件，保留原本的保存和打包路径。
     await click(1150, 17);
     await waitFor('!!' + textPane);
-    await edit('(120){8}1h[4:2],1,2,3,1h[4:2],1,E');
+    const beforeOverlap = '(120){8}3-7[0##8:1],,,1h[4:2],';
+    await edit(beforeOverlap + '1,2,3,1h[4:2],1,E');
     await click(928,16);
     assert.equal((await snapshot()).page,4);
+    await click(1220,266);
+    assert.ok(await evaluate("import('./core.js').then(({studio}) => studio.CanSave() && JSON.parse(studio.Snapshot(true)).text.includes('1h[4:2]'))"),
+        '无理警告不阻止保存和导出');
     await click(1217,609);
     await capture('verify');
     await click(1222,317);
     await waitFor('!!' + textPane);
     assert.equal((await snapshot()).page,5);
-    assert.equal(await evaluate(textPane + '.selectionStart'), '(120){8}1h[4:2],'.length);
+    assert.equal(await evaluate(textPane + '.selectionStart'), beforeOverlap.length, '无理筛选排除普通警告，定位原文');
     await key('KeyZ',2);
     assert.equal((await snapshot()).text,original.text);
     await key('F6');
@@ -215,5 +219,5 @@ await withBrowser(dir, '/', async ({ call, evaluate, waitFor, url, screenshot, r
     assert.ok(Math.abs(volume - .42) < .001, '向导保留已有设置');
     await openExample(evaluate);
     assert.equal((await snapshot()).page, 1, '已选择 VM 的用户直接进入可视化');
-    console.log('Web 两种首次引导、旧配置、分屏输入、试听与全屏、错误校验、跨模式撤销重做和偏好重载通过');
+    console.log('Web 两种首次引导、旧配置、分屏输入、试听与全屏、语法与无理警告、跨模式撤销重做和偏好重载通过');
 }, undefined, { firstRun:true });

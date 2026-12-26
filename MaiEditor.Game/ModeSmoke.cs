@@ -217,10 +217,14 @@ public partial class Studio
         w.Do(() => w.Click(TabCentre(4)));
         w.Until("校验列出长按重叠", () => page == 4 && FindingCount == 2 && health != null);
         w.Shot("06-verify");
-        w.Do(() => w.Click(new(W - 228, 245 + extraY / 2)));
+        w.Do(() => w.Click(new(W - 279, 245 + extraY / 2)));
         w.Until("无语法错误时不会混入提示", () => FindingCount == 0 && findingFilter == FindingKind.Errors);
-        w.Do(() => w.Click(new(W - 89, 245 + extraY / 2)));
+        w.Do(() => w.Click(new(W - 175, 245 + extraY / 2)));
         w.Until("恢复当前难度检查提示", () => FindingCount == 2 && findingFilter == FindingKind.Warnings);
+        w.Do(() => w.Click(new(W - 71, 245 + extraY / 2)));
+        w.Until("无理只作警告，可正常保存", () => FindingCount == 2 && findingFilter == FindingKind.Muri &&
+            VisibleWarnings.All(f => f.Kind == ChartWarning.Overlap) && chart.Errors.Count == 0 && ReadyToSave());
+        w.Shot("06-muri");
         w.Do(() => w.Click(new(W - 78, 668 + extraY / 2)));
         w.Until("下一条定位并保持校验页面", () => page == 4 && findingIndex == 0 && Math.Abs(Time - 250) < 1);
         w.Do(() => w.Click(new(W - 78, 668 + extraY / 2)));
@@ -233,6 +237,11 @@ public partial class Studio
         w.Until("分屏返回校验保留选中", () => page == 4 && findingIndex == 0 && simaiPane == null);
         w.Do(() => w.Click(new(67 + (W - 570) * 1000f / (float)health!.Span, 330 + extraY / 2)));
         w.Until("曲线定位到第二秒的首个判定", () => Math.Abs(Time - 1000) < 1);
+        w.Do(() => w.Click(new(W - 184, 323 + extraY / 2)));
+        w.Until("无理关联按钮定位到被重叠的长按", () => page == 1 && selected.Count == 1 &&
+            focus is { IsHold: true, Time: 0 } && Math.Abs(Time) < 1);
+        w.Do(() => w.Click(TabCentre(4)));
+        w.Until("返回校验后仍可定位原提示", () => page == 4 && FindingCount == 2);
         w.Do(() => w.Click(new(W - 230, 297 + extraY / 2)));
         w.Until("提示跳回编排并高亮目标", () => page == 1 && selected.Count == 1 && focus?.Time == 250 && Math.Abs(Time - 250) < 1);
         w.Shot("06-located");

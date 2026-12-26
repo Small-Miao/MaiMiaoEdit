@@ -1,0 +1,94 @@
+using MaiEditor;
+using MaiEditor.Collaboration;
+
+static class MuriTests
+{
+    public static void Run(Action<bool, string> check)
+    {
+        var codec = new Codec();
+        Chart Read(string score)
+        {
+            var chart = codec.Parse(score + "E");
+            check(chart.Errors.Count == 0, "无理样例可以解析 " + score);
+            return chart;
+        }
+        IReadOnlyList<ChartFinding> Warnings(string score) => MuriAnalyzer.Check(Read(score));
+        bool Has(string score, ChartWarning kind) => Warnings(score).Any(f => f.Kind == kind);
+        static Chart Timed(params (string raw, double time)[] notes)
+        {
+            var chart = new Chart();
+            foreach (var (raw, time) in notes)
+                chart.Notes.Add(Codec.ParseNote(raw, chart.Notes.Count, time, 500));
+            return chart;
+        }
+        const double tick = 1000d / 180;
+        check(Warnings("(120){4}333,") is [{ Kind: ChartWarning.Duplicate }], "同刻连叠仅保留一项");
+        check(Warnings("(120){4}331,") is [{ Kind: ChartWarning.Duplicate }], "叠键合手后不误报多押");
+        check(Warnings("(120){4}246,") is [{ Kind: ChartWarning.MultiTouch, Hands: 3 }], "三押实际手数");
+        check(Warnings("(120){4}1/A1/2,") is [{ Kind: ChartWarning.Duplicate }], "按键与同一物理 A 区只占一手");
+        check(Warnings("(120){4}1/1d,").Count == 0, "普通键与旋转 D 键分开");
+        check(Warnings("(120){4}D2/2d,") is [{ Kind: ChartWarning.Duplicate }], "D 键匹配同名触区");
+        check(Warnings("(120){4}Ch[4:3],C,") is [{ Kind: ChartWarning.Overlap, Related.Zone: "C" }], "中心 Touch Hold 持续占用");
+        check(MuriAnalyzer.Check(Timed(("1", -500), ("1", -500 + tick * 6))) is [{ Kind: ChartWarning.Stacked }] &&
+            MuriAnalyzer.Check(Timed(("1", -500), ("1", -500 + tick * 6 + .01))).Count == 0, "负偏移下的叠键判定边界");
+        check(Has("(150){4}1h[4:4],2h[4:4],3,", ChartWarning.MultiTouch), "两个持续长按叠加第三只手");
+        check(!Has("(150){4}1h[4:1],2/3,,", ChartWarning.Overlap), "不同键的长按不会报叠键");
+        check(Warnings("(120){4}1m/2/3,1-5[4:1]m,,5,").Count == 0, "地雷头与地雷轨迹不触发无理");
+        check(Warnings("(120){4}<FAKE*True>1-5[4:1]/1/1/2/3,<FAKE*False>XD1[4:1],5,1~[5-7[8:1]],").Count == 0,
+            "假物件、噪域与轨迹继承不占手");
+        check(!Has("(120){4}1!-5[4:1]/1,2,", ChartWarning.Duplicate), "隐头仅保留轨迹");
+
+        var outer = Warnings("(240){16}6>1[4:1],,,,,6,");
+        check(outer is [{ Kind: ChartWarning.SlideHeadTap, Note.Time: 0, Related.Time: 312.5 }], "外无同时保留滑轨和受影响的按键");
+        bool Head(double gap) => MuriAnalyzer.Check(Timed(("2-6[4:1]", 0), ("2", 500 + gap)))
+            .Any(f => f.Kind == ChartWarning.SlideHeadTap);
+        check(!Head(tick - .01) && Head(tick) && Head(200) && !Head(200.01), "启动后一个 tick 至 200 ms 的闭区间");
+        check(Has("(120){4}1-5[4:1],,5-1[4:1],", ChartWarning.TapOnSlide), "星头也会撞尾");
+        check(Has("(120){4}1-5[4:1],,5h[4:1],", ChartWarning.TapOnSlide), "长按头也会撞尾");
+        check(!Has("(120){4}1-5[4:1],,A5,", ChartWarning.TapOnSlide), "Touch 不作为静态撞尾目标");
+        foreach (int lane in new[] { 4, 5, 6 })
+            check(Has($"(120){{4}}1w5[4:1],,{lane},", ChartWarning.TapOnSlide), "Wi-Fi 中线和两翼 " + lane);
+        check(!Has("(120){4}1w5[4:1],,3,", ChartWarning.TapOnSlide), "Wi-Fi 扇形外不撞尾");
+        check(Warnings("(160){4}3-7[4:7],,,,,,,,7,") is [{ Kind: ChartWarning.Stacked }], "慢轨终点占用不重复报撞尾");
+
+        foreach (string path in new[] { "2>5", "2^3^4^5" })
+            check(Has("(180){16}" + path + "[8:1],4,5,", ChartWarning.SlideTooFast), "外部按键提前完成弧线和连锁 " + path);
+        check(!Has("(180){16}2>4[8:1],4,", ChartWarning.SlideTooFast), "短弧不能只触及终点");
+        check(!Has("(120){4}3v1[1:11]/7v5[1:11],", ChartWarning.SlideTooFast), "慢速轨迹自行收尾正常");
+        check(Has("(150){16}5-8[8:1],,,,7-4[8:1],,4,,", ChartWarning.SlideTooFast) &&
+            !Has("(150){16}5-8[8:1],,,,5V74[8:1],,4,,", ChartWarning.SlideTooFast), "交叉直线与折返不能复用同一次松手");
+        check(!Has("(180){16},,8>3[16:3],,2>5[16:3],,4h[8:2],,", ChartWarning.MultiTouch), "同向弧线重合与抬手延迟不占第三只手");
+        check(Warnings("(120){4}8v3[4:2]*v5[4:2],1,,,") is [{ Kind: ChartWarning.MultiTouch, Hands: 2 }] &&
+            Warnings("(120){4}8v3[4:2]*v5[4:2],1h[4:1],,,") is [{ Kind: ChartWarning.MultiTouch, Hands: 3 }],
+            "共头重合段的独立点按提示与跨分叉长按的实际多押合并为一条");
+        check(!Has("(120){4}8v3[4:2]*v5[4:2],,,,", ChartWarning.MultiTouch) &&
+            Has("(120){4}8v3[4:2]*v5[4:2],,1,,", ChartWarning.MultiTouch), "分叉后重新检查占手");
+        check(!Has("(120){4}1-5[4:2]/3-7[4:2],1h[120:1]/3h[120:1],,,,", ChartWarning.MultiTouch) &&
+            Has("(120){4}1-5[4:2]/3-7[4:2],1h[119:1]/3h[119:1],,,,", ChartWarning.MultiTouch), "短 Hold 复用启动动作的临界时长");
+        check(Has("(120){4}2h[384:1]/3/4,", ChartWarning.MultiTouch), "独立短 Hold 仍占手");
+
+        var mixed = Timed(("1-5[4:1]", -500), ("1", 60), ("6", 1e10), ("1", 1e10), ("2", 1e10));
+        mixed.Notes[1] = mixed.Notes[1] with { Stream = 2 };
+        var stats = new AutoPreview(mixed.Notes);
+        var report = new ChartHealth(mixed, stats, 2000, MuriAnalyzer.Check(mixed));
+        check(report.Muri is [{ Kind: ChartWarning.SlideHeadTap, Related.Stream: 2 }, { Kind: ChartWarning.MultiTouch }] &&
+            report.Findings.Count == 5 && mixed.Errors.Count == 0, "跨流按绝对时间检查，稀疏长曲和普通警告可共存");
+        mixed.Errors.Add(new(0, "invalid"));
+        check(MuriAnalyzer.Check(mixed).Count == 0, "语法错误期间不使用旧物件报告无理");
+
+        const string body = "(120){4}135,7/7,E";
+        var document = new Document("&title=Warnings\n&lv_5=12\n&inote_5=" + body);
+        var map = codec.Parse(body);
+        string before = document.Text;
+        check(MuriAnalyzer.Check(map).Count == 2 && map.Errors.Count == 0 && document.ExportText().Contains("135,7/7") &&
+            document.Text == before, "检测不写回正文，不阻止导出");
+        var temp = Directory.CreateTempSubdirectory("MaiEditor-Muri-");
+        try
+        {
+            string path = Path.Combine(temp.FullName, "warnings.maiz");
+            new ChartPackage(before, 5, 0, null, null, null, null).Write(path);
+            check(new FileInfo(path).Length > 0 && ChartPackage.Inspect(path).Digest.Length > 0, "带无理警告的谱面包可正常导出、检查");
+        }
+        finally { temp.Delete(true); }
+    }
+}

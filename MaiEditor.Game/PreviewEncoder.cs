@@ -97,6 +97,7 @@ internal sealed class PreviewEncoder
 {
     public const int Width = 1920, Height = 1080, Fps = 60;
     public const int SampleRate = 48000;
+    public const int CardSeconds = 3, CardFrames = CardSeconds * Fps;
     public static int Frames(double milliseconds) => checked((int)Math.Ceiling(milliseconds * Fps / 1000));
     public static double Milliseconds(int frame) => frame * 1000d / Fps;
 
@@ -125,18 +126,22 @@ internal sealed class PreviewEncoder
     public readonly Stopwatch RenderTime = new();
     public volatile string Phase = Ui.Tr("正在准备音频");
     public readonly int Count;
+    public readonly int IntroFrames;
+    // 静态片头在绘制线程只占一帧，其余交给编码器复制。速度及 ETA 按实际回读量估算。
+    public int Rendered(int outputFrames) => Math.Max(0, outputFrames - Math.Max(0, IntroFrames - 1));
     public readonly string Destination;
     readonly string command;
     readonly PreviewAudio audio;
 
-    public PreviewEncoder(string command, string destination, int count, PreviewAudio audio)
+    public PreviewEncoder(string command, string destination, int count, PreviewAudio audio, bool card)
     {
         if (count <= 0) throw new FormatException(Ui.Tr("谱面时长无效"));
         if (!Path.GetExtension(destination).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
             throw new FormatException(Ui.Tr("请选择 MP4 文件"));
         this.command = command;
         Destination = Path.GetFullPath(destination);
-        Count = count;
+        IntroFrames = card ? CardFrames : 0;
+        Count = checked(count + IntroFrames);
         this.audio = audio;
     }
 
@@ -160,7 +165,21 @@ internal sealed class PreviewEncoder
         };
     }
 
-    public static string? CheckEncoders(string command, bool withAudio, CancellationToken token)
+    internal static string? MissingCardFilters(TextReader list, bool withAudio)
+    {
+        bool pad = false, delay = !withAudio;
+        while (list.ReadLine() is { } line)
+        {
+            var fields = line.Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length != 3) continue;
+            if (fields[1] == "tpad") pad = true;
+            if (fields[1] == "adelay") delay = true;
+        }
+        if (pad && delay) return null;
+        return pad ? "adelay" : delay ? "tpad" : "tpad + adelay";
+    }
+
+    public static string? CheckEncoders(string command, bool withAudio, CancellationToken token, bool card = false)
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
@@ -170,7 +189,13 @@ internal sealed class PreviewEncoder
             using var reader = new StreamReader(probe.Output);
             string? missing = MissingEncoders(reader, withAudio);
             probe.Finish();
-            return missing == null ? null : Ui.F($"当前 FFmpeg 缺少编码器 {missing}。");
+            if (missing != null) return Ui.F($"当前 FFmpeg 缺少编码器 {missing}。");
+            if (!card) return null;
+            using var filters = new PreviewProcess(command, false, timeout.Token, "-filters");
+            using var names = new StreamReader(filters.Output);
+            string? absent = MissingCardFilters(names, withAudio);
+            filters.Finish();
+            return absent == null ? null : Ui.F($"当前 FFmpeg 缺少片头滤镜 {absent}，可关闭难度卡后重试。");
         }
         catch (OperationCanceledException) when (!token.IsCancellationRequested)
         {
@@ -184,7 +209,7 @@ internal sealed class PreviewEncoder
         string pcm = prefix + ".pcm", output = prefix + ".mp4";
         try
         {
-            bool sound = audio.Mix(command, pcm, (long)Count * (SampleRate / Fps), token, p => AudioPercent = p);
+            bool sound = audio.Mix(command, pcm, (long)(Count - IntroFrames) * (SampleRate / Fps), token, p => AudioPercent = p);
             Phase = Ui.Tr("正在逐帧渲染");
             AudioPercent = 100;
             RenderTime.Start();
@@ -220,16 +245,24 @@ internal sealed class PreviewEncoder
         if (pcm != null)
             args.AddRange(["-f", "s16le", "-ar", SampleRate.ToString(), "-ac", "2", "-i", pcm,
                 "-c:a", "aac", "-b:a", "192k"]);
+        if (IntroFrames > 0)
+        {
+            args.AddRange(["-vf", $"tpad=start={IntroFrames - 1}:start_mode=clone"]);
+            if (pcm != null)
+                args.AddRange(["-af", $"adelay={CardSeconds * 1000}|{CardSeconds * 1000}"]);
+        }
         args.AddRange(["-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
             "-movflags", "+faststart", output]);
         using var encoder = new PreviewProcess(command, true, token, [.. args]);
+        // -1 只用于难度卡。正文的第一帧始终从 0 开始，包括 PV 解码、Alpha 事件和统计。
+        int first = IntroFrames > 0 ? -1 : 0, end = Count - IntroFrames;
         lock (frames)
-            for (int i = 0; i < Math.Min(Count, ahead); i++) frames.Enqueue(new Request(i));
+            for (int i = first; i < Math.Min(end, first + ahead); i++) frames.Enqueue(new Request(i));
         try
         {
             using (var pipe = encoder.Input)
             {
-                for (int index = 0; index < Count; index++)
+                for (int index = first; index < end; index++)
                 {
                     token.ThrowIfCancellationRequested();
                     Request frame;
@@ -238,14 +271,14 @@ internal sealed class PreviewEncoder
                     lock (frames)
                     {
                         frames.Dequeue();
-                        if (index + ahead < Count) frames.Enqueue(new Request(index + ahead));
+                        if (index + ahead < end) frames.Enqueue(new Request(index + ahead));
                     }
                     if (image.Width != Width || image.Height != Height)
                         throw new IOException(Ui.F($"渲染画面大小异常  {image.Width} × {image.Height}"));
                     // 直接按 ImageSharp 的连续内存段交给 FFmpeg，避免为每帧再复制约 8 MiB。
                     foreach (var segment in image.GetPixelMemoryGroup())
                         pipe.Write(MemoryMarshal.AsBytes(segment.Span));
-                    Encoded = index + 1;
+                    Encoded = index + 1 + IntroFrames;
                 }
             }
         }

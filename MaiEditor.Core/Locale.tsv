@@ -2998,3 +2998,26 @@ FFmpeg 下载提示	FFmpeg download links	FFmpeg のダウンロード案内
 网页版在文件操作结束前点击返回，也会等操作完成后响应。	In the web editor, clicking Back during a file operation now takes you back once the operation finishes.	Web 版ではファイルの処理中に「戻る」を押すと、処理の完了後に戻るようになりました。
 Windows 默认图形后端复用画面回读缓冲，减少每帧的分配和拷贝。	The default Windows renderer reuses the frame readback buffer to reduce memory allocations and copies per frame.	Windows 標準の描画処理で画像の読み戻しバッファーを再利用し、フレームごとのメモリ確保とコピーを減らしました。
 修复了部分 Windows 设备通过环境变量选择 OpenGL 后，关闭编辑器时进程异常退出的问题。	Fixed a crash on exit on some Windows devices when OpenGL was selected via an environment variable.	一部の Windows 環境で、環境変数から OpenGL を選択するとエディターの終了時に異常終了する問題を修正しました。
+{0} 条警告	{0} warnings	警告 {0} 件
+警告不影响保存和导出	You can still save and export	警告があっても保存・出力できます
+警告  —	Warnings  —	警告  —
+警告  {0}	Warnings  {0}	警告  {0}
+无理  —	Muri  —	無理押し  —
+无理  {0}	Muri  {0}	無理押し  {0}
+多押 · 共头分叉	Shared slide fork	多重押し・共通始点
+叠键与多押	Overlaps and simultaneous inputs	重なりと多重押し
+内无、外无与撞尾	Early slide, head and tail hits	スライドの早取り・始点と終点の巻き込み
+警告	Warn	警告
+叠键 · 同拍同键	Duplicate hit	重複・同時押し
+叠键 · 长按重叠	Hold overlap	重複・ホールド中
+叠键 · 触区占用	Pad still occupied	重複・センサー占有
+外无 · 起点抢判	Early hit at start	外無理・始点巻き込み
+撞尾 · 轨迹抢判	Slide path clash	軌道・終点巻き込み
+内无 · 滑轨提前完成	Slide judged early	内無理・早取り
+多押 · 需要 {0} 只手	Needs {0} hands	多重押し・{0} 本の手が必要
+显示难度卡	Difficulty card	難易度カードを表示
+片头增加 3 秒静音难度卡，使用 BG。	Add a 3-second silent intro using the BG image.	BG を使った無音のカードを冒頭に 3 秒間追加します。
+片头增加 3 秒静音难度卡。未设置 BG，将使用纯色背景。	Add a 3-second silent intro on a solid color (no BG).	冒頭に 3 秒の無音カードを追加。BG 未設定時は単色になります。
+点时间试听，点说明进入编排，点 ↔ 查看关联物件	Time to seek, reason to edit, ↔ for the related note	時刻で移動、説明で編集、↔ で関連ノーツを確認
+在编排中查看选中项	Show selected note in Compose	選択したノーツを配置画面で表示
+当前 FFmpeg 缺少片头滤镜 {0}，可关闭难度卡后重试。	FFmpeg lacks the {0} filter. You can export without the difficulty card.	FFmpeg に {0} フィルターがありません。難易度カードをオフにして再試行できます。

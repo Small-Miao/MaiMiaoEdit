@@ -25,6 +25,7 @@ public partial class Studio
         public readonly PreviewSurface Surface = new(drawScheduler) { RelativeSizeAxes = Axes.Both, Depth = -90 };
         public readonly Container Statistics = new() { RelativeSizeAxes = Axes.Both, Depth = -1 };
         public readonly List<OsuSpriteText> Labels = [];
+        public Container? Intro;
         public readonly CancellationTokenSource Cancel = new();
         public Task Worker = null!;
         public PreviewEncoder.Request? Rendering;
@@ -39,7 +40,8 @@ public partial class Studio
     int MovieFrames()
     {
         double end = Math.Max(0, chart.End + cfg.GlobalOffset);
-        if (end > 0) end += 1000;
+        // 没有音轨、所有物件都在零拍时，也要给首拍判定保留完整的收尾时间。
+        if (end > 0 || chart.Notes.Count != 0) end += 1000;
         if (audioFile.Length > 0)
         {
             if (!Ready || track.Length <= 0) throw new InvalidOperationException(Ui.Tr("请等待音乐加载完成"));
@@ -105,7 +107,8 @@ public partial class Studio
         int count = MovieFrames();
         bool song = audioFile.Length > 0, hits = true;
         bool extra = chart.Alpha?.Media.Any(item => item.enabled && item.kind == "audio") == true;
-        var d = Popup(Ui.Tr("导出预览视频"), 790, 506);
+        bool card = false;
+        var d = Popup(Ui.Tr("导出预览视频"), 790, 572);
         string difficulty = levels[doc.Level] + "  " + level + (chart.Alpha != null ? "    ·    Alpha" : "");
         var titleLabel = d.Caption(title, 30, 114, 22, bright, true);
         titleLabel.MaxWidth = 422;
@@ -114,8 +117,8 @@ public partial class Studio
         badge.Origin = Anchor.CentreRight;
         badge.MaxWidth = 288;
         ((SpriteText)badge).Truncate = true;
-        d.Caption($"MP4    ·    1920 × 1080    ·    60 FPS    ·    H.264    ·    {Stamp(PreviewEncoder.Milliseconds(count))}",
-            30, 154, 17, cyan, true);
+        string Format() => $"MP4    ·    1920 × 1080    ·    60 FPS    ·    H.264    ·    {Stamp(PreviewEncoder.Milliseconds(count) + (card ? PreviewEncoder.CardSeconds * 1000 : 0))}";
+        var format = d.Caption(Format(), 30, 154, 17, cyan, true);
         d.Card.Add(Block(30, 186, 730, 1, line));
         d.Caption(Ui.Tr("混入音频"), 30, 222, 18, bright, true);
         d.Check(Ui.Tr("曲目原声"), 30, 250, 212, () => song, v => song = v, song);
@@ -123,14 +126,21 @@ public partial class Studio
         d.Check(Ui.Tr("Alpha 附加音轨"), 518, 250, 242, () => extra, v => extra = v, extra);
         d.Caption(Ui.Tr("沿用音乐和各音效的音量。全部关闭可导出无声视频。"), 30, 316, 16);
         d.Card.Add(Block(30, 345, 730, 1, line));
-        d.Caption(Ui.Tr("离线渲染当前难度及统计框。导出时请勿最小化窗口，按 Esc 可取消。"), 30, 382, 16);
+        d.Check(Ui.Tr("显示难度卡"), 30, 365, 212, () => card, value =>
+        {
+            card = value;
+            format.Text = Format();
+        });
+        d.Caption(backdrop != null ? Ui.Tr("片头增加 3 秒静音难度卡，使用 BG。") :
+            Ui.Tr("片头增加 3 秒静音难度卡。未设置 BG，将使用纯色背景。"), 267, 386, 16).MaxWidth = 493;
+        d.Caption(Ui.Tr("离线渲染当前难度及统计框。导出时请勿最小化窗口，按 Esc 可取消。"), 30, 449, 16);
         bool checking = false;
         d.Actions(Ui.Tr("选择位置"), () =>
         {
             if (checking) return;
             var command = findFFmpeg();
             if (command == null) { ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置")); return; }
-            var tracks = (song, hits, extra);
+            var options = (song, hits, extra, card);
             checking = true;
             d.Status.Text = Ui.Tr("正在检查 FFmpeg 编码器…");
             var cancel = new CancellationTokenSource();
@@ -138,7 +148,7 @@ public partial class Studio
             _ = Task.Run(() =>
             {
                 string? problem;
-                try { problem = PreviewEncoder.CheckEncoders(command, tracks.song || tracks.hits || tracks.extra, cancel.Token); }
+                try { problem = PreviewEncoder.CheckEncoders(command, options.song || options.hits || options.extra, cancel.Token, options.card); }
                 catch (Exception ex) { problem = ex.Message; }
                 Scheduler.Add(() =>
                 {
@@ -147,17 +157,17 @@ public partial class Studio
                     checking = false;
                     if (!d.Current) return;
                     d.Status.Text = "";
-                    if (tracks != (song, hits, extra)) { d.Submit!(); return; }
+                    if (options != (song, hits, extra, card)) { d.Submit!(); return; }
                     if (problem != null) { ShowFFmpegHelp(problem); return; }
                     d.Close();
                     Browse(FileModeChoice.ExportMovie, path => Scheduler.Add(() => Safe(() =>
-                        StartMovieExport(path, song, hits, extra))));
+                        StartMovieExport(path, song, hits, extra, card))));
                 });
             });
         });
     }
 
-    void StartMovieExport(string path, bool song, bool hits, bool extra)
+    void StartMovieExport(string path, bool song, bool hits, bool extra, bool card = false)
     {
         RequireOffline();
         if (movieExport != null || modal || full) throw new InvalidOperationException(Ui.Tr("请先结束当前操作"));
@@ -172,7 +182,8 @@ public partial class Studio
         int.TryParse(doc.Get("clock_count"), out int clocks);
         var mix = new PreviewAudio(song ? audioFile : null, (float)music.Value, Path.Combine(AssetRoot, "SFX"),
             hits ? SoundSchedule.Build(chart, clocks) : [], Gain, cfg.GlobalOffset, extra ? chart.Alpha : null, alphaFolder);
-        var encoder = new PreviewEncoder(command, target, MovieFrames(), mix);
+        var encoder = new PreviewEncoder(command, target, MovieFrames(), mix, card);
+        var intro = card ? MovieDifficultyCard() : null;
         if (Playing) Toggle();
         StopSounds();
         ReleaseAlphaAudio();
@@ -188,7 +199,7 @@ public partial class Studio
         d.Card.Add(Block(28, 100, 612, 8, line));
         var bar = Block(28, 100, 0, 8, cyan);
         d.Card.Add(bar);
-        var job = new MovieExport(encoder, d, status, speed, eta, bar, [.. selected], Host.DrawThread.Scheduler);
+        var job = new MovieExport(encoder, d, status, speed, eta, bar, [.. selected], Host.DrawThread.Scheduler) { Intro = intro };
         d.Back = job.Cancel.Cancel;
         d.Button(Ui.Tr("取消  Esc"), 670, 43, 144, 50, job.Cancel.Cancel);
         selected.Clear();
@@ -204,6 +215,7 @@ public partial class Studio
         notesSlot.Remove(ui, false);
         job.Surface.Add(ui);
         job.Surface.Add(job.Statistics);
+        if (intro != null) job.Surface.Add(intro);
         alphaSurface.ResetHistory();
         // 仅临时提高窗口刷新上限。用户切到其他应用时避免被后台低帧率拖慢。
         job.Limits = (Host.MaximumDrawHz, Host.MaximumUpdateHz, Host.MaximumInactiveHz);
@@ -241,9 +253,10 @@ public partial class Studio
                 Ui.F($"{encoder.Phase}    ·    {done * 100d / encoder.Count:0.0}%    ·    {done} / {encoder.Count} 帧");
             bool rendering = percent == 100 && done < encoder.Count && !job.Cancel.IsCancellationRequested;
             double elapsed = encoder.RenderTime.Elapsed.TotalSeconds;
-            job.Speed.Text = rendering && done > 0 && elapsed > 0
-                ? $"{done / elapsed:0.0} FPS    ·    {done / elapsed / PreviewEncoder.Fps:0.00}×" : "";
-            job.Eta.Text = rendering ? "ETA    " + (job.Estimate.Remaining(done, encoder.Count, elapsed) ?? Ui.Tr("估算中…")) : "";
+            int rendered = encoder.Rendered(done);
+            job.Speed.Text = rendering && rendered > 0 && elapsed > 0
+                ? $"{rendered / elapsed:0.0} FPS    ·    {rendered / elapsed / PreviewEncoder.Fps:0.00}×" : "";
+            job.Eta.Text = rendering ? "ETA    " + (job.Estimate.Remaining(rendered, encoder.Rendered(encoder.Count), elapsed) ?? Ui.Tr("估算中…")) : "";
         }
         if (job.Cancel.IsCancellationRequested) return;
         try
@@ -262,11 +275,22 @@ public partial class Studio
             {
                 job.Rendering = request;
                 job.WaitingSince = Clock.CurrentTime;
-                timelineTime = PreviewEncoder.Milliseconds(request.Index);
+                timelineTime = PreviewEncoder.Milliseconds(Math.Max(0, request.Index));
             }
             if (request != null && Clock.CurrentTime - job.WaitingSince > 20000)
                 throw new IOException(Ui.Tr("等候视频解码或读取画面超时，请检查 PV 和 Alpha 素材"));
             if (request != null && job.Surface.Queued(request)) return;
+            if (job.Intro != null)
+            {
+                // 片头不驱动谱面时钟或视频解码。第一帧正文才开始推进滤镜历史和统计。
+                if (request == null) return;
+                if (request.Index < 0)
+                {
+                    job.Surface.Capture(request);
+                    return;
+                }
+                job.Intro.Alpha = 0;
+            }
             backgroundArea.Position = discBackdrop.Position = Vector2.Zero;
             backgroundArea.Size = discBackdrop.Size = stage.Size;
             discBackdrop.Alpha = 1;
@@ -300,6 +324,7 @@ public partial class Studio
         if (Host.MaximumUpdateHz == RenderLimit(job.Limits.Update)) Host.MaximumUpdateHz = job.Limits.Update;
         if (Host.MaximumInactiveHz == RenderLimit(job.Limits.Inactive)) Host.MaximumInactiveHz = job.Limits.Inactive;
         job.Dialog.Close();
+        if (job.Intro != null) job.Surface.Remove(job.Intro, true);
         job.Surface.Remove(job.Statistics, true);
         job.Surface.Remove(ui, false);
         notesSlot.Add(ui);

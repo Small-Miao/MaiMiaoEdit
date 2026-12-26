@@ -79,15 +79,21 @@ public partial class Studio
         audioFile.Length > 0 && track.IsLoaded ? track.Length : 0;
 #endif
 
-    enum FindingKind { All, Errors, Warnings }
+    enum FindingKind { All, Errors, Warnings, Muri }
     FindingKind findingFilter;
     int findingIndex = -1;
     string? checkedBody;
 
     // 正文出错时解析器保留上次可播放的物件。此时只允许定位当前正文的语法错误。
+    IReadOnlyList<ChartFinding> VisibleWarnings => findingFilter switch
+    {
+        FindingKind.Errors => [],
+        FindingKind.Muri => health?.Muri ?? [],
+        _ => health?.Findings ?? []
+    };
     int FindingCount => chart.Errors.Count > 0
-        ? findingFilter == FindingKind.Warnings ? 0 : chart.Errors.Count
-        : findingFilter == FindingKind.Errors ? 0 : health?.Findings.Count ?? 0;
+        ? findingFilter is FindingKind.All or FindingKind.Errors ? chart.Errors.Count : 0
+        : VisibleWarnings.Count;
 
     void FilterFindings(FindingKind kind)
     {
@@ -111,14 +117,14 @@ public partial class Studio
         findingScroll = Math.Clamp(findingScroll, index - findingRows + 1, index);
         if (chart.Errors.Count != 0 || health == null) return;
         if (Playing) Toggle();
-        Seek(health.Findings[index].Note.Time);
+        Seek(VisibleWarnings[index].Note.Time);
     }
 
     void FindingText(int index)
     {
         if (!CanNavigate() || index < 0 || index >= FindingCount) return;
         SelectFinding(index);
-        int offset = chart.Errors.Count > 0 ? chart.Errors[index].Position : health!.Findings[index].Note.Position;
+        int offset = chart.Errors.Count > 0 ? chart.Errors[index].Position : VisibleWarnings[index].Note.Position;
         if (Playing) Toggle();
         ChooseEditorMode(true);
         if (page == simaiPage) repairOffset = offset;
@@ -147,7 +153,7 @@ public partial class Studio
     {
         if (health == null || health.AudioLength != LoadedAudioLength)
         {
-            health = new(chart, previewStats, LoadedAudioLength);
+            health = new(chart, previewStats, LoadedAudioLength, MuriAnalyzer.Check(chart));
             FilterFindings(FindingKind.All);
         }
         if (!ReferenceEquals(checkedBody, body))
@@ -270,15 +276,17 @@ public partial class Studio
         ScrollFindings(0);
 
         void Filter(FindingKind kind, int x, string caption) =>
-            OutlineButton(caption, x, 228, 132, 34, () => FilterFindings(kind),
-                findingFilter == kind ? EditorTheme.Current : EditorTheme.Subtle);
+            OutlineButton(caption, x, 228, 98, 34, () => FilterFindings(kind),
+                findingFilter == kind ? EditorTheme.Current : EditorTheme.Subtle, 14);
 
-        Label(syntax ? Ui.F($"{errors} 处语法错误") : warnings > 0 ? Ui.F($"{warnings} 条提示") : Ui.Tr("未发现问题"),
+        Label(syntax ? Ui.F($"{errors} 处语法错误") : warnings > 0 ? Ui.F($"{warnings} 条警告") : Ui.Tr("未发现问题"),
             22, 198, 21, syntax ? EditorTheme.Danger : warnings > 0 ? gold : cyan, true, max: 190);
-        Label(syntax ? Ui.Tr("请先修复正文语法") : warnings > 0 ? Ui.Tr("提示不影响保存") : Ui.Tr("已检查当前难度"), 336, 198, 15, muted, center: true, max: 183);
+        Label(syntax ? Ui.Tr("请先修复正文语法") : warnings > 0 ? Ui.Tr("警告不影响保存和导出") : Ui.Tr("已检查当前难度"),
+            326, 198, 15, muted, center: true, max: 210);
         Filter(FindingKind.All, 22, Ui.Tr("全部"));
-        Filter(FindingKind.Errors, 161, Ui.F($"错误  {errors}"));
-        Filter(FindingKind.Warnings, 300, syntax ? Ui.Tr("提示  —") : Ui.F($"提示  {warnings}"));
+        Filter(FindingKind.Errors, 126, Ui.F($"错误  {errors}"));
+        Filter(FindingKind.Warnings, 230, syntax ? Ui.Tr("警告  —") : Ui.F($"警告  {warnings}"));
+        Filter(FindingKind.Muri, 334, syntax ? Ui.Tr("无理  —") : Ui.F($"无理  {report.Muri.Count}"));
 
         if (count == 0)
         {
@@ -293,26 +301,31 @@ public partial class Studio
                 Label(Ui.Tr("修复语法后，将重新检查物件。"), 22, 324, 16, muted);
             else
             {
-                if (findingFilter != FindingKind.Warnings) Status(0, Ui.Tr("Simai 语法"));
+                if (findingFilter is FindingKind.All or FindingKind.Errors) Status(0, Ui.Tr("Simai 语法"));
                 if (findingFilter != FindingKind.Errors)
                 {
-                    int first = findingFilter == FindingKind.Warnings ? 0 : 1;
-                    Status(first, Ui.Tr("同拍同键重复"));
-                    Status(first + 1, Ui.Tr("长按期间同键重叠"));
-                    Status(first + 2, Ui.Tr("超出音轨结尾"), report.AudioLength > 0);
-                    Status(first + 3, Ui.Tr("零等待滑轨"));
+                    int first = findingFilter == FindingKind.All ? 1 : 0;
+                    Status(first, Ui.Tr("叠键与多押"));
+                    Status(first + 1, Ui.Tr("内无、外无与撞尾"));
+                    if (findingFilter != FindingKind.Muri)
+                    {
+                        Status(first + 2, Ui.Tr("超出音轨结尾"), report.AudioLength > 0);
+                        Status(first + 3, Ui.Tr("零等待滑轨"));
+                    }
                 }
             }
         }
         else
         {
             for (int i = 0; i < Math.Min(findingRows, count - findingScroll); i++)
-                FindingCard(report, i + findingScroll, 277 + i * 72, syntax);
+                FindingCard(i + findingScroll, 277 + i * 72, syntax);
             OutlineButton(Ui.Tr("上一条"), 22, 651, 106, 35, () => StepFinding(-1), EditorTheme.Subtle);
             string position = findingIndex < 0 ? $"{findingScroll + 1} – {Math.Min(findingScroll + findingRows, count)}" : (findingIndex + 1).ToString();
             Label($"{position}  /  {count}", 227, 669, 15, muted, true, true, 180);
             OutlineButton(Ui.Tr("下一条"), 326, 651, 106, 35, () => StepFinding(1), EditorTheme.Subtle);
-            Label(syntax ? Ui.Tr("点击错误定位到正文") : Ui.Tr("点时间定位试听，点说明进入编排"), 22, 706, 14, muted);
+            Label(syntax ? Ui.Tr("点击错误定位到正文") : report.Muri.Count > 0 ?
+                Ui.Tr("点时间试听，点说明进入编排，点 ↔ 查看关联物件") :
+                Ui.Tr("点时间定位试听，点说明进入编排"), 22, 706, 14, muted, max: 410);
         }
         bool chosen = findingIndex >= 0;
         if (chosen)
@@ -320,12 +333,12 @@ public partial class Studio
         else
             Btn(Caption(Ui.Tr("独立文本编辑"), Cmd.Text), 22, 727, 410, ShowEditor, h: 37);
         if (chosen && !syntax)
-            Btn(Ui.Tr("去编排修正选中项"), 22, 773, 410, () => LocateFinding(report.Findings[findingIndex].Note), true, 40);
+            Btn(Ui.Tr("在编排中查看选中项"), 22, 773, 410, () => LocateFinding(VisibleWarnings[findingIndex].Note), true, 40);
         else
             Btn(Ui.Tr("返回编排"), 22, 773, 410, () => Navigate(1), !syntax, 40);
     }
 
-    void FindingCard(ChartHealth report, int index, int y, bool syntax)
+    void FindingCard(int index, int y, bool syntax)
     {
         bool picked = index == findingIndex;
         bool over = Over(shiftX + 22, shiftY + y, 410, 65);
@@ -334,7 +347,7 @@ public partial class Studio
         Box(23, y + 1, 408, 63, picked ? EditorTheme.Selected : over ? EditorTheme.Button : panel, 1, 7);
         Box(24, y + 9, 3, 47, tint);
         Box(36, y + 8, 48, 21, tint, .14f, 5);
-        Label(syntax ? Ui.Tr("错误") : Ui.Tr("提示"), 60, y + 19, 13, tint, true, true);
+        Label(syntax ? Ui.Tr("错误") : Ui.Tr("警告"), 60, y + 19, 13, tint, true, true, 46);
         if (syntax)
         {
             var error = chart.Errors[index];
@@ -343,12 +356,18 @@ public partial class Studio
             Hit(22, y, 410, 65, () => FindingText(index));
             return;
         }
-        var finding = report.Findings[index];
+        var finding = VisibleWarnings[index];
         var note = finding.Note;
         string reason = finding.Kind switch
         {
-            ChartWarning.Duplicate => Ui.Tr("同拍同键重复"),
-            ChartWarning.Overlap => Ui.Tr("长按期间重叠"),
+            ChartWarning.Duplicate => Ui.Tr("叠键 · 同拍同键"),
+            ChartWarning.Overlap => Ui.Tr("叠键 · 长按重叠"),
+            ChartWarning.Stacked => Ui.Tr("叠键 · 触区占用"),
+            ChartWarning.SlideHeadTap => Ui.Tr("外无 · 起点抢判"),
+            ChartWarning.TapOnSlide => Ui.Tr("撞尾 · 轨迹抢判"),
+            ChartWarning.SlideTooFast => Ui.Tr("内无 · 滑轨提前完成"),
+            ChartWarning.MultiTouch when finding.Hands == 2 => Ui.Tr("多押 · 共头分叉"),
+            ChartWarning.MultiTouch => Ui.F($"多押 · 需要 {finding.Hands} 只手"),
             ChartWarning.PastAudio => Ui.Tr("超出音轨结尾"),
             _ => Ui.Tr("零等待滑轨")
         };
@@ -357,10 +376,16 @@ public partial class Studio
         if (note.Stream > 0) lane += Ui.F($"  ·  流 {note.Stream}");
         Label(Stamp(note.Time), 97, y + 19, 15, cyan, true, max: 111);
         Label(lane, 215, y + 19, 14, muted, true, max: 127);
-        Label(reason, 38, y + 46, 16, bright, true, max: 146);
-        Label(Ui.Tr("原文  ") + ShortTitle(note.Raw, 11), 196, y + 46, 14, muted, max: 144);
+        Label(reason, 38, y + 46, 16, bright, true, max: 159);
         Hit(22, y, 410, 65, () => { SelectFinding(index); LocateFinding(note); });
         Hit(91, y + 1, 116, 31, () => SelectFinding(index));
+        if (finding.Related is { } related)
+        {
+            string pair = ShortTitle(note.Raw, 7) + " ↔ " + ShortTitle(related.Raw, 7);
+            OutlineButton(pair, 203, y + 32, 135, 27, () => { SelectFinding(index); LocateFinding(related); }, EditorTheme.Source, 14);
+        }
+        else
+            Label(Ui.Tr("原文  ") + ShortTitle(note.Raw, 11), 205, y + 46, 14, muted, max: 134);
         OutlineButton(Ui.Tr("正文 ›"), 350, y + 14, 70, 37, () => FindingText(index), EditorTheme.Subtle, 14);
     }
 }

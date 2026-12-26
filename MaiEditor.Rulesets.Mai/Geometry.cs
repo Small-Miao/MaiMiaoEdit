@@ -196,6 +196,20 @@ public sealed partial class Geometry : ISlidePath
         return tangent.LengthSquared() > 1e-12f ? Vector2.Normalize(tangent) : Vector2.UnitX;
     }
 
+    // 按几何距离取样，进度仍用预览的分段权重。长时间的静止和慢速段不会按播放帧数展开。
+    internal IEnumerable<(Vector2 Position, double Progress)> PathSamples()
+    {
+        if (weights.Count < 2 || weights[^1] <= 0) yield break;
+        yield return (pts[0], 0);
+        for (int i = 1; i < pts.Count; i++)
+        {
+            int n = Math.Clamp((int)Math.Ceiling(Vector2.Distance(pts[i - 1], pts[i]) * 40), 1, 256);
+            for (int j = 1; j <= n; j++)
+                yield return (Vector2.Lerp(pts[i - 1], pts[i], (float)j / n),
+                    (weights[i - 1] + (weights[i] - weights[i - 1]) * j / n) / weights[^1]);
+        }
+    }
+
     public Vector2 Point(double progress)
     {
         if (weights.Count == 0) return Vector2.Zero;
