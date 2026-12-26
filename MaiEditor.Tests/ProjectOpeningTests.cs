@@ -3,8 +3,76 @@ using MaiEditor;
 
 internal static class ProjectOpeningTests
 {
+    static void Backdrops(Action<bool, string> check)
+    {
+        var dir = Directory.CreateTempSubdirectory("MaiEditor-Setup-");
+        string FileAt(string name) => Path.Combine(dir.FullName, name);
+        void Put(string name, string value) => File.WriteAllText(FileAt(name), value);
+        string? Find(bool movie) => ProjectBackdrop.Find(dir.FullName, movie);
+        try
+        {
+            Put("bg.jpg", "previous");
+            Put("mv.mp4", "legacy");
+            Put("壁纸.PNG", "new-picture");
+            Put("动画.MKV", "new-movie");
+            using (var picture = ProjectBackdrop.Prepare(dir.FullName, false, FileAt("壁纸.PNG")))
+            {
+                check(Find(false) == FileAt("bg.jpg"), "准备时不影响原项目");
+                picture.Publish();
+                check(Find(false) == FileAt("bg.png") && File.ReadAllText(picture.Target) == "new-picture", "更换 BG 后使用新扩展名");
+            }
+            check(File.ReadAllText(Find(false)!) == "previous" && !File.Exists(FileAt("bg.png")) &&
+                !dir.GetFiles("*.bak").Any(), "预览失败还原不同后缀的原件，不留多余备份");
+            using (var movie = ProjectBackdrop.Prepare(dir.FullName, true, FileAt("动画.MKV")))
+            {
+                movie.Publish();
+                movie.Keep();
+            }
+            check(Find(true) == FileAt("pv.mkv") && File.ReadAllText(FileAt("mv.mp4")) == "legacy",
+                "标准 PV 优先于其他扩展名的旧别名，保留原素材");
+            using (var picture = ProjectBackdrop.Prepare(dir.FullName, false, FileAt("壁纸.PNG")))
+            {
+                picture.Publish();
+                picture.Keep();
+            }
+            check(File.ReadAllText(dir.GetFiles("bg.jpg.*.bak").Single().FullName) == "previous" &&
+                File.ReadAllText(FileAt("壁纸.PNG")) == "new-picture" && File.ReadAllText(FileAt("动画.MKV")) == "new-movie",
+                "同槽位旧文件有备份，两个输入文件均不改变");
+            using (var same = ProjectBackdrop.Prepare(dir.FullName, true, Find(true)!))
+            {
+                same.Publish();
+                same.Keep();
+            }
+            check(dir.GetFiles("*.bak").Length == 1 && File.ReadAllText(Find(true)!) == "new-movie",
+                "重复选择项目 PV 不复制到自身");
+            using (var stream = new MemoryStream("second"u8.ToArray()))
+            using (var replacement = ProjectBackdrop.Prepare(dir.FullName, true, "clip.mkv", stream))
+            {
+                replacement.Publish();
+                replacement.Keep();
+            }
+            check(File.ReadAllText(dir.GetFiles("pv.mkv.*.bak").Single().FullName) == "new-movie" &&
+                File.ReadAllText(Find(true)!) == "second" && File.ReadAllText(Find(false)!) == "new-picture",
+                "同名 PV 替换后 BG 不变");
+            using var cancel = new CancellationTokenSource();
+            bool canceled = false, rejected = false;
+            try { using var copy = ProjectBackdrop.Prepare(dir.FullName, false, FileAt("壁纸.PNG"), cancel.Token, _ => cancel.Cancel()); }
+            catch (OperationCanceledException) { canceled = true; }
+            try { using var wrong = ProjectBackdrop.Prepare(dir.FullName, false, FileAt("动画.MKV")); }
+            catch (FormatException) { rejected = true; }
+            check(canceled && rejected && !dir.GetFiles("*.part").Any() && File.ReadAllText(Find(false)!) == "new-picture",
+                "取消和不匹配的扩展名不留临时文件及部分副本");
+        }
+        finally
+        {
+            foreach (var file in dir.GetFiles()) file.Delete();
+            dir.Delete();
+        }
+    }
+
     public static void Run(Action<bool, string> check)
     {
+        Backdrops(check);
         var dir = Directory.CreateTempSubdirectory("MaiEditor-Audio-");
         var files = new List<string>();
         string Make(string name, string content = "")

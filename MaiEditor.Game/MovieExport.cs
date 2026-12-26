@@ -1,5 +1,7 @@
 // 桌面预览导出。渲染期间固定全屏舞台，主音轨停在原位置，窗口仍响应取消。
 #if !ANDROID
+using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using osu.Game.Graphics.Sprites;
@@ -9,14 +11,20 @@ namespace MaiEditor;
 public partial class Studio
 {
     sealed class MovieExport(PreviewEncoder encoder, EditorDialog dialog, OsuSpriteText status,
-        osu.Framework.Graphics.Shapes.Box bar, Note[] selection)
+        OsuSpriteText speed, OsuSpriteText eta, osu.Framework.Graphics.Shapes.Box bar, Note[] selection, osu.Framework.Threading.Scheduler drawScheduler)
     {
         public readonly PreviewEncoder Encoder = encoder;
         public readonly EditorDialog Dialog = dialog;
         public readonly OsuSpriteText Status = status;
+        public readonly OsuSpriteText Speed = speed;
+        public readonly OsuSpriteText Eta = eta;
+        public readonly PreviewEstimate Estimate = new();
+        public (double Draw, double Update, double Inactive) Limits;
         public readonly osu.Framework.Graphics.Shapes.Box Bar = bar;
         public readonly Note[] Selection = selection;
-        public readonly PreviewSurface Surface = new() { RelativeSizeAxes = Axes.Both, Depth = -90 };
+        public readonly PreviewSurface Surface = new(drawScheduler) { RelativeSizeAxes = Axes.Both, Depth = -90 };
+        public readonly Container Statistics = new() { RelativeSizeAxes = Axes.Both, Depth = -1 };
+        public readonly List<OsuSpriteText> Labels = [];
         public readonly CancellationTokenSource Cancel = new();
         public Task Worker = null!;
         public PreviewEncoder.Request? Rendering;
@@ -42,6 +50,45 @@ public partial class Studio
         return PreviewEncoder.Frames(end);
     }
 
+    const string FFmpegWebsite = "https://ffmpeg.org/download.html";
+    static string FFmpegBuilds => OperatingSystem.IsWindows()
+        ? "https://www.gyan.dev/ffmpeg/builds/" : "https://github.com/BtbN/FFmpeg-Builds/releases/latest";
+
+    void ShowFFmpegHelp(string reason)
+    {
+        var d = Popup(Ui.Tr("FFmpeg 下载与安装"), 850, 460);
+        d.Caption(reason, 30, 110, 19, gold, true).MaxWidth = 790;
+        d.Caption(Ui.Tr("选择包含 libx264 和 AAC 的完整版本，无需单独下载编码库。"), 30, 146, 16).MaxWidth = 790;
+        void Link(int y, string title, string url)
+        {
+            d.Card.Add(Block(30, y, 790, 1, line));
+            d.Caption(title, 30, y + 25, 17, bright, true).MaxWidth = 530;
+            d.Caption(url, 30, y + 52, 16, cyan).MaxWidth = 530;
+            d.Button(Ui.Tr("打开网页"), 574, y + 17, 115, 42, () =>
+            {
+                // 仅允许本页固定的 HTTPS 地址，不把输入路径或错误详情传给系统。
+                try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose(); }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+                {
+                    d.Status.Text = Ui.Tr("无法打开浏览器，请复制链接。");
+                }
+            });
+            d.Button(Ui.Tr("复制链接"), 699, y + 17, 121, 42, () =>
+            {
+                roomClipboard.SetText(url);
+                d.Status.Text = Ui.Tr("链接已复制");
+            });
+        }
+        string package = OperatingSystem.IsWindows() ? "ffmpeg-release-essentials.zip" :
+            RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "linuxarm64-gpl.tar.xz" : "linux64-gpl.tar.xz";
+        Link(170, Ui.Tr("FFmpeg 官方下载"), FFmpegWebsite);
+        Link(248, "libx264 + AAC    ·    " + package, FFmpegBuilds);
+        d.Card.Add(Block(30, 326, 790, 1, line));
+        d.Caption(Ui.Tr("将可执行文件放入 MaiEditor 程序目录，或加入系统 PATH 后重启编辑器。"), 30, 357, 16).MaxWidth = 790;
+        d.Button(Ui.Tr("知道了"), 674, 390, 146, 46, d.Close, true);
+        d.Submit = d.Close;
+    }
+
     void ExportMovieDialog()
     {
         if (InRoom) throw new InvalidOperationException(Ui.Tr("导出时需要暂停编辑，请先离开协作房间"));
@@ -50,18 +97,21 @@ public partial class Studio
             throw new InvalidOperationException(Ui.Tr("请先结束当前操作并返回谱面编辑页"));
         if (VideoAudio.FindFFmpeg() == null)
         {
-            var notice = Popup(Ui.Tr("需要 FFmpeg"), 744, 306);
-            notice.Caption(Ui.Tr("请使用支持 libx264 和 AAC 的 FFmpeg。"), 30, 112, 19, bright, true);
-            notice.Caption(Ui.Tr("将可执行文件放入 MaiEditor 程序目录，或加入系统 PATH 后重启编辑器。"), 30, 162, 16);
-            notice.Button(Ui.Tr("知道了"), 574, 234, 140, 46, notice.Close, true);
-            notice.Submit = notice.Close;
+            ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置"));
             return;
         }
         int count = MovieFrames();
         bool song = audioFile.Length > 0, hits = true;
         bool extra = chart.Alpha?.Media.Any(item => item.enabled && item.kind == "audio") == true;
         var d = Popup(Ui.Tr("导出预览视频"), 790, 506);
-        d.Caption(title + "    /    " + levels[doc.Level] + "  " + level, 30, 114, 22, bright, true).MaxWidth = 730;
+        string difficulty = levels[doc.Level] + "  " + level + (chart.Alpha != null ? "    ·    Alpha" : "");
+        var titleLabel = d.Caption(title, 30, 114, 22, bright, true);
+        titleLabel.MaxWidth = 422;
+        ((SpriteText)titleLabel).Truncate = true;
+        var badge = d.Caption(difficulty, 760, 114, 20, cyan, true);
+        badge.Origin = Anchor.CentreRight;
+        badge.MaxWidth = 288;
+        ((SpriteText)badge).Truncate = true;
         d.Caption($"MP4    ·    1920 × 1080    ·    60 FPS    ·    H.264    ·    {Stamp(PreviewEncoder.Milliseconds(count))}",
             30, 154, 17, cyan, true);
         d.Card.Add(Block(30, 186, 730, 1, line));
@@ -71,12 +121,37 @@ public partial class Studio
         d.Check(Ui.Tr("Alpha 附加音轨"), 518, 250, 242, () => extra, v => extra = v, extra);
         d.Caption(Ui.Tr("沿用音乐和各音效的音量。全部关闭可导出无声视频。"), 30, 316, 16);
         d.Card.Add(Block(30, 345, 730, 1, line));
-        d.Caption(Ui.Tr("按原速渲染当前难度，不显示编辑控件。导出期间暂停编辑，按 Esc 可取消。"), 30, 382, 16);
+        d.Caption(Ui.Tr("离线渲染当前难度及统计框。导出时请勿最小化窗口，按 Esc 可取消。"), 30, 382, 16);
+        bool checking = false;
         d.Actions(Ui.Tr("选择位置"), () =>
         {
-            d.Close();
-            Browse(FileModeChoice.ExportMovie, path => Scheduler.Add(() => Safe(() =>
-                StartMovieExport(path, song, hits, extra))));
+            if (checking) return;
+            var command = VideoAudio.FindFFmpeg();
+            if (command == null) { ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置")); return; }
+            var tracks = (song, hits, extra);
+            checking = true;
+            d.Status.Text = Ui.Tr("正在检查 FFmpeg 编码器…");
+            var cancel = new CancellationTokenSource();
+            d.Closed += cancel.Cancel;
+            _ = Task.Run(() =>
+            {
+                string? problem;
+                try { problem = PreviewEncoder.CheckEncoders(command, tracks.song || tracks.hits || tracks.extra, cancel.Token); }
+                catch (Exception ex) { problem = ex.Message; }
+                Scheduler.Add(() =>
+                {
+                    d.Closed -= cancel.Cancel;
+                    cancel.Dispose();
+                    checking = false;
+                    if (!d.Current) return;
+                    d.Status.Text = "";
+                    if (tracks != (song, hits, extra)) { d.Submit!(); return; }
+                    if (problem != null) { ShowFFmpegHelp(problem); return; }
+                    d.Close();
+                    Browse(FileModeChoice.ExportMovie, path => Scheduler.Add(() => Safe(() =>
+                        StartMovieExport(path, song, hits, extra))));
+                });
+            });
         });
     }
 
@@ -84,7 +159,8 @@ public partial class Studio
     {
         RequireOffline();
         if (movieExport != null || modal || full) throw new InvalidOperationException(Ui.Tr("请先结束当前操作"));
-        string command = VideoAudio.FindFFmpeg() ?? throw new FileNotFoundException(Ui.Tr("找不到 FFmpeg，请检查安装位置"));
+        string? command = VideoAudio.FindFFmpeg();
+        if (command == null) { ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置")); return; }
         string target = Path.GetFullPath(path);
         bool SameFile(string? source) => source != null &&
             string.Equals(target, Path.GetFullPath(source), StringComparison.OrdinalIgnoreCase);
@@ -98,17 +174,21 @@ public partial class Studio
         if (Playing) Toggle();
         StopSounds();
         ReleaseAlphaAudio();
-        var d = Popup(null, 842, 124);
+        var d = Popup(null, 842, 136);
         d.Dim.Alpha = 0;
         d.Card.Y = 430;
-        d.Card.Add(Block(0, 0, 842, 124, panel, .97f));
-        var status = d.Caption(Ui.Tr("正在准备音频"), 28, 40, 20, bright, true);
-        d.Card.Add(Block(28, 81, 612, 8, line));
-        var bar = Block(28, 81, 0, 8, cyan);
+        d.Card.Add(Block(0, 0, 842, 136, panel, .97f));
+        var status = d.Caption(Ui.Tr("正在准备音频"), 28, 31, 20, bright, true);
+        status.MaxWidth = 612;
+        var speed = d.Caption("", 28, 69, 18, muted, true);
+        var eta = d.Caption("", 640, 69, 19, cyan, true);
+        eta.Origin = Anchor.CentreRight;
+        d.Card.Add(Block(28, 100, 612, 8, line));
+        var bar = Block(28, 100, 0, 8, cyan);
         d.Card.Add(bar);
-        var job = new MovieExport(encoder, d, status, bar, [.. selected]);
+        var job = new MovieExport(encoder, d, status, speed, eta, bar, [.. selected], Host.DrawThread.Scheduler);
         d.Back = job.Cancel.Cancel;
-        d.Button(Ui.Tr("取消  Esc"), 670, 37, 144, 50, job.Cancel.Cancel);
+        d.Button(Ui.Tr("取消  Esc"), 670, 43, 144, 50, job.Cancel.Cancel);
         selected.Clear();
         full = true;
         movieExport = job;
@@ -121,9 +201,17 @@ public partial class Studio
         }
         notesSlot.Remove(ui, false);
         job.Surface.Add(ui);
+        job.Surface.Add(job.Statistics);
         alphaSurface.ResetHistory();
+        // 仅临时提高窗口刷新上限。用户切到其他应用时避免被后台低帧率拖慢。
+        job.Limits = (Host.MaximumDrawHz, Host.MaximumUpdateHz, Host.MaximumInactiveHz);
+        Host.MaximumDrawHz = RenderLimit(job.Limits.Draw);
+        Host.MaximumUpdateHz = RenderLimit(job.Limits.Update);
+        Host.MaximumInactiveHz = RenderLimit(job.Limits.Inactive);
         job.Worker = Task.Run(() => encoder.Run(job.Cancel.Token), job.Cancel.Token);
     }
+
+    static double RenderLimit(double hz) => hz > 0 ? Math.Max(hz, 480) : hz;
 
     // 框架会向上取整缓冲尺寸。给浮点乘法留出不足一个像素的余量，避免 7/8 缩放得到 1921 像素。
     static Vector2 MovieBufferScale(float scale) => new(
@@ -147,7 +235,13 @@ public partial class Studio
             job.Bar.Width = 612f * (percent < 100 ? percent / 100f : (float)done / encoder.Count);
             job.Status.Text = job.Cancel.IsCancellationRequested ? Ui.Tr("正在取消…") :
                 percent < 100 ? Ui.F($"正在混合音频    ·    {percent}%") :
+                done >= encoder.Count ? Ui.Tr("正在封装 MP4") :
                 Ui.F($"{encoder.Phase}    ·    {done * 100d / encoder.Count:0.0}%    ·    {done} / {encoder.Count} 帧");
+            bool rendering = percent == 100 && done < encoder.Count && !job.Cancel.IsCancellationRequested;
+            double elapsed = encoder.RenderTime.Elapsed.TotalSeconds;
+            job.Speed.Text = rendering && done > 0 && elapsed > 0
+                ? $"{done / elapsed:0.0} FPS    ·    {done / elapsed / PreviewEncoder.Fps:0.00}×" : "";
+            job.Eta.Text = rendering ? "ETA    " + (job.Estimate.Remaining(done, encoder.Count, elapsed) ?? Ui.Tr("估算中…")) : "";
         }
         if (job.Cancel.IsCancellationRequested) return;
         try
@@ -161,7 +255,7 @@ public partial class Studio
             alphaSurface.FrameBufferScale = job.Surface.FrameBufferScale = MovieBufferScale(scale);
             UpdatePointer();
             var request = encoder.Pending;
-            if (request == null && job.Rendering != null || request?.Result.Task.IsCompleted == true) return;
+            if (request == null && job.Rendering != null) return;
             if (request != null && job.Rendering != request)
             {
                 job.Rendering = request;
@@ -170,6 +264,7 @@ public partial class Studio
             }
             if (request != null && Clock.CurrentTime - job.WaitingSince > 20000)
                 throw new IOException(Ui.Tr("等候视频解码或读取画面超时，请检查 PV 和 Alpha 素材"));
+            if (request != null && job.Surface.Queued(request)) return;
             backgroundArea.Position = discBackdrop.Position = Vector2.Zero;
             backgroundArea.Size = discBackdrop.Size = stage.Size;
             discBackdrop.Alpha = 1;
@@ -181,7 +276,12 @@ public partial class Studio
             if (!incoming.Settled || !outgoing.Settled) return;
             used = 0;
             beatLayer.Alpha = eachLayer.Alpha = 0;
+            shiftX = shiftY = 0;
             DrawDiscScene();
+            // 卡片背景使用圆盘外的屏幕坐标。文字只写入导出图层，避免把编辑控件一并录入。
+            labelCount = 0;
+            DrawPreviewStats();
+            for (int i = labelCount; i < job.Labels.Count; i++) job.Labels[i].Alpha = 0;
             Finish();
             if (request != null) job.Surface.Capture(request);
         }
@@ -194,7 +294,11 @@ public partial class Studio
 
     void FinishMovieExport(MovieExport job)
     {
+        if (Host.MaximumDrawHz == RenderLimit(job.Limits.Draw)) Host.MaximumDrawHz = job.Limits.Draw;
+        if (Host.MaximumUpdateHz == RenderLimit(job.Limits.Update)) Host.MaximumUpdateHz = job.Limits.Update;
+        if (Host.MaximumInactiveHz == RenderLimit(job.Limits.Inactive)) Host.MaximumInactiveHz = job.Limits.Inactive;
         job.Dialog.Close();
+        job.Surface.Remove(job.Statistics, true);
         job.Surface.Remove(ui, false);
         notesSlot.Add(ui);
         foreach (var layer in job.Surface.Children.ToArray())
@@ -215,6 +319,11 @@ public partial class Studio
         if (job.Error == null && !job.Worker.IsCompletedSuccessfully && canceled)
         {
             Msg(Ui.Tr("已取消视频导出"));
+            return;
+        }
+        if (error is FFmpegUnavailable)
+        {
+            ShowFFmpegHelp(error.Message);
             return;
         }
         var result = Popup(error == null ? Ui.Tr("预览视频已导出") : Ui.Tr("视频导出失败"), 804, 306);

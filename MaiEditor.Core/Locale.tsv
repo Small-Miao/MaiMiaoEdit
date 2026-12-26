@@ -520,8 +520,6 @@ Simai 分屏	Simai split	Simai 分割
 导出谱面包	Export chart package	譜面パックを書き出す
 导出预览视频	Export preview video	プレビュー動画を書き出す
 检查更新	Check for updates	更新を確認
-打开标准示例	Open standard sample	標準サンプルを開く
-打开 Alpha 示例	Open Alpha sample	Alpha サンプルを開く
 编辑	Edit	編集
 編集	Edit	編集
 撤销	Undo	元に戻す
@@ -2967,3 +2965,36 @@ True 或 False	True or False	True または False
 插入后音符或时刻发生变化，已取消写入	Cancelled because the edit would change notes or their timing.	ノーツや時刻が変わるため、書き込みを中止しました
 曲线 · {0} 段	Curve · {0} segments	カーブ・{0} 区間
 拖动曲线尾端即可调整时长，保留各采样值并同步移动关闭事件。修复多流同拍音符被误判为移动的问题。	Drag the end of a curve to adjust its duration while keeping sample values and moving the paired off event. Fixed false note movement warnings for notes on the same beat in different streams.	カーブの終端をドラッグして長さを調整できます。各点の値を保ち、対になるオフイベントも移動します。異なるストリームの同じ拍にあるノーツを移動したと誤判定する問題を修正しました。
+FFmpeg 下载与安装	Get FFmpeg	FFmpeg のダウンロードと設定
+选择包含 libx264 和 AAC 的完整版本，无需单独下载编码库。	Choose a build with libx264 and AAC. No separate codec download is needed.	libx264 と AAC を含むビルドを選んでください。コーデックの個別ダウンロードは不要です。
+打开网页	Open site	サイトを開く
+无法打开浏览器，请复制链接。	Can't open the browser. Copy the link instead.	ブラウザーを開けません。リンクをコピーしてください。
+FFmpeg 官方下载	Official FFmpeg downloads	FFmpeg 公式ダウンロード
+正在检查 FFmpeg 编码器…	Checking FFmpeg encoders…	FFmpeg のエンコーダーを確認しています…
+FFmpeg 依赖库缺失或版本不匹配。	An FFmpeg library is missing or incompatible.	FFmpeg の依存ライブラリが見つからないか、バージョンが一致しません。
+当前 FFmpeg 缺少编码器 {0}。	This FFmpeg build lacks the following encoders: {0}.	この FFmpeg に必要なエンコーダー（{0}）がありません。
+检查 FFmpeg 超时，请确认安装的程序可用。	The FFmpeg check timed out. Make sure FFmpeg can run.	FFmpeg の確認がタイムアウトしました。正常に起動できるか確認してください。
+返回起始页前保存吗？	Save changes before returning to start?	スタートに戻る前に変更を保存しますか？
+选择「不保存」会放弃本次修改，保留上次保存的版本。	“Don’t save” discards your changes and keeps the last saved version.	「保存しない」を選ぶと、今回の変更を破棄して最後に保存した状態に戻します。
+不保存	Don’t save	保存しない
+无法启动 FFmpeg，请检查程序、依赖库及执行权限。	Can't start FFmpeg. Check the executable, its libraries and permissions.	FFmpeg を起動できません。実行ファイル、依存ライブラリ、実行権限を確認してください。
+系统无法提取音轨，找不到可供尝试的 FFmpeg。	The system couldn't extract audio and FFmpeg wasn't found.	音声を抽出できませんでした。代わりに使用する FFmpeg が見つかりません。
+返回起始页与保存	Returning to start	スタートに戻る操作と保存
+点击左上角的图标或 MaiEditor 名称返回起始页。文件菜单已移除返回入口和两个示例。	Click the icon or MaiEditor in the top left to return to start. The File menu no longer lists this action or the two samples.	左上のアイコンまたは MaiEditor をクリックしてスタートに戻れます。ファイルメニューから戻る操作と 2 つのサンプルを削除しました。
+有修改时可以保存、不保存或取消。选择不保存会关闭项目，重新打开时读取上次保存的版本。	Save your changes, discard them or cancel. Discarding closes the project so it reopens at the last saved version.	変更がある場合は保存、保存しない、キャンセルを選べます。保存しない場合はプロジェクトを閉じ、次回は最後に保存した状態で開きます。
+修复了在 Simai 输入后立刻离开编辑框时，最后一笔输入可能丢失的问题。	Fixed a case where leaving the Simai editor immediately after typing could drop the last input.	Simai で入力直後に編集欄を離れると、最後の入力が消えることがある問題を修正しました。
+FFmpeg 下载提示	FFmpeg download links	FFmpeg のダウンロード案内
+桌面版缺少 FFmpeg、依赖库或导出所需的编码器时，弹窗会提供可打开和复制的下载地址。	If FFmpeg, a library or a required encoder is missing, the desktop editor shows download links you can open or copy.	デスクトップ版で FFmpeg、依存ライブラリ、必要なエンコーダーが不足している場合に、開いたりコピーしたりできるダウンロード先を表示します。
+导出 MP4 前检查 libx264，混入音频时才检查 AAC。	MP4 export checks for libx264 and only requires AAC when audio is included.	MP4 出力前に libx264 を確認し、音声を含める場合のみ AAC も確認します。
+估算中…	Estimating…	計算中…
+离线渲染当前难度及统计框。导出时请勿最小化窗口，按 Esc 可取消。	Exports this difficulty with stats. Do not minimize the window. Esc cancels.	選択中の難易度と統計を出力します。最小化せずにお待ちください。Esc で中止できます。
+首次保存谱面时将复制素材到项目目录	Media will be copied to the project folder on first save.	初回保存時に素材をプロジェクトフォルダーへコピーします。
+正在复制素材到项目目录…	Copying media to the project folder…	素材をプロジェクトフォルダーにコピーしています…
+预计剩余时间与成片预览	Time remaining and video preview	残り時間と動画プレビュー
+导出前显示当前难度和 Alpha 标识。MP4 画面包含全屏预览的统计框，字幕大小不再受窗口缩放影响。	Check the selected difficulty and Alpha indicator before export. MP4 videos include the full-screen statistics panels, and resizing the window no longer changes caption size.	出力前に難易度と Alpha 表示を確認できます。MP4 に全画面プレビューの統計パネルが入り、ウィンドウサイズを変えても字幕の大きさを保ちます。
+离线渲染可以快于实时播放，进度条显示渲染帧率、倍速和预计剩余时间（ETA）。	Offline rendering can run faster than playback. The progress bar shows rendering FPS, speed and estimated time remaining (ETA).	オフライン描画は実時間より速く進められます。進捗バーに描画 FPS、速度倍率、推定残り時間（ETA）を表示します。
+项目背景素材	Project background files	プロジェクトの背景素材
+在 Setup 选择 BG 或 PV 后，自动复制到当前项目，按 bg 或 pv 加原扩展名保存。原文件保持不变。	Choosing a BG or PV in Setup copies it into the current project as bg or pv with its original extension. The source file stays untouched.	Setup で BG または PV を選ぶと、元の拡張子を保ったまま bg または pv としてプロジェクトにコピーします。元のファイルは変更しません。
+网页版在文件操作结束前点击返回，也会等操作完成后响应。	In the web editor, clicking Back during a file operation now takes you back once the operation finishes.	Web 版ではファイルの処理中に「戻る」を押すと、処理の完了後に戻るようになりました。
+Windows 默认图形后端复用画面回读缓冲，减少每帧的分配和拷贝。	The default Windows renderer reuses the frame readback buffer to reduce memory allocations and copies per frame.	Windows 標準の描画処理で画像の読み戻しバッファーを再利用し、フレームごとのメモリ確保とコピーを減らしました。
+修复了部分 Windows 设备通过环境变量选择 OpenGL 后，关闭编辑器时进程异常退出的问题。	Fixed a crash on exit on some Windows devices when OpenGL was selected via an environment variable.	一部の Windows 環境で、環境変数から OpenGL を選択するとエディターの終了時に異常終了する問題を修正しました。

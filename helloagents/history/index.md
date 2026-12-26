@@ -2,6 +2,7 @@
 
 ## 2026 年 12 月
 
+- [202612262027_ffmpeg_downloads](2026-12/202612262027_ffmpeg_downloads/task.md) · [v0.19.1](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.1) 导出视频增加统计框、离线渲染加速和 ETA，补全 FFmpeg 下载提示。点击左上角返回时可保存或放弃，Setup 自动复制 BG 和 PV。
 - [202612261542_preview_mp4](2026-12/202612261542_preview_mp4/task.md) · [v0.19.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.0) 新增离线预览视频、Design 分流事件和曲线自动化，完善三语界面、Simai 排版和项目目录。
 
 - [202612252137_release_0_18_1](2026-12/202612252137_release_0_18_1/task.md) · [v0.18.1](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.18.1) 发布，圆盘支持圆外起拖，八轨时间轴支持按物件头中心框选。

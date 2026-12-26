@@ -24,7 +24,14 @@ public partial class Studio
     readonly OverlayColourProvider palette = new(OverlayColourScheme.Aquamarine);
     readonly Container panels = new() { RelativeSizeAxes = Axes.Both };
     readonly Container native = new() { RelativeSizeAxes = Axes.Both };
-    readonly List<OsuSpriteText> labels = [];
+    readonly List<OsuSpriteText> editorLabels = [];
+#if ANDROID
+    List<OsuSpriteText> labels => editorLabels;
+    Container labelRoot => native;
+#else
+    List<OsuSpriteText> labels => movieExport?.Labels ?? editorLabels;
+    Container labelRoot => movieExport?.Statistics ?? native;
+#endif
     readonly List<StudioButton> buttons = [];
     readonly List<Container> sidebars = [];
     readonly List<EditorToolButton> toolsUI = [];
@@ -117,7 +124,7 @@ public partial class Studio
         {
             var t = new OsuSpriteText();
             labels.Add(t);
-            native.Add(t);
+            labelRoot.Add(t);
         }
         var label = labels[labelCount++];
         if (s.Length > 160)

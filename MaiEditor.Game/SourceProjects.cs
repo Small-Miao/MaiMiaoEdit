@@ -53,6 +53,7 @@ public partial class Studio
     {
         var original = doc;
         string before = doc.Text;
+        string? originalPath = doc.Path;
         var d = Popup(caption, 744, 254);
         var info = d.Caption(work, 30, 119, 18, bright);
         info.MaxWidth = 684;
@@ -83,7 +84,7 @@ public partial class Studio
                 }
                 d.RefreshPanel = null;
                 if (error != null) { Fail(error); return; }
-                if (original != doc || before != doc.Text || InRoom)
+                if (original != doc || before != doc.Text || originalPath != doc.Path || InRoom)
                 {
                     Fail(new InvalidOperationException(Ui.Tr("当前项目已变化，请重新选择文件")));
                     return;
@@ -95,6 +96,14 @@ public partial class Studio
                 void Fail(Exception e)
                 {
                     result?.Dispose();
+#if !ANDROID
+                    if (e is FFmpegUnavailable && d.Current)
+                    {
+                        d.Close();
+                        ShowFFmpegHelp(e.Message);
+                        return;
+                    }
+#endif
                     string message = e switch
                     {
                         InvalidDataException => Ui.Tr("无法读取压缩包，请检查文件是否完整且未加密"),
@@ -183,6 +192,19 @@ public partial class Studio
         d.Button(Ui.Tr("下一页"), 584, 577, 134, 46, () => Page(rows));
         d.Button(Ui.Tr("取消"), 730, 577, 134, 46, d.Close);
         Page(0);
+    }
+
+    void InstallBackdrop(bool movie, ProjectBackdrop copy)
+    {
+        using (copy)
+        {
+            copy.Publish();
+            SetBackdrop(movie, copy.Target);
+            copy.Keep();
+        }
+        SetPreview(movie, true);
+        Remember();
+        Msg(Ui.Tr("已载入  ") + Path.GetFileName(copy.Target));
     }
 
     void AcceptProject(MediaProject project, string description)

@@ -47,7 +47,7 @@ async function setup() {
     configure({ Muted:true, OsuCursor:false });
     const text = '&title=BG PV\n&inote_5=(120){4}1,2,3,4,E';
     const chart = new File([text],'maidata.txt');
-    const bg = new File([await (await fetch('./MaiEditor.png')).blob()],'bg.png',{ type:'image/png' });
+    const bg = new File([await (await fetch('./MaiEditor.png')).blob()],'海边.PNG',{ type:'image/png' });
     const bad = new File(['not a video'],'broken.mp4',{ type:'video/mp4' });
     const music = new File([editor.ExampleAudio()],'track.wav',{ type:'audio/wav' });
     const roundtrip = async () => {
@@ -75,7 +75,7 @@ await withBrowser(root,'/',async ({call,url,evaluate,waitFor,screenshot}) => {
     await evaluate('('+movie.toString()+')().then(file=>{window.pv=file})');
     await evaluate('window.track=audio.assets.track;key("F1")');
     await waitWorkspace(waitFor,0);
-    for (const [pick,file,ext,other] of [['choose(bg,false)','bg.png','.png','.mp4'],['choose(pv,true)','cut.mp4','.mp4','.png']]) {
+    for (const [pick,file,ext,other] of [['choose(bg,false)','海边.PNG','.png','.mp4'],['choose(pv,true)','cut.mp4','.mp4','.png']]) {
         await evaluate(pick);
         await waitFor('!!button("选择文件")');
         await evaluate('button("选择文件").click()');
@@ -89,6 +89,8 @@ await withBrowser(root,'/',async ({call,url,evaluate,waitFor,screenshot}) => {
     const showingPV = '!!scene.media && scene.media === audio.assets.video && scene.media.videoWidth>0';
     const showingBG = '!!scene.media && scene.media === audio.assets.background';
     await waitFor(showingPV);
+    assert.deepEqual(await evaluate('[bg.name,pv.name,projects.media.background.name,projects.media.video.name]'),
+        ['海边.PNG','cut.mp4','bg.png','pv.mp4'], 'Setup 在项目内标准化 BG 和 PV，原文件名不变');
     await evaluate('window.decoder=scene.media');
     await screenshot('artifacts/web/backdrops.png');
     await evaluate('click(true)');
@@ -107,7 +109,7 @@ await withBrowser(root,'/',async ({call,url,evaluate,waitFor,screenshot}) => {
     await waitFor('!projects.busy && !projects.media.video && !decoder.hasAttribute("src") && '+showingBG);
     await evaluate('attach(bad,"video")');
     await waitFor('audio.assets.video?.error && '+showingBG);
-    assert.ok(await evaluate('projects.media.video === bad && audio.assets.track === track'), '失败只影响预览');
+    assert.ok(await evaluate('projects.media.video.name === "pv.mp4" && projects.media.video.size === bad.size && audio.assets.track === track'), '失败只影响预览');
     await evaluate('attach(pv,"video")');
     await waitFor(showingPV);
     await evaluate('key("F2")');
@@ -122,7 +124,7 @@ await withBrowser(root,'/',async ({call,url,evaluate,waitFor,screenshot}) => {
     await waitFor(showingBG);
     await screenshot('artifacts/web/backdrops-bg.png');
     assert.deepEqual(await evaluate('retrieve(projects.id).then(r=>[r.media.background?.name,r.media.video?.name,r.text])'),
-        ['bg.png','cut.mp4',await evaluate('text')], '本机背景更新只改媒体，保留谱面');
+        ['bg.png','pv.mp4',await evaluate('text')], '本机背景更新只改媒体，保留谱面');
     await evaluate('retrieve(projects.id).then(r=>projects.load(r))');
     await waitFor('audio.assets.video?.readyState >= 2 && '+showingBG);
     assert.deepEqual(await evaluate('roundtrip()'),[true,true,true],'本机副本重开保持视频关闭并保留原件');

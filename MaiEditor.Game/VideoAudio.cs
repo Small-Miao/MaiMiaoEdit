@@ -6,6 +6,8 @@ using ManagedBass;
 
 namespace MaiEditor;
 
+internal sealed class FFmpegUnavailable(string message) : IOException(message);
+
 internal static class VideoAudio
 {
     public static void Extract(string video, string target, CancellationToken token, Action<double> report)
@@ -63,9 +65,30 @@ internal static class VideoAudio
         return null;
     }
 
+    internal static Process StartFFmpeg(ProcessStartInfo start)
+    {
+        try
+        {
+            return Process.Start(start) ?? throw new FFmpegUnavailable(Ui.Tr("无法启动 FFmpeg"));
+        }
+        catch (System.ComponentModel.Win32Exception)
+        {
+            throw new FFmpegUnavailable(Ui.Tr("无法启动 FFmpeg，请检查程序、依赖库及执行权限。"));
+        }
+    }
+
+    internal static bool MissingLibrary(string message) =>
+        message.Contains("error while loading shared libraries", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("error loading shared library", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("symbol lookup error", StringComparison.OrdinalIgnoreCase) ||
+        message.Contains("library not loaded:", StringComparison.OrdinalIgnoreCase);
+
+    internal static bool MissingDll(int exitCode) => OperatingSystem.IsWindows() &&
+        unchecked((uint)exitCode) is 0xc0000135 or 0xc0000139 or 0xc000007b;
+
     static void DecodeExternal(string video, string target, CancellationToken token, Action<double> report)
     {
-        string command = FindFFmpeg() ?? throw new FormatException(Ui.Tr("无可用音轨。请选带音频的 MP4，或安装 FFmpeg 并加入 PATH"));
+        string command = FindFFmpeg() ?? throw new FFmpegUnavailable(Ui.Tr("系统无法提取音轨，找不到可供尝试的 FFmpeg。"));
         string format = Path.GetExtension(video) switch { ".avi" => "avi", ".webm" or ".mkv" => "matroska", _ => "mov" };
         // 限定本地容器和第一条音轨。不经过 shell，也不接受播放列表或网络协议。
         var start = new ProcessStartInfo(command)
@@ -77,7 +100,9 @@ internal static class VideoAudio
                 // 校验视频流存在，只取一帧交给空输出，不向 PCM 管道混入画面。
                 "-map", "0:v:0", "-c:v", "copy", "-frames:v", "1", "-f", "null", "-" }
         };
-        using var process = Process.Start(start) ?? throw new IOException(Ui.Tr("无法启动 FFmpeg"));
+        using var process = StartFFmpeg(start);
+        bool missing = false;
+        process.ErrorDataReceived += (_, e) => { if (e.Data != null && MissingLibrary(e.Data)) missing = true; };
         void Stop()
         {
             try { if (!process.HasExited) process.Kill(); }
@@ -98,6 +123,8 @@ internal static class VideoAudio
             }
             process.WaitForExit();
             token.ThrowIfCancellationRequested();
+            if (missing || MissingDll(process.ExitCode))
+                throw new FFmpegUnavailable(Ui.Tr("FFmpeg 依赖库缺失或版本不匹配。"));
             if (process.ExitCode != 0) throw new FormatException(Ui.Tr("视频没有可提取的音轨，或文件已损坏"));
             writer.Complete();
             report(1);

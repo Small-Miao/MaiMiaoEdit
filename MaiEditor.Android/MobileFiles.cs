@@ -232,6 +232,18 @@ public partial class Studio
                 _ => throw new IOException(kind == 0 ? Ui.Tr("请选择 TXT 谱面文件") :
                     kind == 1 ? Ui.Tr("请选择音乐文件") : kind == MovieFile ? Ui.Tr("请选择背景视频 PV") : Ui.Tr("请选择背景图片 BG"))
             };
+            if (kind is PictureFile or MovieFile)
+            {
+                Directory.CreateDirectory(dir);
+                using var input = resolver.OpenInputStream(uri) ?? throw new IOException(Ui.Tr("无法读取所选文件"));
+                bool movie = kind == MovieFile;
+                var copy = ProjectBackdrop.Prepare(dir, movie, name, input);
+                return () =>
+                {
+                    if (current != doc) { copy.Dispose(); return; }
+                    InstallBackdrop(movie, copy);
+                };
+            }
             CopyDocument(resolver, uri, dir, name);
             string path = Path.Combine(dir, name);
             return () =>
@@ -239,8 +251,7 @@ public partial class Studio
                 if (kind == 0) Discard(() => Open(path));
                 else if (current == doc)
                 {
-                    if (kind == 1) ChangeTrack(path);
-                    else { SetBackdrop(kind == MovieFile, path); SetPreview(kind == MovieFile, true); }
+                    ChangeTrack(path);
                     Msg(Ui.Tr("已载入  ") + name);
                 }
             };

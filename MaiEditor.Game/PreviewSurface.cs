@@ -7,7 +7,7 @@ using osu.Framework.Graphics.Shaders;
 
 namespace MaiEditor;
 
-internal sealed partial class PreviewSurface : Container, IBufferedDrawable
+internal sealed partial class PreviewSurface(osu.Framework.Threading.Scheduler drawScheduler) : Container, IBufferedDrawable
 {
     readonly BufferedDrawNodeSharedData buffers = new();
     public Color4 BackgroundColour => Color4.Black;
@@ -15,11 +15,16 @@ internal sealed partial class PreviewSurface : Container, IBufferedDrawable
     public Vector2 FrameBufferScale { get; set; } = Vector2.One;
     public IShader TextureShader { get; private set; } = null!;
     PreviewEncoder.Request? requested;
-    PreviewEncoder.Request? drawn;
+    public bool Queued(PreviewEncoder.Request frame) => requested == frame;
+
+    PreviewReadback? reader;
 
     [BackgroundDependencyLoader]
-    void Load(ShaderManager shaders) =>
+    void Load(ShaderManager shaders, IRenderer renderer)
+    {
+        reader = new PreviewReadback(renderer);
         TextureShader = shaders.Load(VertexShaderDescriptor.TEXTURE_2, FragmentShaderDescriptor.TEXTURE);
+    }
 
     public void Capture(PreviewEncoder.Request frame)
     {
@@ -27,12 +32,32 @@ internal sealed partial class PreviewSurface : Container, IBufferedDrawable
         Invalidate(Invalidation.DrawNode);
     }
 
+    void ReadAfterSubmit(PreviewEncoder.Request request)
+    {
+        drawScheduler.Add(() =>
+        {
+            if (request.Result.Task.IsCompleted) return;
+            try
+            {
+                var image = reader!.Read(buffers.MainBuffer)
+                    ?? throw new IOException(Ui.Tr("当前图形后端无法读取渲染画面"));
+                if (!request.Result.TrySetResult(image)) image.Dispose();
+            }
+            catch (Exception ex) { request.Result.TrySetException(ex); }
+        });
+        request.Submitted = true;
+    }
+
     protected override DrawNode CreateDrawNode() => new Node(this);
 
     protected override void Dispose(bool isDisposing)
     {
         base.Dispose(isDisposing);
-        if (isDisposing) buffers.Dispose();
+        if (isDisposing)
+        {
+            reader?.Dispose();
+            buffers.Dispose();
+        }
     }
 
     sealed class Node(PreviewSurface owner)
@@ -55,20 +80,10 @@ internal sealed partial class PreviewSurface : Container, IBufferedDrawable
         protected override void DrawContents(IRenderer renderer)
         {
             base.DrawContents(renderer);
-            if (frame == null || frame.Result.Task.IsCompleted) return;
-            // Veldrid 在帧末才提交命令。等同一请求经过一次完整绘制，再读取已提交的纹理。
-            if (owner.drawn != frame)
-            {
-                owner.drawn = frame;
-                return;
-            }
-            try
-            {
-                var image = renderer.ExtractFrameBufferData(owner.buffers.MainBuffer)
-                    ?? throw new IOException(Ui.Tr("当前图形后端无法读取渲染画面"));
-                if (!frame.Result.TrySetResult(image)) image.Dispose();
-            }
-            catch (Exception ex) { frame.Result.TrySetException(ex); }
+            if (frame is not { Submitted: false } request || request.Result.Task.IsCompleted) return;
+            // 当前帧结束时 Veldrid 才提交命令。在绘制线程的下一轮开始时读取，先于下次覆盖缓冲。
+            // 这里捕获本次请求，后续更新可以立即准备下一帧，无需把同一场景再绘制一次。
+            owner.ReadAfterSubmit(request);
         }
     }
 }

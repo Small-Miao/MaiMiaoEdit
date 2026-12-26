@@ -6,7 +6,7 @@
 
 **在圆盘上画出 Slide，在八轨时间轴上对拍，用 Simai 保存你的谱面。**
 
-[![版本 v0.19.0](https://img.shields.io/badge/tag-v0.19.0-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.0)
+[![版本 v0.19.1](https://img.shields.io/badge/tag-v0.19.1-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.1)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -26,7 +26,9 @@
 
 ## 选择编辑模式
 
-首次启动时可选择编辑方式。在起始页新建、打开或继续最近的项目。内置谱面可从编辑器的 **文件 → 打开标准示例**（Starlight）或 **打开 Alpha 示例**（Orbit）进入。进入编辑器后，从顶栏切换项目、对拍、编排、演出、校验和审阅，点击曲名旁的难度即可换谱。窄窗口把英文页名收进悬停提示。
+首次启动时可选择编辑方式。在起始页新建、打开或继续最近的项目。点击左上角图标或 **MaiEditor** 返回起始页。有未保存的修改时，可选「保存」「不保存」或「取消」。选「不保存」会关闭当前项目并放弃本次修改，从最近项目重开时读取上次保存的版本。
+
+进入编辑器后，从顶栏切换项目、对拍、编排、演出、校验和审阅，点击曲名旁的难度即可换谱。窄窗口把英文页名收进悬停提示。
 
 点击 **可视化** 或 **Simai 分屏**，也可以按 `F6` 切换。两种方式共用谱面和撤销记录，应用会记住上次选择。
 
@@ -91,7 +93,7 @@
 
 ## 谱面包、协作与审阅
 
-**背景图和视频**　在「项目 → 音乐与背景」分别添加 BG 和 PV。视频有画面时优先显示 PV。关闭 PV、等待视频加载或解码失败时显示已开启的 BG。两个预览开关都不影响曲包导出。
+**背景图和视频**　在「项目 → 音乐与背景」分别添加 BG 和 PV。编辑器会保留原件，自动把副本存到当前项目，如 `bg.png`、`pv.mp4`。网页和 Toy 保存到浏览器的项目副本。视频有画面时优先显示 PV。关闭 PV、等待视频加载或解码失败时显示已开启的 BG。两个预览开关都不影响曲包导出。
 
 **用一个文件交谱**　按 <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>E</kbd> 导出 `.maiz`。按需带上音乐、背景、PV、Alpha 素材和审阅记录。对方把文件拖入 MaiEditor 即可导入独立副本，继续编辑同一难度、查看原稿和回复批注。
 
@@ -170,24 +172,26 @@
 
 ## 导出预览视频
 
-在 Windows 或 Linux 桌面版打开谱面，选择 **文件 → 导出预览视频**。选择需要的曲目、打击音和 Alpha 附加音轨，再选择保存位置。全部关闭可导出无声视频。
+在 Windows 或 Linux 桌面版打开谱面，选择 **文件 → 导出预览视频**。确认弹窗右上方的难度。带有 Alpha 事件时，难度旁会标明 Alpha。选择需要的曲目、打击音和 Alpha 附加音轨，再选择保存位置。全部关闭可导出无声视频。
 
-成片为 1920 × 1080、60 帧的 MP4（H.264，有声时使用 AAC）。当前窗口按原速逐帧渲染整张难度，保留圆盘、判定、连击、BG、PV 和 Alpha 特效。进度条与编辑工具不会录入。按 `Esc` 可取消。
+成片为 1920 × 1080、60 帧的 MP4（H.264，有声时使用 AAC）。画面保留圆盘、判定、连击、全屏统计框、BG、PV 和 Alpha 特效。进度条与编辑工具不会录入。
 
-需要本机安装支持 `libx264` 和 `aac` 的 FFmpeg。可将 `ffmpeg.exe`（Linux 为 `ffmpeg`）放在程序目录，或加入系统 `PATH` 后重启编辑器。[查看音量、偏移与导出说明](helloagents/wiki/MaiEditor-功能介绍.md#导出预览视频)
+离线导出可以快于实时播放，成片始终按原速播放。进度条显示渲染 FPS、倍速和预计剩余时间（ETA）。可以切到其他应用，导出期间请勿最小化编辑器。按 `Esc` 可取消。
+
+导出视频需要支持 `libx264` 的 FFmpeg，混入音频还需要 `aac`。缺少 FFmpeg、依赖库或所需编码器时，弹窗提供可打开和复制的[官方下载地址](https://ffmpeg.org/download.html)和适用的完整构建（[Windows](https://www.gyan.dev/ffmpeg/builds/) · [Linux](https://github.com/BtbN/FFmpeg-Builds/releases/latest)）。可将 `ffmpeg.exe`（Linux 为 `ffmpeg`）放在程序目录，或加入系统 `PATH` 后重启编辑器。[查看音量、偏移与导出说明](helloagents/wiki/MaiEditor-功能介绍.md#导出预览视频)
 
 ## 下载桌面版
 
-**从 v0.17.0 升级**　v0.19.0 沿用主线的标准 Alpha 和 BG、PV 双素材。若你使用过 Alpha+，请先备份工程目录。在 [v0.17.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.0) 中导出 `.maiz` 时取消「附带工程源 .mme」，勾选所需素材，再用本版打开玩家包。继续编辑工程源时，请单独保留 v0.17.0。
+**从 v0.17.0 升级**　v0.19.1 沿用主线的标准 Alpha 和 BG、PV 双素材。若你使用过 Alpha+，请先备份工程目录。在 [v0.17.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.17.0) 中导出 `.maiz` 时取消「附带工程源 .mme」，勾选所需素材，再用本版打开玩家包。继续编辑工程源时，请单独保留 v0.17.0。
 
 > **图片安全提醒**　桌面版沿用 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12)，该版本存在[已知图片解码风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信来源的图片和曲包，导入陌生谱面包时可跳过素材。
 
-[MaiEditor v0.19.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.19.1 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.1) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.0/MaiEditor-Windows-x64-v0.19.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.0/MaiEditor-Windows-arm64-v0.19.0.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.0/MaiEditor-Linux-x64-v0.19.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.0/MaiEditor-Linux-x64-v0.19.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.0/MaiEditor-Linux-arm64-v0.19.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.0/MaiEditor-Linux-arm64-v0.19.0.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Windows-x64-v0.19.1.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Windows-arm64-v0.19.1.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Linux-x64-v0.19.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Linux-x64-v0.19.1.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Linux-arm64-v0.19.1.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.1/MaiEditor-Linux-arm64-v0.19.1.tar.gz) |
 
 - **Windows**　完整解压到新目录，双击 `MaiEditor.exe`。免安装包已包含运行时，保留同目录的 `Skin`、`SFX` 和运行库。
 - **Linux**　运行 `uname -m` 查看架构。x86_64 选择 x64，aarch64 选择 ARM64。ZIP 解压后进入程序目录运行 `./MaiEditor`，也可按[下方步骤](#linux)使用 tar.gz。
@@ -238,7 +242,7 @@ ARM64 发布时将运行时标识和输出目录中的 `win-x64` 替换为 `win-
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.19.0.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.19.1.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 

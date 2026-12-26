@@ -170,7 +170,10 @@ export async function readSelection(items, kind = 'project') {
         if (items.length !== 1 || !extensions[kind].includes(ext(items[0].name))) throw Error(tr('请选择匹配的媒体文件'));
         const file = await asFile(items[0]);
         if (!file || !extensions[kind].includes(ext(file.name))) throw Error(tr('请选择匹配的媒体文件'));
-        return { media: { [kind]: file } };
+        // Setup 保存的是当前项目的独立副本，保留字节、格式和时间，原文件名不变。
+        if (kind === 'music') return { media: { music: file } };
+        const name = (kind === 'video' ? 'pv' : 'bg') + ext(file.name);
+        return { media: { [kind]: new File([file], name, { type:file.type, lastModified:file.lastModified }) } };
     }
     if (isToy) {
         if (kind !== 'project' && kind !== 'compare') throw Error(packageHint());
@@ -209,7 +212,7 @@ export async function readSelection(items, kind = 'project') {
     for (const [key, types, names] of [
         ['music',audio,audio.map(e => 'track'+e)],
         ['background',image,['bg.jpg','bg.png','bg.jpeg','maidata.png','cover.jpg']],
-        ['video',video,video.flatMap(e => ['pv'+e,'mv'+e,'bg'+e])]
+        ['video',video,[...video.map(e => 'pv'+e),...video.flatMap(e => ['mv'+e,'bg'+e])]]
     ]) {
         const entry = findMedia(peers,types,names,referenced);
         if (entry) result.media[key] = await asFile(entry);

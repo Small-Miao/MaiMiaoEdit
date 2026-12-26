@@ -7,6 +7,7 @@ public partial class Studio
 {
     void ModeSmoke()
     {
+        SetMaster(0);
         var w = new WindowChecks(this, "editor-modes");
         ShowHome(false, false);
         ShowFirstRun();
@@ -241,8 +242,8 @@ public partial class Studio
         w.Until("退出按钮可见", () => PreviewOpacity == 1);
         w.Do(() => w.Click(new(PreviewLeft + 716, PreviewY)));
         w.Until("退出按钮保留选区", () => !full && page == 1 && focus?.Time == 250);
-        w.Do(() => OpenExample(true));
-        w.Until("打开内置 Orbit 演出示例", () => page == 3 && !Playing && !cfg.DesignStats &&
+        w.Do(() => OpenSmokeExample(true));
+        w.Until("载入 Orbit 界面测试谱", () => page == 3 && !Playing && !cfg.DesignStats &&
             Math.Abs(Time - 1120) < 1 && captionHits.Count == 2);
         w.Do(() =>
         {

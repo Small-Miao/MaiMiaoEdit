@@ -92,6 +92,8 @@ export class Projects {
     busy = false;
     #saving = false;
     #pending;
+    #discarding;
+    #returnAfterFile;
     #exampleId;
     #timer;
     #reported = false;
@@ -129,11 +131,19 @@ export class Projects {
     async run(action) {
         if (this.busy) { this.notice(tr('正在处理文件，请稍候')); return; }
         this.busy = true;
-        try { return await action(); }
-        catch (e) {
+        try {
+            const result = await action();
+            // 工作区先显示，最近项目的 IndexedDB 写入可能仍未完成。只处理本项目的一次返回请求。
+            if (this.#returnAfterFile && this.#returnAfterFile === this.item)
+                await this.returnHome(this.item.project);
+            return result;
+        } catch (e) {
             if (e.name !== 'AbortError') this.notice(storageMessage(e));
             if (this.item && this.dirty) this.recover(snapshot(),true);
-        } finally { this.busy = false; }
+        } finally {
+            this.#returnAfterFile = undefined;
+            this.busy = false;
+        }
     }
     async recent() {
         try {
@@ -153,7 +163,7 @@ export class Projects {
         this.notice(tr('无法保留本机副本，') + storageMessage(e));
     }
     recover(s, immediate = false) {
-        if (!this.item || s.project !== this.item.project) return;
+        if (!this.item || s.project !== this.item.project || this.item === this.#discarding) return;
         clearTimeout(this.#timer);
         if (!s.dirty && this.raw == null) {
             if (this.#pending === this.id) {
@@ -177,19 +187,50 @@ export class Projects {
         this.raw = value;
         this.recover(snapshot());
     }
-    async example(enabled) {
+    async newProject() {
         const initial = snapshot();
         this.item = { project: initial.project, id: randomId(), folder: tr('本机副本') };
-        this.#exampleId = enabled ? this.id : undefined;
+        this.#exampleId = this.#pending = undefined;
         this.raw = null;
-        this.media = enabled ? { music: exampleMusic() } : {};
-        const files = this.media;
+        this.media = {};
         this.audio.install({},initial.position);
-        const next = await this.audio.prepare(files);
-        if (this.item.project !== initial.project) { this.audio.dispose(next); return; }
+        const next = await this.audio.prepare(this.media);
+        if (this.item?.project !== initial.project) { this.audio.dispose(next); return; }
         this.install(next, this.audio.time);
-        // 与桌面一致，打开内置示例不写入最近项目。用户编辑后仍可恢复、保存为本机副本。
-        if (!enabled) this.recover(initial, true);
+        this.recover(initial, true);
+    }
+    async returnHome(project) {
+        if (project !== snapshot().project) return;
+        if (!this.dirty) return studio.CompleteHome(project, false);
+        const before = snapshot(), unchanged = this.guard(before), target = this.item;
+        const choice = await choose(tr('返回起始页前保存吗？'),
+            before.title + '　·　' + tr('选择「不保存」会放弃本次修改，保留上次保存的版本。'), [
+                [tr('取消'),null], [tr('不保存'),'discard','danger'], [tr('保存'),'save','primary']
+            ], 'return-home');
+        if (!choice || !unchanged(snapshot())) return;
+        if (choice === 'save') {
+            if (this.raw != null) return this.notice(tr('请先在 Simai 文本中修复错误'));
+            if (studio.HasReviewDraft()) return this.notice(tr('请先发送或清空审阅草稿'));
+            if ((before.chartDirty || isToy) && !await this.save('current')) return;
+            if (target !== this.item || snapshot().chartDirty) return;
+            if (snapshot().reviewDirty && !await this.save('review')) return;
+            if (target === this.item && !this.dirty) studio.CompleteHome(project, false);
+            return;
+        }
+        // 仅撤掉这个编辑会话写入或恢复的草稿。等待存储时如果又有编辑，保留新内容。
+        this.#discarding = target;
+        clearTimeout(this.#timer);
+        try {
+            if (target && this.#pending === target.id) await write([['drafts',target.id]]);
+            if (!unchanged(snapshot()) || !studio.CompleteHome(project, true)) return;
+            this.item = this.raw = null;
+            this.#pending = this.#exampleId = undefined;
+            this.media = {};
+            this.audio.install({},0);
+        } finally {
+            this.#discarding = undefined;
+            if (this.item && target === this.item && this.dirty) this.recover(snapshot(), true);
+        }
     }
     install(prepared, time, selected = '') {
         const files = this.media = prepared.files;
@@ -323,7 +364,15 @@ export class Projects {
         if (name.startsWith('asset-')) return this.attach(name.slice(6), JSON.parse(value));
         if (name === 'recent') return this.recent();
         if (name === 'recover' || name === 'switch') return this.recover(JSON.parse(value), name === 'switch');
-        if (name === 'example' || name === 'new') return this.example(name === 'example');
+        if (name === 'new') return this.newProject();
+        if (name === 'return-home') {
+            const id = Number(value);
+            if (this.busy && this.item?.project === id && !this.#saving && !document.querySelector('dialog[open]')) {
+                this.#returnAfterFile = this.item;
+                return;
+            }
+            return this.run(() => this.returnHome(id));
+        }
         if (name === 'remove-media') return this.run(() => this.changeBackdrop(value));
         if (name === 'save') return this.run(() => this.save(value));
         return this.run(async () => {
@@ -390,7 +439,7 @@ export class Projects {
                 this.recover(snapshot(),true);
             }
             this.notice((handle ? tr('已写入 ') : tr('已请求下载 ')) + (review ? tr('审阅包，原谱面未改动') : tr('谱面包')));
-            return;
+            return true;
         }
         this.#saving = true;
         try {
@@ -439,6 +488,7 @@ export class Projects {
                 handle ? tr('已写入 ') + handle.name : as ? tr('已保存本机副本并请求下载，原文件未改动') : tr('已保存本机副本，原文件未改动');
             this.notice(message);
             if (this.afterSave) await this.afterSave(target.id,record,message);
+            return true;
         } finally { this.#saving = false; }
     }
 }

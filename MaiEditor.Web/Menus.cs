@@ -26,6 +26,8 @@ public partial class Studio
             wave.Detail = (float)zoom;
         }
         if (session != null) return;
+        float homeHover = Hover(0, 0, 114, 40, 80, 80);
+        if (homeHover > 0) Box(0, 0, 114, 40, EditorTheme.Hover, homeHover);
         Draw(logo, 21, 20, 26, 26);
         Label("MaiEditor", 48, 20, 12, bright, false, false, 58);
         Hit(0, 0, 114, 40, Home);
@@ -44,16 +46,14 @@ public partial class Studio
             });
         }
         Menu(0, T("文件", "File", "ファイル"), () => ShowPopup(Ui.Tr("文件"), toy ? [
-            new(Ui.Tr("返回起始页"), Home), CommandOption(Cmd.New),
+            CommandOption(Cmd.New),
             CommandOption(Cmd.Open, Ui.Tr("打开 .maiz 谱面包")), CommandOption(Cmd.Save, Ui.Tr("保存本机副本")),
-            CommandOption(Cmd.ExportPackage, Ui.Tr("导出 .maiz 谱面包")), CommandOption(Cmd.Recover),
-            new(Ui.Tr("打开标准示例"), OpenExample), new(Ui.Tr("打开 Alpha 示例"), () => OpenExample(true))
+            CommandOption(Cmd.ExportPackage, Ui.Tr("导出 .maiz 谱面包")), CommandOption(Cmd.Recover)
         ] : [
-            new(Ui.Tr("返回起始页"), Home), CommandOption(Cmd.New), CommandOption(Cmd.Open),
+            CommandOption(Cmd.New), CommandOption(Cmd.Open),
             new(Ui.Tr("打开项目目录"), () => Discard(() => Signal("open", "directory"))),
             CommandOption(Cmd.Save), CommandOption(Cmd.SaveAs), CommandOption(Cmd.ExportPackage),
-            new(Ui.Tr("导出 maidata.txt"), () => Signal("save", "text")), new(Ui.Tr("复制谱面文本"), () => Signal("save", "copy")), CommandOption(Cmd.Recover),
-            new(Ui.Tr("打开标准示例"), OpenExample), new(Ui.Tr("打开 Alpha 示例"), () => OpenExample(true))
+            new(Ui.Tr("导出 maidata.txt"), () => Signal("save", "text")), new(Ui.Tr("复制谱面文本"), () => Signal("save", "copy")), CommandOption(Cmd.Recover)
         ], new(114, 40)));
         Menu(1, T("编辑", "Edit", "編集"), () => ShowPopup(Ui.Tr("编辑"), [
             CommandOption(Cmd.Undo), CommandOption(Cmd.Redo), CommandOption(Cmd.Cut), CommandOption(Cmd.Copy),

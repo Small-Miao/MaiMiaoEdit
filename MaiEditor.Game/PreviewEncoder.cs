@@ -1,6 +1,8 @@
 // 用本机 FFmpeg 做受限文件解码和 MP4 封装。像素只经过管道，取消时保留已有成片。
 #if !ANDROID
 using System.Diagnostics;
+using System.Runtime.InteropServices;
+using SixLabors.ImageSharp.Advanced;
 using System.Threading;
 using System.Threading.Tasks;
 using SixLabors.ImageSharp;
@@ -14,6 +16,7 @@ internal sealed class PreviewProcess : IDisposable
     readonly CancellationToken token;
     readonly CancellationTokenRegistration registration;
     string? lastError;
+    bool missingLibrary;
 
     public PreviewProcess(string command, bool encode, CancellationToken token, params string[] args)
     {
@@ -26,11 +29,13 @@ internal sealed class PreviewProcess : IDisposable
             ArgumentList = { "-nostdin", "-hide_banner", "-loglevel", "error", "-n" }
         };
         foreach (string arg in args) start.ArgumentList.Add(arg);
-        process = Process.Start(start) ?? throw new IOException(Ui.Tr("无法启动 FFmpeg"));
+        process = VideoAudio.StartFFmpeg(start);
         registration = token.Register(Stop);
         process.ErrorDataReceived += (_, e) =>
         {
-            if (!string.IsNullOrWhiteSpace(e.Data)) lastError = e.Data[..Math.Min(240, e.Data.Length)];
+            if (string.IsNullOrWhiteSpace(e.Data)) return;
+            lastError = e.Data[..Math.Min(240, e.Data.Length)];
+            if (VideoAudio.MissingLibrary(e.Data)) missingLibrary = true;
         };
         process.BeginErrorReadLine();
     }
@@ -42,6 +47,8 @@ internal sealed class PreviewProcess : IDisposable
     {
         process.WaitForExit();
         token.ThrowIfCancellationRequested();
+        if (missingLibrary || VideoAudio.MissingDll(process.ExitCode))
+            throw new FFmpegUnavailable(Ui.Tr("FFmpeg 依赖库缺失或版本不匹配。"));
         if (process.ExitCode != 0)
             throw new IOException(Ui.Tr("FFmpeg 处理失败  ") + (lastError ?? Ui.F($"退出码 {process.ExitCode}")));
     }
@@ -62,6 +69,30 @@ internal sealed class PreviewProcess : IDisposable
     }
 }
 
+// 每半秒采样一次写入速度，平滑最近数秒的波动。音频准备与最后的封装不计入帧速。
+internal sealed class PreviewEstimate
+{
+    int previous;
+    double sampledAt, rate;
+
+    public string? Remaining(int done, int total, double elapsed)
+    {
+        if (done <= 0 || done >= total || elapsed < .5) return null;
+        double seconds = elapsed - sampledAt;
+        if (seconds >= .5)
+        {
+            double sample = (done - previous) / seconds;
+            rate = rate <= 0 ? sample : rate + (sample - rate) * (1 - Math.Exp(-seconds / 4));
+            previous = done;
+            sampledAt = elapsed;
+        }
+        if (rate <= 0) return null;
+        long left = (long)Math.Ceiling((total - done) / rate);
+        return left >= 3600 ? $"{left / 3600:00}:{left / 60 % 60:00}:{left % 60:00}" :
+            $"{left / 60:00}:{left % 60:00}";
+    }
+}
+
 internal sealed class PreviewEncoder
 {
     public const int Width = 1920, Height = 1080, Fps = 60;
@@ -69,16 +100,29 @@ internal sealed class PreviewEncoder
     public static int Frames(double milliseconds) => checked((int)Math.Ceiling(milliseconds * Fps / 1000));
     public static double Milliseconds(int frame) => frame * 1000d / Fps;
 
-    // 每次只交出一个未完成的请求。绘制线程交还图像后，编码线程负责释放。
+    // 等待和回读最多预留两帧。编码线程按序消费，写管道时允许 GPU 处理下一帧。
+    const int ahead = 2;
     internal sealed class Request(int index)
     {
         public readonly int Index = index;
+        public volatile bool Submitted;
         public readonly TaskCompletionSource<Image<Rgba32>> Result = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
-    public volatile Request? Pending;
+    readonly Queue<Request> frames = new(ahead);
+    public Request? Pending
+    {
+        get
+        {
+            lock (frames)
+                foreach (var frame in frames)
+                    if (!frame.Submitted) return frame;
+            return null;
+        }
+    }
     public volatile int AudioPercent;
     public volatile int Encoded;
+    public readonly Stopwatch RenderTime = new();
     public volatile string Phase = Ui.Tr("正在准备音频");
     public readonly int Count;
     public readonly string Destination;
@@ -96,6 +140,44 @@ internal sealed class PreviewEncoder
         this.audio = audio;
     }
 
+    // 只查询编码器，不打开用户素材。按编码器标识匹配，不能误把 libx264rgb 或描述中的 AAC 算作支持。
+    internal static string? MissingEncoders(TextReader list, bool withAudio)
+    {
+        bool h264 = false, aac = !withAudio;
+        while (list.ReadLine() is { } line)
+        {
+            var fields = line.Split((char[]?)null, 3, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length < 2 || fields[0].Length != 6) continue;
+            if (fields[0][0] == 'V' && fields[1] == "libx264") h264 = true;
+            if (fields[0][0] == 'A' && fields[1] == "aac") aac = true;
+        }
+        return (h264, aac) switch
+        {
+            (true, true) => null,
+            (false, false) => "libx264 + AAC",
+            (false, true) => "libx264",
+            _ => "AAC"
+        };
+    }
+
+    public static string? CheckEncoders(string command, bool withAudio, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        try
+        {
+            using var probe = new PreviewProcess(command, false, timeout.Token, "-encoders");
+            using var reader = new StreamReader(probe.Output);
+            string? missing = MissingEncoders(reader, withAudio);
+            probe.Finish();
+            return missing == null ? null : Ui.F($"当前 FFmpeg 缺少编码器 {missing}。");
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested)
+        {
+            return Ui.Tr("检查 FFmpeg 超时，请确认安装的程序可用。");
+        }
+    }
+
     public void Run(CancellationToken token)
     {
         string prefix = Path.Combine(Path.GetDirectoryName(Destination)!, ".maieditor-" + Guid.NewGuid().ToString("N"));
@@ -105,7 +187,9 @@ internal sealed class PreviewEncoder
             bool sound = audio.Mix(command, pcm, (long)Count * (SampleRate / Fps), token, p => AudioPercent = p);
             Phase = Ui.Tr("正在逐帧渲染");
             AudioPercent = 100;
-            Encode(output, sound ? pcm : null, token);
+            RenderTime.Start();
+            try { Encode(output, sound ? pcm : null, token); }
+            finally { RenderTime.Stop(); }
             token.ThrowIfCancellationRequested();
             if (new FileInfo(output).Length == 0) throw new IOException(Ui.Tr("FFmpeg 没有生成有效视频"));
             if (File.Exists(Destination))
@@ -115,7 +199,15 @@ internal sealed class PreviewEncoder
         }
         finally
         {
-            Pending = null;
+            lock (frames)
+            {
+                while (frames.TryDequeue(out var frame))
+                {
+                    // 若晚到的回读未能交付，绘制线程自行释放。已交付但未写入的图像由这里释放。
+                    if (!frame.Result.TrySetCanceled() && frame.Result.Task.IsCompletedSuccessfully)
+                        frame.Result.Task.Result.Dispose();
+                }
+            }
             try { File.Delete(pcm); }
             finally { File.Delete(output); }
         }
@@ -131,7 +223,8 @@ internal sealed class PreviewEncoder
         args.AddRange(["-c:v", "libx264", "-preset", "veryfast", "-crf", "17", "-pix_fmt", "yuv420p",
             "-movflags", "+faststart", output]);
         using var encoder = new PreviewProcess(command, true, token, [.. args]);
-        byte[] buffer = new byte[Width * Height * 4];
+        lock (frames)
+            for (int i = 0; i < Math.Min(Count, ahead); i++) frames.Enqueue(new Request(i));
         try
         {
             using (var pipe = encoder.Input)
@@ -139,17 +232,19 @@ internal sealed class PreviewEncoder
                 for (int index = 0; index < Count; index++)
                 {
                     token.ThrowIfCancellationRequested();
-                    var frame = new Request(index);
-                    using var cancel = token.Register(() => frame.Result.TrySetCanceled(token));
-                    Pending = frame;
-                    using (var image = frame.Result.Task.GetAwaiter().GetResult())
+                    Request frame;
+                    lock (frames) frame = frames.Peek();
+                    using var image = frame.Result.Task.WaitAsync(token).GetAwaiter().GetResult();
+                    lock (frames)
                     {
-                        Pending = null;
-                        if (image.Width != Width || image.Height != Height)
-                            throw new IOException(Ui.F($"渲染画面大小异常  {image.Width} × {image.Height}"));
-                        image.CopyPixelDataTo(buffer);
+                        frames.Dequeue();
+                        if (index + ahead < Count) frames.Enqueue(new Request(index + ahead));
                     }
-                    pipe.Write(buffer);
+                    if (image.Width != Width || image.Height != Height)
+                        throw new IOException(Ui.F($"渲染画面大小异常  {image.Width} × {image.Height}"));
+                    // 直接按 ImageSharp 的连续内存段交给 FFmpeg，避免为每帧再复制约 8 MiB。
+                    foreach (var segment in image.GetPixelMemoryGroup())
+                        pipe.Write(MemoryMarshal.AsBytes(segment.Span));
                     Encoded = index + 1;
                 }
             }

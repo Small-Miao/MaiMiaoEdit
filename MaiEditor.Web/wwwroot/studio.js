@@ -19,7 +19,7 @@ const canvas = document.querySelector('#studio');
 const app = document.querySelector('#app');
 const monitor = new FrameMonitor(app, () => studio.ManagedBytes());
 const audio = new Playback(notice);
-const projects = new Projects(audio, notice);
+export const projects = new Projects(audio, notice);
 const storageKey = preferencesKey();
 let form, toy;
 function notice(msg) {
@@ -127,6 +127,8 @@ function layoutProjectField() {
 }
 
 async function action(name, value) {
+    if (name === 'return-home' && projectEntry &&
+        !studio.ProjectInput(projectEntry.state.id, projectEntry.input.value, 0, false, false)) return;
     if (name === 'cloud' && toy) await toy.showCloud();
     else if (name === 'share' && toy) toy.share();
     else if (name === 'fullscreen' && toy?.abilities.has('setContainerMode')) await toy.mode();

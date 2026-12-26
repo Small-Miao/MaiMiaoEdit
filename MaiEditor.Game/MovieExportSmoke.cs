@@ -36,9 +36,37 @@ public partial class Studio
             if (last?.Worker.Exception is { } fault) throw fault.GetBaseException();
             if (last?.Error is { } error) throw error;
             w.Check(last != null && last.Encoder.Encoded == count && new FileInfo(path).Length > 4096, "编码帧数正确，完整写入 MP4");
+            double seconds = last!.Encoder.RenderTime.Elapsed.TotalSeconds;
+            w.Check(last.Limits == (Host.MaximumDrawHz, Host.MaximumUpdateHz, Host.MaximumInactiveHz), "成功后恢复窗口限帧");
+            w.Check(seconds > 0, $"{Path.GetFileName(path)}  {count} 帧  {seconds:0.000} 秒  {count / seconds:0.0} FPS");
             w.Check(!full && !Playing && master.Value == 0 && sceneSlot.Count == 4 && notesSlot.Count == 1, "恢复编辑图层，未触发本机播放");
             w.Check(!Directory.EnumerateFiles(root, ".maieditor-*").Any(), "无临时音频或视频残留");
             dialogs.Peek().Close();
+        }
+
+        void CheckStatFrames()
+        {
+            // 解码首尾帧。纯色 BG 上两张卡片外没有其他内容，计数由 0 变为 4。
+            const int width = 960, height = 540, frameBytes = width * height * 3;
+            var pixels = new byte[frameBytes * 2];
+            using var read = new PreviewProcess(command, false, default, "-i", plain,
+                "-vf", $"select='eq(n,0)+eq(n,{count - 1})',scale={width}:{height}:flags=area",
+                "-vsync", "0", "-frames:v", "2", "-pix_fmt", "rgb24", "-f", "rawvideo", "pipe:1");
+            read.Output.ReadExactly(pixels);
+            read.Finish();
+            bool Card(int x, int bottom, int digits)
+            {
+                int bright = 0, changed = 0;
+                for (int row = 380; row < bottom; row++)
+                    for (int col = x; col < x + 101; col++)
+                    {
+                        int index = (row * width + col) * 3;
+                        if (pixels[index] > 145 && pixels[index + 1] > 145) bright++;
+                        if (col >= digits && Math.Abs(pixels[index] - pixels[index + frameBytes]) > 65) changed++;
+                    }
+                return bright > 100 && changed >= 5;
+            }
+            w.Check(Card(18, 485, 98) && Card(840, 524, 904), "解码成片首尾帧，两侧统计框有文字且数字随进度更新");
         }
 
         void CheckMix()
@@ -57,6 +85,11 @@ public partial class Studio
 
         w.Do(() =>
         {
+            var estimate = new PreviewEstimate();
+            w.Check(estimate.Remaining(0, 120, 0) == null && estimate.Remaining(1, 120, .1) == null &&
+                estimate.Remaining(30, 120, .5) == "00:02" && estimate.Remaining(60, 120, 1) == "00:01" &&
+                estimate.Remaining(120, 120, 2) == null && new PreviewEstimate().Remaining(1, 90062, 1) == "25:01:01",
+                "ETA 先估算、向上取整、跨小时不回绕，完成时隐藏");
             for (int i = 1; i <= 8; i++)
             {
                 float scale = i / 8f;
@@ -85,6 +118,52 @@ public partial class Studio
             Seek(500);
         });
         w.Until("主音轨及 BG 已就绪", () => Ready && Math.Abs(Time - 500) < 20 && artwork.Alpha == 1);
+        w.Do(() =>
+        {
+            const string video = " V....D libx264              H.264\n";
+            const string aac = " A..... aac                  AAC\n";
+            w.Check(PreviewEncoder.MissingEncoders(new StringReader(video + aac), true) == null &&
+                PreviewEncoder.CheckEncoders(command, true, default) == null, "正确识别本机 FFmpeg 的 libx264 和 AAC");
+            w.Check(PreviewEncoder.MissingEncoders(new StringReader(video), false) == null &&
+                PreviewEncoder.MissingEncoders(new StringReader(video), true) == "AAC", "仅在混音时要求 AAC");
+            w.Check(PreviewEncoder.MissingEncoders(new StringReader(aac), false) == "libx264" &&
+                PreviewEncoder.MissingEncoders(new StringReader(" V....D libx264rgb libx264\n A..... libfdk_aac AAC"), true) == "libx264 + AAC",
+                "不误识别名称相似的编码器");
+            w.Check(VideoAudio.MissingLibrary("ffmpeg: error while loading shared libraries: libavcodec.so") &&
+                !VideoAudio.MissingLibrary("Invalid data found when processing input"), "区分依赖库缺失和素材损坏");
+            var path = Environment.GetEnvironmentVariable("PATH");
+            try
+            {
+                Environment.SetEnvironmentVariable("PATH", root);
+                if (VideoAudio.FindFFmpeg() == null) ExportMovieDialog();
+                else ShowFFmpegHelp(Ui.Tr("找不到 FFmpeg，请检查安装位置"));
+            }
+            finally { Environment.SetEnvironmentVariable("PATH", path); }
+        });
+        w.Shot("help");
+        w.Do(() =>
+        {
+            var card = dialogs.Peek().Card;
+            var lines = card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Select(t => t.Text.ToString()).ToArray();
+            w.Check(lines.Contains(FFmpegWebsite) && lines.Contains(FFmpegBuilds) &&
+                card.Children.OfType<StudioButton>().Count() == 5, "下载提示显示两个完整地址及打开和复制按钮");
+            dialogs.Peek().Close();
+        });
+        foreach (int language in new[] { 1, 2 })
+        {
+            w.Do(() =>
+            {
+                int previous = Ui.Language;
+                try
+                {
+                    Ui.Language = language;
+                    ShowFFmpegHelp(Ui.F($"当前 FFmpeg 缺少编码器 {"libx264 + AAC"}。"));
+                }
+                finally { Ui.Language = previous; }
+            });
+            w.Shot("help-" + language);
+            w.Do(() => dialogs.Peek().Close());
+        }
         w.Do(ExportMovieDialog);
         w.Shot("options");
         w.Do(() => w.InDialog(80, 271));
@@ -103,11 +182,13 @@ public partial class Studio
         });
         w.Until("自动补全 .mp4 后开始导出", () => (last = movieExport) != null);
         w.Until("普通谱面首帧", () => last!.Encoder.Encoded > 0 || last.Worker.IsCompleted);
+        w.Until("统计框与 ETA 进入渲染进度", () => last!.Labels.Count > 10 && last.Eta.Text.ToString().StartsWith("ETA") || last!.Worker.IsCompleted);
         w.Shot("progress");
         w.Until("普通谱导出完成", () => movieExport == null);
         w.Do(() =>
         {
             Verify(plain);
+            CheckStatFrames();
             w.Check(Math.Abs(Time - 500) < 20 && selected.Contains(chart.Notes[0]), "恢复播放位置和选区");
             cfg.VideoBackground = true;
             StartDocument(new Document("&title=Alpha\n&inote_5=(120){8},<AUDIO*(True,extra.wav)>1," +
@@ -140,6 +221,7 @@ public partial class Studio
         w.Until("取消后恢复", () => movieExport == null);
         w.Do(() =>
         {
+            w.Check(last!.Limits == (Host.MaximumDrawHz, Host.MaximumUpdateHz, Host.MaximumInactiveHz), "取消后恢复窗口限帧");
             w.Check(!modal && !full && last!.Encoder.Encoded < count && File.Exists(plain) &&
                 !Directory.EnumerateFiles(root, "*.bak").Any() && !Directory.EnumerateFiles(root, ".maieditor-*").Any(),
                 "Esc 取消保留已有文件并清理编码进程");
@@ -157,11 +239,50 @@ public partial class Studio
         w.Until("损坏音轨导致导出失败并恢复编辑", () => movieExport == null);
         w.Do(() =>
         {
-            w.Check(last!.Worker.IsFaulted && !full && modal && File.Exists(plain) &&
+            w.Check(last!.Limits == (Host.MaximumDrawHz, Host.MaximumUpdateHz, Host.MaximumInactiveHz), "失败后恢复窗口限帧");
+            w.Check(last.Worker.IsFaulted && !full && modal && File.Exists(plain) &&
                 !Directory.EnumerateFiles(root, "*.bak").Any() && !Directory.EnumerateFiles(root, ".maieditor-*").Any(),
                 "失败显示错误，旧文件和编辑状态保留");
             dialogs.Peek().Close();
         });
+        if (args.Contains("--movie-effects"))
+        {
+            string effects = Path.Combine(root, "effects.mp4");
+            w.Do(() =>
+            {
+                cfg.ComposeEffects = false;
+                cfg.DesignStats = false;
+                StartDocument(new Document(Document.AlphaDemo), null, 1);
+                Seek(1120);
+                ExportMovieDialog();
+                w.Check(dialogs.Peek().Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>()
+                    .Any(t => t.Text.ToString().Contains("MASTER") && t.Text.ToString().Contains("Alpha")),
+                    "导出前说明当前难度及 Alpha");
+            });
+            w.Shot("effects-options");
+            w.Do(() =>
+            {
+                dialogs.Peek().Close();
+                full = true;
+            });
+            w.Until("全屏预览已加载镜头、字幕与物件特效", () => onAlphaSurface && Math.Abs(Time - 1120) < 2);
+            w.Shot("effects-preview");
+            w.Do(() =>
+            {
+                full = false;
+                count = MovieFrames();
+                StartMovieExport(effects, false, false, false);
+                last = movieExport;
+            });
+            w.Until("自动估算渲染剩余时间", () => last!.Eta.Text.ToString().Contains(':') || last.Worker.IsCompleted);
+            w.Do(() => w.Check(last!.Eta.Text.ToString().Contains(':') && last!.Speed.Text.ToString().Contains("FPS") &&
+                last.Labels.Any(label => label.Text.ToString() == "Critical Perfect") &&
+                last.Labels.Any(label => label.Text.ToString() == "DELUXE Rate") && onAlphaSurface,
+                "关闭编排特效和 Design 侧卡后，导出仍有完整 Alpha 和两侧统计框，进度显示速度与 ETA"), 0);
+            w.Shot("effects-progress");
+            w.Until("完整 Alpha 演出导出完成", () => movieExport == null);
+            w.Do(() => Verify(effects));
+        }
         w.Run();
     }
 }

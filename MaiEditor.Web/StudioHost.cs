@@ -276,22 +276,35 @@ public partial class Studio
             _ => c.Name
         } : c.Name, c.Default, Ui.Tr(shortcutGroups[c.Group]))).ToArray(), WebJson.Default.ShortcutItemArray));
     void OpenSettings() => Signal("settings", GetPreferences());
-    void OpenExample() => OpenExample(false);
-    void OpenExample(bool alpha) => Discard(() =>
-    {
-        if (hasProject && UnsavedWork) Signal("switch", Snapshot(false));
-        StartDocument(alpha ? Document.AlphaDemo : Document.Demo, 5, 1120, alpha ? 3 : 1, false);
-        audioFile = "Starlight.wav";
-        Signal("example", "");
-    });
     void Home()
     {
-        if (Playing) Toggle();
+        if (!hasProject || welcome != null) return;
         ClosePopup();
-        welcome = true;
-        recentOffset = 0;
-        Store();
+        if (!CanNavigate()) return;
+        if (Playing) Toggle();
+        Signal("return-home", project.ToString(CultureInfo.InvariantCulture));
+    }
+
+    [JSExport]
+    public static bool HasReviewDraft() => Instance.review?.HasDraft == true;
+
+    [JSExport]
+    public static bool CompleteHome(int id, bool discard)
+    {
+        var a = Instance;
+        if (a.project != id || !a.hasProject || a.welcome != null || !a.CanNavigate() || !discard && a.UnsavedWork)
+            return false;
+        if (discard)
+        {
+            // 释放编辑状态、撤销栈和媒体引用，避免从起始页再次进入已放弃的版本。
+            a.StartDocument(Document.Empty, 5, 0, 0, false);
+            a.hasProject = false;
+        }
+        a.welcome = true;
+        a.recentOffset = 0;
+        a.Store();
         Signal("recent", "");
+        return true;
     }
     void UseChart(Chart view)
     {

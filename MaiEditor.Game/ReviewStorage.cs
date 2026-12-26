@@ -172,7 +172,8 @@ public partial class Studio
         return new(review.Baseline, doc.Text, review.Marks.ToArray(), doc.Level, Time);
     }
 
-    void SaveReviewDialog()
+    void SaveReviewDialog() => SaveReviewDialog(null);
+    void SaveReviewDialog(Action? afterSave)
     {
         if (review == null) EnterReview();
         if (review is not { } state) return;
@@ -188,11 +189,11 @@ public partial class Studio
         d.Actions(Ui.Tr("选择位置"), () =>
         {
             d.Close();
-            Browse(FileModeChoice.ExportReview, path => Scheduler.Add(() => SaveReviewPackage(path, state, snapshot, include)));
+            Browse(FileModeChoice.ExportReview, path => Scheduler.Add(() => SaveReviewPackage(path, state, snapshot, include, afterSave)));
         });
     }
 
-    void SaveReviewPackage(string path, ReviewState state, ReviewData snapshot, bool include)
+    void SaveReviewPackage(string path, ReviewState state, ReviewData snapshot, bool include, Action? afterSave)
     {
         string audio = audioFile;
         DocumentTask(Ui.Tr("保存审阅包"), () => ReviewFile.Write(path, snapshot, audio, include, state.Music), package =>
@@ -204,6 +205,7 @@ public partial class Studio
                 state.Written = snapshot.After;
                 state.Changed = !state.Marks.SequenceEqual(snapshot.Marks) || state.Baseline != snapshot.Before;
             }
+            if (afterSave != null) { afterSave(); return; }
             var d = Popup(Ui.Tr("审阅包已保存"), 787, 348);
             var label = d.Caption(path, 30, 119, 16, cyan, true);
             label.MaxWidth = 726;

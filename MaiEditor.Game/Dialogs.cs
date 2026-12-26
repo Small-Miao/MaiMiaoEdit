@@ -348,6 +348,7 @@ public partial class Studio
             var next = new Document();
             next.Change(recovered);
             StartDocument(next, null, 1);
+            if (!smoke) activeRecovery = (new(doc), recovery, recovered);
         }, accent: UnsavedWork ? EditorTheme.Danger : cyan);
     }
     bool exitConfirmed, exitPrompt;

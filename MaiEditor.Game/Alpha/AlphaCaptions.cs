@@ -28,6 +28,10 @@ public partial class Studio
         bool editing = page == 3 && !full;
         // 字号和阴影偏移按输出像素指定，位置按可见区域归一化。
         float pixel = 1 / Math.Max(.01f, stage.Scale.X);
+#if !WEB && !ANDROID
+        // 导出纹理固定为 1920 × 1080，窗口缩放不能改变视频中的字号和行距。
+        if (movieExport != null) pixel = 1;
+#endif
         var contents = screen.Text;
         if (editing && !Playing && captionClips.FirstOrDefault(p => designSelection.Contains(p.Value.Token) || designDrag?.Current == p.Value.Token).Key is { } selected)
         {

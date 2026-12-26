@@ -251,7 +251,7 @@ public partial class Studio
         beforeRoom = null;
         roomPath = roomFileText = roomJournal = null;
         roomSaved = -1;
-        if (home) ShowHome(false, true);
+        if (home) ReturnHome();
     }
 
     void RecoverRoom()

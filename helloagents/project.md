@@ -8,7 +8,7 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 ## 使用
 
-- [在线网页版](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html) 通过 Bilibili Toy 运行，只用 `.maiz` 交换外部谱面。编辑器内可从「文件 → 打开 Alpha 示例」试听并直接编辑 Design 事件。附加素材随本机副本恢复。需要打开项目目录时，可[在本机运行网页版](wiki/Web.md#构建)。
+- [在线网页版](https://www.bilibili.com/toy/vCgtYgiklDCI0vv1/index.html) 通过 Bilibili Toy 运行，只用 `.maiz` 交换外部谱面。打开谱面后可以在「演出」页预览和编辑 Design 事件。附加素材随本机副本恢复。需要打开项目目录时，可[在本机运行网页版](wiki/Web.md#构建)。
 - 在项目、对拍、编排、演出、校验和审阅之间切换时，顶栏保留曲名、难度和未保存标记。项目页用 Tab 逐项填入歌曲信息、定数和独立谱师。编排右栏显示当前小节和物量。校验页可点判定密度曲线试听，按分类查看提示并定位到物件或原文。
 - 在 Simai 分屏按 Ctrl+Enter 从光标试听。行号色条和金色下划线跟随谱面格，编辑选区保持不动。桌面和 Web 共用 osu!lazer 制谱页的 Aquamarine 色阶。
 - 桌面版支持 [Simai Alpha](wiki/Simai-Alpha.md)。Compose 编辑物件，Design 编排字幕、滤镜与显示状态，Timing 管理谱面事件。按 Shift 多选事件，拖动片段或右键操作。拖动提示可在设置中选择拍数或时间码。
@@ -26,15 +26,15 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 - Timing → 谱面整体 Offset 可平移所有难度或仅当前难度。输入 1270、1.27s 或 1.27 秒均表示延后 1.27 秒。负值提前。校准本机音画请用设置 → 全局播放 Offset。
 - 从 0.9.0 免安装版升级时，退出程序后将相同 Windows 架构的增量包直接解压至 MaiEditor.exe 所在目录，替换同名文件。增量包不能独立启动。
-- 启动 publish/MaiEditor.exe 后按任意键或点击跳过动画。起始页可新建或打开项目，最多保留 8 个最近项目，一次显示 5 项，超出后可滚动。Starlight 和 Orbit 从编辑器的「文件」菜单打开。已有记录可显示曲封和难度色点，点击 × 只移除记录。编辑器通过文件菜单返回起始页，选择继续编辑或按 Esc 返回当前谱面。
+- 启动 publish/MaiEditor.exe 后按任意键或点击跳过动画。起始页可新建或打开项目，最多保留 8 个最近项目，一次显示 5 项，超出后可滚动。已有记录可显示曲封和难度色点，点击 × 只移除记录。点击左上角图标或 **MaiEditor** 返回起始页。有未保存的修改时，可选「保存」「不保存」或「取消」。选「不保存」会关闭当前项目并放弃本次修改，从最近项目重开时读取上次保存的版本。未修改或保存成功时，可点「继续编辑」或按 Esc。
 - Ctrl + N 可创建空谱，也可[从 .osz 或视频新建](wiki/MaiEditor-功能介绍.md#从曲包或视频新建)。桌面空谱、素材建谱和导入 .maiz 默认写入程序目录的 `Map/曲名/`，重名自动加序号。文件新建会准备独立项目副本，曲包复用节拍和素材，视频保留 PV 并提取音轨。命令行可直接传入本地文件路径。
 - 起始页右上角可拖动总音量或点击扬声器静音。F10 静音或恢复音量。编辑器设置内可分别控制总音量、音乐、音效与分轨。
-- 按 Ctrl + O 打开谱面时，优先使用本机最近记录中的可用音乐，缺失时依次查找同目录的 track.mp3、track.ogg、track.wav、track.flac。起始页可单独打开示例。
+- 按 Ctrl + O 打开谱面时，优先使用本机最近记录中的可用音乐，缺失时依次查找同目录的 track.mp3、track.ogg、track.wav、track.flac。
 - 选择音乐打开项目时，优先读取同目录的 maidata.txt，其次是 majdata.txt，再查找最近项目中与该音乐关联的已有谱面。保留明确选中的音轨。没有匹配时，从起始页创建项目，已有项目内仅更换音乐。独立音频新建时保留原音轨路径。
 - 上方时间轴按起始键从上到下分为 1–8 轨。Touch 使用区域编号，中心 C 按 MajdataEdit 规则显示在第 8 轨。实线表示 Hold，彩色长条表示 Touch Hold，虚线表示 Slide 等待结束后的滑动时间。
 - 时间轴上拖动物件头移动时间，拖 Hold 尾点改时长。Slide 虚线左端的竖线调起滑等待，滑动时长保持不变。右端空心圆调滑动时长，保留等待。手柄与物件头重叠时按 Alt 优先拖手柄。选中后也可在圆盘按 Shift 横拖引导星调时长。
 - 上方时间轴按住物件头 300 毫秒可锁定时间，上下拖动换轨。支持重叠候选和多选，C 区保留在圆心。拖动时青色虚影表示结果，松开提交，Esc 或右键取消。Ctrl + Z 撤销一次完整拖动。
-- 自动优先读取同目录的 pv.mp4、mv.mp4、bg.mp4。Setup 选择视频或图片并切换背景，设置中的「圆盘与背景」负责显示、暗度和「PV 铺满画面」。视频默认居中跟随圆盘缩放。主 PV 静音，Alpha 可另外触发音轨。手选外部背景只在本次打开期间生效，手选音乐在保存谱面后记入最近项目。
+- 自动优先读取同目录的 `pv.*`，兼容 `mv.*` 和 `bg.*` 视频。Setup 选择视频或图片并切换背景，设置中的「圆盘与背景」负责显示、暗度和「PV 铺满画面」。视频默认居中跟随圆盘缩放。主 PV 静音，Alpha 可另外触发音轨。Setup 选择 BG 和 PV 后自动复制并规范命名。桌面和 Android 使用项目目录，网页和 Toy 使用本机项目副本。手选音乐在保存谱面后记入最近项目。
 - 底部进度条的青色细线标记 BPM 实际变化，色点可定位 Alpha 事件，白线为当前时间。Design 和 F5 显示判定、连击、命中特效、达成率与分类进度，按 AUTO 演示统计。Compose 隐藏这些内容。
 - 无视频时编辑区默认黑底。在「设置 → 圆盘与背景」中可以启用背景。点击「圆盘节奏线」可循环切换自适应、跟随流速、关闭，并可分别调整亮度和粗细。自适应对物件流速独立，保留时间轴原始细分。
 - 数字 1 至 6 对应选择、Tap、Hold、Slide、Touch、Touch Hold。左键点选，Shift 拖动时间轴框选，滚轮定位，Ctrl + 滚轮缩放。
@@ -50,9 +50,9 @@ Simai 谱面编辑器，版本见 [Directory.Build.props](../Directory.Build.pro
 
 ## 构建与测试
 
-桌面导出需要本地 FFmpeg 的 libx264 和 AAC 编码器，查找顺序为程序目录、系统 PATH。可运行 `MaiEditor --smoke --window --movie-audit`，静音验证普通谱和 Alpha 的 MP4、混音、取消及错误恢复。Linux 构建在两个目标架构分别用 FFmpeg 和 ffprobe 验证成片。
+桌面导出按程序目录、系统 PATH 的顺序查找 FFmpeg，检查 libx264 以及有音轨时的 AAC，缺失时显示下载地址。可运行 `MaiEditor --smoke --window --movie-audit`，静音验证普通谱和 Alpha 的 MP4、混音、统计框、ETA、取消及错误恢复。追加 `--movie-effects` 可测试完整镜头、滤镜和字幕。Linux 构建在两个目标架构分别用 FFmpeg 和 ffprobe 验证成片。
 
-[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.0) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
+[正式版下载](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.1) 提供 Windows 和 Linux 的 ZIP、Linux tar.gz 和 SHA-256 校验文件，各有 x64 与 ARM64 版本。四种桌面标准包均内置 `Fonts/Minimoon.ttf`，程序直接读取字体文件，无需安装。
 
 [GitHub Actions 工作流](../.github/workflows/build.yml) 在推送、拉取请求和手动触发时构建 Windows 和 Linux 的 x64、ARM64 版。两种系统的 x64 任务均运行回归测试。Linux 两个架构在对应的 Ubuntu 主机打包，解压后使用 Xvfb 验证启动与触摸区操作。推送提交带有 `[skip android]` 时跳过 Android 任务，其余构建仍可按原流程生成测试 APK。参见[下载说明](../README.md#下载桌面版)。
 

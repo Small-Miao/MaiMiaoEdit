@@ -383,7 +383,11 @@ public partial class Studio
                 playHere.Set(Ui.Tr("从光标试听"), 16, 138, false);
                 Refresh();
             };
-            scriptFlush = Flush;
+            scriptFlush = () =>
+            {
+                view.FlushTypedText();
+                Flush();
+            };
             d.Closed += () =>
             {
                 scriptCaret = buffer.Caret + (newline.Length - 1) * buffer.Row;
@@ -533,6 +537,7 @@ public partial class Studio
         }
         protected override void OnFocusLost(FocusLostEvent e)
         {
+            FlushTypedText();
             HideOptions();
             input.OnTextInput -= Type;
             input.OnImeResult -= Type;
@@ -540,11 +545,19 @@ public partial class Studio
             caret.Alpha = 0;
             base.OnFocusLost(e);
         }
+        // 输入源可能先于下一帧的焦点切换到达。失焦或离开当前页面前先应用已收到的文字。
+        readonly System.Collections.Concurrent.ConcurrentQueue<string> typed = new();
         void Type(string value)
         {
             if (string.IsNullOrEmpty(value) || value.All(char.IsControl))
                 return;
-            Scheduler.Add(() => { if (HasFocus) dialog.Run(() => Edit(() => buffer.Insert(value), true)); });
+            typed.Enqueue(value);
+            Scheduler.Add(FlushTypedText);
+        }
+        public void FlushTypedText()
+        {
+            while (typed.TryDequeue(out string? value))
+                dialog.Run(() => Edit(() => buffer.Insert(value), true));
         }
         void Edit(Action action, bool offer = false)
         {

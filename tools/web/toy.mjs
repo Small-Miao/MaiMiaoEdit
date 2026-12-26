@@ -197,6 +197,7 @@ await device(true,{}, async ({press,click,key,menu,evaluate,waitFor,screenshot})
     assert.ok(await evaluate('!snapshot().dirty'));
     await evaluate('mock.offline = false');
     await press(40,16);
+    await waitFor("snapshot().home && snapshot().hasProject");
     await openExample(evaluate);
     await waitFor("!snapshot().home && snapshot().text.includes('&des=Studio')");
     await key('KeyS');
@@ -205,6 +206,24 @@ await device(true,{}, async ({press,click,key,menu,evaluate,waitFor,screenshot})
     assert.equal(await evaluate('data[draftKeys()[0]]'),saved[Object.keys(saved).find(k => k.startsWith('me1_d_'))]);
     assert.ok(await evaluate("!JSON.stringify(localStorage).includes('禁止写入存档的模拟标识')"));
     console.log('项目 A 随保存上传，断网保留本机状态，项目 B 未启用同步通过');
+    const previous = await evaluate('snapshot().text');
+    await press(1150,16);
+    await waitFor('!!' + input);
+    await evaluate(`(() => {
+        const t = ${input};
+        t.value = '(120){4}8,7,6,5,E';
+        t.dispatchEvent(new InputEvent('input',{bubbles:true}));
+    })()`);
+    await waitFor("snapshot().dirty");
+    await press(60,16);
+    await waitFor("!!buttonByName('Don’t save')");
+    await screenshot('artifacts/web/toy-home-confirm.png');
+    await click('Don’t save');
+    await waitFor("snapshot().home && !snapshot().hasProject");
+    assert.ok(await evaluate("import('./local.js').then(async ({records,read})=>{const [r]=await records();return r.text === " +
+        JSON.stringify(previous) + " && !await read('drafts',r.id);})"), 'Toy 放弃未保存的内容并保留上次保存版本');
+    assert.equal(await evaluate('data[draftKeys()[0]]'),saved[Object.keys(saved).find(k => k.startsWith('me1_d_'))]);
+    console.log('Toy 通过左上角返回并放弃修改，其他云端项目保持原样');
 });
 await device(false,saved,async ({press,click,key,menu,evaluate,waitFor,screenshot}) => {
     await waitFor('prefs().DxSkin && prefs().Language === 1');
@@ -273,6 +292,16 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
             const root = await navigator.storage.getDirectory();
             return window.output = await root.getFileHandle(suggestedName, { create:true });
         };
+        window.setupMedia = async () => {
+            const { retrieve } = await import('./local.js');
+            const files = packageProjects.media;
+            await packageProjects.open([entry(image)],'background');
+            await packageProjects.open([entry(testPV)],'video');
+            const stored = await retrieve(packageProjects.id);
+            return [stored.media.background.name,stored.media.video.name,
+                stored.media.background.size === image.size,stored.media.video.size === testPV.size,
+                image.name,files.alpha[0].path];
+        };
         window.checkEdits = async () => {
             const badNote = text.replace('1,2,E', '1,Z,E');
             const changed = text.replace('fx/layer.png', 'fx/other.png');
@@ -297,6 +326,8 @@ await device(false,{},async ({click,key,evaluate,waitFor}) => {
     await waitFor('snapshot().title === "ToyPack" && !window.packageProjects?.busy');
     await waitFor('packageProjects.audio.assets.video?.videoWidth > 0 && packageProjects.audio.assets.background?.naturalWidth > 0');
     await evaluate("studio.Preferences(JSON.stringify({...prefs(),VideoBackground:false}))");
+    assert.deepEqual(await evaluate('setupMedia()'), ['bg.png','pv.mp4',true,true,'layer.png','fx/layer.png'],
+        'Toy 在项目副本中规范命名 BG 和 PV，保留原件及 Alpha 相对路径');
     assert.deepEqual(await evaluate('checkEdits()'), ['rejected','rejected',true], '打开后修改谱面必须重新校验语法、附件与分格');
     await key('KeyS');
     await waitFor('snapshot().message.includes("本机副本")');

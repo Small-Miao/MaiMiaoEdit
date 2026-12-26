@@ -28,6 +28,11 @@ async function inspectHome() {
     };
     const point = (kind,x,y,delta=0) => studio.Pointer(kind,scene.w/2-152+x,scene.h/2-296+y,0,0,delta);
     const click = (x,y) => { point('down',x,y); point('up',x,y); draw(); };
+    window.brand = x => {
+        draw();
+        for (const kind of ['down','up']) studio.Pointer(kind,x,20,0,0,0);
+        draw();
+    };
     const key = name => { studio.Keyboard(name,0,true,false); studio.Keyboard(name,0,false,false); draw(); };
     Object.assign(window,{ studio, editor, read, write, records, snapshot, draw, point, click, key, scene });
 }
@@ -96,4 +101,63 @@ await withBrowser(root,'/home/',async ({call,evaluate,waitFor,screenshot,url,rel
     await evaluate('click(207,135)');
     await waitFor("!snapshot().home && snapshot().title==='练习 3'");
     console.log('起始页空态、示例恢复、旧版记录、滚轮、拖动、移除及重开通过');
+    const id = await evaluate("import('./studio.js').then(({projects}) => projects.id)");
+    await evaluate(`(async () => {
+        window.projectId = ${JSON.stringify(id)};
+        window.edit = body => {
+            const t = document.querySelector('.simai-pane textarea');
+            t.value = body;
+            t.dispatchEvent(new InputEvent('input',{bubbles:true}));
+        };
+        window.decide = i => document.querySelectorAll('dialog.return-home[open] footer button')[i].click();
+        await write([['drafts','other',{id:'other',text:'保留其他项目'}]]);
+    })()`);
+    if (await evaluate("snapshot().page !== 5")) await evaluate('key("F6")');
+    await waitWorkspace(waitFor,5);
+    await waitFor("!!document.querySelector('.simai-pane textarea')");
+    const prompt = "document.querySelectorAll('dialog.return-home[open] footer button').length === 3";
+    await evaluate("edit('(150){4}1,2,5,4,E');brand(20)");
+    await waitFor(prompt);
+    await waitFor("read('drafts',projectId).then(r=>r?.text.includes('1,2,5,4'))");
+    await screenshot('artifacts/web/home-confirm.png');
+    await evaluate('decide(0)');
+    await waitFor("!document.querySelector('dialog[open]') && snapshot().dirty && !snapshot().home");
+    await evaluate('brand(78)');
+    await waitFor(prompt);
+    await evaluate('decide(2)');
+    await waitFor('snapshot().home && !snapshot().dirty && snapshot().hasProject');
+    const saved = await evaluate("read('projects',projectId).then(r=>r.text)");
+    assert.ok(saved.includes('1,2,5,4'), '返回前保存到工作副本');
+    await evaluate('key("Escape")');
+    await waitFor("!snapshot().home && !!document.querySelector('.simai-pane textarea')");
+    await evaluate("edit('(150){4}3,4,5,6,E')");
+    await waitFor("read('drafts',projectId).then(r=>r?.text.includes('3,4,5,6'))");
+    await evaluate('brand(80)');
+    await waitFor(prompt);
+    await evaluate('decide(1)');
+    await waitFor('snapshot().home && !snapshot().hasProject && !snapshot().dirty');
+    await evaluate('key("Escape")');
+    assert.equal(await evaluate("snapshot().home"), true, '不保存后 Esc 不恢复已放弃的稿件');
+    await reload();
+    await ready();
+    assert.equal(await evaluate("read('drafts'," + JSON.stringify(id) + ").then(r=>!!r)"), false);
+    assert.equal(await evaluate("read('drafts','other').then(r=>r.text)"), '保留其他项目');
+    await evaluate('click(207,135)');
+    await waitFor('!snapshot().home');
+    assert.equal(await evaluate('snapshot().text'), saved, '重开使用上次保存版本，不再提示恢复放弃的修改');
+    await evaluate('brand(20)');
+    await waitFor('snapshot().home && snapshot().hasProject && !document.querySelector("dialog[open]")');
+    // 让项目可见而文件事务仍忙，快速点两次只应接收一次返回。
+    await evaluate('key("Escape")');
+    await waitFor("!snapshot().home && import('./studio.js').then(m=>!m.projects.busy)");
+    await evaluate(`(async () => {
+        const { projects } = await import('./studio.js');
+        window.finishing = projects.run(() => new Promise(done => { window.releaseFile = done; }));
+        brand(19);
+        brand(70);
+    })()`);
+    assert.equal(await evaluate("snapshot().home"),false,'写入结束前保留编辑器');
+    await evaluate("releaseFile(); finishing");
+    await waitFor('snapshot().home && snapshot().hasProject && !document.querySelector("dialog[open]")');
+    console.log('图标与标题返回、取消、保存、放弃、草稿隔离及刷新后立即返回通过');
 });

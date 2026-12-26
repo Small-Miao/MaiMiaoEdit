@@ -32,7 +32,10 @@ internal partial class ChartVideo : Sprite
     {
         Anchor = Origin = Anchor.Centre;
 
-        decoder = new VideoDecoder(renderer, path);
+        // Windows 上替换正在预览的 PV 时，旧解码器继续读原文件，允许把旧名称改为备份。
+        var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+        try { decoder = new VideoDecoder(renderer, input); }
+        catch { input.Dispose(); throw; }
         try
         {
             decoder.StartDecoding();

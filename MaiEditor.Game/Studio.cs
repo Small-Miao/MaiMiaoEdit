@@ -263,6 +263,11 @@ public partial class Studio
             StreamEffectSmoke();
             return;
         }
+        if (smoke && args.Contains("--home-audit"))
+        {
+            HomeReturnSmoke();
+            return;
+        }
         if (smoke && args.Contains("--movie-audit"))
         {
             MovieExportSmoke();
@@ -376,7 +381,7 @@ public partial class Studio
         else if (smoke && args.Contains("--boundary"))
             StartDocument(new Document(), null, 1);
         else if (smoke)
-            OpenExample();
+            OpenSmokeExample();
         else
             ShowHome(cfg.EditorMode is 1 or 2, false);
         if (!smoke && cfg.EditorMode is not (1 or 2)) ShowFirstRun();
@@ -765,17 +770,10 @@ public partial class Studio
 #endif
     }
 
-    static readonly string[] videoTypes = [".mp4", ".m4v", ".webm", ".mkv", ".mov", ".avi"];
+    static readonly string[] videoTypes = ProjectBackdrop.Movies;
     static bool IsVideo(string path) => videoTypes.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase);
-    void LoadBackground(string dir)
-    {
-        string? Find(params string[] names) => names.Select(n => Path.Combine(dir, n)).FirstOrDefault(File.Exists);
-        var image = Find("bg.jpg", "bg.png", "bg.jpeg", "maidata.png", "cover.jpg");
-        var movie = (from ext in videoTypes
-                     from name in new[] { "pv", "mv", "bg" }
-                     select Path.Combine(dir, name + ext)).FirstOrDefault(File.Exists);
-        LoadBackgroundFiles(image, movie);
-    }
+    void LoadBackground(string dir) =>
+        LoadBackgroundFiles(ProjectBackdrop.Find(dir, false), ProjectBackdrop.Find(dir, true));
 
     void LoadBackgroundFiles(string? image, string? movie)
     {
@@ -933,11 +931,18 @@ public partial class Studio
         if (chart.Errors.Count > 0)
             throw new FormatException(Ui.Tr("请修复语法错误后再保存"));
         string original = doc.Text;
+        // 恢复副本在第一次保存前还没有项目目录，选过的素材随这次保存一起落盘。
+        string folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        using var bg = doc.Path == null && imagePath != null ? ProjectBackdrop.Prepare(folder, false, imagePath) : null;
+        using var pv = doc.Path == null && moviePath != null ? ProjectBackdrop.Prepare(folder, true, moviePath) : null;
+        bg?.Publish();
+        pv?.Publish();
         doc.Save(path, meter);
+        if (bg != null) { bg.Keep(); imagePath = bg.Target; }
+        if (pv != null) { pv.Keep(); moviePath = pv.Target; }
         if (doc.Text != original) Reload();
         Remember();
-        if (File.Exists(recovery) && File.ReadAllText(recovery) == original)
-            File.Delete(recovery);
+        ClearActiveRecovery();
         Msg(Ui.Tr("已保存  ") + Path.GetFileName(path));
     }
     void Store()
@@ -946,8 +951,7 @@ public partial class Studio
             return;
         cfg.Volume = (float)music.Value;
         File.WriteAllText(config, JsonSerializer.Serialize(cfg));
-        if (!InRoom && doc.Dirty)
-            File.WriteAllText(recovery, doc.Text);
+        if (!InRoom && doc.Dirty) WriteRecovery(recovery);
         saveAt = 0;
     }
     protected override void Update()

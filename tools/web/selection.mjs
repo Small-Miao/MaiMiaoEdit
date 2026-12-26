@@ -17,7 +17,7 @@ async function setup() {
     const canvas = document.querySelector('#studio');
     const rect = canvas.getBoundingClientRect();
     const { w, h } = scene;
-    Object.assign(window, { studio, snapshot, original:snapshot().text });
+    Object.assign(window, { studio, snapshot, scene, original:snapshot().text });
     return { w, h, sx:rect.width/w, sy:rect.height/h, x:rect.left, y:rect.top };
 }
 
@@ -27,7 +27,8 @@ await withBrowser(root, '/selection/', async ({call, evaluate, waitFor, url, scr
     await waitFor('document.documentElement.dataset.ready==="true"');
     const { w, h, sx, sy, x, y } = await evaluate('(' + setup.toString() + ')()');
     await waitFor('snapshot().page===1 && !snapshot().home && snapshot().position===0');
-    const paint = () => evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+    // 直接调用 WASM 的打开和撤销不会经过 DOM 键盘事件。和真实输入一样请求重绘，等命中表更新后再点击。
+    const paint = () => evaluate('new Promise(resolve => { scene.redraw = true; requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))); })');
     await paint();
     const point = (type, [u,v], shift) => call('Input.dispatchMouseEvent', {
         type, x:x+u*sx, y:y+v*sy, button:'left', buttons:type==='mouseReleased' ? 0 : 1,

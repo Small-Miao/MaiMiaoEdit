@@ -13,7 +13,7 @@ public partial class Studio
         SetMaster(0);
         var w = new WindowChecks(this, "sources");
         string movie = Path.GetFullPath(args.SkipWhile(a => a != "--source-audit").Skip(1).First());
-        string? noAudio = args.SkipWhile(a => a != "--no-audio-video").Skip(1).FirstOrDefault();
+        string? noAudio = args.SkipWhile(a => a != "--no-audio-video").Skip(1).Select(Path.GetFullPath).FirstOrDefault();
         string digest = MediaInfo.Fingerprint(movie);
         var temp = Directory.CreateTempSubdirectory("MaiEditor-Source-");
         string wav = Path.Combine(temp.FullName, "blank.wav");
@@ -139,6 +139,23 @@ public partial class Studio
                 doc.Path == videoProject && moviePath != null && track.IsLoaded);
             w.Shot("no-audio");
             w.Do(() => dialogs.Peek().Close());
+            if (!File.Exists(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "ffmpeg.exe" : "ffmpeg")))
+            {
+                string? systemPath = Environment.GetEnvironmentVariable("PATH");
+                w.Do(() =>
+                {
+                    Environment.SetEnvironmentVariable("PATH", temp.FullName);
+                    Open(noAudio);
+                });
+                w.Until("新建遇到缺少 FFmpeg 时显示下载地址，保留当前项目", () => modal &&
+                    dialogs.Peek().Card.Children.OfType<osu.Game.Graphics.Sprites.OsuSpriteText>().Any(t => t.Text.ToString() == FFmpegWebsite) &&
+                    doc.Path == videoProject && track.IsLoaded);
+                w.Do(() =>
+                {
+                    Environment.SetEnvironmentVariable("PATH", systemPath);
+                    dialogs.Peek().Close();
+                });
+            }
         }
         foreach (var (_, fixture) in args.Zip(args.Skip(1)).Where(pair => pair.First == "--osz-audio"))
         {
@@ -168,6 +185,70 @@ public partial class Studio
             doc.Get("artist") == "谱师" && chart.Tempos is [{ Bpm: 145 }] && audioFile == "" && moviePath == null && imagePath == null);
         w.Do(() => w.Check(Path.GetDirectoryName(Path.GetDirectoryName(doc.Path)) == importRoot && File.ReadAllText(doc.Path!) == doc.Text
             && history.Entries.First().FileName == doc.Path, "空白项目已创建在 Map 下并进入最近项目"));
+        // 用真正的 Setup 选择器复制画面，之后移走两个原件再从磁盘读取。
+        string chartPath = "", picture = Path.Combine(temp.FullName, "远方 云层.PNG");
+        string clip = Path.Combine(temp.FullName, "外部 视频" + Path.GetExtension(movie).ToUpperInvariant());
+        string coverHash = MediaInfo.Fingerprint(Path.Combine(AssetRoot, "MaiEditor.png"));
+        void Choose(bool isVideo, Func<string> path)
+        {
+            w.Do(() => OpenDialog(isVideo ? MovieFile : PictureFile));
+            w.Until("Setup 打开独立媒体选择器", () => modal && Fields().Length == 3);
+            w.Do(() => Pick(path()));
+        }
+        w.Do(() =>
+        {
+            chartPath = doc.Path!;
+            File.Copy(Path.Combine(AssetRoot, "MaiEditor.png"), picture);
+            File.Copy(movie, clip);
+        });
+        Choose(false, () => picture);
+        w.Until("Setup 将外部 BG 复制为项目内 bg.png", () => !modal && PreviewPicture &&
+            imagePath == Path.Combine(Path.GetDirectoryName(chartPath)!, "bg.png") && backdrop != null);
+        Choose(true, () => clip);
+        w.Until("Setup 将 PV 复制为项目固定名称并保留 BG", () => !modal && PreviewMovie && PreviewPicture &&
+            moviePath == Path.Combine(Path.GetDirectoryName(chartPath)!, "pv" + Path.GetExtension(clip).ToLowerInvariant()));
+        w.Do(() =>
+        {
+            w.Check(MediaInfo.Fingerprint(clip) == digest && MediaInfo.Fingerprint(moviePath!) == digest &&
+                MediaInfo.Fingerprint(picture) == coverHash && MediaInfo.Fingerprint(imagePath!) == coverHash,
+                "两份原件和项目副本逐字节一致");
+            File.Move(picture, picture + ".old");
+            File.Move(clip, clip + ".old");
+            Open(oszProject);
+            Open(chartPath);
+        });
+        w.Until("移走原文件后项目仍可预览两份素材", () => !modal && PreviewPicture && PreviewMovie &&
+            backdrop != null && video != null && MediaInfo.Fingerprint(moviePath!) == digest);
+        Choose(false, () => imagePath!);
+        w.Until("选择项目自身的 BG 不重复备份", () => !modal && imagePath != null &&
+            !Directory.EnumerateFiles(Path.GetDirectoryName(chartPath)!, "bg.*.bak").Any());
+        if (noAudio != null && string.Equals(Path.GetExtension(noAudio), Path.GetExtension(clip), StringComparison.OrdinalIgnoreCase))
+        {
+            string newHash = MediaInfo.Fingerprint(noAudio);
+            Choose(true, () => noAudio);
+            w.Until("替换解码器正在读取的同名 PV，旧片有备份", () => !modal && PreviewMovie && video != null &&
+                MediaInfo.Fingerprint(moviePath!) == newHash && Directory.EnumerateFiles(Path.GetDirectoryName(chartPath)!, "pv.*.bak")
+                    .Any(old => MediaInfo.Fingerprint(old) == digest));
+            w.Do(() =>
+            {
+                string output = Path.Combine(temp.FullName, "setup.maiz");
+                new ChartPackage(doc.Text, doc.Level, 0, Background: imagePath, Video: moviePath).Write(output);
+                var imported = ChartPackage.Import(output, temp.FullName, ChartPackage.Inspect(output).Digest, true);
+                w.Check(MediaInfo.Fingerprint(imported.Video!) == newHash && MediaInfo.Fingerprint(imported.Background!) == coverHash,
+                    "Setup 替换后曲包保留本项目的 BG 和最新 PV");
+            });
+        }
+        w.Do(() =>
+        {
+            File.WriteAllText(picture, "broken");
+            string previous = imagePath!;
+            var old = backdrop;
+            try { InstallBackdrop(false, ProjectBackdrop.Prepare(Path.GetDirectoryName(chartPath)!, false, picture)); }
+            catch (Exception) when (backdrop == old) { }
+            w.Check(imagePath == previous && backdrop == old && MediaInfo.Fingerprint(previous) == coverHash &&
+                !Directory.EnumerateFiles(Path.GetDirectoryName(chartPath)!, "*.part").Any(),
+                "新 BG 损坏时恢复项目原件和旧预览，清理暂存副本");
+        });
         w.Do(() => w.Check(!Playing && Audio.AggregateVolume.Value == 0, "新建和校验全程保持静音"));
         w.Run(() => temp.Delete(true));
     }

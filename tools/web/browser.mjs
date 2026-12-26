@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createReadStream, existsSync } from 'node:fs';
-import { mkdtemp, rm, stat, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { resolve, sep, extname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -17,30 +17,24 @@ export async function waitWorkspace(waitFor, page) {
     await delay(350);
 }
 
-// 起始页只用于真实项目。测试先装入内存谱面，再从编辑器「文件」菜单用键盘选中内置示例。
+// 测试夹具从仓库直接注入内存，不依赖面向用户的菜单，也不生成最近项目。
 export async function openExample(evaluate, alpha = false) {
+    const source = alpha ? await readFile(new URL('../../MaiEditor.Simai/AlphaDemo.txt', import.meta.url), 'utf8') : null;
     await evaluate(`(async () => {
         const { studio, editor } = await import('./core.js');
+        const { projects } = await import('./studio.js');
         const canvas = document.querySelector('#studio');
         const frame = () => window.manual && window.frame ? window.frame(0) :
             studio.Frame(performance.now(), canvas.clientWidth, canvas.clientHeight, 1120, false);
-        const key = name => {
-            studio.Keyboard(name, 0, true, false);
-            studio.Keyboard(name, 0, false, false);
-        };
-        const state = JSON.parse(studio.Snapshot(false));
-        if (!state.hasProject) studio.OpenProject(editor.Example(), 5, 1120, '', null);
-        else if (state.home) key('Escape');
+        if (!await projects.load({ text: ${JSON.stringify(source)} ?? editor.Example(), level: 5, position: 1120,
+            exampleMusic: true }, true)) throw Error('测试谱面载入失败');
         frame();
-        for (const kind of ['down','up']) studio.Pointer(kind, 134, 20, 0, 0, 0);
-        frame();
-        key('Up');
-        if (!${alpha}) key('Up');
-        key('Enter');
+        if (${alpha}) {
+            studio.Keyboard('F3', 0, true, false);
+            studio.Keyboard('F3', 0, false, false);
+        }
         studio.Pointer('move', 420, 12, 0, 0, 0);
         frame();
-        if (JSON.parse(studio.Snapshot(false)).project === state.project + (state.hasProject ? 0 : 1))
-            throw Error('文件菜单没有打开内置示例');
     })()`);
 }
 

@@ -3,6 +3,12 @@ namespace MaiEditor;
 
 public partial class Studio
 {
+    void OpenSmokeExample(bool alpha = false)
+    {
+        StartDocument(new Document(alpha ? Document.AlphaDemo : Document.Demo), DemoTrack.Create(data), alpha ? 3 : 1);
+        Seek(1120);
+    }
+
     void WelcomeSmoke()
     {
         string root = Path.GetFullPath(args.Contains("--window") ? "MaiEditor.VisualTests/window" : "MaiEditor.VisualTests");
@@ -32,7 +38,7 @@ public partial class Studio
             if (song != null)
                 Open(song);
             else
-                OpenExample();
+                OpenSmokeExample();
             if (welcome != null || (song != null && history.Entries.Count != 1))
                 throw new InvalidOperationException("项目打开失败");
             ReturnHome();
@@ -42,17 +48,16 @@ public partial class Studio
                 Shot("new-project", 490, () =>
                 {
                     dialogs.Peek().Submit!();
-                    if (welcome != null || modal || doc.Path != null || !doc.Dirty || page != 0 || chart.Errors.Count != 0)
+                    if (welcome != null || modal || doc.Path == null || doc.Dirty || page != 0 || chart.Errors.Count != 0)
                         throw new InvalidOperationException("新建谱面异常");
-                    ReturnHome();
+                    doc.Change(Document.Set(doc.Text, "title", "取消后保留"));
                     var original = doc.Text;
-                    OpenExample();
-                    if (!modal)
-                        throw new InvalidOperationException("缺少替换确认");
+                    ReturnHome();
+                    if (!modal) throw new InvalidOperationException("缺少返回确认");
                     dialogs.Peek().Close();
-                    if (doc.Text != original || !doc.Dirty)
+                    if (welcome != null || doc.Text != original || !doc.Dirty)
                         throw new InvalidOperationException("取消后项目丢失");
-                    EnterEditor();
+                    doc.Undo();
                     ShowHome(true, true);
                     welcome!.Skip();
                     EnterEditor();

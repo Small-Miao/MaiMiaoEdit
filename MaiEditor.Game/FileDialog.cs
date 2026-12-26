@@ -41,7 +41,7 @@ public partial class Studio
             FileModeChoice.AlphaAudio => [".ogg", ".mp3", ".wav"],
             FileModeChoice.AlphaOverlay => [".mp4", ".png", ".jpg", ".jpeg"],
             FileModeChoice.NoteSkin => [".png", ".jpg", ".jpeg"],
-            FileModeChoice.Background => [".png", ".jpg", ".jpeg"],
+            FileModeChoice.Background => ProjectBackdrop.Pictures,
             FileModeChoice.Video or FileModeChoice.VideoProject => videoTypes,
             FileModeChoice.Osz => [".osz"],
             FileModeChoice.Audio => [.. ProjectSource.AudioExtensions],
@@ -248,8 +248,12 @@ public partial class Studio
                 else if (mode is FileModeChoice.Background or FileModeChoice.Video)
                 {
                     bool movie = mode == FileModeChoice.Video;
-                    SetBackdrop(movie, path);
-                    SetPreview(movie, true);
+                    var current = doc;
+                    Scheduler.Add(() => Safe(() =>
+                    {
+                        if (doc != current || InRoom || modal || welcome != null) return;
+                        SelectBackdrop(movie, path);
+                    }));
                 }
                 else if (source != null)
                     Open(source);
@@ -268,6 +272,22 @@ public partial class Studio
             }
         }
         Read(folder);
+    }
+
+    void SelectBackdrop(bool movie, string path)
+    {
+        if (doc.Path == null)
+        {
+            SetBackdrop(movie, path);
+            SetPreview(movie, true);
+            Msg(Ui.Tr("首次保存谱面时将复制素材到项目目录"));
+            return;
+        }
+        string folder = Path.GetDirectoryName(Path.GetFullPath(doc.Path))!;
+        SourceJob(movie ? Ui.Tr("选择背景视频 PV") : Ui.Tr("选择背景图片 BG"),
+            Ui.Tr("正在复制素材到项目目录…"),
+            (token, report) => ProjectBackdrop.Prepare(folder, movie, path, token, report),
+            copy => InstallBackdrop(movie, copy));
     }
 
     static string FileSize(long size) => size switch

@@ -79,12 +79,11 @@ public partial class Studio
             MaxHeight = 600,
             Items = [
             new MenuItem(T("文件","File","ファイル")){Items=[
-                Item(Ui.Tr("返回起始页"),ReturnHome),Bound(Ui.Tr("新建项目"),Cmd.New),Item(Ui.Tr("编辑模式向导"), () => ModeWizard()),Bound(Ui.Tr("打开谱面"),Cmd.Open),Bound(Ui.Tr("保存"),Cmd.Save),
+                Bound(Ui.Tr("新建项目"),Cmd.New),Item(Ui.Tr("编辑模式向导"), () => ModeWizard()),Bound(Ui.Tr("打开谱面"),Cmd.Open),Bound(Ui.Tr("保存"),Cmd.Save),
                 Bound(OperatingSystem.IsAndroid() ? Ui.Tr("导出 maidata.txt") : Ui.Tr("另存为"),Cmd.SaveAs),
 #if !ANDROID
                 Bound(Ui.Tr("导出谱面包"),Cmd.ExportPackage),Item(Ui.Tr("导出预览视频"), ExportMovieDialog),Item(Ui.Tr("检查更新"), OpenUpdates),
 #endif
-                Item(Ui.Tr("打开标准示例"), OpenExample), Item(Ui.Tr("打开 Alpha 示例"), () => OpenExample(true)),
             ]},
             new MenuItem(T("编辑","Edit","編集")){Items=[
                 Bound(Ui.Tr("撤销"),Cmd.Undo),Bound(Ui.Tr("重做"),Cmd.Redo),Bound(Ui.Tr("剪切"),Cmd.Cut),Bound(Ui.Tr("复制"),Cmd.Copy),
@@ -102,6 +101,11 @@ public partial class Studio
         ]
         };
         top.Add(mainMenu);
+        top.Add(new QuietAction("", 0, 0, 114, 40, () => Safe(ReturnHome))
+        {
+            Depth = -1,
+            TooltipText = Ui.Tr("返回起始页")
+        });
     }
 
     void LayoutShell()
