@@ -287,25 +287,29 @@ public partial class Studio
             w.Check(Math.Abs(Time - 400) < .01, "Reverse step returns to the previous visible tick");
         });
         string rotation = "";
+        string[] batches = [];
+        string[] Batches() => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent).GroupBy(t => t.Time)
+            .Select(g => string.Concat(g.Select(t => t.Raw))).ToArray();
         w.Do(() =>
         {
             const string rotationBody = "(120){4}<ROTATE*(True,30,0.25,True)><SV*tap=1>1,2,(240)3,4,5,6,7,8,1,2,3,4,E";
             var codec = new Codec();
             var map = codec.Parse(rotationBody, 0);
             var effect = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "ROTATE"));
-            string text = effect.Prepare(new(1999.986, true, effect.Fields[0] with { Start = 80, End = 0 },
+            string text = effect.Prepare(new(2000, true, effect.Fields[0] with { Start = 80, End = 0 },
                 AutomationCurve.InOut, 32)).Apply(rotationBody, 0);
             map = codec.Parse(text, 0);
             var speed = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "SV"));
-            rotation = "&inote_5=" + speed.Prepare(new(1999.986, false, speed.Fields[0] with { Start = 1, End = 3 },
+            rotation = "&inote_5=" + speed.Prepare(new(1999.984, false, speed.Fields[0] with { Start = 1, End = 3 },
                 AutomationCurve.InOut, 8)).Apply(text, 0);
             StartDocument(new Document(rotation), null, 3);
             ChooseDesignStream(0);
+            batches = Batches();
         });
         bool MovedCurves(double time) => AlphaAutomation.Recognize(chart).OrderBy(r => r.Anchor.Name).ToArray() is
-            [{ SegmentCount: 32, Stop: not null } rotate, { SegmentCount: 8 } sv] &&
+            [{ SegmentCount: 32, Stop: not null } rotate, { SegmentCount: 8, Stop: null }] &&
             Math.Abs(rotate.Anchor.Time - time) < Cell.MinimumStepMs &&
-            sv.Points.Select((t, i) => t.Time == rotate.Points[4 * i + 1].Time).All(same => same);
+            Batches().SequenceEqual(batches);
         w.Until("Both generated curves are folded", () => MovedCurves(0) &&
             designHits.Any(h => h.Clip.Automation is { SegmentCount: 32 }));
         w.Do(() =>
@@ -322,10 +326,10 @@ public partial class Studio
         w.Until("Commit keeps both curves and their selection", () => MovedCurves(1062.5) && doc.Text != rotation && designSelection.Count == 2);
         w.Do(() =>
         {
-            Seek(1125);
-            w.Check(DesignCommand(Cmd.MoveHere), "Move the same selection again from the playhead");
+            Seek(0);
+            w.Check(DesignCommand(Cmd.MoveHere), "Return the same selection using Move Here");
         });
-        w.Until("The second move keeps both curves folded and coincident", () => MovedCurves(1125) && designSelection.Count == 2);
+        w.Until("The return keeps both curves folded and selected", () => MovedCurves(0) && designSelection.Count == 2);
         w.Do(() => w.Press(Key.Z, true));
         w.Until("One undo restores the first move", () => MovedCurves(1062.5));
         w.Do(() => w.Press(Key.Z, true));

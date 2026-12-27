@@ -418,15 +418,19 @@ internal static class AutomationTests
                 AutomationCurve.InOut, steps)).Apply(text, 0);
         }
 
-        string rotation = Generate(source, "ROTATE", 1999.986, 32, true, 80, 0);
-        foreach (var (duration, steps) in new[] { (1999.986, 8), (1999.992, 32), (2000d, 4) })
+        double[] repeated = [1062.5, 1125, 1062.5, 0];
+        foreach (var (rotationDuration, duration, steps, targets) in new[] {
+            (1999.986, 1999.986, 8, repeated), (1999.986, 1999.992, 32, repeated), (1999.986, 2000d, 4, repeated),
+            (2000d, 1999.984, 8, new[] { 1062.5, 0d, 1062.5, 0d }),
+            (2000.008, 1999.986, 16, new[] { 1062.5, 1125d }) })
         {
+            string rotation = Generate(source, "ROTATE", rotationDuration, 32, true, 80, 0);
             string text = Generate(rotation, "SV", duration, steps, false, 1, 3);
             var chart = codec.Parse(text, 0);
             var original = AlphaAutomation.Recognize(chart).OrderBy(r => r.Anchor.Name).ToArray();
             var batches = Batches(chart);
             var selected = original.Select(r => r.Anchor).ToArray();
-            foreach (double target in new[] { 1062.5, 1125, 1062.5, 0 })
+            foreach (double target in targets)
             {
                 var members = AlphaAutomation.Recognize(chart).Where(r => selected.Contains(r.Anchor))
                     .SelectMany(r => r.Members).ToArray();
@@ -454,6 +458,13 @@ internal static class AutomationTests
                 check(selected.Length == 2, "Both moved anchors can be matched for the next selection");
             }
         }
+
+        string blocked = Generate(Generate(source, "ROTATE", 1999.986, 32, true, 80, 0), "SV", 2000.008, 32, false, 1, 3);
+        var grid = codec.Parse(blocked, 0);
+        bool rejected = false;
+        try { AlphaEditing.EditEvents(blocked, grid, 0, AlphaAutomation.Recognize(grid).SelectMany(r => r.Members).ToArray(), 1062.5); }
+        catch (FormatException) { rejected = true; }
+        check(rejected, "Reject a shared move when neither existing nor new cells fit both schedules");
 
         static IEnumerable<string> Batches(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent)
             .GroupBy(t => t.Time).Select(g => string.Concat(g.OrderBy(t => t.Position).Select(t => t.Raw)));

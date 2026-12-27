@@ -250,44 +250,51 @@ public static class AlphaEditing
             if (map.Cells.LastOrDefault() is { } last)
                 boundaries.Add(map.Alpha?.Continuations.GetValueOrDefault(destinationStream ?? stream)?.Time ?? last.Time + last.Step);
             var latest = new double[schedule.Length];
-            // Leave room for the rounding of second-based cells on write and reparse.
+            // Only new cells need room for rounding on write and reparse.
             const double padding = .000002;
-            const double gap = Cell.MinimumStepMs + padding;
-            const double limit = Cell.MinimumStepMs - padding;
+            const double minimum = Cell.MinimumStepMs;
+            const double gap = minimum + padding;
+            const double limit = minimum - padding;
             // Reserve space right-to-left, then choose the nearest legal placement without
             // collapsing distinct source cells. Each shared cell must fit every encoded schedule.
             double next = double.PositiveInfinity;
             for (int i = schedule.Length - 1; i >= 0; i--)
             {
                 var span = schedule[i].Value;
-                latest[i] = next = Legal(Math.Min(span.Min + delta + limit, next - gap), forward: false);
+                latest[i] = next = Legal(Math.Min(span.Min + delta + limit, next - gap),
+                    Math.Min(span.Min + delta + minimum, next - minimum), forward: false);
             }
             double previous = double.NegativeInfinity;
             for (int i = 0; i < schedule.Length; i++)
             {
                 var (key, span) = schedule[i];
-                double earliest = Legal(Math.Max(span.Max + delta - limit, previous + gap), forward: true);
+                double earliest = Legal(Math.Max(span.Max + delta - limit, previous + gap),
+                    Math.Max(span.Max + delta - minimum, previous + minimum), forward: true);
                 if (earliest > latest[i])
                     throw new FormatException(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
                 double ideal = Math.Clamp((span.Min + span.Max) / 2 + delta, earliest, latest[i]);
-                double left = Legal(ideal, forward: false), right = Legal(ideal, forward: true);
+                double left = Legal(ideal, ideal, forward: false), right = Legal(ideal, ideal, forward: true);
                 previous = left >= earliest && (right > latest[i] || ideal - left <= right - ideal) ? left : right;
                 offsets[key] = (previous - delta, previous - delta);
             }
 
-            double Legal(double time, bool forward)
+            double Legal(double time, double existingLimit, bool forward)
             {
-                int i = boundaries.BinarySearch(time);
-                if (i >= 0) return time;
-                i = ~i;
-                double left = i > 0 ? boundaries[i - 1] : double.NegativeInfinity;
-                double right = i < boundaries.Count ? boundaries[i] : double.PositiveInfinity;
+                int i = boundaries.BinarySearch(existingLimit);
+                if (i >= 0) return existingLimit;
+                double existing = Boundary(~i, forward);
+                if (forward ? existing <= time : existing >= time) return existing;
+
+                i = ~boundaries.BinarySearch(time);
+                double left = Boundary(i, false), right = Boundary(i, true);
                 double first = left + gap, last = right - gap;
-                if (time >= first && time <= last) return time;
-                if (forward)
-                    return Math.Max(time, first) > last ? right : first;
-                return Math.Min(time, last) < first ? left : last;
+                double candidate = forward ? Math.Max(time, first) : Math.Min(time, last);
+                return candidate >= first && candidate <= last ? candidate : existing;
             }
+
+            double Boundary(int i, bool forward) => forward
+                ? i < boundaries.Count ? boundaries[i] : double.PositiveInfinity
+                : i > 0 ? boundaries[i - 1] : double.NegativeInfinity;
         }
         for (int i = 0; i < items.Length; i++)
         {
