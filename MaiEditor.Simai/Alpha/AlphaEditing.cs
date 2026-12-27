@@ -216,19 +216,18 @@ public static class AlphaEditing
         for (int attempt = 0; attempt < (curves.Length == 0 ? 1 : 2); attempt++)
         {
             var aligned = curves.Length > 0
-                ? PlaceCurveCells(before, items, curves, delta, destinationStream, preferBoundaries: attempt == 0) : null;
+                ? PlaceCurveCells(before, items, curves, delta, destinationStream, retry: attempt != 0) : null;
             var targets = items.Select(t => t with
             {
                 Stream = destinationStream ?? t.Stream,
                 Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta
             }).ToArray();
-            string result = PasteEvents(source, before, first, targets, 0, out var after, batchEmptyTail: aligned != null);
+            string result = PasteEvents(source, before, first, targets, 0, out var after, batchTail: aligned != null);
             if (!KeepsTiming(after)) continue;
             if (aligned != null)
             {
                 if (!KeepsCurves(after, aligned)) continue;
                 // Export can turn seconds gaps into beat gaps and nudge the curve across its phase limit.
-                // If boundary preference used up that margin, retry once with the nearest legal cells.
                 string standardized = Codec.StandardizeGaps(result);
                 if (standardized != result)
                 {
@@ -284,7 +283,7 @@ public static class AlphaEditing
     static FormatException ShortMove() => new(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
 
     static Dictionary<(int Stream, double Time), double> PlaceCurveCells(Chart destination,
-        AlphaToken[] items, AutomationRun[] curves, double delta, int? destinationStream, bool preferBoundaries)
+        AlphaToken[] items, AutomationRun[] curves, double delta, int? destinationStream, bool retry)
     {
         var offsets = new Dictionary<(int Stream, double Time), (double Min, double Max)>();
         foreach (var run in curves)
@@ -340,7 +339,7 @@ public static class AlphaEditing
                 double ideal = hasSamples
                     ? sampled[key].Average(p => aligned.GetValueOrDefault(p.Head, p.Head.Time + delta) + p.Offset)
                     : (span.Min + span.Max) / 2;
-                int at = preferBoundaries && !hasSamples ? boundaries.BinarySearch(ideal) : 0;
+                int at = !retry && !hasSamples ? boundaries.BinarySearch(ideal) : 0;
                 if (at < 0)
                 {
                     double leftBoundary = Boundary(~at, false), rightBoundary = Boundary(~at, true);
@@ -349,7 +348,10 @@ public static class AlphaEditing
                 }
                 ideal = Math.Clamp(ideal, earliest, latest[i]);
                 double left = Legal(ideal, ideal, forward: false), right = Legal(ideal, ideal, forward: true);
-                previous = left >= earliest && (right > latest[i] || ideal - left <= right - ideal) ? left : right;
+                bool nearerLeft = ideal - left <= right - ideal;
+                // Retry the other legal head so its cadence can line up with later cells.
+                if (retry && hasSamples && sampled[key].Any(p => p.Head == key)) nearerLeft = !nearerLeft;
+                previous = left >= earliest && (right > latest[i] || nearerLeft) ? left : right;
                 aligned.Add(key, previous);
             }
 
@@ -386,7 +388,7 @@ public static class AlphaEditing
         PasteEvents(source, original, first, items, delta, out _);
 
     internal static string PasteEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> items, double delta,
-        out Chart after, bool batchEmptyTail = false)
+        out Chart after, bool batchTail = false)
     {
         after = original;
         if (items.Count == 0) return source;
@@ -412,7 +414,7 @@ public static class AlphaEditing
             double left = i > 0 ? time - cells[i - 1].Time : double.PositiveInfinity;
             var last = cells.LastOrDefault();
             var tail = section.Alpha?.Continuations.GetValueOrDefault(stream);
-            double end = tail?.Time ?? (last == null ? double.PositiveInfinity : last.Time + last.Step);
+            double end = tail?.Time ?? (batchTail && last != null ? last.Time + last.Step : double.PositiveInfinity);
             double boundary = i < cells.Count ? cells[i].Time : end;
             double right = Math.Abs(boundary - time);
             // 直接比较边界，避免 500.01 - 500 的浮点尾差把合法的 0.01 毫秒误判为短格。
@@ -421,7 +423,7 @@ public static class AlphaEditing
                 existing.Add((cells[i - 1].Position, raw));
             else if (atBoundary && i < cells.Count)
                 existing.Add((cells[i].Position, raw));
-            else if (i == cells.Count && (atBoundary || time >= end) && (last != null || batchEmptyTail && tail != null))
+            else if (batchTail && i == cells.Count && (atBoundary || time >= end))
             {
                 if (!append.TryGetValue(stream, out var points)) append.Add(stream, points = []);
                 points.Add((atBoundary ? end : time, raw));

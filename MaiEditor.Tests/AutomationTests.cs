@@ -195,6 +195,8 @@ internal static class AutomationTests
         SharedCurveMoves(check, codec);
         SampledCurveMoves(check, codec);
         CurveMoveRoundTrips(check, codec);
+        SampledStreamTransfer(check, codec);
+        CutPasteAtTrailingTempo(check, codec);
         SampledRetimes(check, codec);
         SampledSeparateClose(check, codec);
 
@@ -655,6 +657,62 @@ internal static class AutomationTests
 
         static IEnumerable<string> Batches(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent)
             .GroupBy(t => (t.Stream, t.Time)).Select(g => string.Concat(g.Select(t => t.Raw)));
+    }
+
+    static void SampledStreamTransfer(Action<bool, string> check, Codec codec)
+    {
+        foreach (var (gap, width, next, anchor) in new[]
+        {
+            ("2.499991", "0.000018", "0.12498", 2500.009),
+            ("2.499992", "0.000017", "0.12498", 2500.009),
+            ("2.499991", "0.000017", "0.124983", 2499.991),
+        })
+        {
+            string source = $"(120){{4}}\n@{{#{gap}}}1,{{#{width}}},{{#{next}}}2,{{#0.00002}},{{4}}3,4,5,6,7,8,\n" +
+                "1,2,3,4,5,(180)<SHAKE*(True,0.5,12,30,0.25)>6,7,8,1,2,3,4,E";
+            var before = codec.Parse(source, 0);
+            var tool = new AlphaAutomation(before, before.Alpha!.Tokens.Single(AlphaClip.IsDesignEvent));
+            var frequency = tool.Fields.Single(f => f.Label == "频率");
+            var text = tool.Prepare(new(2000, true, frequency with { Start = 1, End = 60 }, AutomationCurve.InOut, 16)).Apply(source, 0);
+            var chart = codec.Parse(text, 0);
+            foreach (int stream in new[] { 1, 0 })
+            {
+                var run = AlphaAutomation.Recognize(chart).Single();
+                var members = run.Members.ToArray();
+                text = AlphaEditing.EditEvents(text, chart, 0, members, 0, out var placed, destinationStream: stream);
+                var reopened = new Document(new Document("&inote_4=" + text) { Level = 4 }.ExportText()) { Level = 4 };
+                foreach (var map in new[] { codec.Parse(text, 0), reopened.Read(codec) })
+                {
+                    var moved = AlphaAutomation.Recognize(map).Single();
+                    check(SameMoveTiming(before, map) && moved.Anchor.Stream == stream &&
+                        Math.Abs(moved.Anchor.Time - placed[0].Time) < .001 &&
+                        (stream == 0 || Math.Abs(moved.Anchor.Time - anchor) < .000001),
+                        "Zero-delta SHAKE transfer uses the viable placed anchor without changing notes or tempos");
+                    check(moved is { SegmentCount: 16, EventCount: 18, Stop: not null } &&
+                        Math.Abs(moved.Duration - 2000) < .000001 && moved.Values.SequenceEqual(run.Values) &&
+                        moved.Members.Select(t => t.Time).Distinct().Count() == 17 &&
+                        map.Alpha!.Tokens.Count(AlphaClip.IsDesignEvent) == 18 && moved.Members.Zip(members).All(p =>
+                            p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - p.Second.Time) <= Cell.MinimumStepMs),
+                        "SHAKE keeps every point and close through export and zero-delta return");
+                }
+                text = reopened.Get(reopened.Key);
+                chart = reopened.Read(codec);
+            }
+        }
+    }
+
+    static void CutPasteAtTrailingTempo(Action<bool, string> check, Codec codec)
+    {
+        const string source = "(120){4}<SV*1>1,2,3,4,5,6,(240)E";
+        var before = codec.Parse(source, 0);
+        var cut = before.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent).ToArray();
+        string text = AlphaEditing.EditEvents(source, before, 0, cut, remove: true);
+        var plain = codec.Parse(text, 0);
+        double at = BeatGrid.Snap(plain, 3500, 4);
+        var pasted = codec.Parse(AlphaEditing.PasteEvents(text, plain, 0, cut, at - cut[0].Time), 0);
+        check(plain.Alpha == null && at == 3500 && pasted.Errors.Count == 0 &&
+            pasted.Alpha?.Tokens.Single(AlphaClip.IsDesignEvent) is { Raw: "<SV*1>", Stream: 0, Time: 3500 },
+            "Cutting the only effect and pasting past a trailing BPM keeps the snapped Design time");
     }
 
     static bool SameMoveTiming(Chart before, Chart after) =>

@@ -6,6 +6,7 @@
 - Resizing a sampled curve leaves a separate closing event in its original cell.
 - Moving a sampled curve across tempo changes can keep the full fold and its close even when destination cells shift the first sample interval.
 - Whole curves stay folded when exporting a move near cell boundaries or transferring into an empty overlay. The inspector keeps the moved curve selected at its placed anchor.
+- A sampled curve can use the other nearby cell when its nearest anchor would break the fold. Ordinary Design paste keeps its snapped time past a trailing tempo marker.
 
 ## 0.19.3 · 2026-12-27
 
