@@ -20,34 +20,36 @@ public partial class Studio
     {
         if (selected.Count == 0)
             return;
-        var indices = chart.Notes.Select((n, i) => (n, i)).Where(p => selected.Contains(p.n)).ToArray();
 #if !ANDROID && !WEB
         if (InRoom)
         {
+            var indices = chart.Notes.Select((n, i) => (n, i)).Where(p => selected.Contains(p.n));
             RoomNotes(indices.Select(x => new NoteEdit(x.i, edit(x.n), x.n.Time)).Where(e => e.Raw != chart.Notes[e.Index].Raw));
             return;
         }
 #endif
-        bool preserve = true;
-        var changes = new List<(Note, string)>(indices.Length);
-        foreach (var (n, _) in indices)
+        var updated = new List<Note>(selected.Count);
+        var changes = new List<(Note, string)>(selected.Count);
+        foreach (var n in selected)
         {
             string raw = edit(n);
-            if (raw == n.Raw)
-                continue;
-            if (raw.Length == 0)
-                preserve = false;
-            else
-                Codec.ParseNote(raw, n.Position, n.Time, GridFor(n).At(n.Time).Beat);
+            if (raw == n.Raw) { updated.Add(n); continue; }
+            if (raw.Length != 0)
+                updated.Add(Codec.ParseNote(raw, n.Position, n.Time, GridFor(n).At(n.Time).Beat) with { Stream = n.Stream });
             changes.Add((n, raw));
         }
-        string src = Edits.ReplaceGroup(body, changes);
+        string src = Edits.ReplaceGroup(body, changes, chart);
         if (src == body)
             return;
         Commit(src);
-        if (preserve)
-            foreach (var (_, index) in indices)
-                selected.Add(chart.Notes[index]);
+        if (updated.Count != 0) SelectPlaced(updated.OrderBy(n => n.Time), 0, null);
+    }
+    Note? FindPlacement(Chart map, int stream, double time, string raw, int position = -1)
+    {
+        var slot = map.Notes.Where(n => n.Stream == stream && Math.Abs(n.Time - time) < .001).ToArray();
+        var paths = VisualNotes(slot).Where(n => n.Raw == raw);
+        return (position < 0 ? null : paths.FirstOrDefault(n => n.Position == position))
+            ?? slot.FirstOrDefault(n => n.Raw == raw) ?? paths.LastOrDefault();
     }
     void Put(string raw, double when)
     {
@@ -61,9 +63,8 @@ public partial class Studio
         Commit(Edits.Insert(body, chart, when, raw, stream: EditStream));
         if (cfg.AutoSeek)
             Seek(when);
-        // 同拍插入写在原有物件前方，选中新写入的词元。
-        var n = EditMap.Notes.FirstOrDefault(n => n.Stream == EditStream && Math.Abs(n.Time - when) < .001 && n.Raw == raw)
-              ?? EditMap.Notes.FirstOrDefault(n => n.Stream == EditStream && Math.Abs(n.Time - when) < .001);
+        var n = FindPlacement(EditMap, EditStream, when, raw)
+            ?? EditMap.Notes.FirstOrDefault(n => n.Stream == EditStream && Math.Abs(n.Time - when) < .001);
         if (n != null)
         {
             selected.Add(n);
@@ -95,34 +96,58 @@ public partial class Studio
             src = Edits.InsertGroup(src, move ? new Codec().Parse(src, start) : chart, when, group, EditStream);
         }
         Commit(src);
-        // 插入的词元在该时间格原有内容之前。即使与原件完全重叠，也始终选中新粘贴的副本。
-        var pendingByStream = group.GroupBy(n => move ? n.Stream : EditStream)
-            .ToDictionary(g => g.Key, g => new Queue<Note>(g));
-        foreach (var placed in EditMap.Notes)
+        SelectPlaced(group, when - group[0].Time, move ? null : EditStream);
+        Seek(when);
+    }
+    void SelectPlaced(IEnumerable<Note> group, double delta, int? stream)
+    {
+        var pending = VisualNotes(group).GroupBy(n => (Stream: stream ?? n.Stream, n.Raw))
+            .ToDictionary(g => g.Key, g => new Queue<double>(g.Select(n => n.Time + delta)));
+        foreach (var note in EditMap.Notes)
         {
-            if (!pendingByStream.TryGetValue(placed.Stream, out var queue) || !queue.TryPeek(out var source)) continue;
-            if (Math.Abs(placed.Time - (when + source.Time - group[0].Time)) > .001 || placed.Raw != source.Raw) continue;
+            if (note.Slides.Count < 2) Match(note);
+            else
+            {
+                var branches = Edits.VisualNotes(note);
+                for (int i = branches.Count - 1; i >= 0; i--) Match(branches[i]);
+            }
+        }
+        void Match(Note placed)
+        {
+            if (!pending.TryGetValue((placed.Stream, placed.Raw), out var queue) || !queue.TryPeek(out var time)) return;
+            if (Math.Abs(placed.Time - time) > .001) return;
             selected.Add(placed);
             queue.Dequeue();
         }
-        Seek(when);
     }
     void Duplicate()
     {
         if (selected.Count == 0)
             return;
         // 直接在原词元旁插入副本，保留反引号错位、变速和原有网格。
-        var indices = chart.Notes.Select((note, index) => (note, index)).Where(x => selected.Contains(x.note)).ToList();
 #if !ANDROID && !WEB
         if (InRoom)
         {
+            var indices = chart.Notes.Select((note, index) => (note, index)).Where(x => selected.Contains(x.note));
             RoomNotes(indices.Select(x => new NoteEdit(x.index, x.note.Raw, x.note.Time, true)));
             return;
         }
 #endif
-        Commit(Edits.ReplaceGroup(body, indices.Select(x => (x.note, x.note.Raw + "/" + x.note.Raw))));
-        for (int i = 0; i < indices.Count; i++)
-            selected.Add(chart.Notes[indices[i].index + i + 1]);
+        var changes = new List<(Note, string)>();
+        var copies = new HashSet<int>();
+        int offset = 0;
+        foreach (var note in chart.Notes)
+        {
+            offset += Math.Max(1, note.Slides.Count);
+            if (note.Slides.Count < 2 && !selected.Contains(note)) continue;
+            var paths = Edits.VisualNotes(note).Where(TrackSelected).Select(n => n.Raw).ToArray();
+            if (paths.Length == 0) continue;
+            changes.Add((note, SlideMerge.Join(paths.Prepend(note.Raw))));
+            foreach (var _ in paths) copies.Add(offset++);
+        }
+        Commit(Edits.ReplaceGroup(body, changes));
+        foreach (var (index, note) in VisualNotes(chart.Notes).Index())
+            if (copies.Contains(index)) selected.Add(note);
     }
     void Place(Vector2 p, string? duration = null, double? at = null)
     {
@@ -169,6 +194,10 @@ public partial class Studio
     {
         if (!extend)
             selected.Clear();
+        else if (n.Slides.Count > 1)
+            selected.ExceptWith(Edits.VisualNotes(n));
+        else if (Edits.BranchIndex(n) >= 0)
+            selected.Remove(Edits.Source(n));
         if (!selected.Add(n))
             selected.Remove(n);
         if (cfg.AutoSeek)

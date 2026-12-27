@@ -251,7 +251,8 @@ public partial class Studio
             KeyPress(Key.Escape);
             Check(doc.Text == original && session == null, "Esc 完整丢弃");
             KeyPress(Key.D, true);
-            Check(chart.Notes.Count == 7 && selected.Count == 1 && focus == chart.Notes[1], "原位复制选中新副本");
+            Check(chart.Notes.Count == 6 && chart.Notes[0].Slides.Count == 4 &&
+                selected.SetEquals(Edits.VisualNotes(chart.Notes[0]).Skip(2)), "Duplicate selects only the two appended paths");
             KeyPress(Key.Delete);
             Check(doc.Text == original && selected.Count == 0, "删除副本恢复原图");
             KeyPress(Key.A, true);
@@ -261,10 +262,10 @@ public partial class Studio
             Check(doc.Text == original, "批量轨迹修改一步撤销");
             KeyPress(Key.A, true);
             KeyPress(Key.X, true);
-            Check(copied.Count == 6 && chart.Notes.Count == 0, "一键剪切整组选区");
+            Check(copied.Count == 7 && chart.Notes.Count == 0, "Cut all seven visual notes");
             Seek(1000);
             KeyPress(Key.V, true);
-            Check(selected.Count == 6 && chart.Notes.Count == 6 && selected.Max(n => n.Time) == 2500, "粘贴保留间距和选区");
+            Check(selected.Count == 7 && chart.Notes.Count == 6 && selected.Max(n => n.Time) == 2500, "Paste preserves visual selection and timing");
             Undo();
             Undo();
             Check(doc.Text == original, "剪切粘贴各一步撤销");
@@ -287,7 +288,7 @@ public partial class Studio
             Check(doc.Text == original, "物件转换一步撤销");
             KeyPress(Key.A, true);
             KeyPress(Key.B);
-            Check(selected.Count == chart.Notes.Count && selected.All(n => n.Flags.Contains('b')), "多选 Break 开启后仍保留选区");
+            Check(selected.SetEquals(VisualNotes(chart.Notes)) && selected.All(n => n.Flags.Contains('b')), "Break keeps every visual note selected");
             KeyPress(Key.B);
             Check(selected.All(n => !n.Flags.Contains('b')), "多选 Break 统一关闭");
             KeyPress(Key.F);
@@ -478,11 +479,11 @@ public partial class Studio
         Do(() =>
         {
             Move(At(1125, 8));
-            Check(dragGhosts.Count == 5 && dragGhosts.All(g => g.Zone != "C") &&
-                  dragGhosts.Any(g => g.Raw == "6-2p5[4:2]*q1[4:2]") && dragGhosts.Any(g => g.Raw == "8h[4:2]"),
+            Check(dragGhosts.Count == 6 && dragGhosts.All(g => g.Zone != "C") &&
+                  dragGhosts.Any(g => g.Raw == "6-2p5[4:2]") && dragGhosts.Any(g => g.Raw == "6q1[4:2]") && dragGhosts.Any(g => g.Raw == "8h[4:2]"),
                 "多选以抓取的 Hold 为准，分支旋转且 C 留在圆心");
             Press(MouseButton.Left, false);
-            Check(selected.Count == 6 && selected.Any(n => n.Raw == "C2f") &&
+            Check(selected.Count == 7 && selected.Any(n => n.Raw == "C2f") && chart.Notes.Any(n => n.Raw == "6-2p5[4:2]*q1[4:2]") &&
                   selected.Any(n => n is { Time: 1000, Raw: "8h[4:2]", End: 2000 }), "多选换轨保留时值和选区");
             Undo();
             Check(doc.Text == original, "成组换轨整组撤销");

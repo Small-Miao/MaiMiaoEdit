@@ -72,6 +72,39 @@ internal static class EditingTests
 
         const string text = "(120){4}12,,(240)4h[8:1],C,,E";
         var codec = new Codec();
+        const string shared = "(120){16}1-3[8:1]*-5[8:1],,E";
+        var branches = Edits.VisualNotes(codec.Parse(shared).Notes.Single());
+        check(branches.Select(n => n.Raw).SequenceEqual(["1-3[8:1]", "1-5[8:1]"]), "Independent slide handles");
+        var remaining = Edits.Replace(shared, branches[1], "");
+        check(remaining == "(120){16}1-3[8:1],,E", "Remove just the second branch");
+        var apart = Edits.InsertGroup(remaining, codec.Parse(remaining), 125, [branches[1]]);
+        check(apart == "(120){16}1-3[8:1],1-5[8:1],E", "Move one slide by a sixteenth");
+        var moved = codec.Parse(apart).Notes.Last();
+        var cut = Edits.Replace(apart, moved, "");
+        check(Edits.InsertGroup(cut, codec.Parse(cut), 0, [moved]) == shared, "Rejoin after moving back");
+        foreach (var (head, path) in new[] { ("1@", "-5"), ("1bx", "V35"), ("B3", "-E5"), ("1d", "-5d"),
+            ("1", "B3A5K7"), ("1", "Q85"), ("1", "rp5"), ("A1", ">>B4"), ("1~[skins/head.png]", "-5~[rail.png]") })
+        {
+            string first = $"{head}{path}[8:1]", last = $"{head}-7[4:1]";
+            string start = $"(120){{16}}{first},E";
+            string joined = Edits.Insert(start, codec.Parse(start), 0, last);
+            var parsed = codec.Parse(joined);
+            check(parsed.Errors.Count == 0 && parsed.Notes.Count == 1, "Round trip shared head: " + joined);
+            var pair = Edits.VisualNotes(parsed.Notes.Single());
+            check(pair.Select(n => n.Raw).SequenceEqual([first, last]), "Recover the full head: " + joined);
+            check(Edits.Replace(joined, pair[0], "") == $"(120){{16}}{last},E", "Keep the second slide: " + joined);
+            check(Edits.ReplaceGroup(joined, pair.Select(n => (n, ""))) == "(120){16},E", "Remove both slides: " + joined);
+        }
+        const string triple = "(120){16}1-3[8:1]*-5[8:1]*-7[4:1]/2,E";
+        var three = Edits.VisualNotes(codec.Parse(triple).Notes.First());
+        check(Edits.Replace(triple, three[1], "") == "(120){16}1-3[8:1]*-7[4:1]/2,E", "Remove middle branch");
+        check(Edits.Replace(triple, three[1], "1@-5[8:1]") == "(120){16}1-3[8:1]*-7[4:1]/1@-5[8:1]/2,E", "Split on head change");
+        const string different = "(120){16}1-3[8:1]/2/1@-5[8:1],E";
+        var unlike = codec.Parse(different);
+        check(Edits.ReplaceGroup(different, [(unlike.Notes.Last(), "1-5[8:1]")], unlike) ==
+            "(120){16}1-3[8:1]*-5[8:1]/2,E", "Changing a head to match another joins their paths");
+        check(AlphaEditing.Write(different, unlike, 0, 0, "1-5[8:1]", note: unlike.Notes.Last()) ==
+            "(120){16}1-3[8:1]*-5[8:1]/2,E", "Workbench replacements follow the same head rules");
         var dest = codec.Parse(text, 100);
         var clip = codec.Parse("(120){8}3/4,1,2,,6,,E");
         string pasted = Edits.InsertGroup(text, dest, 100, clip.Notes);
@@ -174,9 +207,11 @@ internal static class EditingTests
         var start = chart.Cells.FirstOrDefault()?.Time ?? 0;
         var duplicate = Edits.InsertGroup(body, chart, chart.Notes.Min(n => n.Time), chart.Notes);
         var twice = new Codec().Parse(duplicate, start);
-        check(twice.Errors.Count == 0 && twice.Notes.Count == chart.Notes.Count * 2, "实谱整批粘贴");
-        var grouped = twice.Notes.GroupBy(n => (Math.Round(n.Time, 4), n.Raw)).ToDictionary(g => g.Key, g => g.Count());
-        foreach (var g in chart.Notes.GroupBy(n => (Math.Round(n.Time, 4), n.Raw)))
+        var original = chart.Notes.SelectMany(Edits.VisualNotes).ToArray();
+        var pasted = twice.Notes.SelectMany(Edits.VisualNotes).ToArray();
+        check(twice.Errors.Count == 0 && pasted.Length == original.Length * 2, "实谱整批粘贴");
+        var grouped = pasted.GroupBy(n => (Math.Round(n.Time, 4), n.Raw)).ToDictionary(g => g.Key, g => g.Count());
+        foreach (var g in original.GroupBy(n => (Math.Round(n.Time, 4), n.Raw)))
             check(grouped.GetValueOrDefault(g.Key) == 2 * g.Count(), "实谱粘贴后物件时刻与内容一致");
         foreach (var n in chart.Notes)
         {

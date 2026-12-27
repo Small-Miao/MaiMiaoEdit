@@ -75,6 +75,15 @@ public partial class Studio
         SyncStreamSurface();
     }
 
+    IEnumerable<Note> VisualNotes(IEnumerable<Note> notes)
+    {
+        foreach (var n in notes)
+            if (InRoom || n.Slides.Count <= 1) yield return n;
+            else foreach (var branch in Edits.VisualNotes(n)) yield return branch;
+    }
+
+    void LayoutTimeline() => trackLayout = NoteTracks.Layout(session == null ? VisualNotes(EditMap.Notes) : EditMap.Notes);
+
     void SyncStreamSurface()
     {
         var active = EditMap;
@@ -87,7 +96,7 @@ public partial class Studio
         targets.Clear();
         guideStars.Clear();
         timingChanges = NoteTracks.TimingChanges(active);
-        trackLayout = NoteTracks.Layout(active.Notes);
+        LayoutTimeline();
         breaks.Clear();
         for (int i = 1; i < active.Notes.Count; i++)
         {

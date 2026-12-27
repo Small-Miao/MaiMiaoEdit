@@ -5,10 +5,11 @@ using System.Text.RegularExpressions;
 using static MaiEditor.Chart;
 namespace MaiEditor;
 
-public static class Edits
+public static partial class Edits
 {
     public static string Replace(string src, Note n, string raw)
     {
+        if (n is Branch branch) (n, raw) = EditBranches(branch.Parent, [(n, raw)]);
         int a = n.Position, b = NoteEnd(src, n);
         bool adjacent(int i) => i >= 0 && i < src.Length && src[i] is >= '1' and <= '8';
         if (raw == "")
@@ -29,9 +30,13 @@ public static class Edits
     }
 
     // 从右向左写一次，右邻取已修改的内容，保留连续数字、斜杠和反引号原有的逐个替换语义。
-    public static string ReplaceGroup(string src, IEnumerable<(Note Note, string Raw)> edits)
+    public static string ReplaceGroup(string src, IEnumerable<(Note Note, string Raw)> edits, Chart? chart = null)
     {
+        if (chart != null) edits = SlideMerge.Regroup(chart, edits);
         var ordered = edits.OrderByDescending(e => e.Note.Position).ToArray();
+        if (ordered.Any(e => e.Note is Branch))
+            ordered = ordered.GroupBy(e => Source(e.Note)).Select(g =>
+                g.First().Note is Branch ? EditBranches(g.Key, g) : g.Single()).ToArray();
         if (ordered.Length == 0) return src;
         if (ordered.Length == 1) return Replace(src, ordered[0].Note, ordered[0].Raw);
 
@@ -96,7 +101,7 @@ public static class Edits
 
     static string Gap(double ms) => "{#" + Number(ms / 1000) + "}";
     // 同一批粘贴先一次写入已有拍格，再拆分剩下的非拍格位置，避免逐个复制整张谱面。
-    public static string InsertGroup(string src, Chart chart, double when, IReadOnlyList<Note> group, int stream = 0)
+    public static string InsertGroup(string src, Chart chart, double when, IReadOnlyList<Note> group, int stream = 0, bool mergeSlides = true)
     {
         if (group.Count == 0)
             return src;
@@ -111,6 +116,7 @@ public static class Edits
         {
             double time = set.Key + offset;
             string raw = string.Join("/", set.Select(n => n.Raw));
+            if (mergeSlides) raw = SlideMerge.Normalize(raw);
             while (index < grid.Cells.Count && grid.Cells[index].Time < time - .00001)
                 index++;
             if (index == grid.Cells.Count || Math.Abs(grid.Cells[index].Time - time) >= .00001)
@@ -119,10 +125,18 @@ public static class Edits
                 continue;
             }
             var cell = grid.Cells[index++];
-            output.Append(src, cursor, cell.Position - cursor).Append(raw);
-            if (cell.Length > 0)
-                output.Append('/');
-            cursor = cell.Position;
+            output.Append(src, cursor, cell.Position - cursor);
+            if (mergeSlides && cell.Length > 0 && raw.Contains(']'))
+            {
+                output.Append(SlideMerge.Place(raw, cell.Text));
+                cursor = cell.Position + cell.Length;
+            }
+            else
+            {
+                output.Append(raw);
+                if (cell.Length > 0) output.Append('/');
+                cursor = cell.Position;
+            }
         }
         string result = output.Append(src, cursor, src.Length - cursor).ToString();
         var codec = new Codec();
@@ -135,6 +149,7 @@ public static class Edits
 
     public static string Insert(string src, Chart chart, double time, string raw, bool directive = false, int stream = 0)
     {
+        if (!directive) raw = SlideMerge.Normalize(raw);
         var result = AlphaEditing.Insert(src, chart, time, stream, raw, directive);
         return chart.Alpha?.Streams.Length > 0 ? result : Codec.StandardizeGaps(result);
     }
@@ -161,6 +176,8 @@ public static class Edits
             var existing = chart.Tempos.Find(t => t.Length > 0 && Math.Abs(t.Time - time) < .00001);
             if (directive && existing != null)
                 return new Patch(existing.Position, existing.Length, raw).Apply(src);
+            if (!directive && !prefixOnly && raw.Contains(']') && c.Length > 0)
+                return new Patch(c.Position, c.Length, SlideMerge.Place(raw, c.Text)).Apply(src);
             return src.Insert(c.Position, raw + (prefixOnly || directive || c.Length == 0 ? "" : "/"));
         }
         if (c.Comma >= src.Length || src[c.Comma] is not (',' or '，'))

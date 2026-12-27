@@ -90,7 +90,7 @@ public static class AlphaEditing
         if (note != null)
         {
             if (Math.Abs(when - note.Time) < .00001 && stream == note.Stream || raw == "")
-                return Edits.Replace(source, note, raw);
+                return Edits.ReplaceGroup(source, [(note, raw)], chart);
             source = Edits.Replace(source, note, "");
             chart = new Codec().Parse(source, chart.Cells.FirstOrDefault()?.Time ?? chart.Tempos[0].Time);
             isNote = true;
@@ -103,7 +103,8 @@ public static class AlphaEditing
                 throw new FormatException(Ui.Tr("叠加流不能嵌套"));
             raw = "\n" + raw + "\n";
         }
-        return Insert(source, chart, when, stream, raw, prefixOnly: !isNote);
+        return isNote ? Edits.Insert(source, chart, when, raw, stream: stream)
+            : Insert(source, chart, when, stream, raw, prefixOnly: true);
     }
 
     internal static string Insert(string source, Chart chart, double when, int stream, string raw,

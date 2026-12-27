@@ -45,7 +45,7 @@ public partial class Studio
             FinishHold(mouse.X - down.X);
             if (focus == null || Math.Abs(focus.End - Math.Max(a.Time, b.Time)) > .001)
                 throw new InvalidOperationException("Hold 结束时间错误");
-            File.WriteAllText(Path.Combine(root, "slide-test.txt"), $"OK SlideDelay SlideResize HoldResize BranchCancel MoveGroup DiscDrag CrossBpm Undo Tap={a.Time} Hold={focus.Raw} End={focus.End}");
+            File.WriteAllText(Path.Combine(root, "slide-test.txt"), $"OK BranchDetach BranchRejoin SlideDelay SlideResize HoldResize BranchCancel MoveGroup DiscDrag CrossBpm Undo Tap={a.Time} Hold={focus.Raw} End={focus.End}");
             Exit();
         }
         void DragAudit()
@@ -132,17 +132,52 @@ public partial class Studio
                     Scheduler.AddDelayed(CheckDiscAndTempo, 200);
                 });
             }
-            GrabTail(2, 0, 250, true);
-            if (dragGhosts.Single().Raw != "2q8[16:8]")
-                throw new InvalidOperationException("起滑等待预览错误");
-            Shot("slide-delay", () =>
+            void MoveBranch(string raw, double delta)
             {
+                var hit = timelineHits.Single(t => t.Note.Raw == raw);
+                down = mouse = new(hit.X, hit.Y);
+                selected.Clear();
+                if (delta > 0) selected.Add(timelineHits.Single(t => t.Note.Raw == "6-2[4:2]").Note);
+                if (!BeginTimelineDrag(false, false) || grabbed != hit.Note || drag != "move")
+                    throw new InvalidOperationException("Shared slide head did not pick the requested branch");
+                mouse.X += (float)(delta / dragScale);
+                UpdateObjectDrag();
+                if (dragGhosts.Single().Raw != raw)
+                    throw new InvalidOperationException("Branch preview includes a sibling");
                 FinishObjectDrag();
-                if (focus?.Slides[0].Delay != 500 || focus.Slides[0].Duration != 1000)
-                    throw new InvalidOperationException("拖动起滑点影响了滑动时长");
+            }
+            if (timelineHits.Count(t => t.Note.Lane == 6) != 2)
+                throw new InvalidOperationException("Expected two independent timeline heads for the shared slide");
+            MoveBranch("6q4[4:2]", 125);
+            if (!chart.Notes.Any(n => n.Raw == "6-2[4:2]" && n.Time == 1000) || !chart.Notes.Any(n => n.Raw == "6q4[4:2]" && n.Time == 1125))
+                throw new InvalidOperationException("Moving a branch failed to detach it");
+            Scheduler.AddDelayed(() =>
+            {
+                MoveBranch("6q4[4:2]", -125);
+                if (!chart.Notes.Any(n => n.Raw == "6-2[4:2]*q4[4:2]") || focus?.Raw != "6q4[4:2]")
+                    throw new InvalidOperationException("Moving back failed to merge and preserve branch selection");
+                ShowAlpha(note: focus);
+                if (alphaDesk is not { Raw: "6q4[4:2]", CanApply: true })
+                    throw new InvalidOperationException("Alpha preview rejected the rejoined branch");
+                dialogs.Peek().Close();
+                doc.Undo();
                 UndoDrag();
-                Scheduler.AddDelayed(ResizeSlide, 150);
-            });
+                Scheduler.AddDelayed(DelaySlide, 200);
+            }, 200);
+            void DelaySlide()
+            {
+                GrabTail(2, 0, 250, true);
+                if (dragGhosts.Single().Raw != "2q8[16:8]")
+                    throw new InvalidOperationException("起滑等待预览错误");
+                Shot("slide-delay", () =>
+                {
+                    FinishObjectDrag();
+                    if (focus?.Slides[0].Delay != 500 || focus.Slides[0].Duration != 1000)
+                        throw new InvalidOperationException("拖动起滑点影响了滑动时长");
+                    UndoDrag();
+                    Scheduler.AddDelayed(ResizeSlide, 150);
+                });
+            }
             void ResizeSlide()
             {
                 GrabTail(2, 0, 470);

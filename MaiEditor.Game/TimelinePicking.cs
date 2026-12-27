@@ -40,6 +40,8 @@ public partial class Studio
         foreach (var (note, x, y, size) in timelineHits)
         {
             float dx = Math.Abs(x - p.X), dy = Math.Abs(y - p.Y);
+            // A selected sibling must not capture a drag on another visible row.
+            if (Edits.BranchIndex(note) >= 0 && dy > Math.Max(4, size * .6f)) continue;
             if (NoteTracks.Lane(note) == lane && dx <= Math.Max(5, size * .6f))
                 nearby.Add((new(note, "move"), dx * dx + dy * dy));
         }

@@ -18,6 +18,12 @@ public partial class Studio
     int returnAfterSlide;
     void StartSlideEdit(Note note, int branch = 0, int part = 0)
     {
+        int index = Edits.BranchIndex(note);
+        if (index >= 0)
+        {
+            branch = index;
+            note = Edits.Source(note);
+        }
         if (session != null || pending.Active || !chart.Notes.Contains(note) || note.Slides.Count == 0)
             return;
         if (Codec.Extended(note.Raw) && page == 1)
@@ -48,6 +54,7 @@ public partial class Studio
         activeNode = null;
         drag = "";
         session = new SlideEditor(note, GridFor(note).At(note.Time).Beat, divisor, s => DraftPath(s).Length);
+        LayoutTimeline();
         SelectPart(branch, part);
         Seek(note.Time);
     }
@@ -69,7 +76,8 @@ public partial class Studio
 #endif
         page = returnAfterSlide;
         compact = wasCompact;
-        selected.RemoveWhere(n => !chart.Notes.Contains(n));
+        LayoutTimeline();
+        selected.RemoveWhere(n => !chart.Notes.Contains(Edits.Source(n)));
         Msg(commit ? Ui.Tr("已确认 Slide 编辑") : Ui.Tr("已放弃本次 Slide 编辑"));
     }
     void CancelDrawing()
@@ -267,7 +275,7 @@ public partial class Studio
             return false;
         }
         bool timeline = Over(NoteTracks.Gutter, 40, trackWidth, NoteTracks.Height);
-        if (timeline ? pickGroup.Count > 1 : tool != 0)
+        if (timeline ? pickGroup.Count > 1 && pickGroup.Any(t => !t.Head || Edits.Source(t.Note) != Edits.Source(pickGroup[0].Note)) : tool != 0)
             return false;
         var note = timeline ? PickTimeline(mouse) : PickDisc(mouse);
         if (note is not { Slides.Count: > 0 })
