@@ -73,6 +73,12 @@ public partial class Studio
 
     void ClearEffects() => SetDesignSelection([]);
 
+    static IEnumerable<AlphaToken> PlacedSelection(AlphaToken[] placements, IReadOnlyList<AlphaToken> selection)
+    {
+        var positions = selection.Select(t => t.Position).ToHashSet();
+        return placements.Where(t => positions.Contains(t.Position));
+    }
+
     // 媒体的起止必须一起平移或删除。若结束点本身也被选中，只处理一次。
     AlphaToken[] WithMediaEnds(IEnumerable<AlphaToken> selection)
     {
@@ -189,8 +195,9 @@ public partial class Studio
                 {
                     double delta = Snap(Time) - designSelection.Min(t => t.Time);
                     var text = AlphaEditing.EditEvents(body, chart, (double)doc.FirstMilliseconds(doc.Level),
-                        WithMediaEnds(designSelection), delta);
-                    CommitDesign(text, designSelection.Select(t => (t.Raw, t.Time + delta, t.Stream)));
+                        WithMediaEnds(designSelection), delta, out var placements);
+                    if (text != body)
+                        CommitDesign(text, PlacedSelection(placements, designSelection).Select(t => (t.Raw, t.Time, t.Stream)));
                 }
                 return true;
             case Cmd.Mirror or Cmd.Flip or Cmd.Left45 or Cmd.Right45 or Cmd.EditSlide or Cmd.Append or Cmd.Split or Cmd.NewBranch:

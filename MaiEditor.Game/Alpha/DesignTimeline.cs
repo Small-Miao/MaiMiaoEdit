@@ -263,6 +263,7 @@ public partial class Studio
         public string? LastPlacement;
         public bool Changed;
         public AlphaToken[] Selected = [], Members = [];
+        public AlphaToken[] Placements = [];
         public HashSet<AlphaToken> Moved = [];
         public string? Error;
         public int Conflicts;
@@ -342,22 +343,28 @@ public partial class Studio
             d.Conflicts = stretch?.Conflicts.Length ?? 0;
             string text;
             Chart next;
+            d.Placements = [];
             if (stretch != null)
                 text = stretch.Apply(d.Source, first, out next, confirmed: true);
             else
             {
-                text = d.Members.Length > 0 ? AlphaEditing.EditEvents(d.Source, d.Map, first, d.Members, delta) :
-                    placement == null ? d.Clip.Write(d.Source, d.Map, first, time, length, divisor, d.Resize)
+                if (d.Members.Length > 0)
+                {
+                    text = AlphaEditing.EditEvents(d.Source, d.Map, first, d.Members, delta, out var placements);
+                    d.Placements = PlacedSelection(placements, d.Selected).ToArray();
+                }
+                else text = placement == null ? d.Clip.Write(d.Source, d.Map, first, time, length, divisor, d.Resize)
                     : AlphaEditing.Write(d.Source, d.Map, time, d.Clip.Token.Stream, placement, d.Clip.Token);
                 next = new Codec().Parse(text, first);
             }
             if (next.Errors.Count > 0) throw new FormatException(next.Errors[0].DisplayMessage);
             var token = d.Clip.Token;
             string expected = placement ?? stretch?.Output[0].Raw ?? (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
-            d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time - time) < .01)
+            double target = d.Placements.FirstOrDefault(t => t.Position == token.Position)?.Time ?? time;
+            d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time - target) < .01)
                 ?? throw new FormatException(Ui.Tr("目标位置无法放置事件"));
-            d.Moved = next.Alpha!.Tokens.Where(t => d.Selected.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
-                Math.Abs(t.Time - e.Time - delta) < Cell.MinimumStepMs)).ToHashSet();
+            d.Moved = next.Alpha!.Tokens.Where(t => d.Placements.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
+                Math.Abs(t.Time - e.Time) < Cell.MinimumStepMs)).ToHashSet();
             UpdateDesignHighlight();
             d.Preview = text;
             d.Error = null;
@@ -392,8 +399,8 @@ public partial class Studio
         {
             if (owner != doc || level != doc.Level || (double)doc.FirstMilliseconds(level) != start || body != d.Source)
                 throw new FormatException(Ui.Tr("谱面已更新，请重新选择"));
-            if (d.Selected.Length > 0)
-                CommitDesign(d.Preview, d.Selected.Select(t => (t.Raw, t.Time + d.Time - d.Clip.Start, t.Stream)));
+            if (d.Placements.Length > 0)
+                CommitDesign(d.Preview, d.Placements.Select(t => (t.Raw, t.Time, t.Stream)));
             else CommitDesign(d.Preview, [(d.Current.Raw, d.Current.Time, d.Current.Stream)]);
         }
         if (d.Conflicts > 0)

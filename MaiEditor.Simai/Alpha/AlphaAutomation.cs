@@ -37,14 +37,13 @@ public sealed partial class AlphaAutomation
         properties = new AlphaProperties(anchor.Raw, run?.Target ?? target);
         flat = properties.Transition ? new(properties.SetTransition(false), Target) : properties;
         CanClose = IsOn(properties);
-        if (CanClose)
+        Stop = run?.Stop;
+        if (CanClose && run == null)
         {
-            var last = run?.Points[^1] ?? anchor;
             var next = chart.Alpha?.Tokens.Where(t => t.Stream == anchor.Stream && t.Name == anchor.Name &&
-                (t.Time > last.Time || t.Time == last.Time && t.Position > last.Position) &&
+                (t.Time > anchor.Time || t.Time == anchor.Time && t.Position > anchor.Position) &&
                 (!IsFake || MatchesTarget(t, Target))).MinBy(t => (t.Time, t.Position));
-            if (next != null && IsOff(next, Target) && next.Time > anchor.Time &&
-                (run == null || Near(next.Time - anchor.Time, run.Duration))) Stop = next;
+            if (next != null && IsOff(next, Target) && next.Time > anchor.Time) Stop = next;
         }
 
         Duration = run?.Duration ?? (Stop?.Time - anchor.Time ??

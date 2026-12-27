@@ -175,8 +175,14 @@ public static class AlphaEditing
 
     // 先从后向前移除，再按独立流和节拍合并插入，避免同拍命令顺序反转。
     public static string EditEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> selected,
-        double delta = 0, bool remove = false, bool duplicate = false, int? destinationStream = null)
+        double delta = 0, bool remove = false, bool duplicate = false, int? destinationStream = null) =>
+        EditEvents(source, original, first, selected, delta, out _, remove, duplicate, destinationStream);
+
+    // The requested placements (before cell alignment) retain source positions for selection matching.
+    public static string EditEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> selected,
+        double delta, out AlphaToken[] placements, bool remove = false, bool duplicate = false, int? destinationStream = null)
     {
+        placements = [];
         if (selected.Count == 0 || !remove && !duplicate && Math.Abs(delta) < .00001 &&
             (destinationStream == null || selected.All(t => t.Stream == destinationStream))) return source;
         var items = selected.DistinctBy(t => t.Position).OrderBy(t => t.Position).ToArray();
@@ -210,26 +216,31 @@ public static class AlphaEditing
                 p.First.Bpm != p.Second.Bpm || Math.Abs(p.First.Time - p.Second.Time) > .001))
                 throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
         }
+        for (int i = 0; i < items.Length; i++) items[i] = items[i] with { Time = items[i].Time + delta };
+        placements = items;
         return result;
     }
 
     static void RestoreCurveOffsets(Chart chart, AlphaToken[] items)
     {
-        var indices = items.Select((token, i) => (token.Position, i)).ToDictionary(p => p.Position, p => p.i);
-        var selectedTimes = items.ToLookup(t => (t.Stream, t.Time));
+        var selected = items.Select(t => t.Position).ToHashSet();
+        var offsets = new Dictionary<(int Stream, double Time), double?>();
         foreach (var run in AlphaAutomation.Recognize(chart))
         {
-            if (run.SecondsStep == 0 || !run.Members.All(t => indices.ContainsKey(t.Position))) continue;
-            // Translate the encoded schedule, not the previous insertion's boundary rounding.
-            int firstStep = run.Points.Length - run.SegmentCount + 1;
-            var later = run.Members.Skip(firstStep).ToArray();
-            if (later.Any(t => selectedTimes[(t.Stream, t.Time)].Count() > 1)) continue;
-            for (int i = 0; i < later.Length; i++)
+            if (run.SecondsStep == 0 || !run.Members.All(t => selected.Contains(t.Position))) continue;
+            int index = run.SegmentCount - run.Points.Length;
+            foreach (var point in run.Members)
             {
-                var point = later[i];
-                items[indices[point.Position]] = point with { Time = run.Anchor.Time + (i + 1) * run.SecondsStep };
+                var key = (point.Stream, point.Time);
+                double time = run.Anchor.Time + Math.Max(0, index++) * run.SecondsStep;
+                // Translate a selected same-cell batch together. If two curves disagree,
+                // keep that batch's parsed time rather than split coincident commands.
+                offsets[key] = offsets.TryGetValue(key, out var other) && other != time ? null : time;
             }
         }
+        for (int i = 0; i < items.Length; i++)
+            if (offsets.GetValueOrDefault((items[i].Stream, items[i].Time)) is double time)
+                items[i] = items[i] with { Time = time };
     }
 
     // 剪贴板的源位置可能已经失效，例如刚刚剪切或跨难度粘贴。只读取指令及相对时间。

@@ -191,6 +191,7 @@ internal static class AutomationTests
             "顶部单个片段覆盖整条曲线，避免误改首段时长");
 
         GeneratedMoves(check, codec);
+        MovedCurveEditing(check, codec);
 
         var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
         var shortened = AlphaAutomation.Recognize(shorterMap).Single();
@@ -313,9 +314,98 @@ internal static class AutomationTests
         var independent = codec.Parse(separate, 0);
         check(independent.Errors.Count == 0 && AlphaAutomation.Recognize(independent).All(r => r.SegmentCount < 3),
             "Independent transitions with incompatible offsets do not fold together");
-
-        static bool SameTempos(IReadOnlyList<Tempo> before, IReadOnlyList<Tempo> after) =>
-            before.Count == after.Count && before.Zip(after).All(p => p.First.Bpm == p.Second.Bpm &&
-                p.First.Stream == p.Second.Stream && Math.Abs(p.First.Time - p.Second.Time) < .001);
     }
+
+    static void MovedCurveEditing(Action<bool, string> check, Codec codec)
+    {
+        const string rotate = "<ROTATE*(True,30,0.25,True)>";
+        const int steps = 32;
+        string Generate(string source, double duration)
+        {
+            var chart = codec.Parse(source, 0);
+            var editor = new AlphaAutomation(chart, chart.Alpha!.Tokens.Single(t => t.Name == "ROTATE"));
+            return editor.Prepare(new(duration, true, editor.Fields[0] with { Start = 0, End = 80 },
+                AutomationCurve.InOut, steps)).Apply(source, 0);
+        }
+        Document Export(string source) => new(new Document("&inote_4=" + source) { Level = 4 }.ExportText()) { Level = 4 };
+        void CheckTiming(Chart before, Chart after)
+        {
+            check(after.Errors.Count == 0 && after.Cells.All(c => c.Step >= Cell.MinimumStepMs) &&
+                before.Notes.Count == after.Notes.Count && before.Notes.Zip(after.Notes).All(p =>
+                    p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - p.Second.Time) < .001 &&
+                    Math.Abs(p.First.End - p.Second.End) < .001) && SameTempos(before.Tempos, after.Tempos),
+                "Moving or rewriting the rotation preserves legal cells, notes and tempos");
+        }
+
+        string mixedSource = $"(120){{4}}{rotate}1,<SV*1>2,(240)3,4,5,6,7,8,1,2,3,4,E";
+        const double mixedDuration = 1999.986;
+        string generated = Generate(mixedSource, mixedDuration);
+        var initial = codec.Parse(generated, 0);
+        var original = AlphaAutomation.Recognize(initial).Single();
+        var sv = initial.Alpha!.Tokens.Single(t => t.Name == "SV");
+        int coincident = Array.FindIndex(original.Points, t => t.Time == sv.Time);
+        double[] destinations = [1062.5, 1125, 1062.5, 0];
+        var curveOnlyTimes = new double[destinations.Length][];
+        foreach (bool mixed in new[] { false, true })
+        {
+            string text = generated;
+            var chart = initial;
+            for (int i = 0; i < destinations.Length; i++)
+            {
+                double destination = destinations[i];
+                var run = AlphaAutomation.Recognize(chart).Single();
+                var selected = mixed ? chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent) : run.Members;
+                text = AlphaEditing.EditEvents(text, chart, 0, selected.ToArray(), destination - run.Anchor.Time);
+                chart = codec.Parse(text, 0);
+                foreach (var after in new[] { chart, Export(text).Read(codec) })
+                {
+                    CheckTiming(initial, after);
+                    var runs = AlphaAutomation.Recognize(after);
+                    check(runs is [{ SegmentCount: steps, Stop: not null }], "Repeated mixed and curve-only moves keep the whole rotation folded");
+                    var moved = runs.Single();
+                    var times = moved.Members.Select(t => t.Time).ToArray();
+                    check(moved.Members.Select(t => t.Raw).SequenceEqual(original.Members.Select(t => t.Raw)) &&
+                        times.Select((time, member) => Math.Abs(time - destination - Math.Max(0, member - 1) * mixedDuration / steps))
+                            .All(error => error < .010001), "Mixed moves preserve the encoded elapsed schedule and all raw commands");
+                    if (!mixed) curveOnlyTimes[i] = times;
+                    else check(times.Zip(curveOnlyTimes[i]).All(p => Math.Abs(p.First - p.Second) < .001),
+                        "Including a coincident SV does not shift the curve relative to moving it alone");
+                    var movedSv = after.Alpha!.Tokens.Single(t => t.Name == "SV");
+                    check(movedSv.Raw == sv.Raw && movedSv.Time == (mixed ? times[coincident] : sv.Time) &&
+                        (!mixed || (movedSv.Position < moved.Points[coincident].Position) ==
+                            (sv.Position < original.Points[coincident].Position)), "Only a selected SV moves, staying coincident and in source order");
+                }
+            }
+        }
+
+        string source = $"(120){{4}}{rotate}1,2,(240)3,4,5,6,7,8,1,2,{{16}}3,4,E";
+        string created = Generate(source, 1999.992);
+        var beforeMove = codec.Parse(created, 0);
+        var toMove = AlphaAutomation.Recognize(beforeMove).Single();
+        string movedText = AlphaEditing.EditEvents(created, beforeMove, 0, toMove.Members.ToArray(), 1062.5);
+        var document = Export(movedText);
+        var reopened = document.Read(codec);
+        var pair = AlphaAutomation.Recognize(reopened).Single();
+        var model = new AlphaAutomation(reopened, pair.Anchor, pair.Target, pair);
+        check(pair.Stop != null && Math.Abs(pair.Stop.Time - pair.Anchor.Time - pair.Duration) > Cell.MinimumStepMs &&
+            model.Stop == pair.Stop, "The reopened editor owns the close even when head and tail rounded apart");
+        foreach (bool close in new[] { false, true })
+        foreach (double duration in new[] { pair.Duration, 1500d })
+        {
+            var plan = model.Prepare(new(duration, close, model.Fields[0], AutomationCurve.InOut, steps));
+            check(plan.NeedsConfirmation && plan.Conflicts.Length == 0, "Rewriting a rounded pair does not report the old close as a conflict");
+            var edited = Export(plan.Apply(document.Get(document.Key), 0, true)).Read(codec);
+            CheckTiming(beforeMove, edited);
+            var result = AlphaAutomation.Recognize(edited).Single();
+            var stops = edited.Alpha!.Tokens.Where(t => t.Raw.StartsWith("<ROTATE*(False", StringComparison.Ordinal)).ToArray();
+            check(result.SegmentCount == steps && (close
+                ? stops is [var stop] && stop == result.Stop && stop.Raw == pair.Stop!.Raw &&
+                    Math.Abs(stop.Time - (result.Anchor.Time + duration)) < .010001
+                : stops.Length == 0 && result.Stop == null), "Rewriting replaces or removes the old close without leaving an extra command");
+        }
+    }
+
+    static bool SameTempos(IReadOnlyList<Tempo> before, IReadOnlyList<Tempo> after) =>
+        before.Count == after.Count && before.Zip(after).All(p => p.First.Bpm == p.Second.Bpm &&
+            p.First.Stream == p.Second.Stream && Math.Abs(p.First.Time - p.Second.Time) < .001);
 }
