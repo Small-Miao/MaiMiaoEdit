@@ -93,7 +93,7 @@ public static class SharedEdits
                 pending += incoming.Select(n => Math.Round(n.Time, 5)).Distinct().Count(t => !slots.Contains(t));
                 if (pending > 128)
                     throw new FormatException(Ui.Tr("本次新增的非拍格过多，请分批粘贴"));
-                next = Edits.InsertGroup(next, grid, incoming[0].Time, incoming, batch.Key);
+                next = Edits.InsertGroup(next, grid, incoming[0].Time, incoming, batch.Key, mergeSlides: false);
             }
         }
 

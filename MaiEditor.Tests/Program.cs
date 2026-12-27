@@ -79,6 +79,7 @@ if (args.Contains("--rooms"))
     return;
 }
 EditingTests.Run(Check);
+MergeTests.Run(Check);
 ChartHealthTests.Run(Check);
 ProjectOpeningTests.Run(Check);
 for (int from = 1; from <= 8; from++)

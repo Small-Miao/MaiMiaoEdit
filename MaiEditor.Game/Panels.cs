@@ -218,9 +218,11 @@ public partial class Studio
             return;
         }
 #endif
-        Commit(Edits.Replace(body, n, raw));
-        if (chart.Notes.FirstOrDefault(x => x.Position == n.Position) is { } changed)
+        Commit(Edits.ReplaceGroup(body, [(n, raw)], chart));
+        if (FindPlacement(chart, n.Stream, n.Time, raw, n.Position) is { } changed)
             selected.Add(changed);
+        else if (chart.Notes.FirstOrDefault(x => x.Position == Edits.Source(n).Position) is { } source)
+            selected.Add(source);
     }
     void EditLength() => DurationDialog(null, false);
     void Setup()

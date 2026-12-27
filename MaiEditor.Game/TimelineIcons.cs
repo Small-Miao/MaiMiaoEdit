@@ -141,7 +141,7 @@ public partial class Studio
             }
 #endif
             bool moving = HasDragPreview(n);
-            if (selected.Count != 0 && selected.Contains(n) || session?.Current == n)
+            if (TrackSelected(n) || session?.Current == n)
                 Dot(x, y, size * .61f, cyan, moving ? .35f : 1);
             Dot(x, y, size * .51f, ink);
             DrawTrackHead(n, head.Tool, x, y, size, head.Colour, moving ? .45f : head.Tint.A);
@@ -234,7 +234,9 @@ public partial class Studio
         Label(info, left, top, 14, cyan, true, true, 218);
     }
 
-    bool HasDragPreview(Note note) => dragGhosts.Count > 0 && selected.Contains(note) && (drag != "track" || note.Zone != "C");
+    bool TrackSelected(Note note) => selected.Count != 0 && (selected.Contains(note) || selected.Contains(Edits.Source(note)));
+    bool HasDragPreview(Note note) => dragGhosts.Count > 0 && TrackSelected(note) && (drag != "track" || note.Zone != "C") &&
+        (!SlideDrag || Edits.BranchIndex(note) < 0 || Edits.BranchIndex(note) == dragBranch);
 
     void DrawTrackHint(Note source)
     {
@@ -330,7 +332,9 @@ public partial class Studio
         {
             if (reference || end < NoteTracks.Gutter + radius || end >= timelineW - radius)
                 return;
-            var tail = new TailHit(n, branch, end, centreY, radius, tint, startGrip, copies,
+            // Timing grips operate on the full token, using its original branch index.
+            int sourceBranch = Edits.BranchIndex(n);
+            var tail = new TailHit(Edits.Source(n), sourceBranch >= 0 ? sourceBranch : branch, end, centreY, radius, tint, startGrip, copies,
                 copies > 1 ? row / n.Slides.Count : 0);
             if (ghost)
                 DrawTail(tail, false, true);
@@ -364,7 +368,7 @@ public partial class Studio
             float start = Tx(n.Time + slide.Delay);
             float end = Tx(n.Time + slide.Delay + slide.Duration);
             string tint = slide.Mine ? mineTint : slide.Break ? "FF6032" : slide.Each ? gold : n.Carrier ? color : "87CEEB";
-            if (ghost || selected.Contains(n) || session?.Current == n)
+            if (ghost || TrackSelected(n) || session?.Current == n)
                 Span(x + size / 2, start, cy, 1, tint);
             Tail(start, cy, Math.Min(6, height * .44f), tint, b, true, copies);
             if (start < NoteTracks.Gutter)

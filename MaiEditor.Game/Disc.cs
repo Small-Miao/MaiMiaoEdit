@@ -320,12 +320,13 @@ public partial class Studio
             var p = position is { } frame ? AlphaPoint(n, frame.Radius) : KeyAt(n.Lane, n.Zone, n.Touch ? 1 : f);
             if ((p - centre).LengthSquared > R * R * 64) continue;
             var style = alpha?.Style(n, now) ?? AlphaStyle.Normal;
-            if (style.Opacity <= 0 && !selected.Contains(n)) continue;
+            bool highlighted = selected.Count != 0 && (selected.Contains(n) || n.Slides.Count > 1 && selected.Overlaps(Edits.VisualNotes(n)));
+            if (style.Opacity <= 0 && !highlighted) continue;
             targets.Add((p, n));
             bool mineArt = n.Mine && alpha == null;
             var variant = SkinVariant(n.Flags.Contains('b'), n.Each && !n.Mine, mineArt);
             float w = R * (1.22f / 4.8f) * (position?.Scale ?? (float)Math.Clamp(dist * .4 + .51, .001, 1));
-            if (differences == null && selected.Count != 0 && selected.Contains(n))
+            if (differences == null && highlighted)
                 Ring(p.X, p.Y, w * .8f, bright, 16);
             if (PreviewIndicatorsVisible && cfg.Markers && differences == null && n.PlayableHead && n.IsHold &&
                 now >= n.Time && now < n.Time + n.Hold)

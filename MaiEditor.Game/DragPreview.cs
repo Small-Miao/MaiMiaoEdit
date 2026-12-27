@@ -32,6 +32,10 @@ public partial class Studio
         dragScale = zoom / trackWidth;
         if (!extend && (mode is "tail" or "slide-tail" or "slide-start" || !selected.Contains(n)))
             selected.Clear();
+        if (extend && Edits.BranchIndex(n) >= 0 && selected.Remove(Edits.Source(n)))
+            selected.UnionWith(Edits.VisualNotes(Edits.Source(n)));
+        if (extend && n.Slides.Count > 1)
+            selected.ExceptWith(Edits.VisualNotes(n));
         if (!selected.Add(n) && extend)
         {
             selected.Remove(n);
@@ -208,7 +212,7 @@ public partial class Studio
         try
         {
             UpdateObjectDrag();
-            if (grabbed is not { } n || !chart.Notes.Contains(n))
+            if (grabbed is not { } n || !chart.Notes.Contains(Edits.Source(n)))
                 return;
             if (dragGhosts.Count == 0)
             {

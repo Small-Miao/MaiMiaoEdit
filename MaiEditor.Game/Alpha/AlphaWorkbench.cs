@@ -282,7 +282,7 @@ public partial class Studio
                     throw new FormatException(Ui.Tr("请先选择一个指令或物件"));
                 Chart trial = body == source ? original : new Codec().Parse(body, first);
                 if (trial.Errors.Count != 0) throw new FormatException(trial.Errors[0].DisplayMessage);
-                if (isNote && raw.Length != 0 && !trial.Notes.Any(n => n.Stream == stream && n.Raw == raw && Math.Abs(n.Time - time) < .01))
+                if (isNote && raw.Length != 0 && app.FindPlacement(trial, stream, time, raw) == null)
                     throw new FormatException(Ui.Tr("请检查物件语法和所在拍格"));
                 if (!isNote && raw.Length != 0 && trial.Alpha?.Tokens.Any(t =>
                         (app.page != 2 || AlphaClip.IsMarker(t)) && t.Raw == raw && Math.Abs(t.Time - time) < .01 && (t.Stream == stream || t.Name == "叠加流")) != true)
@@ -318,8 +318,7 @@ public partial class Studio
 #endif
             app.Commit(body);
             if (isNote && !app.IncludesStream(stream)) app.ChooseStream(stream);
-            if (isNote && raw.Length > 0 && app.chart.Notes.FirstOrDefault(n =>
-                n.Stream == stream && n.Raw == raw && Math.Abs(n.Time - time) < .01) is { } added) app.Select(added);
+            if (isNote && raw.Length > 0 && app.FindPlacement(app.chart, stream, time, raw) is { } added) app.Select(added);
             app.Msg(raw.Length == 0 ? Ui.Tr("已删除") : Ui.Tr("已应用"));
         }
 
