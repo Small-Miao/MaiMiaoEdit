@@ -110,10 +110,11 @@ public sealed partial class AlphaAutomation
                     if (values.Count < (kind == Encoding.State ? 2 : 3) || direction == 0 ||
                         longest != null && longest.Points.Length >= end - i) continue;
                     int steps = values.Count - 1;
+                    // Sampled closes share the final point's cell, not just its nominal time.
                     var stop = end < tokens.Length && IsOff(tokens[end], start.Target) &&
                         IsOn(new AlphaProperties(start.Token.Raw, start.Target)) &&
                         (kind == Encoding.Point
-                            ? FitSample(tokens[end].Time - start.Token.Time, steps, ref minStep, ref maxStep)
+                            ? tokens[end].Time == tokens[end - 1].Time
                             : FitTime(tokens[end].Time, start.Token.Time + step * steps, fixedStep, ref minPhase, ref maxPhase))
                         ? tokens[end] : null;
                     double duration = kind == Encoding.Point

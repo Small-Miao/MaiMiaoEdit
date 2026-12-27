@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Sampled automation curves keep their segments after a resize or export when cell rounding slightly changes the spacing between points.
+- Resizing a sampled curve leaves a separate closing event in its original cell.
 
 ## 0.19.3 · 2026-12-27
 

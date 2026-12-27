@@ -195,6 +195,7 @@ internal static class AutomationTests
         SharedCurveMoves(check, codec);
         SampledCurveMoves(check, codec);
         SampledRetimes(check, codec);
+        SampledSeparateClose(check, codec);
         SampledExport(check, codec);
 
         var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
@@ -533,6 +534,31 @@ internal static class AutomationTests
             var runs = AlphaAutomation.Recognize(chart);
             check(chart.Errors.Count == 0 && (segments == 0 ? runs.Count == 0 : runs.Single().SegmentCount == segments),
                 "Incompatible timing, multi-target edits, reversals and sub-minimum cadences remain boundaries");
+        }
+    }
+
+    static void SampledSeparateClose(Action<bool, string> check, Codec codec)
+    {
+        const string off = "<SHAKE*(False)>";
+        string draft = "(120.001){#0.25}<SHAKE*(True,0.5,1,30,0)>1,<SHAKE*(True,0.5,2,30,0)>2," +
+            "<SHAKE*(True,0.5,3,30,0)>3,<SHAKE*(True,0.5,4,30,0)>4,5,6,7,8," + off + "1,2,E";
+        var map = codec.Parse(draft, 0);
+        foreach (double length in new[] { 2000d, 750d })
+        {
+            var run = AlphaAutomation.Recognize(map).Single();
+            var clip = AlphaClip.Read(map).Single(c => c.Token == run.Anchor).Fold(run);
+            double expectedLength = clip.SnapLength(length, 4);
+            draft = clip.Write(draft, map, 0, 0, length, 4, true);
+            var doc = new Document("&inote_4=" + draft) { Level = 4 };
+            var reopened = new Document(doc.ExportText()) { Level = 4 };
+            map = reopened.Read(codec);
+            draft = reopened.Get("inote_4");
+            var close = map.Alpha!.Tokens.Single(t => t.Raw == off);
+            check(map.Errors.Count == 0 && close.Time == 2000 &&
+                AlphaAutomation.Recognize(map) is [{ SegmentCount: 3, EventCount: 4, Stop: null } resized] &&
+                Math.Abs(resized.Duration - expectedLength) <= Cell.MinimumStepMs &&
+                close.Time - resized.Points[^1].Time >= Cell.MinimumStepMs,
+                $"Folded SHAKE resize to {length} ms keeps the standalone close at 2000 ms after export");
         }
     }
 
