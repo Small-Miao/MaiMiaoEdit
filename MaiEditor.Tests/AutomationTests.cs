@@ -128,6 +128,37 @@ internal static class AutomationTests
         check(group.Target == "tap" && group.Anchor.Stream == 1 && group.Points.Length == 4 && group.Duration == 500,
             "副流使用本流时间写入线性分段，支持无注释回读");
 
+        // 140 BPM 的一拍取七位小数，旧版在第三、四个采样点多写了两个纳秒级拍格。
+        foreach (string duration in new[] { "0.4285714", "0.4285715", "4:1" })
+        foreach (bool overlay in new[] { false, true })
+        {
+            const string sequence = "{16}<SV*1>1,2,3,4,5,";
+            string source = "(140)" + (overlay ? "@*" + sequence + "*@{4}8," : sequence) + "E";
+            var before = Read(source);
+            var anchor = before.Alpha!.Tokens.Single(t => t.Name == "SV");
+            var tool = new AlphaAutomation(before, anchor);
+            var curvePlan = tool.Prepare(new(tool.ParseDuration(duration), false, new("倍率", 1, 2), AutomationCurve.InOut, 4));
+            var applied = curvePlan.Apply(source, 0, out var after);
+            var stream = AlphaEditing.Stream(after, anchor.Stream);
+            check(stream.Cells.Count == 5 && !applied.Contains("{#") && after.Alpha!.Tokens.Count(t => t.Name == "SV") == 4 &&
+                before.Notes.Select(n => (n.Stream, n.Raw, n.Time)).SequenceEqual(after.Notes.Select(n => (n.Stream, n.Raw, n.Time))),
+                "曲线与已有格线双向吸附，不产生碎格 " + duration);
+        }
+
+        const string grid = "(120){4}<ALPHAV*1>1,2,E";
+        var preciseGrid = Read(grid);
+        var copied = preciseGrid.Alpha!.Tokens.Single();
+        foreach (double nearEnd in new[] { 999.995, 1000.005 })
+        {
+            var tail = Read(AlphaEditing.PasteEvents(grid, preciseGrid, 0, [copied], nearEnd));
+            check(tail.Cells.Count == 3 && tail.Alpha!.Tokens.Last().Time == 1000, "曲线在流尾两侧都不产生碎格");
+        }
+        foreach (double edge in new[] { .01, 499.99, 500.01 })
+        {
+            var legal = Read(AlphaEditing.PasteEvents(grid, preciseGrid, 0, [copied], edge));
+            check(legal.Cells.Count == 3 && legal.Cells.Any(c => c.Step == .01), "恰好达到下限的拍格保留");
+        }
+
         // 三连拍和秒数不应在分界处生成额外的极短空格。拆格不能移动变速点及后续物件。
         const string dense = "(180){4}<ALPHAV*0>1,2,(150)3,4,5,6,7,8,E";
         var initial = Read(dense);

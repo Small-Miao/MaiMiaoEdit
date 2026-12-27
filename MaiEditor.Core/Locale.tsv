@@ -2201,6 +2201,7 @@ DX 倒扣	DX loss	DX 減点
 请先确认替换已有事件	Confirm before replacing existing events	既存イベントを置き換える前に確認してください
 自动化会改变原谱物件，请调整分段数	Automation would change notes. Adjust the segment count.	自動化で元のノーツが変わります。分割数を調整してください
 找不到生成的事件，请调整时长或分段数	Generated events missing. Adjust the duration or segment count.	生成したイベントが見つかりません。長さか分割数を調整してください
+曲线会产生过短的拍格，请调整时长或分段数	The curve would create a timing cell that is too short. Adjust the duration or segment count.	カーブに短すぎる拍間隔が生じます。長さか分割数を調整してください。
 曲线 × {0}	Curve × {0}	カーブ × {0}
 这条事件没有单独的时长	This event has no separate duration	このイベントには独立した長さがありません
 无效的节拍时长	Invalid beat duration	拍の長さが無効です

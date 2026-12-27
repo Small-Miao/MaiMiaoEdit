@@ -72,7 +72,7 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
 
     internal static bool InRange(Chart chart) =>
         chart.Notes.Count <= 30000 && chart.Cells.Count <= 60000 &&
-        !chart.Cells.Any(c => !double.IsFinite(c.Time) || !double.IsFinite(c.Step) || Math.Abs(c.Time) > 86400000 || c.Step < .01 || c.Step > 86400000) &&
+        !chart.Cells.Any(c => !double.IsFinite(c.Time) || !double.IsFinite(c.Step) || Math.Abs(c.Time) > 86400000 || c.Step < Cell.MinimumStepMs || c.Step > 86400000) &&
         !chart.Tempos.Any(t => !double.IsFinite(t.Bpm) || !double.IsFinite(t.Time) || Math.Abs(t.Time) > 86400000) &&
         !chart.Notes.Any(n => n.Raw.Length > 2048 || !double.IsFinite(n.Time) || !double.IsFinite(n.Speed) || !double.IsFinite(n.End) || n.End > 86400000 || n.Speed > 1000 ||
             n.Slides.Count > 64 || n.Slides.Any(s => s.Parts.Count > 256));

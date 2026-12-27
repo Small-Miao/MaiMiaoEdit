@@ -325,6 +325,9 @@ public sealed class AutomationPlan
         result = AlphaEditing.PasteEvents(result, intermediate, first, Output.Where(t => t.Time != anchor.Time).ToArray(), 0, out after);
         if (!AlphaEditing.SameNotes(chart, after))
             throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
+        int shortCells = AlphaEditing.Stream(after, anchor.Stream).Cells.Count(c => c.Step < Cell.MinimumStepMs);
+        if (shortCells > 0 && shortCells > AlphaEditing.Stream(chart, anchor.Stream).Cells.Count(c => c.Step < Cell.MinimumStepMs))
+            throw new FormatException(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
         var written = after.Alpha?.Tokens.Where(t => t.Name == anchor.Name && t.Stream == anchor.Stream)
             .OrderBy(t => t.Time).ThenBy(t => t.Position).ToArray() ?? [];
         int at = 0;

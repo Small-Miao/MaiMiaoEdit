@@ -206,11 +206,22 @@ public static class AlphaEditing
             double time = g.Key.Time + delta;
             string raw = string.Concat(g.OrderBy(t => t.Position).Select(t => t.Raw));
             int i = cursors.GetValueOrDefault(stream);
-            while (i < cells.Count && cells[i].Time < time - .00001) i++;
+            while (i < cells.Count && cells[i].Time < time) i++;
             cursors[stream] = i;
-            if (i < cells.Count && Math.Abs(cells[i].Time - time) < .00001)
+            // 曲线秒数取整后可能落在格线任意一侧。只吸附会拆出非法短格的点，末格右侧也是格线。
+            double left = i > 0 ? time - cells[i - 1].Time : double.PositiveInfinity;
+            double boundary = i < cells.Count ? cells[i].Time :
+                section.Alpha?.Continuations.GetValueOrDefault(stream)?.Time ?? double.PositiveInfinity;
+            double right = Math.Abs(boundary - time);
+            // 直接比较边界，避免 500.01 - 500 的浮点尾差把合法的 0.01 毫秒误判为短格。
+            bool atBoundary = time > boundary - Cell.MinimumStepMs && time < boundary + Cell.MinimumStepMs;
+            if (i > 0 && time < cells[i - 1].Time + Cell.MinimumStepMs && left < right)
+                existing.Add((cells[i - 1].Position, raw));
+            else if (atBoundary && i < cells.Count)
                 existing.Add((cells[i].Position, raw));
-            else if (i > 0 && cells[i - 1] is { } cell && time < cell.Time + cell.Step - .00001 &&
+            else if (atBoundary)
+                extra.Add((stream, boundary, raw));
+            else if (i > 0 && cells[i - 1] is { } cell && time < cell.Time + cell.Step &&
                 cell.Comma < source.Length && source[cell.Comma] is ',' or '，')
             {
                 if (!split.TryGetValue(cell, out var points)) split.Add(cell, points = []);

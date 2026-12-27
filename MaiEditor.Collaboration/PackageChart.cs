@@ -9,7 +9,7 @@ internal sealed record PackageChart(string Text, string[] References, Chart? Sel
 
     public static PackageChart Prepare(string text, PackageChart? imported = null, int meter = 4)
     {
-        // 原文通过严格校验后，普通谱与秒数分拍共用按小节排版的输出。
+        // 先校验导出副本，普通谱与秒数分拍共用按小节排版的输出。
         var valid = imported != null && imported.Text == text && !text.Contains('，')
             ? imported : Check(text, exporting: true);
         var candidate = new Document(valid.Text).ExportText(meter);
@@ -46,6 +46,18 @@ internal sealed record PackageChart(string Text, string[] References, Chart? Sel
                 chart.Cells.LastOrDefault()?.Comma == body.Length - 1 && body[^1] is ',' or '，';
             if (!complete && chart.Errors.FirstOrDefault() is { } issue)
                 throw new ChartSyntaxException(level, body, issue.Position, issue.DisplayMessage);
+            if (exporting && chart.Alpha != null && chart.Cells.Any(c => c.Step < Cell.MinimumStepMs) &&
+                JoinCurveGaps(body, chart) is { } joined)
+            {
+                var repaired = codec.Parse(joined, chart.Cells[0].Time);
+                if ((repaired.Errors.Count == 0 || complete && repaired.Errors is [{ Message: Codec.MissingEnd }]) &&
+                    SameTiming(chart, repaired))
+                {
+                    chart = repaired;
+                    body = joined;
+                    text = Document.Set(text, document.Key, joined);
+                }
+            }
             if (!Sheet.InRange(chart)) throw new FormatException(Ui.F($"难度 {level} 的物件或时间超出允许范围"));
             if (level == selectedLevel) selected = chart;
             if (chart.Alpha != null) AlphaPackage.Collect(chart, references);
@@ -60,6 +72,66 @@ internal sealed record PackageChart(string Text, string[] References, Chart? Sel
         if (exporting && Encoding.UTF8.GetByteCount(text) > ChartPackage.MaxChartBytes)
             throw new FormatException(Ui.Tr("补全后的谱面正文超过 8 MiB"));
         return new(text, [.. references], selected);
+    }
+
+    // 旧版曲线在格线两侧留下极短秒数格。只合并控制点旁的空格，时长归还相邻格，
+    // 不删除命令。用解析器给出的逗号位置，避开字幕和注释中的逗号及其他流。
+    static string? JoinCurveGaps(string body, Chart chart)
+    {
+        var events = chart.Alpha!.Tokens.Where(t => t.Stream == 0 && AlphaClip.IsDesignEvent(t))
+            .Select(t => t.Time).ToHashSet();
+        var cells = chart.Cells;
+        var result = new StringBuilder(body.Length);
+        int cursor = 0;
+        for (int i = 0; i < cells.Count; i++)
+        {
+            var tiny = cells[i];
+            if (tiny.Step >= Cell.MinimumStepMs) continue;
+            if (!tiny.Division.StartsWith('#') || tiny.Comma >= body.Length) return null;
+            var next = i + 1 < cells.Count ? cells[i + 1] : null;
+            bool follows = next != null && events.Contains(next.Time);
+            bool early = events.Contains(tiny.Time);
+            if (!early && !follows) return null;
+            if (early && tiny.Length == 0 && i > 0 && cells[i - 1].Position >= cursor)
+            {
+                // 采样略早，命令留在下一拍的前缀，前一格补足尾差。
+                var prev = cells[i - 1];
+                result.Append(body, cursor, prev.Position - cursor).Append(Gap(prev.Step + tiny.Step))
+                    .Append(body, prev.Position, tiny.Comma - prev.Position);
+                cursor = tiny.Comma + 1;
+            }
+            else if (follows && next is { Length: 0 } && next.Step >= Cell.MinimumStepMs && next.Comma < body.Length &&
+                tiny.Position >= cursor && tiny.Position + tiny.Length == tiny.Comma)
+            {
+                // 采样略晚，前半格可能带音符。保留该音符原文，仍在同一拍触发。
+                result.Append(body, cursor, tiny.Position - cursor)
+                    .Append(body, tiny.Comma + 1, next.Position - tiny.Comma - 1)
+                    .Append(Gap(tiny.Step + next.Step)).Append(body, tiny.Position, tiny.Length)
+                    .Append(body[next.Comma]).Append('{').Append(next.Division).Append('}');
+                cursor = next.Comma + 1;
+                i++;
+            }
+            else return null;
+        }
+        return result.Append(body, cursor, body.Length - cursor).ToString();
+
+        static string Gap(double ms) => "{#" + Chart.Number(ms / 1000) + "}";
+    }
+
+    static bool SameTiming(Chart before, Chart after)
+    {
+        static bool Same(double a, double b) => Math.Abs(a - b) < .000001;
+        static double End(Cell c) => c.Time + c.Step;
+        if (after.Alpha == null || after.Cells.Count == 0 || !Same(End(before.Cells[^1]), End(after.Cells[^1])) ||
+            before.Notes.Count != after.Notes.Count || before.Tempos.Count != after.Tempos.Count ||
+            before.Alpha!.Tokens.Count != after.Alpha.Tokens.Count) return false;
+        return before.Notes.OrderBy(n => n.Position).Zip(after.Notes.OrderBy(n => n.Position)).All(p =>
+                p.First.Raw == p.Second.Raw && p.First.Stream == p.Second.Stream && p.First.Speed == p.Second.Speed &&
+                p.First.VisualOnly == p.Second.VisualOnly && Same(p.First.Time, p.Second.Time) && Same(p.First.End, p.Second.End)) &&
+            before.Tempos.Zip(after.Tempos).All(p => p.First.Bpm == p.Second.Bpm && Same(p.First.Time, p.Second.Time)) &&
+            before.Alpha.Tokens.Zip(after.Alpha.Tokens).All(p => p.First.Raw == p.Second.Raw &&
+                p.First.Stream == p.Second.Stream && (p.First.Stream == 0 && AlphaClip.IsDesignEvent(p.First)
+                    ? Math.Abs(p.First.Time - p.Second.Time) < Cell.MinimumStepMs : Same(p.First.Time, p.Second.Time)));
     }
 
     static string NormalizeCommas(string body, Chart chart)

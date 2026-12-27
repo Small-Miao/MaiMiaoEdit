@@ -46,6 +46,47 @@ internal static class PackageTests
             }
             Refuse(() => new ChartPackage(legacy, 4, 0, legacyReview with { After = expected }).Write(Dir("不匹配.maiz")),
                 "标准化前检查审阅和谱面，即使标准化后内容一致也拒绝不匹配的输入");
+            const string fragments = "(140){16}<SV*1>1,<SV*1.1>{#0.107142842857}2," +
+                "{#0.000000014286}<SV*1.5>,{16}{#0.107142835714}3,{#0.000000021429}<SV*1.8>,{16}4,5,E";
+            const string broken = "&inote_5=(120){4}8,E\n&first_6=0.935\n&inote_6=" + fragments;
+            var curvePackage = new ChartPackage(broken, 5, 0);
+            string recovered = Dir("修复曲线.maiz");
+            curvePackage.Write(recovered);
+            var curveDoc = Document.Open(ChartPackage.Import(recovered, imports, ChartPackage.Inspect(recovered).Digest, false).File);
+            curveDoc.Level = 6;
+            var curveChart = curveDoc.Read();
+            var prior = new Codec().Parse(fragments, 935);
+            check(curvePackage.Text == broken && !curveDoc.Text.Contains("{#") && curveChart.Cells.Count == 5 &&
+                curveChart.Notes.Count == 5 && curveChart.Notes.Zip(prior.Notes).All(p => p.First.Raw == p.Second.Raw &&
+                Math.Abs(p.First.Time - p.Second.Time) < .000001) &&
+                curveChart.Alpha!.Tokens.Select(t => t.Raw).SequenceEqual(prior.Alpha!.Tokens.Select(t => t.Raw)),
+                "旧版曲线仅在导出副本合并，保留其他难度、有效事件和每个音符的时刻");
+            Refuse(() => Sheet.Create(broken), "原始碎格不能绕过房间校验");
+            const string late = "&inote_5=(140){16}<SV*1>1,{#0.000000014286}2,{#0.107142842857}<SV*2>,{16}3,E";
+            string latePath = Dir("延后采样.maiz");
+            new ChartPackage(late, 5, 0).Write(latePath);
+            var lateDoc = Document.Open(ChartPackage.Import(latePath, imports, ChartPackage.Inspect(latePath).Digest, false).File);
+            var lateMap = lateDoc.Read();
+            check(lateMap.Cells.Count == 3 && lateMap.Notes.Select(n => n.Raw).SequenceEqual(["1", "2", "3"]) &&
+                lateMap.Alpha!.Tokens.Last().Time == lateMap.Notes[1].Time, "稍晚采样保留格首音符并就近合入事件");
+            const string emptyGap = "&inote_5=(76){64}<SV*1>1,{#0.000000010855},{#0.049342094408}<SV*2>,{64}3,E";
+            string gapPath = Dir("延后采样空格.maiz");
+            new ChartPackage(emptyGap, 5, 0).Write(gapPath);
+            var gapMap = Document.Open(ChartPackage.Import(gapPath, imports, ChartPackage.Inspect(gapPath).Digest, false).File).Read();
+            check(gapMap.Cells.Count == 3 && Math.Abs(gapMap.Alpha!.Tokens.Last().Time - 240000d / 76 / 64) < .000001 &&
+                Math.Abs(gapMap.Notes.Last().Time - 480000d / 76 / 64) < .000001, "延后采样前的空格时长归入后格");
+            const string annotated = "&inote_5=(140){16}<SV*1>1,{#0.107142842857}2，|| 保留, {#0.000000014286},\n" +
+                "<SV*2>{#0.000000014286}，{16}@*{4}<SV*3>8,*@3，(120)4，";
+            string annotatedPath = Dir("含注释的碎格.maiz");
+            new ChartPackage(annotated, 5, 0).Write(annotatedPath);
+            var annotatedDoc = Document.Open(ChartPackage.Import(annotatedPath, imports, ChartPackage.Inspect(annotatedPath).Digest, false).File);
+            var annotatedMap = annotatedDoc.Read();
+            check(annotatedDoc.Text.Contains("|| 保留, {#0.000000014286},") && annotatedDoc.Text.Contains("@*{4}<SV*3>8,*@") &&
+                annotatedMap.Cells.Count == 4 && annotatedMap.Alpha?.OverlayCells.Count == 1 &&
+                annotatedMap.Tempos.Last().Bpm == 120 && annotatedMap.Errors.Count == 0, "保留注释、叠加流和 BPM，兼容全角逗号与补 E");
+            Refuse(() => new ChartPackage("&inote_5=(140){#0.000001}1,{4}2,E", 5, 0).Write(Dir("极短音符.maiz")),
+                "不擅自合并含实际音符的非法拍格");
+
             string nearLimit = "&custom=" + new string(',', 99997) + "\n&inote_5=(128){#2.109375}1,E";
             string limitedFile = Dir("接近上限.maiz");
             new ChartPackage(nearLimit, 5, 0).Write(limitedFile);

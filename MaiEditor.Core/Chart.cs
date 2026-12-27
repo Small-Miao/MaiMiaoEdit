@@ -73,6 +73,8 @@ public record Tempo(double Time, double Bpm, int Position, int Length)
 }
 public record Cell(double Time, double Step, string Division, int Position, int Length, string Text)
 {
+    // 曲包和协作协议可接受的最短拍格。事件拆格也遵守同一边界。
+    public const double MinimumStepMs = .01;
     public int Stream { get; init; }
     // 尾随注释中也可能有逗号，拆格时沿用解析器确认的分隔位置。
     public int Comma { get; init; } = Position + Length;

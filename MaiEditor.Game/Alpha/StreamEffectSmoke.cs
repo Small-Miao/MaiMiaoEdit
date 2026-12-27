@@ -246,6 +246,22 @@ public partial class Studio
             chart.Alpha?.Tokens.Count == 3 && designHits.Any(h => h.Clip is { Length: 2000, Automation: not null }));
         w.Do(() => w.Press(Key.Z, true));
         w.Until("撤销覆盖还原手写事件和原曲线", () => doc.Text == conflict && chart.Alpha?.Tokens.Count == 4);
+        const string precise = "&inote_5=(140){4}<SV*1>1,2,3,4,5,E";
+        w.Do(() => { ClearEffects(); StartDocument(new Document(precise), null, 3); });
+        w.Until("载入循环小数拍长", () => designShelf?.ListedEffects is [{ Name: "SV" }] && !doc.Dirty);
+        w.Do(() => EditAutomation(chart.Alpha!.Tokens.Single(), ""));
+        w.Until("打开 SV 曲线", () => modal && dialogs.Peek().Card.Width == 908);
+        w.Do(() =>
+        {
+            var fields = dialogs.Peek().Card.Children.OfType<DialogField>();
+            fields.Single(f => f.X == 180 && f.Y == 428).Text = "2";
+            fields.Single(f => f.X == 180 && f.Y == 498).Text = "4";
+            w.InDialog(810, 641);
+        }, 420);
+        w.Until("未编辑的曲线时长沿用完整拍长", () => !modal && chart.Cells.Count == 5 &&
+            chart.Alpha?.Tokens.Count == 4 && chart.Alpha.Tokens.All(t => t.Raw.Contains("0.428571429,linear")));
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("精确拍长曲线一次撤销", () => doc.Text == precise);
         w.Run();
     }
 }

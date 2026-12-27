@@ -2,6 +2,7 @@
 
 ## 2026 年 12 月
 
+- [202612271048_curve_gaps](2026-12/202612271048_curve_gaps/task.md) · 修复自动化曲线的拍格精度问题，兼容旧谱中的极短秒数格。
 - [202612270106_release_0_19_2](2026-12/202612270106_release_0_19_2/task.md) · [v0.19.2](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.2) 桌面和网页标题统一为 MaiEditor，更新三语版本日志、使用指南和下载入口。
 - [202612270036_simai_caret](2026-12/202612270036_simai_caret/task.md) · Simai 时间轴显示编辑位置，支持边缘标签跳转、文字跟随开关与横向滚动。
 - [202612270013_banner_transitions](2026-12/202612270013_banner_transitions/task.md) · 按 MiaCode 布局制作动态难度卡，接入三套无声转场并处理细绿边和 BG 黑边。

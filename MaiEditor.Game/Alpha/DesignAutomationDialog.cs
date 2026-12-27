@@ -28,7 +28,8 @@ public partial class Studio
         DialogField duration = null!;
         DialogField? start = null, end = null, steps = null;
         var coords = new List<DialogField>();
-        duration = d.Field(Number(Math.Round(model.Duration / 1000, 7)), 144, 125, 172, Apply);
+        string initialDuration = Number(Math.Round(model.Duration / 1000, 7));
+        duration = d.Field(initialDuration, 144, 125, 172, Apply);
         d.Caption(Ui.Tr("单位为秒，也可输入 4:1 表示一拍"), 30, 188, 14).MaxWidth = 304;
         AutomationGraph? graph = null;
         bool syncing = false;
@@ -196,7 +197,9 @@ public partial class Studio
                 if (!TryCurve(out _)) throw new FormatException(Ui.Tr("控制点坐标必须在 0 到 1 之间"));
                 parameter = new(model.Fields[selectedField].Label, a, b);
             }
-            return new(model.ParseDuration(duration.Text), close, parameter, curve, count);
+            // 显示精度不参与未修改时长的回写，反复打开曲线也不累积误差。
+            double span = duration.Text == initialDuration ? model.Duration : model.ParseDuration(duration.Text);
+            return new(span, close, parameter, curve, count);
         }
 
         void Apply()

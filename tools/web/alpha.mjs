@@ -90,6 +90,29 @@ async function summaryTests(call, evaluate) {
 
 
 async function automationTests(evaluate, waitFor, screenshot) {
+    const sv = '&title=SV\n&inote_6=(140){16}<SV*1>1,2,3,4,5,E';
+    await evaluate('studio.OpenProject(' + JSON.stringify(sv) + ',6,0,"",null);frame(0);press("F3")');
+    await waitWorkspace(waitFor, 3);
+    await evaluate('frame(0);act(scene.w-257,341);act(scene.w-64,431)');
+    await waitFor('document.querySelectorAll("#inputs input").length === 8');
+    const written = await evaluate(`(() => {
+        ['0.4285714','1','2','4'].forEach((v,i) => studio.FieldChanged(i,v,false));
+        press("Enter");
+        return text();
+    })()`);
+    assert.equal(written.match(/<SV\*/g)?.length, 4, '四段 SV 都已写入');
+    assert.doesNotMatch(written, /\{#/);
+    const legacy = '&inote_6=(140){16}<SV*1>1,{#0.107142842857}2,{#0.000000014286}<SV*2>,{16}3,E';
+    for (const input of [written, legacy]) {
+        const output = await evaluate(`(async () => {
+            const { pack, unpack } = await import('./archives.js');
+            const file = await pack({ text: ${JSON.stringify(input)}, level:6, position:0 });
+            return (await unpack(file)).text;
+        })()`);
+        assert.doesNotMatch(output, /\{#/);
+        assert.deepEqual(output.match(/<SV\*[^>]+>/g), input.match(/<SV\*[^>]+>/g));
+    }
+    assert.equal(await evaluate('undo();text()'), sv, '曲包修复不改写编辑中的原谱');
     const source = '&title=Automation\n&lv_5=13\n&inote_5=(120){4}<ROTATE*(True,25)>1,2,3,4,5,6,7,8,E';
     await evaluate('studio.OpenProject(' + JSON.stringify(source) + ',5,0,"",null);frame(0);press("F3")');
     await waitWorkspace(waitFor, 3);
