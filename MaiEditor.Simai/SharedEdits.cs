@@ -26,8 +26,11 @@ public static class SharedEdits
     }
 
     // Origins 非负值指向原物件，负值用按位取反的操作序号指向新增或移动的物件。
-    public static EditedChart Apply(string body, Chart chart, double first, IReadOnlyList<NoteEdit> edits)
+    public static EditedChart Apply(string body, Chart chart, double first, IReadOnlyList<NoteEdit> edits,
+        IReadOnlyList<Note>? branches = null)
     {
+        var notes = branches ?? chart.Notes;
+        bool room = branches != null;
         if (chart.Errors.Count != 0 || edits.Count is < 1 or > 4096)
             throw new FormatException(Ui.Tr("无效的编辑批次"));
         var changedGrids = new Dictionary<int, Chart> { [0] = chart };
@@ -36,7 +39,7 @@ public static class SharedEdits
         for (int i = 0; i < edits.Count; i++)
         {
             var e = edits[i];
-            if (e.Index < -1 || e.Index >= chart.Notes.Count || (e.Index >= 0 && !changes.TryAdd(e.Index, i)))
+            if (e.Index < -1 || e.Index >= notes.Count || (e.Index >= 0 && !changes.TryAdd(e.Index, i)))
                 throw new FormatException(Ui.Tr("物件编号重复或无效"));
             if (e.Raw == null || e.Raw.Length > 2048 || !double.IsFinite(e.Time) || Math.Abs(e.Time) > 86400000 ||
                 !SingleNote(e.Raw))
@@ -48,20 +51,21 @@ public static class SharedEdits
                 continue;
             }
             // 已有物件按服务端编号确定归属。只有新增物件或撤销删除才使用请求里的流号。
-            int stream = e.Index >= 0 ? chart.Notes[e.Index].Stream : e.Stream;
+            int stream = e.Index >= 0 ? notes[e.Index].Stream : e.Stream;
             if (!changedGrids.TryGetValue(stream, out var local))
                 changedGrids[stream] = local = AlphaEditing.Stream(chart, stream);
             var parsed = Codec.ParseNote(e.Raw, 0, e.Time, local.At(e.Time).Beat);
-            if (e.Duplicate && (e.Index < 0 || chart.Notes[e.Index].Raw != e.Raw || chart.Notes[e.Index].Time != e.Time))
+            if (room && parsed.Slides.Count > 1) throw new FormatException(Ui.Tr("无效的物件操作"));
+            if (e.Duplicate && (e.Index < 0 || notes[e.Index].Raw != e.Raw || notes[e.Index].Time != e.Time))
                 throw new FormatException(Ui.Tr("原位复制目标已改变"));
-            if (e.Index == -1 || Math.Abs(chart.Notes[e.Index].Time - e.Time) > .00001)
+            if (e.Index == -1 || Math.Abs(notes[e.Index].Time - e.Time) > .00001)
                 additions.Add((~i, stream == parsed.Stream ? parsed : parsed with { Stream = stream }));
         }
-        var kept = new List<(int Origin, Note Note)>(chart.Notes.Count + edits.Count);
+        var kept = new List<(int Origin, Note Note)>(notes.Count + edits.Count);
         var remove = new HashSet<int>(additions.Select(a => ~a.Origin));
-        for (int i = 0; i < chart.Notes.Count; i++)
+        for (int i = 0; i < notes.Count; i++)
         {
-            var old = chart.Notes[i];
+            var old = notes[i];
             if (!changes.TryGetValue(i, out int edit))
                 kept.Add((i, old));
             else if (edits[edit].Duplicate)
@@ -75,11 +79,12 @@ public static class SharedEdits
 
         string next = Edits.ReplaceGroup(body, changes.Select(pair =>
         {
-            var note = chart.Notes[pair.Key];
+            var note = notes[pair.Key];
             var edit = edits[pair.Value];
             string raw = remove.Contains(pair.Value) ? "" : edit.Raw;
-            return (note, edit.Duplicate ? raw + "/" + raw : raw);
-        }));
+            if (edit.Duplicate) raw = room ? SlideMerge.Join([raw, raw]) : raw + "/" + raw;
+            return (note, raw);
+        }), room ? chart : null);
 
         var codec = new Codec();
         if (additions.Count > 0)
@@ -93,27 +98,29 @@ public static class SharedEdits
                 pending += incoming.Select(n => Math.Round(n.Time, 5)).Distinct().Count(t => !slots.Contains(t));
                 if (pending > 128)
                     throw new FormatException(Ui.Tr("本次新增的非拍格过多，请分批粘贴"));
-                next = Edits.InsertGroup(next, grid, incoming[0].Time, incoming, batch.Key, mergeSlides: false);
+                next = Edits.InsertGroup(next, grid, incoming[0].Time, incoming, batch.Key, mergeSlides: room);
             }
         }
 
         var result = codec.Parse(next, first);
         if (result.Errors.Count > 0)
             throw new FormatException(result.Errors[0].DisplayMessage);
-        // 同拍新增写在原词元之前。不能根据内容猜测重复音符的身份。
+        // Insertions prepend, but matching paths append. Keep occurrence order for identical copies.
+        var actual = room ? Edits.Expand(result.Notes) : result.Notes;
         var expected = additions.Count == 0 ? kept :
-            additions.Concat(kept).OrderBy(x => Math.Round(x.Note.Time, 5)).ToList();
-        if (result.Notes.Count != expected.Count)
+            additions.Concat(kept).OrderBy(x => Math.Round(x.Note.Time, 5))
+                .ThenBy(x => room && x.Origin < 0 && remove.Contains(~x.Origin) && Edits.SlideHead(x.Note) != null).ToList();
+        if (actual.Count != expected.Count)
             throw new FormatException(Ui.Tr("物件数量不一致，请改用 Simai 文本编辑"));
-        // 同拍的流在原文中可以交错。流内新增物件排最前，流间顺序以回读位置为准。
-        var byStream = chart.Alpha?.Streams.Length is not > 0 ? null :
-            expected.GroupBy(x => x.Note.Stream).ToDictionary(g => g.Key, g => new Queue<(int Origin, Note Note)>(g));
+        (int, string) Key(Note n) => (n.Stream, room ? n.Raw : "");
+        var queues = !room && chart.Alpha?.Streams.Length is not > 0 ? null :
+            expected.GroupBy(x => Key(x.Note)).ToDictionary(g => g.Key, g => new Queue<(int Origin, Note Note)>(g));
         var origins = new int[expected.Count];
         for (int i = 0; i < expected.Count; i++)
         {
-            var n = result.Notes[i];
+            var n = actual[i];
             var item = expected[i];
-            if (byStream != null && (!byStream.TryGetValue(n.Stream, out var queue) || !queue.TryDequeue(out item)) ||
+            if (queues != null && (!queues.TryGetValue(Key(n), out var queue) || !queue.TryDequeue(out item)) ||
                 n.Stream != item.Note.Stream || n.Raw != item.Note.Raw || Math.Abs(n.Time - item.Note.Time) > .0001)
                 throw new FormatException(Ui.Tr("这次操作会影响相邻物件，请改用 Simai 文本编辑"));
             origins[i] = item.Origin;

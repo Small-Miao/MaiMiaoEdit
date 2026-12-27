@@ -49,6 +49,6 @@ internal static class MergeTests
         check(notes.Select(n => n.Raw).SequenceEqual(new[] { "1-3[8:1]*-5[8:1]*-7[4:1]", "2", "1-3[4:1]*-7[8:1]" }) && notes.Last().Time == 62.5,
             "Group both existing and off-grid paste destinations: " + pasted);
         var legacy = Edits.InsertGroup(first, codec.Parse(first), 0, clip.Notes, mergeSlides: false);
-        check(codec.Parse(legacy).Notes.Count == 6 && !legacy.Contains('*'), "The room protocol preserves separate slots");
+        check(codec.Parse(legacy).Notes.Count == 6 && !legacy.Contains('*'), "Token-based review edits preserve separate slots");
     }
 }

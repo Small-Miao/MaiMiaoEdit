@@ -12,7 +12,7 @@ public partial class Studio
 #else
     static readonly string[] pointerColours = ["60F3C1", "FF98BA", "88CDFF", "FFCA72", "C8A2FF", "CDE575", "FF9C78", "77E7ED"];
     readonly Dictionary<Guid, int> roomColours = [];
-    readonly Dictionary<Note, long> noteIds = [];
+    readonly Dictionary<Note, int> noteIndices = [];
     readonly Dictionary<long, Note> notesById = [];
     Chart? mappedChart;
     LevelMap? mappedLevel;
@@ -42,15 +42,19 @@ public partial class Studio
         mappedChart = chart;
         mappedLevel = map;
         notesById.Clear();
-        noteIds.Clear();
-        for (int i = 0; i < map.Keys.Length && i < chart.Notes.Count; i++)
+        noteIndices.Clear();
+        var notes = Edits.Expand(chart.Notes);
+        if (map.Keys.Length != notes.Count) return;
+        for (int i = 0; i < notes.Count; i++)
         {
-            var note = chart.Notes[i];
+            var note = notes[i];
             long id = map.Keys[i].Id;
-            noteIds[note] = id;
+            noteIndices[note] = i;
             notesById[id] = note;
         }
     }
+
+    long NoteId(Note note) => noteIndices.TryGetValue(note, out int i) ? KeyAtIndex(i).Id : 0;
 
     string? Occupant(int levelId, IEnumerable<long> keys)
     {
@@ -70,13 +74,13 @@ public partial class Studio
     {
         if (!InRoom || roomSheet == null) return "";
         MapRoomNotes();
-        return noteIds.TryGetValue(note, out var id) && Occupant(doc.Level, [id]) is { } who ? "  ·  " + who + Ui.Tr(" 占用") : "";
+        return Occupant(doc.Level, Edits.VisualNotes(note).Select(NoteId)) is { } who ? "  ·  " + who + Ui.Tr(" 占用") : "";
     }
 
     Pointer? LocalPointer()
     {
         if (!sharePosition || OverChat || full || welcome != null || settings != null || modal || !IsActive.Value) return null;
-        long key = focus != null ? noteIds.GetValueOrDefault(focus) : 0;
+        long key = focus is { } note ? NoteId(note.Slides.Count > 1 ? Edits.VisualNotes(note)[0] : note) : 0;
         var pointer = new Pointer(doc.Level, Time, Selected: key, Playing: Playing);
         if (mouse.X >= NoteTracks.Gutter && mouse.X < timelineW && mouse.Y >= NoteTracks.Top && mouse.Y < NoteTracks.Bottom)
             return pointer with { Surface = CursorSurface.Timeline, X = Ms(mouse.X), Y = (mouse.Y - NoteTracks.Top) / NoteTracks.LaneHeight };
@@ -179,10 +183,20 @@ public partial class Studio
             {
                 bool Marked(Note note, out bool locked)
                 {
+                    if (note.Slides.Count < 2) return MarkedId(NoteId(note), out locked);
                     locked = false;
-                    if (!noteIds.TryGetValue(note, out long id)) return false;
+                    bool pointed = false;
+                    foreach (var path in Edits.VisualNotes(note))
+                    {
+                        pointed |= MarkedId(NoteId(path), out locked);
+                        if (locked) return true;
+                    }
+                    return pointed;
+                }
+                bool MarkedId(long id, out bool locked)
+                {
                     locked = held?.Targets.Contains(id) == true;
-                    return locked || showOthers && member.Cursor?.Level == doc.Level && member.Cursor.Selected == id;
+                    return locked || id != 0 && showOthers && member.Cursor?.Level == doc.Level && member.Cursor.Selected == id;
                 }
                 bool labelled = false;
                 foreach (var (n, x, y, size) in timelineHits)

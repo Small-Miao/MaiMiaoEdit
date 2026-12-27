@@ -6,20 +6,21 @@ namespace MaiEditor.Collaboration;
 public sealed class RoomJournal(string file)
 {
     sealed record Ack(Receipt Result, string Hash);
-    sealed record Checkpoint(Sheet Snapshot, Ack[] Operations);
+    sealed record Checkpoint(Sheet Snapshot, Ack[] Operations, int Version = 2);
     // Windows 扩展文件时还要同步更新文件长度。每次写快照时给后续短记录预留空间。
     // 空白区全为零，最后一个换行符仍是可恢复数据的边界，旧日志也遵循该规则。
     static readonly byte[] reserve = OperatingSystem.IsWindows() ? new byte[128 * 1024] : [];
     readonly List<Ack> operations = [];
     DateTime last = DateTime.UtcNow;
     long validBytes, observedBytes;
-    bool partialTail;
+    bool partialTail, needsUpgrade;
     public TimeSpan LongestWrite { get; private set; }
     public string FileName { get; } = Path.GetFullPath(file);
 
     public Sheet Read() => Open(null, (_, _) => { });
+    public string ReadSource() => Open(null, (_, _) => { }, sourceOnly: true).Source;
 
-    internal Sheet Open(Sheet? initial, Action<Receipt, string> accepted)
+    internal Sheet Open(Sheet? initial, Action<Receipt, string> accepted, bool sourceOnly = false)
     {
         operations.Clear();
         Directory.CreateDirectory(Path.GetDirectoryName(FileName)!);
@@ -45,8 +46,10 @@ public sealed class RoomJournal(string file)
         if (checkpoint.Snapshot == null || checkpoint.Operations == null || checkpoint.Operations.Length > RoomBoard.ReceiptWindow ||
             checkpoint.Operations.Length != Math.Min(checkpoint.Snapshot.Revision, RoomBoard.ReceiptWindow))
             throw new FormatException(Ui.Tr("缺少快照或操作记录"));
+        if (checkpoint.Version is not (2 or 3)) throw new FormatException("Unsupported room journal version");
+        needsUpgrade = checkpoint.Version == 2;
         var sheet = checkpoint.Snapshot;
-        sheet.Validate();
+        sheet.Validate(needsUpgrade);
         long revision = sheet.Revision - checkpoint.Operations.Length;
         var seen = new HashSet<Guid>();
         void Track(Ack? op)
@@ -71,11 +74,42 @@ public sealed class RoomJournal(string file)
                 record.Change.Operation != record.Result.Id || record.Change.Revision != record.Result.Revision)
                 throw new FormatException(Ui.Tr("协作恢复记录与回执不匹配"));
             Track(new(record.Result, record.RequestHash));
-            sheet = sheet.Apply(record.Change);
+            sheet = sheet.Apply(record.Change, needsUpgrade);
             lines = lines[(end + 1)..];
         }
+        if (needsUpgrade && !sourceOnly) sheet = ExpandKeys(sheet);
         foreach (var op in operations) accepted(op.Result, op.Hash);
         return sheet;
+    }
+
+    // Legacy deltas address whole tokens, so expand only after verifying their original digests.
+    static Sheet ExpandKeys(Sheet sheet)
+    {
+        var used = sheet.Levels.SelectMany(m => m.Keys).Select(k => k.Id).ToHashSet();
+        var levels = sheet.Levels.ToArray();
+        for (int level = 1; level <= levels.Length; level++)
+        {
+            var map = sheet.Map(level);
+            var notes = Sheet.Read(sheet.Source, level).Notes;
+            var keys = new List<NoteKey>(map.Keys.Length);
+            int next = 30000;
+            for (int i = 0; i < notes.Count; i++)
+            {
+                var key = map.Keys[i];
+                keys.Add(key);
+                int count = notes[i].Slides.Count < 2 ? 1 : Edits.VisualNotes(notes[i]).Count;
+                for (int j = 1; j < count; j++)
+                {
+                    long id;
+                    do id = Sheet.Identity(level, sheet.Revision, next++); while (!used.Add(id));
+                    keys.Add(key with { Id = id });
+                }
+            }
+            levels[level - 1] = map with { Keys = keys.ToArray() };
+        }
+        var result = Sheet.Pack(sheet.Revision, sheet.Source, levels);
+        result.Validate();
+        return result;
     }
 
     static T Parse<T>(ReadOnlySpan<byte> bytes) where T : class
@@ -102,7 +136,7 @@ public sealed class RoomJournal(string file)
         try
         {
             // 读到未完成的尾记录后，第一次提交用新快照替换，避免残片混入下一条记录。
-            if (partialTail || next.Revision % 100 == 0 || validBytes > 16 * 1024 * 1024 || (DateTime.UtcNow - last).TotalSeconds >= 60)
+            if (needsUpgrade || partialTail || next.Revision % 100 == 0 || validBytes > 16 * 1024 * 1024 || (DateTime.UtcNow - last).TotalSeconds >= 60)
             {
                 SaveCheckpoint(next);
                 return;
@@ -140,7 +174,7 @@ public sealed class RoomJournal(string file)
             long size;
             using (var stream = new FileStream(name, FileMode.CreateNew, FileAccess.Write, FileShare.None))
             {
-                JsonSerializer.Serialize(stream, new Checkpoint(sheet, operations.TakeLast(RoomBoard.ReceiptWindow).ToArray()), Wire.Json);
+                JsonSerializer.Serialize(stream, new Checkpoint(sheet, operations.TakeLast(RoomBoard.ReceiptWindow).ToArray(), 3), Wire.Json);
                 stream.WriteByte((byte)'\n');
                 size = stream.Position;
                 stream.Write(reserve);
@@ -156,6 +190,7 @@ public sealed class RoomJournal(string file)
             validBytes = size;
             observedBytes = size + reserve.Length;
             partialTail = false;
+            needsUpgrade = false;
             last = DateTime.UtcNow;
         }
         finally

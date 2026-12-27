@@ -21,14 +21,50 @@ internal static class RoomTests
             [new(key.Id, key.Version, raw, time)]);
     }
 
+    static void BranchIdentities(Action<bool, string> check)
+    {
+        var board = new RoomBoard(Document.Set(Document.Empty, "inote_5", "(120){16}1-3[8:1]*-5[8:1]/2,,E"));
+        var replica = board.Current;
+        var alice = Guid.NewGuid();
+        var bob = Guid.NewGuid();
+        var original = replica.Map(5).Keys;
+        long[] Send(Guid who, RoomEdit edit)
+        {
+            var result = board.Submit(who, RoomRole.Editor, edit);
+            check(result.Result.Ok, "Branch transaction: " + result.Result.Error);
+            replica = replica.Apply(result.Change!);
+            check(replica.Digest == board.Current.Digest, "Branch delta matches server");
+            return result.Change!.Selection;
+        }
+        RoomEdit History(EditKind kind) => new(Guid.NewGuid(), 5, 0, replica.Revision, 0, kind);
+        var duplicate = Make(replica, 0, "1-3[8:1]");
+        long copy = Send(alice, duplicate with { Changes = [duplicate.Changes![0] with { Duplicate = true }] }).Single();
+        check(replica.Map(5).Keys.Select(k => k.Id).SequenceEqual([original[0].Id, copy, original[1].Id, original[2].Id]),
+            "Identical duplicates retain separate IDs");
+        Send(bob, Make(replica, 0, "1-7[8:1]"));
+        Send(alice, History(EditKind.Undo));
+        check(replica.Source.Contains("1-7[8:1]*-5[8:1]/2") && replica.Map(5).Keys[1] == original[1], "Undo removes only the copy");
+        Send(alice, History(EditKind.Redo));
+        check(board.Link(5, copy).Raw == "1-3[8:1]" && board.Link(5, original[0].Id).Raw == "1-7[8:1]", "Redo keeps peer edit and copy ID");
+        var before = board.Current;
+        var invalid = board.Submit(alice, RoomRole.Editor, Make(replica, -1, "1-3[8:1]*-5[8:1]"));
+        check(!invalid.Result.Ok && board.Current == before, "One mutation cannot introduce two branch IDs");
+        Send(bob, Make(replica, 1, "1@-5[8:1]"));
+        check(board.Link(5, original[1].Id).Raw == "1@-5[8:1]" && board.Link(5, copy).Raw == "1-3[8:1]", "Head split preserves the other branches");
+        Send(bob, History(EditKind.Undo));
+        check(board.Link(5, original[1].Id).Raw == "1-5[8:1]" && replica.Source.Contains("1-7[8:1]*-3[8:1]*-5[8:1]"), "Undo rejoins the same branch");
+    }
+
     public static void Run(Action<bool, string> check)
     {
+        BranchIdentities(check);
         var clock = new Clock();
         var board = new RoomBoard(Source, clock);
         var a = Guid.NewGuid();
         var b = Guid.NewGuid();
         var start = board.Current;
         var keys = start.Map(5).Keys;
+        check(keys.Length == 7 && board.Link(5, keys[3].Id).Raw == "1q4[4:2]", "Shared slide branches need separate room keys");
         var replica = start;
         Submission Send(Guid who, RoomEdit edit, bool ok = true, RoomRole role = RoomRole.Editor)
         {

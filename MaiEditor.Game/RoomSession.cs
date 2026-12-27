@@ -216,7 +216,7 @@ public partial class Studio
         mappedLevel = null;
         mappedChart = null;
         roomColours.Clear();
-        noteIds.Clear();
+        noteIndices.Clear();
         notesById.Clear();
         sentEdit = following = shownRequest = default;
         submittedDraft = backupDraft = externalAddress = null;
@@ -266,12 +266,12 @@ public partial class Studio
         var buttons = Enumerable.Range(0, 6).Select(i => d.Button("", 30, 150 + 55 * i, 654, 45, () =>
         {
             var path = journals[start + i].FullName;
-            DocumentTask(Ui.Tr("协作恢复"), () => new RoomJournal(path).Read(), sheet =>
+            DocumentTask(Ui.Tr("协作恢复"), () => new RoomJournal(path).ReadSource(), source =>
             {
                 void OpenRecovered()
                 {
-                    var next = new Document { Level = new Document(sheet.Source).Level };
-                    next.Change(sheet.Source);
+                    var next = new Document { Level = new Document(source).Level };
+                    next.Change(source);
                     StartDocument(next, null, 1);
                     d.Close();
                 }

@@ -89,7 +89,7 @@ public partial class Studio
     {
         if (roomSheet == null || roomClient == null) throw new InvalidOperationException(Ui.Tr("请先加入协作房间"));
         if (note == null) throw new InvalidOperationException(Ui.Tr("请先选中一个要分享的 Note"));
-        var id = KeyAtIndex(NoteIndex(note)).Id;
+        var id = KeyAtIndex(NoteIndex(Edits.VisualNotes(note)[0])).Id;
         roomClient.Say(messageText, doc.Level, id);
     }
 

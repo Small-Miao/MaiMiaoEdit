@@ -312,7 +312,7 @@ public partial class Studio
 #if !ANDROID
             if (app.InRoom && isNote)
             {
-                app.RoomNotes([new NoteEdit(note == null ? -1 : app.NoteIndex(note), raw, time, Stream: stream)], time);
+                app.RoomNotes(app.RoomChange(note, raw, time, stream), time);
                 return;
             }
 #endif

@@ -50,6 +50,7 @@ public sealed partial class RoomBoard
         var map = Current.Map(edit.Level);
         var doc = new Document(Current.Source) { Level = edit.Level };
         var chart = doc.Read();
+        var notes = Edits.Expand(chart.Notes);
         var indices = map.Keys.Select((key, i) => (key.Id, i)).ToDictionary(x => x.Id, x => x.i);
         var operations = new NoteEdit[changes.Length];
         var reverse = new List<Mutation>();
@@ -69,7 +70,7 @@ public sealed partial class RoomBoard
                 throw new FormatException(Ui.Tr("物件已被修改或删除，操作未覆盖他人的改动"));
             if (index >= 0 && !mutation.Duplicate)
             {
-                var prior = chart.Notes[index];
+                var prior = notes[index];
                 previous[mutation.Id] = mutation.Version;
                 reverse.Add(new(mutation.Id, version, prior.Raw, prior.Time, Stream: prior.Stream));
                 if (mutation.Raw.Length == 0) deleted.Add(mutation.Id);
@@ -84,7 +85,7 @@ public sealed partial class RoomBoard
             }
             operations[i] = new(index, mutation.Raw, mutation.Time, mutation.Duplicate, mutation.Stream);
         }
-        var output = SharedEdits.Apply(doc.Get(doc.Key), chart, (double)doc.FirstMilliseconds(edit.Level), operations);
+        var output = SharedEdits.Apply(doc.Get(doc.Key), chart, (double)doc.FirstMilliseconds(edit.Level), operations, notes);
         Sheet.Verify(output.Chart);
         var keys = output.Origins.Select(origin => origin < 0 ? new NoteKey(allocated[~origin], version) :
             changed.Contains(origin) ? map.Keys[origin] with { Version = version } : map.Keys[origin]).ToArray();
@@ -92,7 +93,7 @@ public sealed partial class RoomBoard
         levels[edit.Level - 1] = new(map.Epoch, version, keys);
         var source = Document.Set(Current.Source, doc.Key, output.Body);
         if (Current.Source == source) throw new FormatException(Ui.Tr("物件没有变化"));
-        if (levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException(Ui.Tr("协作物件数已达上限"));
+        if (keys.Length > 30000 || levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException(Ui.Tr("协作物件数已达上限"));
         var next = Sheet.Pack(version, source, levels);
         var back = new RoomEdit(Guid.Empty, edit.Level, map.Epoch, version, Music, EditKind.Notes, reverse.ToArray());
         return new(next, new(back, deleted, previous), allocated.Where(id => !deleted.Contains(id)).ToArray());
@@ -137,7 +138,7 @@ public sealed partial class RoomBoard
     {
         int i = Array.FindIndex(Current.Map(level).Keys, k => k.Id == id);
         if (i < 0) throw new FormatException(Ui.Tr("要分享的物件已删除或难度已重建"));
-        var n = Sheet.Read(Current.Source, level).Notes[i];
+        var n = Edits.Expand(Sheet.Read(Current.Source, level).Notes)[i];
         string label = n.Raw.Length <= 44 ? n.Raw : n.Raw[..43] + "…";
         return new(level, id, n.Time, NoteTracks.Lane(n), n.Kind, label);
     }

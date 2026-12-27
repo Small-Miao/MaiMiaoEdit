@@ -214,7 +214,7 @@ public partial class Studio
 #if !ANDROID && !WEB
         if (InRoom)
         {
-            if (raw != n.Raw) RoomNotes([new(NoteIndex(n), raw, n.Time)]);
+            if (raw != n.Raw) RoomNotes(RoomChange(n, raw, n.Time, n.Stream));
             return;
         }
 #endif
