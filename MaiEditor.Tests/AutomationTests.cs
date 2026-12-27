@@ -193,6 +193,7 @@ internal static class AutomationTests
         GeneratedMoves(check, codec);
         MovedCurveEditing(check, codec);
         SharedCurveMoves(check, codec);
+        SampledCurveMoves(check, codec);
 
         var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
         var shortened = AlphaAutomation.Recognize(shorterMap).Single();
@@ -472,6 +473,76 @@ internal static class AutomationTests
 
         static IEnumerable<string> Batches(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent)
             .GroupBy(t => t.Time).Select(g => string.Concat(g.OrderBy(t => t.Position).Select(t => t.Raw)));
+    }
+
+    static void SampledCurveMoves(Action<bool, string> check, Codec codec)
+    {
+        const string shake = "<SHAKE*(True,0.5,12,30,0.25)>";
+        const string rotate = "<ROTATE*(True,30,0.25,True)>";
+        foreach (var (bpm, steps, duration, rotation, target, batchCount) in new[]
+        {
+            (180, 8, 1999.992, 0d, 1250d, 9), (240, 32, 1999.992, 0d, 1062.5, 33),
+            (240, 16, 2000d, 1999.978, 1062.5, 42), (240, 16, 1999.992, 1999.978, 1062.5, 40),
+            (240, 16, 2000d, 1999.986, 125d, 38),
+        })
+        {
+            string source = $"(120){{4}}{shake}{(rotation != 0 ? rotate : "")}1,2,({bpm})3,4,5,6,7,8,1,2,3,4,E";
+            var before = codec.Parse(source, 0);
+            string text = Generate(source, "SHAKE", duration, steps, "频率", 1, 60);
+            if (rotation != 0) text = Generate(text, "ROTATE", rotation, 32, null, 0, 80);
+            var chart = codec.Parse(text, 0);
+            var batches = Batches(chart).ToArray();
+            check(batches.Length == batchCount, "Generated sampled move fixture has the expected source cells");
+            var selected = AlphaAutomation.Recognize(chart).Select(r => r.Anchor).ToArray();
+            if (batchCount == 42)
+            {
+                var partial = Events(chart).Where(t => t.Name == "SHAKE").Take(2).ToArray();
+                string removed = AlphaEditing.EditEvents(text, chart, 0, partial, remove: true);
+                check(AlphaEditing.EditEvents(text, chart, 0, partial, target) ==
+                    AlphaEditing.PasteEvents(removed, codec.Parse(removed, 0), 0, partial, target),
+                    "A raw partial sampled selection still uses ordinary translation");
+            }
+            foreach (double destination in new[] { target, 0, target, 0 })
+            {
+                var members = AlphaAutomation.Recognize(chart).Where(r => selected.Contains(r.Anchor))
+                    .SelectMany(r => r.Members).Reverse().ToArray();
+                double delta = destination - selected.Min(t => t.Time);
+                text = AlphaEditing.EditEvents(text, chart, 0, members, delta, out var placements);
+                var document = new Document(new Document("&inote_4=" + text) { Level = 4 }.ExportText()) { Level = 4 };
+                foreach (var after in new[] { codec.Parse(text, 0), document.Read(codec) })
+                {
+                    var runs = AlphaAutomation.Recognize(after);
+                    check(runs.Count == (rotation == 0 ? 1 : 2) && runs.All(r => r.Stop != null &&
+                        r.SegmentCount == (r.Anchor.Name == "SHAKE" ? steps : 32)), "Sampled and seconds runs keep their close and all segments");
+                    check(Batches(after).SequenceEqual(batches) && Events(after).Zip(members.OrderBy(t => t.Position)).All(p =>
+                        Math.Abs(p.First.Time - p.Second.Time - delta) <= Cell.MinimumStepMs + .000001),
+                        $"Sampled whole moves ({steps}/{rotation}, {destination} ms) keep the source batches, order and elapsed times");
+                    check(after.Errors.Count == 0 && after.Cells.All(c => c.Step >= Cell.MinimumStepMs) &&
+                        before.Notes.Count == after.Notes.Count && before.Notes.Zip(after.Notes).All(p =>
+                            p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - p.Second.Time) < .001 &&
+                            Math.Abs(p.First.End - p.Second.End) < .001) && SameTempos(before.Tempos, after.Tempos),
+                        "Sampled whole moves preserve legal cells, notes and tempos");
+                }
+                var requested = placements.Where(p => selected.Any(t => t.Position == p.Position)).ToArray();
+                text = document.Get(document.Key);
+                chart = document.Read(codec);
+                selected = AlphaAutomation.Recognize(chart).Select(r => r.Anchor).Where(t =>
+                    requested.Any(p => p.Raw == t.Raw && Math.Abs(p.Time - t.Time) < Cell.MinimumStepMs)).ToArray();
+                check(selected.Length == requested.Length, "The reopened anchors can move all their members back");
+            }
+        }
+
+        string Generate(string text, string name, double duration, int steps, string? label, double start, double end)
+        {
+            var chart = codec.Parse(text, 0);
+            var tool = new AlphaAutomation(chart, chart.Alpha!.Tokens.Single(t => t.Name == name));
+            var field = label == null ? tool.Fields[0] : tool.Fields.Single(f => f.Label == label);
+            return tool.Prepare(new(duration, true, field with { Start = start, End = end },
+                AutomationCurve.InOut, steps)).Apply(text, 0);
+        }
+
+        static IEnumerable<AlphaToken> Events(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent).OrderBy(t => t.Position);
+        static IEnumerable<string> Batches(Chart chart) => Events(chart).GroupBy(t => t.Time).Select(g => string.Concat(g.Select(t => t.Raw)));
     }
 
     static bool SameTempos(IReadOnlyList<Tempo> before, IReadOnlyList<Tempo> after) =>

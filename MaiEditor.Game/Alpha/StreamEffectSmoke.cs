@@ -334,6 +334,52 @@ public partial class Studio
         w.Until("One undo restores the first move", () => MovedCurves(1062.5));
         w.Do(() => w.Press(Key.Z, true));
         w.Until("One undo restores the original curve", () => doc.Text == rotation);
+
+        string sampled = "";
+        bool SampledAt(double time) => AlphaAutomation.Recognize(chart).OrderBy(r => r.Anchor.Name).ToArray() is
+            [{ SegmentCount: 32, Stop: not null } rotate, { SegmentCount: 16, Stop: not null } shake] &&
+            Math.Abs(rotate.Anchor.Time - time) < Cell.MinimumStepMs && rotate.Anchor.Time == shake.Anchor.Time &&
+            Batches().SequenceEqual(batches);
+        w.Do(() =>
+        {
+            const string sampledBody = "(120){4}<SHAKE*(True,0.5,12,30,0.25)><ROTATE*(True,30,0.25,True)>1,2,(240)3,4,5,6,7,8,1,2,3,4,E";
+            var codec = new Codec();
+            var map = codec.Parse(sampledBody);
+            var shake = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "SHAKE"));
+            var frequency = shake.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };
+            string text = shake.Prepare(new(2000, true, frequency, AutomationCurve.InOut, 16)).Apply(sampledBody, 0);
+            map = codec.Parse(text);
+            var rotate = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "ROTATE"));
+            sampled = "&inote_5=" + rotate.Prepare(new(1999.978, true, rotate.Fields[0] with { Start = 0, End = 80 },
+                AutomationCurve.InOut, 32)).Apply(text, 0);
+            StartDocument(new Document(sampled), null, 3);
+            ChooseDesignStream(0);
+            Seek(0);
+            batches = Batches();
+        });
+        w.Until("Sampled and seconds runs start folded in 42 cells", () => SampledAt(0) && batches.Length == 42 &&
+            designHits.Any(h => h.Clip.Automation is { SegmentCount: 32 }));
+        w.Do(() =>
+        {
+            var hit = designHits.First(h => h.Clip.Automation is { SegmentCount: 32 });
+            var point = new Vector2(hit.Left + 5, hit.Y);
+            SetDesignSelection(AlphaAutomation.Recognize(chart).Select(r => r.Anchor));
+            w.Check(WithMediaEnds(designSelection).Length == 52 && StartDesignDrag(point), "Drag all 52 commands by their two folded anchors");
+            MoveDesign(point + new Vector2(Tx(1062.5) - Tx(0), 0));
+            w.Check(SampledAt(1062.5) && doc.Text == sampled && designDrag?.Moved.Count == 2,
+                "Preview keeps both runs folded without writing the document");
+            EndDesignDrag();
+        });
+        w.Until("Commit keeps the two selected runs folded", () => SampledAt(1062.5) && doc.Text != sampled && designSelection.Count == 2);
+        w.Do(() => StartDocument(new Document(doc.ExportText()), null, 3));
+        w.Until("Reopening the export retains both runs and all 42 ordered cells", () => SampledAt(1062.5));
+        w.Do(() =>
+        {
+            SetDesignSelection(AlphaAutomation.Recognize(chart).Select(r => r.Anchor));
+            Seek(0);
+            w.Check(WithMediaEnds(designSelection).Length == 52 && DesignCommand(Cmd.MoveHere), "Return all 52 commands after reopening");
+        });
+        w.Until("Both reopened anchors move back with all their members", () => SampledAt(0) && designSelection.Count == 2);
         w.Run();
     }
 }

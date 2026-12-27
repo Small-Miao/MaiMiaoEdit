@@ -11,6 +11,7 @@ public sealed record AutomationRun(AlphaToken[] Points, string Target, string La
     public int EventCount => Points.Length + (Stop == null ? 0 : 1);
     public IEnumerable<AlphaToken> Members => Stop == null ? Points : Points.Append(Stop);
     internal double SecondsStep { get; init; }
+    internal bool IsSampled { get; init; }
 }
 
 public sealed partial class AlphaAutomation
@@ -112,7 +113,7 @@ public sealed partial class AlphaAutomation
                         FitTime(tokens[end].Time, start.Token.Time + duration, fixedStep, ref minPhase, ref maxPhase)
                         ? tokens[end] : null;
                     longest = new(tokens[i..end], start.Target, start.Label, values.ToArray(), duration, stop)
-                        { SecondsStep = fixedStep ? step : 0 };
+                        { SecondsStep = fixedStep ? step : 0, IsSampled = kind == Encoding.Point };
                 }
                 if (longest == null)
                 {

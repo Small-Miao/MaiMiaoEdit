@@ -6,6 +6,8 @@ namespace MaiEditor;
 // 对原文作一次局部替换。拖动预览总是从同一份原文重新计算，不累积取整误差。
 public static class AlphaEditing
 {
+    const double MoveRoundingPadding = .000002;
+
     // AlphaReader 按流号顺序写入副流，流内按时间升序。二分定位连续区间，避免每个流都扫描全谱。
     static int LowerBound<T>(List<T> source, Func<T, bool> before)
     {
@@ -233,20 +235,56 @@ public static class AlphaEditing
     {
         var selected = items.Select(t => t.Position).ToHashSet();
         var offsets = new Dictionary<(int Stream, double Time), (double Min, double Max)>();
+        var sampled = new List<AutomationRun>();
         foreach (var run in AlphaAutomation.Recognize(chart))
         {
-            if (run.SecondsStep == 0 || !run.Members.All(t => selected.Contains(t.Position))) continue;
+            if (!run.Members.All(t => selected.Contains(t.Position))) continue;
+            if (run.IsSampled) sampled.Add(run);
+            if (run.SecondsStep == 0) continue;
             int index = run.SegmentCount - run.Points.Length;
+            foreach (var point in run.Members)
+                Constrain((point.Stream, point.Time), run.Anchor.Time + delta + Math.Max(0, index++) * run.SecondsStep);
+        }
+        if (offsets.Count == 0 && sampled.Count == 0) return null;
+        var sampledCells = sampled.SelectMany(r => r.Members).Select(t => (t.Stream, t.Time)).ToHashSet();
+        foreach (var key in sampledCells) Constrain(key, key.Time + delta);
+        var pins = new Dictionary<(int Stream, double Time), double>();
+        var aligned = PlaceMoveCells(destination, items, delta, destinationStream, offsets, sampledCells, pins);
+        bool retry = false;
+        foreach (var run in sampled)
+        {
+            // Recognition measures the interval from these two cells. Use their legal
+            // destinations to constrain the rest without changing recognition or raw commands.
+            var head = (run.Anchor.Stream, run.Anchor.Time);
+            var second = (run.Points[1].Stream, run.Points[1].Time);
+            double start = pins[head] = aligned[head];
+            double step = (pins[second] = aligned[second]) - start;
+            if (step < 1)
+                throw new FormatException(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
+            int index = 0;
             foreach (var point in run.Members)
             {
                 var key = (point.Stream, point.Time);
-                double time = run.Anchor.Time + delta + Math.Max(0, index++) * run.SecondsStep;
-                if (offsets.TryGetValue(key, out var other))
-                    offsets[key] = (Math.Min(other.Min, time), Math.Max(other.Max, time));
-                else offsets.Add(key, (time, time));
+                double expected = start + Math.Min(run.SegmentCount, index++) * step;
+                retry |= Math.Abs(aligned[key] - expected) > Cell.MinimumStepMs - MoveRoundingPadding;
+                Constrain(key, expected);
             }
         }
-        if (offsets.Count == 0) return null;
+        return retry ? PlaceMoveCells(destination, items, delta, destinationStream, offsets, sampledCells, pins) : aligned;
+
+        void Constrain((int Stream, double Time) key, double time)
+        {
+            if (offsets.TryGetValue(key, out var span))
+                offsets[key] = (Math.Min(span.Min, time), Math.Max(span.Max, time));
+            else offsets.Add(key, (time, time));
+        }
+    }
+
+    static Dictionary<(int Stream, double Time), double> PlaceMoveCells(Chart destination,
+        AlphaToken[] items, double delta, int? destinationStream,
+        Dictionary<(int Stream, double Time), (double Min, double Max)> offsets,
+        HashSet<(int Stream, double Time)> sampledCells, Dictionary<(int Stream, double Time), double> pins)
+    {
         var targets = offsets.Keys.Select(k => destinationStream ?? k.Stream).ToHashSet();
         var aligned = new Dictionary<(int Stream, double Time), double>();
         // Group before translating: shared source cells are indivisible, distinct cells stay ordered.
@@ -262,28 +300,29 @@ public static class AlphaEditing
             else boundaries.Add(map.Tempos.FirstOrDefault()?.Time ?? 0);
             var latest = new double[schedule.Length];
             // Only new cells need room for rounding on write and reparse.
-            const double padding = .000002;
             const double minimum = Cell.MinimumStepMs;
-            const double gap = minimum + padding;
-            const double limit = minimum - padding;
+            const double gap = minimum + MoveRoundingPadding;
+            const double limit = minimum - MoveRoundingPadding;
             // Reserve space right-to-left, then choose the nearest legal placement without
             // collapsing distinct source cells. Each shared cell must fit every encoded schedule.
             double next = double.PositiveInfinity;
             for (int i = schedule.Length - 1; i >= 0; i--)
             {
-                var span = schedule[i].Span;
-                latest[i] = next = Legal(Math.Min(span.Min + limit, next - gap),
-                    Math.Min(span.Min + minimum, next - minimum), forward: false);
+                var (key, span) = schedule[i];
+                double cap = pins.GetValueOrDefault(key, double.PositiveInfinity);
+                latest[i] = next = Legal(Math.Min(cap, Math.Min(span.Min + limit, next - gap)),
+                    Math.Min(cap, Math.Min(span.Min + minimum, next - minimum)), forward: false);
             }
             double previous = double.NegativeInfinity;
             for (int i = 0; i < schedule.Length; i++)
             {
                 var (key, span) = schedule[i];
-                double earliest = Legal(Math.Max(span.Max - limit, previous + gap),
-                    Math.Max(span.Max - minimum, previous + minimum), forward: true);
+                double floor = pins.GetValueOrDefault(key, double.NegativeInfinity);
+                double earliest = Legal(Math.Max(floor, Math.Max(span.Max - limit, previous + gap)),
+                    Math.Max(floor, Math.Max(span.Max - minimum, previous + minimum)), forward: true);
                 if (earliest > latest[i])
                     throw new FormatException(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
-                double ideal = (span.Min + span.Max) / 2;
+                double ideal = sampledCells.Contains(key) ? key.Time + delta : (span.Min + span.Max) / 2;
                 int at = boundaries.BinarySearch(ideal);
                 if (at < 0)
                 {
