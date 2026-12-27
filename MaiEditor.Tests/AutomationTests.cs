@@ -540,6 +540,15 @@ internal static class AutomationTests
             }
             CheckCurveMoves(check, codec, text, new[] { target, 0, target, 0 }.Select(t => ((int?)null, (double?)t)), anchor);
         }
+
+        string shared = $"(120){{4}}{shake}{rotate}1,2,3,4,(180){{#0.500004}}5,{{#0.25}}6,{{#0.1249930008}}7," +
+            "{#0.1249999992}8,{#0.0000119998},(137){4}1,2,3,4,5,6,E";
+        shared = GenerateCurve(codec, GenerateCurve(codec, shared, "SHAKE", 2000, 8, 1, 60), "ROTATE", 1999.996, 8, 0, 80);
+        var sharedMap = codec.Parse(shared, 0);
+        check(MoveBatches(sharedMap).Count() == 9 && AlphaAutomation.Recognize(sharedMap).ToArray() is
+            [{ SegmentCount: 8, EventCount: 10, Stop: not null }, { SegmentCount: 8, EventCount: 10, Stop: not null }],
+            "Both curves start fully folded, with all nine cells shared");
+        CheckCurveMoves(check, codec, shared, [(null, BeatGrid.Snap(sharedMap, 2500, 4)), (null, 0d)]);
     }
 
     static void CurveMoveRoundTrips(Action<bool, string> check, Codec codec)
@@ -614,7 +623,8 @@ internal static class AutomationTests
                     bool sampled = old.Anchor.Name == "SHAKE";
                     check(run.SegmentCount == old.SegmentCount && run.EventCount == old.EventCount &&
                         (run.Stop != null) == (old.Stop != null) && run.Values.SequenceEqual(old.Values) &&
-                        run.Anchor.Raw == anchor.Raw && run.Anchor.Stream == anchor.Stream &&
+                        run.Anchor.Raw == anchor.Raw && run.Anchor.Stream == (stream ?? old.Anchor.Stream) &&
+                        anchor.Stream == run.Anchor.Stream &&
                         Math.Abs(run.Anchor.Time - anchor.Time) < .001 &&
                         (firstAnchor is not double expected || Math.Abs(run.Anchor.Time - expected) < .000001) &&
                         Math.Abs(run.Duration - old.Duration) <= (sampled && firstAnchor == null ? Cell.MinimumStepMs * 2 : .000001),

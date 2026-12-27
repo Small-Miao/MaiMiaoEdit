@@ -343,7 +343,10 @@ public static class AlphaEditing
                 // Use the full sampled cadence as a preference, not a constraint from
                 // the first interval. Translation bounds still apply to every sample.
                 bool hasSamples = sampled.Contains(key);
-                double ideal = hasSamples
+                // A failing encoded run can share a cell with samples whose shifted cadence
+                // prefers the opposite boundary. Recenter those cells without flipping the head.
+                bool preferCadence = hasSamples && (!adjustEncoded.Contains(key) || sampled[key].Any(p => p.Head == key));
+                double ideal = preferCadence
                     ? sampled[key].Average(p => aligned.GetValueOrDefault(p.Head, p.Head.Time + delta) + p.Offset)
                     : (span.Min + span.Max) / 2;
                 int at = !hasSamples && !adjustEncoded.Contains(key) ? boundaries.BinarySearch(ideal) : 0;

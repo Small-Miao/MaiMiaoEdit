@@ -7,7 +7,7 @@
 - Moving a sampled curve across tempo changes can keep the full fold and its close even when destination cells shift the first sample interval.
 - Whole curves stay folded when exporting a move near cell boundaries or transferring into an empty overlay. The inspector keeps the moved curve selected at its placed anchor.
 - A sampled curve can use the other nearby cell when its nearest anchor would break the fold. Ordinary Design paste keeps its snapped time past a trailing tempo marker.
-- When sampled and seconds-based curves move together, correcting one curve for export no longer flips a shared anchor that already works for the sampled curve.
+- When sampled and seconds-based curves move together, export-safe placement can adjust shared points without flipping a viable sampled anchor, even when the two curves share every cell.
 
 ## 0.19.3 · 2026-12-27
 
