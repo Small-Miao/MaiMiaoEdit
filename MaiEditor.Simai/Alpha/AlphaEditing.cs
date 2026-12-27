@@ -201,10 +201,10 @@ public static class AlphaEditing
             source = text.Append(source, cursor, source.Length - cursor).ToString();
         }
         if (remove) return source;
-        if (!duplicate && items.Length > 1) RestoreCurveOffsets(original, items);
+        var before = duplicate ? original : new Codec().Parse(source, first);
+        if (!duplicate && items.Length > 1) RestoreCurveOffsets(original, before, items, delta, destinationStream);
         if (destinationStream is int stream)
             for (int i = 0; i < items.Length; i++) items[i] = items[i] with { Stream = stream };
-        var before = duplicate ? original : new Codec().Parse(source, first);
         string result = PasteEvents(source, before, first, items, delta, out var after);
         foreach (int id in items.Select(t => t.Stream).Distinct())
         {
@@ -221,10 +221,11 @@ public static class AlphaEditing
         return result;
     }
 
-    static void RestoreCurveOffsets(Chart chart, AlphaToken[] items)
+    static void RestoreCurveOffsets(Chart chart, Chart destination, AlphaToken[] items, double delta, int? destinationStream)
     {
         var selected = items.Select(t => t.Position).ToHashSet();
-        var offsets = new Dictionary<(int Stream, double Time), double?>();
+        var offsets = new Dictionary<(int Stream, double Time), (double Min, double Max)>();
+        var sharedStreams = new HashSet<int>();
         foreach (var run in AlphaAutomation.Recognize(chart))
         {
             if (run.SecondsStep == 0 || !run.Members.All(t => selected.Contains(t.Position))) continue;
@@ -233,14 +234,66 @@ public static class AlphaEditing
             {
                 var key = (point.Stream, point.Time);
                 double time = run.Anchor.Time + Math.Max(0, index++) * run.SecondsStep;
-                // Translate a selected same-cell batch together. If two curves disagree,
-                // keep that batch's parsed time rather than split coincident commands.
-                offsets[key] = offsets.TryGetValue(key, out var other) && other != time ? null : time;
+                if (offsets.TryGetValue(key, out var other))
+                {
+                    if (time != other.Min) sharedStreams.Add(point.Stream);
+                    offsets[key] = (Math.Min(other.Min, time), Math.Max(other.Max, time));
+                }
+                else offsets.Add(key, (time, time));
+            }
+        }
+        foreach (int stream in sharedStreams)
+        {
+            var schedule = offsets.Where(p => p.Key.Stream == stream).OrderBy(p => p.Key.Time).ToArray();
+            var map = Stream(destination, destinationStream ?? stream);
+            var boundaries = map.Cells.Select(c => c.Time).ToList();
+            if (map.Cells.LastOrDefault() is { } last)
+                boundaries.Add(map.Alpha?.Continuations.GetValueOrDefault(destinationStream ?? stream)?.Time ?? last.Time + last.Step);
+            var latest = new double[schedule.Length];
+            // Leave room for the rounding of second-based cells on write and reparse.
+            const double padding = .000002;
+            const double gap = Cell.MinimumStepMs + padding;
+            const double limit = Cell.MinimumStepMs - padding;
+            // Reserve space right-to-left, then choose the nearest legal placement without
+            // collapsing distinct source cells. Each shared cell must fit every encoded schedule.
+            double next = double.PositiveInfinity;
+            for (int i = schedule.Length - 1; i >= 0; i--)
+            {
+                var span = schedule[i].Value;
+                latest[i] = next = Legal(Math.Min(span.Min + delta + limit, next - gap), forward: false);
+            }
+            double previous = double.NegativeInfinity;
+            for (int i = 0; i < schedule.Length; i++)
+            {
+                var (key, span) = schedule[i];
+                double earliest = Legal(Math.Max(span.Max + delta - limit, previous + gap), forward: true);
+                if (earliest > latest[i])
+                    throw new FormatException(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
+                double ideal = Math.Clamp((span.Min + span.Max) / 2 + delta, earliest, latest[i]);
+                double left = Legal(ideal, forward: false), right = Legal(ideal, forward: true);
+                previous = left >= earliest && (right > latest[i] || ideal - left <= right - ideal) ? left : right;
+                offsets[key] = (previous - delta, previous - delta);
+            }
+
+            double Legal(double time, bool forward)
+            {
+                int i = boundaries.BinarySearch(time);
+                if (i >= 0) return time;
+                i = ~i;
+                double left = i > 0 ? boundaries[i - 1] : double.NegativeInfinity;
+                double right = i < boundaries.Count ? boundaries[i] : double.PositiveInfinity;
+                double first = left + gap, last = right - gap;
+                if (time >= first && time <= last) return time;
+                if (forward)
+                    return Math.Max(time, first) > last ? right : first;
+                return Math.Min(time, last) < first ? left : last;
             }
         }
         for (int i = 0; i < items.Length; i++)
-            if (offsets.GetValueOrDefault((items[i].Stream, items[i].Time)) is double time)
-                items[i] = items[i] with { Time = time };
+        {
+            var key = (items[i].Stream, items[i].Time);
+            if (offsets.TryGetValue(key, out var span)) items[i] = items[i] with { Time = (span.Min + span.Max) / 2 };
+        }
     }
 
     // 剪贴板的源位置可能已经失效，例如刚刚剪切或跨难度粘贴。只读取指令及相对时间。

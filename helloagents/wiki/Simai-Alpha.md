@@ -61,7 +61,7 @@ Design 左栏通过「外观 / 显示 / 滤镜 / 媒体 / 轨道」页签切换�
 
 **列表里只显示一条。** 上方片段覆盖整段时间。点选片段可查看属性、起止值、时长和原始指令数。移动、复制、换流和删除整条曲线时会带上它的所有采样点及配对关闭事件。点 **展开原始点** 可分别编辑，点 **折叠曲线** 恢复整组显示。单独配对的开启和关闭也会显示成一条定时事件。
 
-Moving a generated curve keeps its elapsed-time segments and closing command together across tempo changes. Selected commands sharing a curve point's cell move with that point. The editor only aligns a point to a nearby cell boundary when needed to avoid an undersized cell. Reopening the curve keeps its paired closing command available for replacement or removal, even if the head and close snapped to different cell boundaries.
+Moving a generated curve keeps its elapsed-time segments and closing command together across tempo changes. Selected commands sharing a curve point's cell move with that point, even when two selected curves encode slightly different segment lengths. If no shared placement fits the encoded schedules and the destination cell spacing, the move is rejected rather than splitting the curves. Reopening the curve keeps its paired closing command available for replacement or removal, even if the head and close snapped to different cell boundaries.
 
 **只想调整时长时，拖动上方片段的右边缘。** 保持起点固定，向右拉长，向左缩短。所有采样点按比例移动，数值不变，配对的关闭事件也会移到新终点。拖动中可以预览。松手后，如果覆盖了同一流、同一指令和作用对象的其他事件，会先请你确认。取消可保留原文，确认后可用一次 Ctrl+Z 还原。
 

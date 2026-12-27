@@ -289,37 +289,45 @@ public partial class Studio
         string rotation = "";
         w.Do(() =>
         {
-            const string rotationBody = "(120){4}<ROTATE*(True,30,0.25,True)>1,<SV*1>2,(240)3,4,5,6,7,8,1,2,3,4,E";
-            var map = new Codec().Parse(rotationBody, 0);
+            const string rotationBody = "(120){4}<ROTATE*(True,30,0.25,True)><SV*tap=1>1,2,(240)3,4,5,6,7,8,1,2,3,4,E";
+            var codec = new Codec();
+            var map = codec.Parse(rotationBody, 0);
             var effect = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "ROTATE"));
-            rotation = "&inote_5=" + effect.Prepare(new(1999.986, true, effect.Fields[0] with { Start = 0, End = 80 },
+            string text = effect.Prepare(new(1999.986, true, effect.Fields[0] with { Start = 80, End = 0 },
                 AutomationCurve.InOut, 32)).Apply(rotationBody, 0);
+            map = codec.Parse(text, 0);
+            var speed = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "SV"));
+            rotation = "&inote_5=" + speed.Prepare(new(1999.986, false, speed.Fields[0] with { Start = 1, End = 3 },
+                AutomationCurve.InOut, 8)).Apply(text, 0);
             StartDocument(new Document(rotation), null, 3);
             ChooseDesignStream(0);
         });
-        w.Until("Generated rotation is visible as one clip", () => designHits.Any(h => h.Clip.Automation is { SegmentCount: 32 }));
-        bool MovedRotation(double time) => AlphaAutomation.Recognize(chart).SingleOrDefault() is { SegmentCount: 32, Stop: not null } run &&
-            Math.Abs(run.Anchor.Time - time) < Cell.MinimumStepMs && run.Points[9].Time == chart.Alpha!.Tokens.Single(t => t.Name == "SV").Time;
+        bool MovedCurves(double time) => AlphaAutomation.Recognize(chart).OrderBy(r => r.Anchor.Name).ToArray() is
+            [{ SegmentCount: 32, Stop: not null } rotate, { SegmentCount: 8 } sv] &&
+            Math.Abs(rotate.Anchor.Time - time) < Cell.MinimumStepMs &&
+            sv.Points.Select((t, i) => t.Time == rotate.Points[4 * i + 1].Time).All(same => same);
+        w.Until("Both generated curves are folded", () => MovedCurves(0) &&
+            designHits.Any(h => h.Clip.Automation is { SegmentCount: 32 }));
         w.Do(() =>
         {
             var hit = designHits.First(h => h.Clip.Automation is { SegmentCount: 32 });
             var point = new Vector2(hit.Left + 5, hit.Y);
-            SetDesignSelection([hit.Clip.Token, chart.Alpha!.Tokens.Single(t => t.Name == "SV")]);
-            w.Check(StartDesignDrag(point), "Start a mixed selection drag");
+            SetDesignSelection(AlphaAutomation.Recognize(chart).Select(r => r.Anchor));
+            w.Check(StartDesignDrag(point), "Start a shared-cell multi-curve drag");
             MoveDesign(point + new Vector2(Tx(1062.5) - Tx(0), 0));
-            w.Check(MovedRotation(1062.5) && doc.Text == rotation && designDrag?.Moved.Count == 2,
-                "Preview keeps the curve folded and the coincident SV selected without changing the document");
+            w.Check(MovedCurves(1062.5) && doc.Text == rotation && designDrag?.Moved.Count == 2,
+                "Preview keeps both curves folded and selected without changing the document");
             EndDesignDrag();
         });
-        w.Until("Commit keeps the whole curve and mixed selection", () => MovedRotation(1062.5) && doc.Text != rotation && designSelection.Count == 2);
+        w.Until("Commit keeps both curves and their selection", () => MovedCurves(1062.5) && doc.Text != rotation && designSelection.Count == 2);
         w.Do(() =>
         {
             Seek(1125);
             w.Check(DesignCommand(Cmd.MoveHere), "Move the same selection again from the playhead");
         });
-        w.Until("The second move keeps the curve and SV together", () => MovedRotation(1125) && designSelection.Count == 2);
+        w.Until("The second move keeps both curves folded and coincident", () => MovedCurves(1125) && designSelection.Count == 2);
         w.Do(() => w.Press(Key.Z, true));
-        w.Until("One undo restores the first move", () => MovedRotation(1062.5));
+        w.Until("One undo restores the first move", () => MovedCurves(1062.5));
         w.Do(() => w.Press(Key.Z, true));
         w.Until("One undo restores the original curve", () => doc.Text == rotation);
         w.Run();

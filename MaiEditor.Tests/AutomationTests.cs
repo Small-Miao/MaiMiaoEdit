@@ -192,6 +192,7 @@ internal static class AutomationTests
 
         GeneratedMoves(check, codec);
         MovedCurveEditing(check, codec);
+        SharedCurveMoves(check, codec);
 
         var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
         var shortened = AlphaAutomation.Recognize(shorterMap).Single();
@@ -403,6 +404,59 @@ internal static class AutomationTests
                     Math.Abs(stop.Time - (result.Anchor.Time + duration)) < .010001
                 : stops.Length == 0 && result.Stop == null), "Rewriting replaces or removes the old close without leaving an extra command");
         }
+    }
+
+    static void SharedCurveMoves(Action<bool, string> check, Codec codec)
+    {
+        const string source = "(120){4}<ROTATE*(True,30,0.25,True)><SV*tap=1>1,2,(240)3,4,5,6,7,8,1,2,3,4,E";
+        var before = codec.Parse(source, 0);
+        string Generate(string text, string name, double duration, int steps, bool close, double from, double to)
+        {
+            var chart = codec.Parse(text, 0);
+            var tool = new AlphaAutomation(chart, chart.Alpha!.Tokens.Single(t => t.Name == name));
+            return tool.Prepare(new(duration, close, tool.Fields[0] with { Start = from, End = to },
+                AutomationCurve.InOut, steps)).Apply(text, 0);
+        }
+
+        string rotation = Generate(source, "ROTATE", 1999.986, 32, true, 80, 0);
+        foreach (var (duration, steps) in new[] { (1999.986, 8), (1999.992, 32), (2000d, 4) })
+        {
+            string text = Generate(rotation, "SV", duration, steps, false, 1, 3);
+            var chart = codec.Parse(text, 0);
+            var original = AlphaAutomation.Recognize(chart).OrderBy(r => r.Anchor.Name).ToArray();
+            var batches = Batches(chart);
+            var selected = original.Select(r => r.Anchor).ToArray();
+            foreach (double target in new[] { 1062.5, 1125, 1062.5, 0 })
+            {
+                var members = AlphaAutomation.Recognize(chart).Where(r => selected.Contains(r.Anchor))
+                    .SelectMany(r => r.Members).ToArray();
+                text = AlphaEditing.EditEvents(text, chart, 0, members, target - selected.Min(t => t.Time), out var placements);
+                var document = new Document(new Document("&inote_4=" + text) { Level = 4 }.ExportText()) { Level = 4 };
+                foreach (var after in new[] { codec.Parse(text, 0), document.Read(codec) })
+                {
+                    var runs = AlphaAutomation.Recognize(after).OrderBy(r => r.Anchor.Name).ToArray();
+                    check(runs is [{ SegmentCount: 32, Stop: not null }, { Stop: null }] && runs[1].SegmentCount == steps &&
+                        runs.Zip(original).All(p => p.First.Duration == p.Second.Duration && p.First.Values.SequenceEqual(p.Second.Values)),
+                        $"Whole move to {target} keeps ROTATE and SV {duration}/{steps} folded, with the close");
+                    check(Batches(after).SequenceEqual(batches) && runs.All(r => r.Members.Select((t, i) =>
+                        Math.Abs(t.Time - (target + Math.Max(0, i + r.SegmentCount - r.Points.Length) * r.Duration / r.SegmentCount)))
+                        .All(error => error <= Cell.MinimumStepMs)), "Shared moves preserve same-cell commands, order and elapsed schedules");
+                    check(after.Errors.Count == 0 && after.Cells.All(c => c.Step >= Cell.MinimumStepMs) &&
+                        before.Notes.Count == after.Notes.Count && before.Notes.Zip(after.Notes).All(p => p.First.Raw == p.Second.Raw &&
+                            Math.Abs(p.First.Time - p.Second.Time) < .001 && Math.Abs(p.First.End - p.Second.End) < .001) &&
+                        SameTempos(before.Tempos, after.Tempos), "Shared moves preserve cell minimum, notes and tempos");
+                }
+                var requested = placements.Where(t => selected.Any(a => a.Position == t.Position)).ToArray();
+                text = document.Get(document.Key);
+                chart = document.Read(codec);
+                selected = AlphaAutomation.Recognize(chart).Select(r => r.Anchor).Where(t =>
+                    requested.Any(p => p.Raw == t.Raw && p.Stream == t.Stream && Math.Abs(p.Time - t.Time) < Cell.MinimumStepMs)).ToArray();
+                check(selected.Length == 2, "Both moved anchors can be matched for the next selection");
+            }
+        }
+
+        static IEnumerable<string> Batches(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent)
+            .GroupBy(t => t.Time).Select(g => string.Concat(g.OrderBy(t => t.Position).Select(t => t.Raw)));
     }
 
     static bool SameTempos(IReadOnlyList<Tempo> before, IReadOnlyList<Tempo> after) =>
