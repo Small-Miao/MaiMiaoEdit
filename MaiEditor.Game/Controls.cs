@@ -23,8 +23,7 @@ public partial class Studio
 #if !ANDROID && !WEB
         if (InRoom)
         {
-            var indices = chart.Notes.Select((n, i) => (n, i)).Where(p => selected.Contains(p.n));
-            RoomNotes(indices.Select(x => new NoteEdit(x.i, edit(x.n), x.n.Time)).Where(e => e.Raw != chart.Notes[e.Index].Raw));
+            RoomNotes(selected.SelectMany(n => RoomChange(n, edit(n), n.Time, n.Stream)));
             return;
         }
 #endif
@@ -56,7 +55,7 @@ public partial class Studio
 #if !ANDROID && !WEB
         if (InRoom)
         {
-            RoomNotes(MajdataCore.NoteSlotParser.SplitTopLevel(raw).Select(s => new NoteEdit(-1, s, when, Stream: EditStream)), cfg.AutoSeek ? when : null, true);
+            RoomNotes(MajdataCore.NoteSlotParser.SplitTopLevel(raw).SelectMany(s => RoomChange(null, s, when, EditStream)), cfg.AutoSeek ? when : null, true);
             return;
         }
 #endif
@@ -81,7 +80,7 @@ public partial class Studio
 #if !ANDROID && !WEB
         if (InRoom)
         {
-            RoomNotes(group.Select(n => new NoteEdit(move ? NoteIndex(n) : -1, n.Raw, when + n.Time - group[0].Time, Stream: EditStream)), when);
+            RoomNotes(VisualNotes(group).Select(n => new NoteEdit(move ? NoteIndex(n) : -1, n.Raw, when + n.Time - group[0].Time, Stream: EditStream)), when);
             return;
         }
 #endif
@@ -128,8 +127,7 @@ public partial class Studio
 #if !ANDROID && !WEB
         if (InRoom)
         {
-            var indices = chart.Notes.Select((note, index) => (note, index)).Where(x => selected.Contains(x.note));
-            RoomNotes(indices.Select(x => new NoteEdit(x.index, x.note.Raw, x.note.Time, true)));
+            RoomNotes(VisualNotes(selected).Select(n => new NoteEdit(NoteIndex(n), n.Raw, n.Time, true)));
             return;
         }
 #endif

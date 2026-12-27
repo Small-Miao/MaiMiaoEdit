@@ -93,7 +93,7 @@ public partial class Studio
             throw new InvalidOperationException(Ui.Tr("这处更改已更新，请重新选择"));
         if (Playing) Toggle();
 #if !WEB
-        if (InRoom) RoomNotes([edit], edit.Time);
+        if (InRoom) RoomNotes(RoomChange(edit.Index < 0 ? null : chart.Notes[edit.Index], edit.Raw, edit.Time, edit.Stream), edit.Time);
         else
 #endif
         {

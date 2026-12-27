@@ -23,6 +23,15 @@ public static partial class Edits
 
     public static IReadOnlyList<Note> VisualNotes(Note n) => n.Slides.Count < 2 ? [n] : visual.GetValue(n, Split);
 
+    public static List<Note> Expand(IEnumerable<Note> notes)
+    {
+        var result = new List<Note>();
+        foreach (var note in notes)
+            if (note.Slides.Count < 2) result.Add(note);
+            else result.AddRange(VisualNotes(note));
+        return result;
+    }
+
     static Note[] Split(Note n)
     {
         string head = Prefix(n);

@@ -78,7 +78,7 @@ public partial class Studio
     IEnumerable<Note> VisualNotes(IEnumerable<Note> notes)
     {
         foreach (var n in notes)
-            if (InRoom || n.Slides.Count <= 1) yield return n;
+            if (n.Slides.Count <= 1) yield return n;
             else foreach (var branch in Edits.VisualNotes(n)) yield return branch;
     }
 

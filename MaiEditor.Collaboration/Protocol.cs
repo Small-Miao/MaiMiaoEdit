@@ -70,6 +70,13 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
             throw new FormatException(Ui.Tr("谱面超出协作模式的容量或时间范围"));
     }
 
+    static int KeyCount(Chart chart)
+    {
+        int count = chart.Notes.Sum(n => n.Slides.Count < 2 ? 1 : Edits.VisualNotes(n).Count);
+        if (count > 30000) throw new FormatException(Ui.Tr("协作物件数已达上限"));
+        return count;
+    }
+
     internal static bool InRange(Chart chart) =>
         chart.Notes.Count <= 30000 && chart.Cells.Count <= 60000 &&
         !chart.Cells.Any(c => !double.IsFinite(c.Time) || !double.IsFinite(c.Step) || Math.Abs(c.Time) > 86400000 || c.Step < Cell.MinimumStepMs || c.Step > 86400000) &&
@@ -81,8 +88,8 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
 
     internal static LevelMap BuildMap(string source, int level, long revision)
     {
-        var notes = Read(source, level).Notes;
-        return new(revision, revision, notes.Select((_, index) => new NoteKey(Identity(level, revision, index), revision)).ToArray());
+        int count = KeyCount(Read(source, level));
+        return new(revision, revision, Enumerable.Range(0, count).Select(index => new NoteKey(Identity(level, revision, index), revision)).ToArray());
     }
 
     internal static Sheet Pack(long revision, string source, LevelMap[] levels)
@@ -106,15 +113,17 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
         return new(revision, source, levels, Convert.ToHexString(SHA256.HashData(bytes.GetBuffer().AsSpan(0, (int)bytes.Length))));
     }
 
-    public void Validate()
+    public void Validate() => Validate(false);
+
+    internal void Validate(bool legacy)
     {
         if (Revision < 0 || Levels is not { Length: 7 } || Levels.Any(m => m?.Keys is not { Length: <= 30000 }) ||
             Levels.Sum(l => l.Keys.Length) > 60000 || Pack(Revision, Source, Levels).Digest != Digest)
             throw new FormatException(Ui.Tr("谱面版本或摘要无效"));
-        ValidateContents(null);
+        ValidateContents(null, legacy);
     }
 
-    void ValidateContents(Sheet? prior)
+    void ValidateContents(Sheet? prior, bool legacy)
     {
         var current = new Document(Source);
         var previous = prior == null ? null : new Document(prior.Source);
@@ -134,7 +143,7 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
             current.Level = i;
             var chart = current.Read();
             Verify(chart);
-            if (map.Keys.Length != chart.Notes.Count) throw new FormatException(Ui.Tr("物件数量与谱面不一致"));
+            if (map.Keys.Length != (legacy ? chart.Notes.Count : KeyCount(chart))) throw new FormatException(Ui.Tr("物件数量与谱面不一致"));
         }
     }
 
@@ -166,7 +175,9 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
         return new(Revision, newer.Revision, author, operation, patch, changed.ToArray(), newer.Digest, selection);
     }
 
-    public Sheet Apply(ChangeSet change)
+    public Sheet Apply(ChangeSet change) => Apply(change, false);
+
+    internal Sheet Apply(ChangeSet change, bool legacy)
     {
         if (change == null || change.Maps is not { Length: <= 7 } || change.Selection is not { Length: <= 4096 } ||
             change.Text?.Text == null || change.Text.Start < 0 || change.Text.Count < 0 ||
@@ -190,14 +201,14 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
         if (levels.Sum(l => l.Keys.Length) > 60000) throw new FormatException(Ui.Tr("物件总数超限"));
         var result = Pack(change.Revision, change.Text.Apply(Source), levels);
         if (result.Digest != change.Digest) throw new FormatException(Ui.Tr("谱面摘要不匹配"));
-        result.ValidateContents(this);
+        result.ValidateContents(this, legacy);
         return result;
     }
 }
 
 internal static class Wire
 {
-    public const int Version = 2;
+    public const int Version = 3;
     public static readonly JsonSerializerOptions Json = new()
     {
         MaxDepth = 16, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,

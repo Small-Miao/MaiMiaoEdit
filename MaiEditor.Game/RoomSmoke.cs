@@ -288,7 +288,7 @@ public partial class Studio
         w.Until("点击链接跨难度跳转到移动后的时刻", () => !ChatVisible && doc.Level == 5 && focus?.Raw == "2" && Math.Abs(Time - 1500) < 8);
         w.Do(() =>
         {
-            w.Check(noteIds[focus!] == selectedId && selected.Count == 1, "跳转精确选中原物件");
+            w.Check(NoteId(focus!) == selectedId && selected.Count == 1, "跳转精确选中原物件");
             Transform(_ => "");
         });
         w.Until("提交删除同步到成员", () => roomSheet!.Revision == 2 && guest.Current!.Revision == 2);
@@ -297,7 +297,7 @@ public partial class Studio
         w.Do(() => UndoEdit(false));
         w.Until("个人撤销恢复物件编号", () => roomSheet!.Revision == 3 && notesById.ContainsKey(selectedId));
         w.Do(() => { OpenNoteLink(link); Duplicate(); });
-        w.Until("原位复制保留原物件和新副本", () => roomSheet!.Revision == 4 && focus != null && noteIds[focus] != selectedId);
+        w.Until("原位复制保留原物件和新副本", () => roomSheet!.Revision == 4 && focus != null && NoteId(focus) != selectedId);
         w.Do(() => { chatOpen = false; StartSlideEdit(chart.Notes.First(n => n.Slides.Count != 0)); });
         w.Until("Slide 占用整条物件", () => local.HasLease(reservation) && guest.Lobby!.Locks.Any(l => l.Targets.Length == 1));
         w.Do(() => { session!.ReplaceRaw("5p1[4:3]"); EndSlideEdit(true); });
@@ -337,6 +337,48 @@ public partial class Studio
         w.Do(ShareReviewDialog);
         w.Do(() => dialogs.Peek().Submit!());
         w.Until("本地确认分享后对端收到引用", () => !modal && guest.Messages.Count(m => m.Review != null) == 2);
+        long originalSlide = 0, addedSlide = 0;
+        w.Do(() =>
+        {
+            originalSlide = NoteId(chart.Notes.Single(n => n.Raw == "5p1[4:3]"));
+            Put("5-3[8:1]", 1000);
+        });
+        w.Until("Both peers receive a shared head", () => roomSheet!.Revision == 7 && guest.Current!.Revision == 7);
+        w.Do(() =>
+        {
+            w.Check(body.Contains("5p1[4:3]*-3[8:1]") && guest.Current!.Source == doc.Text && focus?.Raw == "5-3[8:1]",
+                "Room insert merges without losing the new path selection");
+            addedSlide = NoteId(focus!);
+            w.Check(addedSlide != originalSlide && notesById[originalSlide].Raw == "5p1[4:3]", "Shared paths keep separate IDs");
+            Paste(1125, selected, true);
+        });
+        w.Until("Detach one path", () => roomSheet!.Revision == 8 && guest.Current!.Revision == 8);
+        w.Do(() =>
+        {
+            w.Check(notesById[originalSlide].Time == 1000 && notesById[addedSlide].Time == 1125 &&
+                focus == notesById[addedSlide] && guest.Current!.Source == doc.Text, "Only the selected path moved");
+            UndoEdit(false);
+        });
+        w.Until("Undo reattaches the same ID", () => roomSheet!.Revision == 9 && guest.Current!.Revision == 9 &&
+            notesById[addedSlide].Time == 1000 && body.Contains("5p1[4:3]*-3[8:1]"));
+        w.Do(() => StartSlideEdit(notesById[addedSlide]));
+        w.Until("Workspace reserves both paths", () => local.HasLease(reservation) && guest.Lobby!.Locks.Any(l =>
+            l.Targets.Contains(originalSlide) && l.Targets.Contains(addedSlide)));
+        w.Do(() => { session!.ReplaceRaw("5p1[4:3]*-2[8:1]"); EndSlideEdit(true); });
+        w.Until("Workspace keeps both identities", () => roomSheet!.Revision == 10 && guest.Current!.Revision == 10 &&
+            notesById[originalSlide].Raw == "5p1[4:3]" && notesById[addedSlide].Raw == "5-2[8:1]");
+        w.Do(() => SendNote(notesById[addedSlide], "Second branch"));
+        w.Until("Guest receives the branch link", () => guest.Messages.Last().Link is { Raw: "5-2[8:1]" } branch && branch.Id == addedSlide);
+        w.Do(() => StartSlideEdit(notesById[originalSlide]));
+        w.Until("Acquire group before removing its first path", () => local.HasLease(reservation));
+        w.Do(() => { session!.DeleteBranch(); EndSlideEdit(true); });
+        w.Until("Surviving branch keeps its ID", () => roomSheet!.Revision == 11 && guest.Current!.Revision == 11 &&
+            !notesById.ContainsKey(originalSlide) && notesById[addedSlide].Raw == "5-2[8:1]");
+        w.Do(() => { OpenNoteLink(guest.Messages.Last().Link!); StartSlideEdit(focus!); });
+        w.Until("Link opens the surviving branch", () => local.HasLease(reservation) && session?.Current.Raw == "5-2[8:1]");
+        w.Do(() => { session!.ReplaceRaw("5-2[8:1]*-7[4:1]"); EndSlideEdit(true); });
+        w.Until("Workspace adds a new branch under the existing lease", () => roomSheet!.Revision == 12 && guest.Current!.Revision == 12 &&
+            notesById[addedSlide].Raw == "5-2[8:1]" && body.Contains("5-2[8:1]*-7[4:1]") && guest.Current.Source == doc.Text);
         w.Do(() =>
         {
             SaveRoom(path);

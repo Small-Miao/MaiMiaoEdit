@@ -1,4 +1,5 @@
 // 网络回归只监听本机回环。第二个端口用于模拟用户自配的同机 TCP 映射。
+using MaiEditor;
 using MaiEditor.Collaboration;
 using System.Net;
 using System.Net.Sockets;
@@ -127,8 +128,77 @@ internal static class RoomNetworkTests
         }
     }
 
+    static async Task SharedSlides(Action<bool, string> check)
+    {
+        var board = new RoomBoard(Document.Set(Document.Empty, "inote_5", "(120){16},,E"));
+        await using var host = await RoomHost.StartAsync(board, MediaBundle.Prepare([]), IPAddress.Loopback, 0);
+        await using var a = host.Local("Alice");
+        await using var b = new RoomClient(host.Invite(RoomRole.Editor), "Bob");
+        await Until(() => host.Pending.Length == 1, "Editor approval", a, b);
+        host.Approve(host.Pending.Single().Id, true);
+        await Until(() => a.CanWrite && b.CanWrite, "Editors ready", a, b);
+
+        async Task Sync(long revision)
+        {
+            await Until(() => !a.Busy && !b.Busy && a.Current?.Revision == revision && b.Current?.Revision == revision,
+                $"Shared slides r{revision}", a, b);
+            check(a.Current!.Digest == host.Current.Digest && b.Current!.Digest == host.Current.Digest &&
+                a.Current.Map(5).Keys.SequenceEqual(b.Current.Map(5).Keys), $"Editors agree at r{revision}");
+        }
+        NoteKey Key(string raw, double time = 0)
+        {
+            var notes = new Document(host.Current.Source).Read().Notes.SelectMany(Edits.VisualNotes);
+            return notes.Zip(host.Current.Map(5).Keys).Single(p => p.First.Raw == raw && p.First.Time == time).Second;
+        }
+        RoomEdit Change(NoteKey key, string raw, double time = 0) => new(Guid.NewGuid(), 5, host.Current.Map(5).Epoch,
+            host.Current.Revision, 0, EditKind.Notes, [new(key.Id, key.Version, raw, time)]);
+
+        const string left = "1-3[8:1]", right = "1-5[8:1]", longer = "1-3[4:1]";
+        var start = host.Current;
+        a.Send(RoomTests.Make(start, -1, left));
+        b.Send(RoomTests.Make(start, -1, right));
+        await Sync(2);
+        check(host.Current.Map(5).Keys.Length == 2 && (host.Current.Source.Contains("1-3[8:1]*-5[8:1]") ||
+            host.Current.Source.Contains("1-5[8:1]*-3[8:1]")), "Two concurrent paths share one serialized head: " + host.Current.Source);
+        var x = Key(left);
+        var y = Key(right);
+        check(x.Id != y.Id, "Separate keys for shared paths");
+        var stale = Change(y, "1-7[8:1]");
+        b.Send(Change(y, right, 125));
+        await Sync(3);
+        check(host.Current.Source.Contains("{16}1-3[8:1],1-5[8:1]") && Key(left) == x && Key(right, 125).Id == y.Id,
+            "Detach without touching sibling identity or version");
+        a.Send(stale);
+        await Until(() => !a.Busy, "Stale path reply", a);
+        bool refused = false;
+        while (a.TakeNotice() is { } notice) refused |= notice.Operation == stale.Id && notice.Failure;
+        check(refused && host.Current.Revision == 3, "Reject a stale branch edit");
+        a.Send(Change(x, longer));
+        await Sync(4);
+        var peer = Key(longer);
+        check(peer.Id == x.Id, "Keep the edited peer ID");
+        b.Send(new(Guid.NewGuid(), 5, 0, 4, 0, EditKind.Undo));
+        await Sync(5);
+        check(host.Current.Source.Contains("1-3[4:1]*-5[8:1]") && Key(longer) == peer && Key(right).Id == y.Id,
+            "Undo rejoins with the peer's latest duration");
+        b.Send(new(Guid.NewGuid(), 5, 0, 5, 0, EditKind.Redo));
+        await Sync(6);
+        check(Key(longer) == peer && Key(right, 125).Id == y.Id, "Redo detaches only Bob's slide");
+        b.Send(Change(Key(right, 125), right));
+        await Sync(7);
+        check(host.Current.Source.Contains("1-3[4:1]*-5[8:1]") && Key(longer) == peer && Key(right).Id == y.Id,
+            "Drag back keeps both path IDs");
+        await using var late = new RoomClient(host.Invite(RoomRole.Viewer), "Charlie");
+        await Until(() => host.Pending.Length == 1, "Viewer approval", late);
+        host.Approve(host.Pending.Single().Id, true);
+        await Until(() => late.Online, "Late join with shared head", late);
+        check(late.Current!.Digest == host.Current.Digest && late.Current.Map(5).Keys.SequenceEqual(host.Current.Map(5).Keys),
+            "Late join receives both path identities");
+    }
+
     public static async Task Run(Action<bool, string> check)
     {
+        await SharedSlides(check);
         var dir = Directory.CreateTempSubdirectory("MaiEditor-RoomTests-");
         string music = Path.Combine(dir.FullName, "合成音乐.wav");
         string picture = Path.Combine(dir.FullName, "bg.png");

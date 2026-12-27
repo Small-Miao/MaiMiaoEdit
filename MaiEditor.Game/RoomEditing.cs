@@ -97,8 +97,8 @@ public partial class Studio
 
     int NoteIndex(Note note)
     {
-        int i = chart.Notes.IndexOf(note);
-        return i >= 0 ? i : throw new FormatException(Ui.Tr("此物件已失效，请重新选择"));
+        MapRoomNotes();
+        return noteIndices.TryGetValue(note, out int i) ? i : throw new FormatException(Ui.Tr("此物件已失效，请重新选择"));
     }
 
     NoteKey KeyAtIndex(int index) => roomSheet!.Map(doc.Level).Keys[index];
@@ -107,7 +107,7 @@ public partial class Studio
     {
         if (!InRoom || reservation != default) return;
         var writer = Writer();
-        var keys = notes?.Select(n => KeyAtIndex(NoteIndex(n))).ToArray() ?? [];
+        var keys = notes == null ? [] : VisualNotes(notes).Select(n => KeyAtIndex(NoteIndex(n))).Distinct().ToArray();
         var busy = Occupant(doc.Level, keys.Select(k => k.Id));
         if (busy != null) throw new InvalidOperationException(busy + Ui.Tr(" 正在编辑这里"));
         var sheet = roomSheet!;
@@ -135,6 +135,31 @@ public partial class Studio
         switchAfterCommit = 0;
         seekAfterCommit = null;
         playOnCommit = false;
+    }
+
+    IEnumerable<NoteEdit> RoomChange(Note? original, string raw, double time, int stream)
+    {
+        if (original != null && raw == original.Raw && time == original.Time) yield break;
+        if (original is not { Slides.Count: > 1 } && !raw.Contains('*'))
+        {
+            yield return new(original == null ? -1 : NoteIndex(original), raw, time, Stream: stream);
+            yield break;
+        }
+
+        var before = original == null ? [] : Edits.VisualNotes(original);
+        var after = raw.Length == 0 ? [] : Edits.VisualNotes(Codec.ParseNote(raw, 0, time, GridFor(original).At(time).Beat));
+        // Match unchanged paths first: deleting branch zero must not retarget its siblings' links.
+        var old = before.GroupBy(n => n.Raw).ToDictionary(g => g.Key, g => new Queue<Note>(g));
+        var pending = new List<Note>();
+        foreach (var path in after)
+            if (old.TryGetValue(path.Raw, out var matches) && matches.TryDequeue(out var match))
+            {
+                if (match.Time != time) yield return new(NoteIndex(match), path.Raw, time);
+            }
+            else pending.Add(path);
+        var replaced = old.Values.SelectMany(q => q).OrderBy(n => n.Position).ToArray();
+        for (int i = 0; i < Math.Max(replaced.Length, pending.Count); i++)
+            yield return new(i < replaced.Length ? NoteIndex(replaced[i]) : -1, i < pending.Count ? pending[i].Raw : "", time, Stream: stream);
     }
 
     void RoomNotes(IEnumerable<NoteEdit> edits, double? seek = null, bool sound = false)
@@ -192,8 +217,9 @@ public partial class Studio
         if (roomSheet == next && afterSelection == null) return;
         var prior = roomSheet;
         int current = switchAfterCommit == 0 ? doc.Level : switchAfterCommit;
+        if (prior != null) MapRoomNotes();
         var keep = afterSelection?.ToHashSet() ?? (prior != null && current == doc.Level
-            ? selected.Select(n => chart.Notes.IndexOf(n)).Where(i => i >= 0).Select(i => prior.Map(current).Keys[i].Id).ToHashSet()
+            ? VisualNotes(selected).Select(NoteId).ToHashSet()
             : []);
         var fresh = new Document(next.Source, roomHost != null ? roomPath : null);
         if (fresh.Get("inote_" + current) != "") fresh.Level = current;
@@ -207,10 +233,9 @@ public partial class Studio
             timingIndex = -1;
             if (prior == null) streamDifficulty = 0;
             Reload();
-            var keys = next.Map(doc.Level).Keys;
-            if (keep.Count > 0)
-                for (int i = 0; i < keys.Length; i++)
-                    if (keep.Contains(keys[i].Id) && IncludesStream(chart.Notes[i].Stream)) selected.Add(chart.Notes[i]);
+            MapRoomNotes();
+            foreach (long id in keep)
+                if (notesById.TryGetValue(id, out var target) && IncludesStream(target.Stream)) selected.Add(target);
         }
         if (seekAfterCommit.HasValue) Seek(seekAfterCommit.Value);
         if (playOnCommit && focus is { } note)

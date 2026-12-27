@@ -72,6 +72,7 @@ if (args.Contains("--review"))
     return;
 }
 RoomTests.Run(Check);
+LegacyJournalTests.Run(Check);
 RoomNetworkTests.Run(Check).GetAwaiter().GetResult();
 if (args.Contains("--rooms"))
 {
