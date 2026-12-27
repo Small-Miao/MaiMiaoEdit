@@ -138,7 +138,7 @@ public partial class Studio
             float x = Math.Clamp(mouse.X, trackGutter + 114, timelineW - 114);
             Box(x - 111, 41, 222, 15, ink, .98f, 3);
             var hint = d.Resize ? Ui.Tr("时长   ") + DragDuration(d.Length, d.Grid.At(d.Time).Beat)
-                : Ui.Tr("起点   ") + DragAt(d.Time, AlphaEditing.DesignGrid(d.Map, d.Grid, d.Time));
+                : Ui.Tr("起点   ") + DragAt(d.Time, d.Ruler);
             Label(hint, x, 48, 13, cyan, true, true);
         }
     }
@@ -254,6 +254,7 @@ public partial class Studio
         public readonly Vector2 Origin = origin;
         public readonly string Source = source;
         public readonly Chart Map = map, Grid = grid;
+        public readonly Chart Ruler = AlphaEditing.Ruler(map, grid);
         public double Time = clip.Start, Length = clip.Length;
         public AlphaToken Current = clip.Token;
         public AlphaToken? ClickTarget;
@@ -315,8 +316,7 @@ public partial class Studio
         double delta = (p.X - d.Origin.X) * zoom / trackWidth;
         double earliest = Math.Min(d.Grid.Cells.FirstOrDefault()?.Time ?? 0, Duration);
         double t = Math.Clamp(d.Clip.Start + delta, earliest, Duration);
-        var grid = AlphaEditing.DesignGrid(d.Map, d.Grid, t);
-        double time = d.Resize ? d.Clip.Start : Math.Clamp(grid.At(t).Snap(t, divisor), earliest, Duration);
+        double time = d.Resize ? d.Clip.Start : Math.Clamp(BeatGrid.Snap(d.Ruler, t, divisor), earliest, Duration);
         if (d.Members.Length > 0)
         {
             double from = d.Members.Max(e => (AlphaEditing.Stream(d.Map, e.Stream).Cells.FirstOrDefault()?.Time ?? 0) - e.Time);

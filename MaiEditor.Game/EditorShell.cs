@@ -135,7 +135,7 @@ public partial class Studio
     {
         if (modal || full || session != null || welcome != null || popup != null) return;
         var options = snaps.Select(value => new Option((value == divisor ? "●   " : "     ") + "1/" + value,
-            () => divisor = value, $"{EditMap.At(Time).Beat / value:0.##} ms", () => previewDivisor = value));
+            () => divisor = value, $"{Ruler.At(Time).Beat / value:0.##} ms", () => previewDivisor = value));
         ShowPopup(T("节拍细分", "Beat snap", "拍の分割"), options.Append(new(Ui.Tr("自定义…"), CustomSnap, "1 – 192")),
             new(W - 440, snapTop), pause: false);
     }
@@ -292,7 +292,7 @@ public partial class Studio
 #if !WEB
         clockLabel.Text = Stamp(Time);
         percent.Text = $"{Time / Duration:0.00%}";
-        bpmLabel.Text = $"{EditMap.At(Time).Bpm:0.##} BPM";
+        bpmLabel.Text = $"{Ruler.At(Time).Bpm:0.##} BPM";
 #endif
         Box(0, H - 50, 150, 50, panel);
         Box(150, H - 50, summaryW, 50, ink);

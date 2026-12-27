@@ -179,10 +179,8 @@ public partial class Studio
                     double last = selectedEvents.Max(t => t.Time);
                     double end = designRowsCache.SelectMany(r => r.Clips).Where(c => selectedSet.Contains(c.Token))
                         .Select(c => c.End).DefaultIfEmpty(last).Max();
-                    var tempo = chart.At(end);
-                    double step = tempo.Beat / divisor;
-                    double next = tempo.Time + Math.Ceiling((end - tempo.Time) / step - .00001) * step;
-                    if (next <= last + .00001) next += step;
+                    double next = BeatGrid.Snap(Ruler, end, divisor);
+                    if (next < end - .00001 || next <= last + .00001) next = BeatGrid.Step(Ruler, end, divisor, 1);
                     CopyDesignTo(selectedEvents, next);
                 }
                 return true;

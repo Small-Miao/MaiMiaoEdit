@@ -6,7 +6,7 @@ public partial class Studio
     int composeStream, streamDifficulty;
     readonly Dictionary<int, Chart> localGrids = [];
     Document? streamDocument;
-    Chart? streamMap, displayedMap;
+    Chart? streamMap, displayedMap, streamRuler, displayedRuler;
     bool showReferences = true;
     readonly List<Note> referenceNotes = [];
     NoteTracks.Entry[] referenceTracks = [];
@@ -14,6 +14,7 @@ public partial class Studio
 
     // 完整谱面始终用于保存、Design、审阅和 F5。只有 Compose 的工具和试听使用当前流。
     Chart EditMap => page == 1 && !full && streamMap != null ? streamMap : chart;
+    Chart Ruler => !full && page is 1 or 3 && streamRuler != null ? streamRuler : chart;
     int EditStream => ReferenceEquals(EditMap, chart) || composeStream > (chart.Alpha?.Streams.Length ?? 0) ? 0 : composeStream;
     bool ShowReferences => showReferences && !ReferenceEquals(EditMap, chart);
     static string StreamCaption(int id) => id switch { allStreams => Ui.Tr("全部"), 0 => Ui.Tr("主谱"), _ => Ui.Tr("叠加流 ") + id };
@@ -67,6 +68,7 @@ public partial class Studio
         var map = composeStream == allStreams ? chart :
             AlphaEditing.ForNotes(chart, composeStream <= (chart.Alpha?.Streams.Length ?? 0) ? composeStream : 0);
         streamMap = ReferenceEquals(chart, map) ? null : map;
+        streamRuler = AlphaEditing.Ruler(chart, map);
         if (streamMap != null)
         {
             referenceNotes.AddRange(chart.Notes.Where(n => n.Stream != composeStream));
@@ -87,6 +89,11 @@ public partial class Studio
     void SyncStreamSurface()
     {
         var active = EditMap;
+        if (displayedRuler != Ruler)
+        {
+            displayedRuler = Ruler;
+            timingChanges = NoteTracks.TimingChanges(Ruler);
+        }
         if (ReferenceEquals(displayedMap, active)) return;
         displayedMap = active;
         if (active != chart) selected.RemoveWhere(n => n.Stream != composeStream);
@@ -95,7 +102,6 @@ public partial class Studio
         timelineTails.Clear();
         targets.Clear();
         guideStars.Clear();
-        timingChanges = NoteTracks.TimingChanges(active);
         LayoutTimeline();
         breaks.Clear();
         for (int i = 1; i < active.Notes.Count; i++)
@@ -131,7 +137,7 @@ public partial class Studio
     void AddStream()
     {
         if (Playing) Toggle();
-        double when = Math.Clamp(chart.At(Time).Snap(Time, divisor), 0, Duration);
+        double when = Snap(Time, chart);
         var text = AlphaEditing.Write(body, chart, when, 0, emptyStream);
         newStreamAt = when;
         try { Commit(text); }

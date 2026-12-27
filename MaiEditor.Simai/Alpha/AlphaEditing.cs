@@ -38,9 +38,18 @@ public static class AlphaEditing
             : InheritedBpm(chart, alpha.Streams[token.Stream - 1]);
     }
 
-    // The inherited start tempo times overlay commas, but isn't a new beat origin on the Design ruler.
-    public static Chart DesignGrid(Chart main, Chart stream, double time) =>
-        stream.At(time) is { Stream: > 0, Length: 0 } ? main : stream;
+    // Inherited BPM times overlay commas. Only an authored BPM takes over the editor ruler.
+    public static Chart Ruler(Chart main, Chart stream)
+    {
+        if (stream == main || stream.Tempos.Count == 0 || stream.Tempos[0].Stream == 0) return main;
+        int first = stream.Tempos[0].Length == 0 ? 1 : 0;
+        if (first == stream.Tempos.Count) return main;
+        double change = stream.Tempos[first].Time;
+        var ruler = new Chart { Alpha = main.Alpha };
+        ruler.Tempos.AddRange(main.Tempos.TakeWhile(t => t.Time < change - .00001));
+        ruler.Tempos.AddRange(stream.Tempos.Skip(first));
+        return ruler;
+    }
 
     public static Chart Stream(Chart chart, int stream)
     {

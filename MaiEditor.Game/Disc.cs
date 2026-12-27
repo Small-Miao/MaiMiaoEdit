@@ -45,10 +45,10 @@ public partial class Studio
         int count = 0;
 #endif
         var mode = BeatMode;
-        double travel = BeatPreview.Travel(EditMap.At(now), cfg.Speed, mode);
-        foreach (var beat in BeatPreview.Visible(EditMap, now, travel, divisor, meter, mode))
+        double travel = BeatPreview.Travel(Ruler.At(now), cfg.Speed, mode);
+        foreach (var beat in BeatPreview.Visible(Ruler, now, travel, divisor, meter, mode))
         {
-            float progress = (float)(1 - BeatPreview.Remaining(EditMap, now, beat.Time, travel, mode));
+            float progress = (float)(1 - BeatPreview.Remaining(Ruler, now, beat.Time, travel, mode));
             if (progress <= 0 || progress >= 1)
                 continue;
             float fade = Math.Clamp(progress * 4, 0, 1);

@@ -276,6 +276,15 @@ public partial class Studio
             var parsed = new Codec().Parse(moved);
             w.Check(parsed.Errors.Count == 0 && Math.Abs(parsed.Alpha!.Tokens.Single(t => t.Name == "TVNOISE").Time - target) < .001 &&
                 chart.Notes.Select(n => n.Time).SequenceEqual(parsed.Notes.Select(n => n.Time)), "Reparse keeps the snapped effect and main notes aligned");
+            ChooseStream(1);
+            w.Check(timingChanges.SequenceEqual(NoteTracks.TimingChanges(chart)) && Math.Abs(Snap(800) - target) < .001,
+                $"Compose inherits both main tempo markers and the Design grid: {timingChanges.Length} changes, {Snap(800)} ms");
+            w.Check(Math.Abs(Snap(460) - 1400d / 3) < .001, "Snap to the upcoming tempo instead of a phantom tick");
+            Seek(400);
+            Step(1);
+            w.Check(Math.Abs(Time - 1400d / 3) < .01, "Forward step stops at the short tempo segment");
+            Step(-1);
+            w.Check(Math.Abs(Time - 400) < .01, "Reverse step returns to the previous visible tick");
         });
         w.Run();
     }
