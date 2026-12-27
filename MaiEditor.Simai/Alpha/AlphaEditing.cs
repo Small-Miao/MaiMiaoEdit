@@ -213,28 +213,33 @@ public static class AlphaEditing
                 .Where(r => (r.IsSampled || r.SecondsStep != 0) && r.Members.All(t => positions.Contains(t.Position))).ToArray();
         }
         int[] streams = items.Select(t => destinationStream ?? t.Stream).Distinct().ToArray();
+        var failed = new HashSet<AutomationRun>();
         for (int attempt = 0; attempt < (curves.Length == 0 ? 1 : 2); attempt++)
         {
             var aligned = curves.Length > 0
-                ? PlaceCurveCells(before, items, curves, delta, destinationStream, retry: attempt != 0) : null;
+                ? PlaceCurveCells(before, items, curves, delta, destinationStream, failed) : null;
             var targets = items.Select(t => t with
             {
                 Stream = destinationStream ?? t.Stream,
                 Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta
             }).ToArray();
             string result = PasteEvents(source, before, first, targets, 0, out var after, batchTail: aligned != null);
-            if (!KeepsTiming(after)) continue;
+            bool keepsTiming = KeepsTiming(after);
             if (aligned != null)
             {
-                if (!KeepsCurves(after, aligned)) continue;
+                failed.Clear();
+                FindBrokenCurves(after, aligned);
                 // Export can turn seconds gaps into beat gaps and nudge the curve across its phase limit.
                 string standardized = Codec.StandardizeGaps(result);
                 if (standardized != result)
                 {
                     var exported = new Codec().Parse(standardized, first);
-                    if (!KeepsTiming(exported) || !KeepsCurves(exported, aligned)) continue;
+                    if (keepsTiming && failed.Count == 0) keepsTiming = KeepsTiming(exported);
+                    FindBrokenCurves(exported, aligned);
                 }
+                if (failed.Count != 0) continue;
             }
+            if (!keepsTiming) break;
             placements = targets;
             return result;
         }
@@ -255,7 +260,7 @@ public static class AlphaEditing
             return true;
         }
 
-        bool KeepsCurves(Chart after, Dictionary<(int Stream, double Time), double> cells)
+        void FindBrokenCurves(Chart after, Dictionary<(int Stream, double Time), double> cells)
         {
             var recognized = AlphaAutomation.Recognize(after).ToLookup(r => (r.Anchor.Stream, r.Anchor.Name, r.Target, r.Label));
             foreach (var curve in curves)
@@ -268,9 +273,8 @@ public static class AlphaEditing
                     (r.Stop == null) == (curve.Stop == null) && r.Members.Zip(schedule).All(p =>
                         p.First.Raw == p.Second.Point.Raw &&
                         Math.Abs(p.First.Time - cells[(p.Second.Point.Stream, p.Second.Point.Time)]) < .001 &&
-                        WithinMoveLimit(p.First.Time, p.Second.Time)))) return false;
+                         WithinMoveLimit(p.First.Time, p.Second.Time)))) failed.Add(curve);
             }
-            return true;
         }
     }
 
@@ -283,9 +287,12 @@ public static class AlphaEditing
     static FormatException ShortMove() => new(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
 
     static Dictionary<(int Stream, double Time), double> PlaceCurveCells(Chart destination,
-        AlphaToken[] items, AutomationRun[] curves, double delta, int? destinationStream, bool retry)
+        AlphaToken[] items, AutomationRun[] curves, double delta, int? destinationStream, HashSet<AutomationRun> failed)
     {
         var offsets = new Dictionary<(int Stream, double Time), (double Min, double Max)>();
+        var adjustEncoded = failed.Where(r => !r.IsSampled).SelectMany(r => r.Members)
+            .Select(t => (t.Stream, t.Time)).ToHashSet();
+        var adjustHeads = failed.Where(r => r.IsSampled).Select(r => (r.Anchor.Stream, r.Anchor.Time)).ToHashSet();
         foreach (var run in curves)
         {
             if (run.SecondsStep == 0) continue;
@@ -339,7 +346,7 @@ public static class AlphaEditing
                 double ideal = hasSamples
                     ? sampled[key].Average(p => aligned.GetValueOrDefault(p.Head, p.Head.Time + delta) + p.Offset)
                     : (span.Min + span.Max) / 2;
-                int at = !retry && !hasSamples ? boundaries.BinarySearch(ideal) : 0;
+                int at = !hasSamples && !adjustEncoded.Contains(key) ? boundaries.BinarySearch(ideal) : 0;
                 if (at < 0)
                 {
                     double leftBoundary = Boundary(~at, false), rightBoundary = Boundary(~at, true);
@@ -349,8 +356,8 @@ public static class AlphaEditing
                 ideal = Math.Clamp(ideal, earliest, latest[i]);
                 double left = Legal(ideal, ideal, forward: false), right = Legal(ideal, ideal, forward: true);
                 bool nearerLeft = ideal - left <= right - ideal;
-                // Retry the other legal head so its cadence can line up with later cells.
-                if (retry && hasSamples && sampled[key].Any(p => p.Head == key)) nearerLeft = !nearerLeft;
+                // Only a broken sampled run needs the other head; a shared head may already be viable.
+                if (adjustHeads.Contains(key)) nearerLeft = !nearerLeft;
                 previous = left >= earliest && (right > latest[i] || nearerLeft) ? left : right;
                 aligned.Add(key, previous);
             }
