@@ -380,6 +380,51 @@ public partial class Studio
             w.Check(WithMediaEnds(designSelection).Length == 52 && DesignCommand(Cmd.MoveHere), "Return all 52 commands after reopening");
         });
         w.Until("Both reopened anchors move back with all their members", () => SampledAt(0) && designSelection.Count == 2);
+
+        foreach (var (cells, duration, target) in new[] {
+            ("2,(180)3,4,5,", 1999.984, 1000 + 15000d / 180),
+            ("2,3,4,5,(150.01){32}", 2400d, 2500d) })
+        {
+            bool ShakeAt(double time) => AlphaAutomation.Recognize(chart) is
+                [{ SegmentCount: 16, Stop: not null, EventCount: 18 } run] &&
+                Math.Abs(run.Anchor.Time - time) < Cell.MinimumStepMs && Batches().SequenceEqual(batches);
+            w.Do(() =>
+            {
+                string source = $"(120){{4}}<SHAKE*(True,0.5,12,30,0.25)>1,{cells}6,7,8,1,2,3,4,E";
+                var map = new Codec().Parse(source);
+                var effect = new AlphaAutomation(map, map.Alpha!.Tokens.Single());
+                var field = effect.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };
+                sampled = "&inote_5=" + effect.Prepare(new(duration, true, field, AutomationCurve.InOut, 16)).Apply(source, 0);
+                StartDocument(new Document(sampled), null, 3);
+                ChooseDesignStream(0);
+                beatDivisor.SetArbitraryDivisor(16, true);
+                Seek(0);
+                batches = Batches();
+            });
+            w.Until($"SHAKE starts folded in 17 cells before moving to {target:F3}", () => ShakeAt(0) && batches.Length == 17 &&
+                designHits.Any(h => h.Clip.Automation is { SegmentCount: 16 }));
+            w.Do(() =>
+            {
+                var hit = designHits.First(h => h.Clip.Automation is { SegmentCount: 16 });
+                var point = new Vector2(hit.Left + 5, hit.Y);
+                SetDesignSelection([hit.Clip.Token]);
+                w.Check(StartDesignDrag(point), "Drag SHAKE by its folded anchor");
+                MoveDesign(point + new Vector2(Tx(target) - Tx(0), 0));
+                w.Check(ShakeAt(target) && doc.Text == sampled && designDrag?.Moved.Count == 1,
+                    "SHAKE preview keeps all 18 commands folded without writing the document");
+                EndDesignDrag();
+            });
+            w.Until("Commit retains the entire selected SHAKE run", () => ShakeAt(target) && doc.Text != sampled && designSelection.Count == 1);
+            w.Do(() => StartDocument(new Document(doc.ExportText()), null, 3));
+            w.Until("Reopened SHAKE stays folded at the destination", () => ShakeAt(target));
+            w.Do(() =>
+            {
+                SetDesignSelection([AlphaAutomation.Recognize(chart).Single().Anchor]);
+                Seek(0);
+                w.Check(WithMediaEnds(designSelection).Length == 18 && DesignCommand(Cmd.MoveHere), "Return all 18 SHAKE commands after reopening");
+            });
+            w.Until("The reopened SHAKE anchor moves the entire curve back", () => ShakeAt(0) && designSelection.Count == 1);
+        }
         w.Run();
     }
 }

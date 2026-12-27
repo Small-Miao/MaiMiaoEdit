@@ -479,14 +479,16 @@ internal static class AutomationTests
     {
         const string shake = "<SHAKE*(True,0.5,12,30,0.25)>";
         const string rotate = "<ROTATE*(True,30,0.25,True)>";
-        foreach (var (bpm, steps, duration, rotation, target, batchCount) in new[]
+        foreach (var (tempoChange, steps, duration, rotation, target, batchCount) in new[]
         {
-            (180, 8, 1999.992, 0d, 1250d, 9), (240, 32, 1999.992, 0d, 1062.5, 33),
-            (240, 16, 2000d, 1999.978, 1062.5, 42), (240, 16, 1999.992, 1999.978, 1062.5, 40),
-            (240, 16, 2000d, 1999.986, 125d, 38),
+            ("2,(180)3,4,5,", 8, 1999.992, 0d, 1250d, 9), ("2,(240)3,4,5,", 32, 1999.992, 0d, 1062.5, 33),
+            ("2,(240)3,4,5,", 16, 2000d, 1999.978, 1062.5, 42), ("2,(240)3,4,5,", 16, 1999.992, 1999.978, 1062.5, 40),
+            ("2,(240)3,4,5,", 16, 2000d, 1999.986, 125d, 38),
+            ("2,(180)3,4,5,", 16, 1999.984, 0d, 1000 + 15000d / 180, 17),
+            ("2,3,4,5,(150.01){32}", 16, 2400d, 0d, 2500d, 17),
         })
         {
-            string source = $"(120){{4}}{shake}{(rotation != 0 ? rotate : "")}1,2,({bpm})3,4,5,6,7,8,1,2,3,4,E";
+            string source = $"(120){{4}}{shake}{(rotation != 0 ? rotate : "")}1,{tempoChange}6,7,8,1,2,3,4,E";
             var before = codec.Parse(source, 0);
             string text = Generate(source, "SHAKE", duration, steps, "频率", 1, 60);
             if (rotation != 0) text = Generate(text, "ROTATE", rotation, 32, null, 0, 80);
