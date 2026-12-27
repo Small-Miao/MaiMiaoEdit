@@ -1,5 +1,9 @@
 # 变更记录
 
+## Unreleased
+
+- Sampled automation curves keep their segments after a resize or export when cell rounding slightly changes the spacing between points.
+
 ## 0.19.3 · 2026-12-27
 
 ### 编排

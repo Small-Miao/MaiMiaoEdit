@@ -67,6 +67,7 @@ public sealed partial class AlphaAutomation
                     double step = start.Span;
                     bool fixedStep = start.InSeconds;
                     double minPhase = -Cell.MinimumStepMs, maxPhase = Cell.MinimumStepMs;
+                    double minStep = 1, maxStep = double.PositiveInfinity;
                     int direction = Math.Sign(start.To - start.From);
                     Encoding kind = start.Kind;
                     int end = i + 1;
@@ -87,18 +88,19 @@ public sealed partial class AlphaAutomation
                         {
                             kind = next.Kind;
                             if (kind == Encoding.Scalar) break;
-                            step = kind == Encoding.State ? next.Span : next.Token.Time - start.Token.Time;
+                            step = next.Span;
                             fixedStep = kind == Encoding.State && next.InSeconds && next.Token.Time == start.Token.Time;
                         }
-                        if (next.Kind != kind || step < 1) break;
+                        if (next.Kind != kind || kind != Encoding.Point && step < 1) break;
                         int offset = kind == Encoding.State ? end - i - 1 : end - i;
                         bool exactSpan = fixedStep && next.InSeconds && next.Span == step;
                         if (kind != Encoding.Point && !Near(next.Span, step) ||
                             kind == Encoding.Scalar && Math.Abs(next.From - values[^1]) > 1e-6) break;
                         int sign = Math.Sign(next.To - values[^1]);
                         if (sign != 0 && direction != 0 && sign != direction) break;
-                        double expected = start.Token.Time + step * offset;
-                        if (!FitTime(next.Token.Time, expected, exactSpan, ref minPhase, ref maxPhase)) break;
+                        if (kind == Encoding.Point
+                            ? !FitSample(next.Token.Time - start.Token.Time, offset, ref minStep, ref maxStep)
+                            : !FitTime(next.Token.Time, start.Token.Time + step * offset, exactSpan, ref minPhase, ref maxPhase)) break;
                         fixedStep = exactSpan;
                         if (sign != 0) direction = sign;
                         values.Add(next.To);
@@ -107,11 +109,16 @@ public sealed partial class AlphaAutomation
                     // 瞬时起点与同拍的状态过渡可精确表示一段直线。普通手写点仍至少需要三个。
                     if (values.Count < (kind == Encoding.State ? 2 : 3) || direction == 0 ||
                         longest != null && longest.Points.Length >= end - i) continue;
-                    double duration = step * (values.Count - 1);
+                    int steps = values.Count - 1;
                     var stop = end < tokens.Length && IsOff(tokens[end], start.Target) &&
                         IsOn(new AlphaProperties(start.Token.Raw, start.Target)) &&
-                        FitTime(tokens[end].Time, start.Token.Time + duration, fixedStep, ref minPhase, ref maxPhase)
+                        (kind == Encoding.Point
+                            ? FitSample(tokens[end].Time - start.Token.Time, steps, ref minStep, ref maxStep)
+                            : FitTime(tokens[end].Time, start.Token.Time + step * steps, fixedStep, ref minPhase, ref maxPhase))
                         ? tokens[end] : null;
+                    double duration = kind == Encoding.Point
+                        ? Math.Clamp(tokens[end - 1].Time - start.Token.Time, minStep * steps, maxStep * steps)
+                        : step * steps;
                     longest = new(tokens[i..end], start.Target, start.Label, values.ToArray(), duration, stop)
                         { SecondsStep = fixedStep ? step : 0, IsSampled = kind == Encoding.Point };
                 }
@@ -132,6 +139,18 @@ public sealed partial class AlphaAutomation
             }
         }
         return result.OrderBy(r => r.Anchor.Time).ThenBy(r => r.Anchor.Position).ToArray();
+    }
+
+    // Intersect the intervals allowed by each sample, keeping the head fixed and
+    // every sample within one cell minimum of the same uniform schedule.
+    static bool FitSample(double elapsed, int index, ref double minStep, ref double maxStep)
+    {
+        double lower = Math.Max(minStep, (elapsed - Cell.MinimumStepMs) / index);
+        double upper = Math.Min(maxStep, (elapsed + Cell.MinimumStepMs) / index);
+        if (lower > upper) return false;
+        minStep = lower;
+        maxStep = upper;
+        return true;
     }
 
     // A cell boundary can displace even the head. Require one shared phase that puts every

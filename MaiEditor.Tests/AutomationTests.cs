@@ -194,6 +194,8 @@ internal static class AutomationTests
         MovedCurveEditing(check, codec);
         SharedCurveMoves(check, codec);
         SampledCurveMoves(check, codec);
+        SampledRetimes(check, codec);
+        SampledExport(check, codec);
 
         var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
         var shortened = AlphaAutomation.Recognize(shorterMap).Single();
@@ -473,6 +475,84 @@ internal static class AutomationTests
 
         static IEnumerable<string> Batches(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent)
             .GroupBy(t => t.Time).Select(g => string.Concat(g.OrderBy(t => t.Position).Select(t => t.Raw)));
+    }
+
+    static void SampledRetimes(Action<bool, string> check, Codec codec)
+    {
+        const string source = "(120){8}<SV*1>1,<SV*2>2,<SV*3>3,<SV*4>4,(240)<SV*5>5,6,7,8,E";
+        const string descending = "(120){4}\n@{#0.000995}<SV*tap=5>1,{#0.249005},{8}<SV*tap=4>2," +
+            "<SV*tap=3>3,<SV*tap=2>4,(239.99)<SV*tap=1>5,6,7,8,\n1,2,(180)3,4,E";
+        foreach (var (text, stream, target, durations) in new[]
+        {
+            (source, 0, "", new[] { 2000.024, 1000, 2000.024 }),
+            (descending, 1, "tap", new[] { 4d, 2000.024, 4d }),
+        })
+        {
+            string draft = text;
+            var original = codec.Parse(draft, 0);
+            var map = original;
+            var run = AlphaAutomation.Recognize(map).Single();
+            var commands = run.Points.Select(t => t.Raw).ToArray();
+            foreach (double duration in durations)
+            {
+                var plan = new AlphaAutomation(map, run.Anchor, run.Target, run).Retime(duration);
+                draft = plan.Apply(draft, 0, out var applied);
+                var exported = new Document("&inote_4=" + draft) { Level = 4 }.ExportText();
+                var reopened = new Document(exported) { Level = 4 };
+                map = reopened.Read(codec);
+                draft = reopened.Get("inote_4");
+                foreach (var chart in new[] { applied, map })
+                {
+                    run = AlphaAutomation.Recognize(chart).Single();
+                    check(chart.Errors.Count == 0 && run.SegmentCount == 4 && run.Anchor.Stream == stream &&
+                        run.Target == target && run.Points.Select(t => t.Raw).SequenceEqual(commands) &&
+                        (duration != 4 || run.Points[1].Time - run.Anchor.Time < 1) &&
+                        Math.Abs(run.Duration - duration) <= Cell.MinimumStepMs &&
+                        run.Points.Zip(plan.Output).All(p => Math.Abs(p.First.Time - p.Second.Time) <= Cell.MinimumStepMs),
+                        $"Sampled retime retains the full fold and sample order at {duration} ms (stream {stream})");
+                    check(AlphaEditing.Stream(chart, stream).Cells.All(c => c.Step >= Cell.MinimumStepMs) &&
+                        chart.Notes.Count == original.Notes.Count && chart.Notes.OrderBy(n => n.Position)
+                            .Zip(original.Notes.OrderBy(n => n.Position)).All(p => p.First.Raw == p.Second.Raw &&
+                            p.First.Stream == p.Second.Stream && Math.Abs(p.First.Time - p.Second.Time) < .001) &&
+                        chart.Tempos.Count == original.Tempos.Count && chart.Tempos.Zip(original.Tempos).All(p =>
+                            p.First.Bpm == p.Second.Bpm && Math.Abs(p.First.Time - p.Second.Time) < .001),
+                        "Retime and export keep legal cells, notes and tempos");
+                }
+            }
+        }
+
+        foreach (var (manual, segments) in new[]
+        {
+            ("(120){#0.1}<SV*1>,<SV*2>,{#0.100026}<SV*3>,{#0.1}<SV*4>,<SV*5>,E", 2),
+            ("(120){#0.1}<SV*tap=1>,<SV*tap=2,hold=4>,<SV*tap=3>,<SV*hold=5>,E", 0),
+            ("(120){#0.1}<SV*1>,<SV*2>,<SV*1>,E", 0),
+            ("(120){#0.00098}<SV*1>,<SV*2>,<SV*3>,E", 0),
+        })
+        {
+            var chart = codec.Parse(manual, 0);
+            var runs = AlphaAutomation.Recognize(chart);
+            check(chart.Errors.Count == 0 && (segments == 0 ? runs.Count == 0 : runs.Single().SegmentCount == segments),
+                "Incompatible timing, multi-target edits, reversals and sub-minimum cadences remain boundaries");
+        }
+    }
+
+    static void SampledExport(Action<bool, string> check, Codec codec)
+    {
+        // Export normalizes the first 125.0000008 ms gap, but all samples still fit one cadence.
+        const string source = "(120){4}<SHAKE*(True,0.5,12,30,0.25)>1,2,3,4,5," +
+            "(180){#0.1250000008}6,{#1.7500100052}7,{4}8,1,2,3,4,E";
+        var map = codec.Parse(source, 0);
+        var model = new AlphaAutomation(map, map.Alpha!.Tokens.Single());
+        var field = model.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };
+        var draft = model.Prepare(new(2000.0032, true, field, AutomationCurve.InOut, 16)).Apply(source, 0, out map);
+        var run = AlphaAutomation.Recognize(map).Single();
+        draft = AlphaEditing.EditEvents(draft, map, 0, run.Members.ToArray(), 2500);
+        var doc = new Document("&inote_4=" + draft) { Level = 4 };
+        var reopened = new Document(doc.ExportText()) { Level = 4 }.Read(codec);
+        var runs = AlphaAutomation.Recognize(reopened);
+        check(reopened.Errors.Count == 0 && runs is [{ SegmentCount: 16, EventCount: 18, Stop: not null }] &&
+            runs[0].Members.Select(t => t.Raw).SequenceEqual(run.Members.Select(t => t.Raw)),
+            "Export keeps every sampled SHAKE point and its closing event");
     }
 
     static void SampledCurveMoves(Action<bool, string> check, Codec codec)
