@@ -725,8 +725,11 @@ public partial class Studio
             !ShowReferences && events.Any(c => c.Name == "break") && events.Any(c => c.Name == "slide"));
         w.Shot("stream-all");
         w.Do(() => { w.Press(Key.A, true); w.Press(Key.D, true); });
-        w.Until("全部模式原位复制保留主谱和两条叠加流", () => selected.Count == 16 && chart.Notes.Count == 32 &&
-            chart.Notes.Count(n => n.Stream == 1) == 6 && chart.Notes.Count(n => n.Stream == 2) == 8);
+        w.Until("全部模式原位复制保留三条流，重复 Slide 共用星星头", () =>
+            selected.Count == 16 && chart.Notes.Count == 31 && VisualNotes(chart.Notes).Count() == 32 &&
+            chart.Notes.Count(n => n.Stream == 0) == 18 && chart.Notes.Count(n => n.Stream == 1) == 5 &&
+            chart.Notes.Count(n => n.Stream == 2) == 8 &&
+            selected.Any(n => n.Stream == 1 && Edits.BranchIndex(n) == 1 && Edits.Source(n).Raw == "4-8[4:1]*-8[4:1]"));
         w.Do(() => w.Press(Key.Z, true));
         w.Until("全部模式原位复制一次撤销", () => doc.Text == source && timelineHits.Count(t => t.Note.Time == 500) == 3);
         w.Do(() =>

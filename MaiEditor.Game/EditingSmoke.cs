@@ -187,9 +187,12 @@ public partial class Studio
         });
         Do(() =>
         {
-            Click(At(1000));
-            Click(At(1000));
-            Check(session != null, "双击时间轴进入 Slide 编辑");
+            // 同头轨迹已分行，轨道中线可能落在两条轨迹之间。
+            var firstBranch = timelineHits.Single(h => h.Note.Time == 1000 && Edits.BranchIndex(h.Note) == 0);
+            var point = new Vector2(firstBranch.X, firstBranch.Y);
+            Click(point);
+            Click(point);
+            Check(session is { Branch: 0 }, "双击第一条轨迹进入对应的 Slide 分支");
         }, 350);
         Shot("slide");
         Do(() =>

@@ -1,8 +1,8 @@
 # MaiEditor 功能介绍
 
-**maimai 可视化谱面编辑器 · v0.19.2 · Windows 与 Linux · x64 / ARM64**
+**maimai 可视化谱面编辑器 · v0.19.3 · Windows 与 Linux · x64 / ARM64**
 
-从 [v0.19.2 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.2) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.19.2/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.19.2/helloagents/wiki/Android.md)。
+从 [v0.19.3 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3) 下载桌面版。Windows 运行 `MaiEditor.exe`，Linux 进入解压目录后运行 `./MaiEditor`。另见[网页版与 Bilibili Toy](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.19.3/helloagents/wiki/Web.md)及 [Android 测试版说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.19.3/helloagents/wiki/Android.md)。
 
 MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境里。你可以跟着音乐在圆盘上点选物件，在时间轴上拖动调拍，再按 `F5` 检查整段演出。想精确修改某一组音符时，按 `Ctrl + T` 就能直接编辑对应的 Simai 文本。
 
@@ -23,7 +23,7 @@ MaiEditor 把圆盘、八轨时间轴和 Simai 文本放在同一个编辑环境
 
 ## 检查桌面更新
 
-**使用过 Alpha+ 的谱师请先备份。** v0.19.2 编辑标准 Simai 和 Alpha 谱，不读取或更新 `maidata.mme`。如需保留图层和工程源码，请将 v0.17.0 与原工程另存一份。在 v0.17.0 中取消「附带工程源 .mme」并导出玩家包，使用本版导入副本继续编辑。改过的标准谱不会自动回写到原工程。
+**使用过 Alpha+ 的谱师请先备份。** v0.19.3 编辑标准 Simai 和 Alpha 谱，不读取或更新 `maidata.mme`。如需保留图层和工程源码，请将 v0.17.0 与原工程另存一份。在 v0.17.0 中取消「附带工程源 .mme」并导出玩家包，使用本版导入副本继续编辑。改过的标准谱不会自动回写到原工程。
 
 Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构选择 GitHub 正式版。首次引导或 **起始页 → 检查更新**、**文件 → 检查更新** 中都可以关闭「启动时检查并自动下载更新包」。手动检查发现新版后会开始下载，可取消或切到后台继续。
 
@@ -142,6 +142,8 @@ Windows 和 Linux 的 x64、ARM64 免安装版会按当前系统及进程架构�
 - **改滑动时长**　拖动虚线右端的空心圆，或按住 `Shift` 在圆盘上横拖引导星。起滑等待保持不变。
 
 例如，在 **120 BPM** 下，一拍为 500 毫秒。希望星星击中后等待半拍，再用两拍滑到终点，就把左端等待调到 **250 毫秒**，右端滑动时长调到 **1000 毫秒**。
+
+同一流中，同拍、同起点且头部修饰相同的 Slide 会写成 `1-3[8:1]*-5[8:1]`，只计一个 Tap。时间轴为每条轨迹单独显示一行。拖走其中一条会分出独立的头，拖回同一拍后重新合并。无头 Slide（`?` 或 `!`）分开保留。
 
 多分支 Slide 的各条虚线可以独立拖动。分段计时的连锁 Slide 拖尾时只改变最后一段，共用时值的连段则调整整条路径。需要逐段输入拍格或毫秒时，打开物件属性里的「节拍与时长」。
 
@@ -274,7 +276,7 @@ Windows 和 Linux 桌面版用 FFmpeg 的 `libx264` 编码视频，勾选任一�
 在 **设置 → 编辑器 → 性能监视器** 选择「简洁」或「详细」，也可搜索 `FPS`。默认关闭，选择会保存在本机。
 
 - 桌面版的详细模式分别显示输入、音频、更新和绘制线程的耗时图。播放容易卡顿的片段，查看哪个线程的柱子升高。
-- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.19.2/helloagents/wiki/Web.md#性能监视器)。
+- Web 和 Toy 的详细模式对比实际绘制帧率与浏览器的动画回调频率，显示更新、画布、单帧峰值和托管堆。暂停时会主动降低绘制频率。详见[读数说明](https://github.com/Small-Miao/MaiMiaoEdit/blob/v0.19.3/helloagents/wiki/Web.md#性能监视器)。
 
 ## Simai 文本与项目管理
 

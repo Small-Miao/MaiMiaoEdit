@@ -6,7 +6,7 @@
 
 **用圆盘和八轨时间轴编写 maimai 谱面，也可以边写 Simai 边预览。**
 
-[![版本 v0.19.2](https://img.shields.io/badge/tag-v0.19.2-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.2)
+[![版本 v0.19.3](https://img.shields.io/badge/tag-v0.19.3-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -137,7 +137,7 @@ Toy 只用 `.maiz` 交换谱面。`Ctrl+S` 保存本机副本，`Ctrl+Shift+E` �
 
 1. **项目**　添加音乐，填写曲名、谱师和难度。BG 和 PV 可同时添加，编辑器会复制素材。预览优先显示 PV，视频不可用时显示 BG。
 2. **对拍**　分析 BPM，结合波形和节拍器校准偏移。变速曲可分段设置控制点。
-3. **编排**　在圆盘或时间轴上放置 Tap、Hold、Slide 和 Touch。
+3. **编排**　在圆盘或时间轴上放置 Tap、Hold、Slide 和 Touch。同一流里，同拍同起点且头部修饰一致的 Slide 共用星星头，可在时间轴上分别拖动。
 4. **校验**　点密度曲线试听，点警告定位物件。v0.19.2 新增「无理」筛选，内无、外无、撞尾、叠键和多押只作警告，不影响保存和导出。
 5. **保存**　按 `Ctrl+S` 保存。保存和导出曲包会自动按小节换行。
 
@@ -157,12 +157,14 @@ v0.19.2 起可勾选 **显示难度卡**，用 BG 展示 3 秒曲目信息，再
 
 > **图片安全提醒**　当前桌面版使用的 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12) 有[已知风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信图片和曲包，导入时可跳过素材。
 
-[MaiEditor v0.19.2 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.2) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+**联机前请一起升级。** v0.19.3 改用房间协议 v3，无法与使用 v2 的房主或成员联机。已有 v2 恢复记录仍可读取。
+
+[MaiEditor v0.19.3 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Windows-x64-v0.19.2.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Windows-arm64-v0.19.2.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Linux-x64-v0.19.2.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Linux-x64-v0.19.2.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Linux-arm64-v0.19.2.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.2/MaiEditor-Linux-arm64-v0.19.2.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Windows-x64-v0.19.3.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Windows-arm64-v0.19.3.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-x64-v0.19.3.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-x64-v0.19.3.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-arm64-v0.19.3.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-arm64-v0.19.3.tar.gz) |
 
 - **Windows**　解压到可写目录，双击 `MaiEditor.exe`。请保留压缩包中的所有文件。
 - **Linux**　`uname -m` 显示 x86_64 时选 x64，aarch64 时选 ARM64。解压后运行 `./MaiEditor`。
@@ -206,7 +208,7 @@ dotnet run --project "MaiEditor.Tests" -c Release
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.19.2.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.19.3.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 
