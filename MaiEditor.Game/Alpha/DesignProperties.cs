@@ -51,12 +51,13 @@ public partial class Studio
         {
             if (app.designDrag != null || !app.designSelection.Contains(token))
                 throw new FormatException(Ui.Tr("事件已更新，请重新选择"));
-            var grid = AlphaEditing.Stream(app.chart, token.Stream);
+            var stream = app.EventGrid(token.Stream);
+            var grid = AlphaEditing.DesignGrid(app.chart, stream, direction == 0 ? app.Time : token.Time + direction * .001);
             var tempo = grid.At(token.Time + direction * .001);
             double when = direction == 0 ? app.Snap(app.Time, grid) :
                 app.Snap(token.Time + direction * tempo.Beat / app.divisor, grid);
             var related = app.WithMediaEnds([token]);
-            double earliest = grid.Cells.FirstOrDefault()?.Time ?? 0;
+            double earliest = stream.Cells.FirstOrDefault()?.Time ?? 0;
             double last = Math.Max(earliest, app.Duration - (related[^1].Time - token.Time));
             when = Math.Clamp(when, earliest, last);
             if (Math.Abs(when - token.Time) < .001)

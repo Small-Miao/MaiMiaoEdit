@@ -152,7 +152,9 @@ public partial class Studio
             if (direction == 0) time = app.Snap(app.Time);
             else
             {
-                var t = AlphaEditing.Stream(original, stream).At(time + .001 * direction);
+                var grid = AlphaEditing.Stream(original, stream);
+                double at = time + .001 * direction;
+                var t = (app.page == 3 ? AlphaEditing.DesignGrid(original, grid, at) : grid).At(at);
                 time = Math.Clamp(t.Snap(time + direction * t.Beat / app.divisor, app.divisor), 0, app.Duration);
             }
             app.Seek(time);

@@ -122,7 +122,7 @@ public partial class Studio
             Label(Summary(item.Raw, 42), 18, 444, 15, EditorTheme.Code);
             Label(Ui.Tr("末条指令"), 18, 488, 14, muted);
             Label(Summary((run.Stop ?? run.Points[^1]).Raw, 42), 18, 518, 15, EditorTheme.Code);
-            double Snapped() => app.Snap(app.Time, app.EventGrid(item.Stream));
+            double Snapped() => app.Snap(app.Time, AlphaEditing.DesignGrid(app.chart, app.EventGrid(item.Stream), app.Time));
             Button(Ui.Tr("移至当前拍"), 16, 542, 159, () => app.MoveAutomation(run, item.Stream, Snapped()));
             Button(Ui.Tr("定位到末尾"), 181, 542, 163, () => app.Seek(item.Time + run.Duration));
             Button(Ui.Tr("定位"), 16, 590, 93, () => app.Seek(item.Time));

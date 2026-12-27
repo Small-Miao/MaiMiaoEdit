@@ -76,6 +76,7 @@ public partial class Studio
         w.Until("选流与指令筛选取交集", () => designShelf?.ListedEffects.Count == 0);
         w.Do(() => ChooseDesignStream(1));
         w.Until("切换后同一筛选只显示目标流事件", () => designShelf?.ListedEffects is [{ Name: "SV", Stream: 1 }] && doc.Text == source);
+        w.Do(() => w.Check(DesignTime(566) == 562.5, "An explicit overlay BPM still sets its own grid"));
         w.Do(() => { cfg.ComposeEffects = false; ChooseStream(0); Seek(500); });
         w.Until("关闭特效同时跳过镜头、SV、HS 物件倍率", () => !onAlphaSurface && PlaybackFor(chart) == null &&
             chart.Notes.Any(n => n.Speed == 1.5) && Speed(chart.Notes.First(n => n.Speed == 1.5), cfg) == PreviewSpeed.Units(cfg.Speed) &&
@@ -262,6 +263,20 @@ public partial class Studio
             chart.Alpha?.Tokens.Count == 4 && chart.Alpha.Tokens.All(t => t.Raw.Contains("0.428571429,linear")));
         w.Do(() => w.Press(Key.Z, true));
         w.Until("精确拍长曲线一次撤销", () => doc.Text == precise);
+        w.Do(() =>
+        {
+            const string shift = "&inote_5=(150){4}@*{4},,<TVNOISE*(False,8:1)>,*@1,{24},(300){8},(150){16}2,3,4,5,E";
+            StartDocument(new Document(shift), null, 3);
+            beatDivisor.SetArbitraryDivisor(4, true);
+            ChooseDesignStream(1);
+            var effect = chart.Alpha!.Tokens.Single(t => t.Name == "TVNOISE");
+            double target = DesignTime(effect.Time);
+            w.Check(Math.Abs(target - 2300d / 3) < .001, $"Overlay snaps to the shifted main sixteenth: {target}");
+            string moved = AlphaEditing.Write(body, chart, target, 1, effect.Raw, effect);
+            var parsed = new Codec().Parse(moved);
+            w.Check(parsed.Errors.Count == 0 && Math.Abs(parsed.Alpha!.Tokens.Single(t => t.Name == "TVNOISE").Time - target) < .001 &&
+                chart.Notes.Select(n => n.Time).SequenceEqual(parsed.Notes.Select(n => n.Time)), "Reparse keeps the snapped effect and main notes aligned");
+        });
         w.Run();
     }
 }
