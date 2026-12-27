@@ -382,15 +382,15 @@ public partial class Studio
         w.Until("Both reopened anchors move back with all their members", () => SampledAt(0) && designSelection.Count == 2);
 
         foreach (var (cells, duration, target) in new[] {
-            ("2,(180)3,4,5,", 1999.984, 1000 + 15000d / 180),
-            ("2,3,4,5,(150.01){32}", 2400d, 2500d) })
+            ("2,3,4,5,(180){#1.999989}6,{#0.000017},{4}7,8", 1999.992, 2500d),
+            ("2,3,4,5,(150.002){32}6,7,8", 2000d, 2500 + 3750 / 150.002) })
         {
             bool ShakeAt(double time) => AlphaAutomation.Recognize(chart) is
                 [{ SegmentCount: 16, Stop: not null, EventCount: 18 } run] &&
                 Math.Abs(run.Anchor.Time - time) < Cell.MinimumStepMs && Batches().SequenceEqual(batches);
             w.Do(() =>
             {
-                string source = $"(120){{4}}<SHAKE*(True,0.5,12,30,0.25)>1,{cells}6,7,8,1,2,3,4,E";
+                string source = $"(120){{4}}<SHAKE*(True,0.5,12,30,0.25)>1,{cells},1,2,3,4,E";
                 var map = new Codec().Parse(source);
                 var effect = new AlphaAutomation(map, map.Alpha!.Tokens.Single());
                 var field = effect.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };

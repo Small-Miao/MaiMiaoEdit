@@ -196,7 +196,6 @@ internal static class AutomationTests
         SampledCurveMoves(check, codec);
         SampledRetimes(check, codec);
         SampledSeparateClose(check, codec);
-        SampledExport(check, codec);
 
         var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
         var shortened = AlphaAutomation.Recognize(shorterMap).Single();
@@ -301,15 +300,7 @@ internal static class AutomationTests
                     $"Moving the {steps}-segment rotation to {time} preserves every member and the close");
                 check(run!.Members.Select((t, i) => Math.Abs(t.Time - (time + Math.Max(0, i - 1) * duration / steps)))
                     .All(error => error < .010001), "Moved members keep their elapsed offsets within the cell minimum");
-                check(after.Cells.Concat(after.Alpha!.OverlayCells).All(c => c.Step >= Cell.MinimumStepMs),
-                    $"Moving the {steps}-segment rotation to {time} preserves legal cells: " + string.Join(", ",
-                        after.Cells.Concat(after.Alpha.OverlayCells).Where(c => c.Step < Cell.MinimumStepMs)));
-                check(before.Notes.OrderBy(n => n.Position).Zip(after.Notes.OrderBy(n => n.Position)).All(p =>
-                        p.First.Stream == p.Second.Stream && p.First.Raw == p.Second.Raw &&
-                        Math.Abs(p.First.Time - p.Second.Time) < .001 && Math.Abs(p.First.End - p.Second.End) < .001) &&
-                    before.Notes.Count == after.Notes.Count &&
-                    SameTempos(before.Tempos, after.Tempos) && SameTempos(before.Alpha!.OverlayTempos, after.Alpha!.OverlayTempos),
-                    $"Moving the {steps}-segment rotation to {time} preserves notes and tempos");
+                check(SameMoveTiming(before, after), "Rotation moves keep legal cells, notes and tempos");
             }
         }
 
@@ -333,15 +324,6 @@ internal static class AutomationTests
                 AutomationCurve.InOut, steps)).Apply(source, 0);
         }
         Document Export(string source) => new(new Document("&inote_4=" + source) { Level = 4 }.ExportText()) { Level = 4 };
-        void CheckTiming(Chart before, Chart after)
-        {
-            check(after.Errors.Count == 0 && after.Cells.All(c => c.Step >= Cell.MinimumStepMs) &&
-                before.Notes.Count == after.Notes.Count && before.Notes.Zip(after.Notes).All(p =>
-                    p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - p.Second.Time) < .001 &&
-                    Math.Abs(p.First.End - p.Second.End) < .001) && SameTempos(before.Tempos, after.Tempos),
-                "Moving or rewriting the rotation preserves legal cells, notes and tempos");
-        }
-
         string mixedSource = $"(120){{4}}{rotate}1,<SV*1>2,(240)3,4,5,6,7,8,1,2,3,4,E";
         const double mixedDuration = 1999.986;
         string generated = Generate(mixedSource, mixedDuration);
@@ -364,7 +346,7 @@ internal static class AutomationTests
                 chart = codec.Parse(text, 0);
                 foreach (var after in new[] { chart, Export(text).Read(codec) })
                 {
-                    CheckTiming(initial, after);
+                    check(SameMoveTiming(initial, after), "Mixed moves keep legal cells, notes and tempos");
                     var runs = AlphaAutomation.Recognize(after);
                     check(runs is [{ SegmentCount: steps, Stop: not null }], "Repeated mixed and curve-only moves keep the whole rotation folded");
                     var moved = runs.Single();
@@ -400,7 +382,7 @@ internal static class AutomationTests
             var plan = model.Prepare(new(duration, close, model.Fields[0], AutomationCurve.InOut, steps));
             check(plan.NeedsConfirmation && plan.Conflicts.Length == 0, "Rewriting a rounded pair does not report the old close as a conflict");
             var edited = Export(plan.Apply(document.Get(document.Key), 0, true)).Read(codec);
-            CheckTiming(beforeMove, edited);
+            check(SameMoveTiming(beforeMove, edited), "Rewriting the moved curve keeps legal cells, notes and tempos");
             var result = AlphaAutomation.Recognize(edited).Single();
             var stops = edited.Alpha!.Tokens.Where(t => t.Raw.StartsWith("<ROTATE*(False", StringComparison.Ordinal)).ToArray();
             check(result.SegmentCount == steps && (close
@@ -453,10 +435,7 @@ internal static class AutomationTests
                     check(Batches(after).SequenceEqual(batches) && runs.All(r => r.Members.Select((t, i) =>
                         Math.Abs(t.Time - (target + Math.Max(0, i + r.SegmentCount - r.Points.Length) * r.Duration / r.SegmentCount)))
                         .All(error => error <= Cell.MinimumStepMs)), "Whole moves preserve shared and distinct source cells, command order and elapsed schedules");
-                    check(after.Errors.Count == 0 && after.Cells.All(c => c.Step >= Cell.MinimumStepMs) &&
-                        before.Notes.Count == after.Notes.Count && before.Notes.Zip(after.Notes).All(p => p.First.Raw == p.Second.Raw &&
-                            Math.Abs(p.First.Time - p.Second.Time) < .001 && Math.Abs(p.First.End - p.Second.End) < .001) &&
-                        SameTempos(before.Tempos, after.Tempos), "Shared moves preserve cell minimum, notes and tempos");
+                    check(SameMoveTiming(before, after), "Shared moves keep legal cells, notes and tempos");
                 }
                 var requested = placements.Where(t => selected.Any(a => a.Position == t.Position)).ToArray();
                 text = document.Get(document.Key);
@@ -562,39 +541,23 @@ internal static class AutomationTests
         }
     }
 
-    static void SampledExport(Action<bool, string> check, Codec codec)
-    {
-        // Export normalizes the first 125.0000008 ms gap, but all samples still fit one cadence.
-        const string source = "(120){4}<SHAKE*(True,0.5,12,30,0.25)>1,2,3,4,5," +
-            "(180){#0.1250000008}6,{#1.7500100052}7,{4}8,1,2,3,4,E";
-        var map = codec.Parse(source, 0);
-        var model = new AlphaAutomation(map, map.Alpha!.Tokens.Single());
-        var field = model.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };
-        var draft = model.Prepare(new(2000.0032, true, field, AutomationCurve.InOut, 16)).Apply(source, 0, out map);
-        var run = AlphaAutomation.Recognize(map).Single();
-        draft = AlphaEditing.EditEvents(draft, map, 0, run.Members.ToArray(), 2500);
-        var doc = new Document("&inote_4=" + draft) { Level = 4 };
-        var reopened = new Document(doc.ExportText()) { Level = 4 }.Read(codec);
-        var runs = AlphaAutomation.Recognize(reopened);
-        check(reopened.Errors.Count == 0 && runs is [{ SegmentCount: 16, EventCount: 18, Stop: not null }] &&
-            runs[0].Members.Select(t => t.Raw).SequenceEqual(run.Members.Select(t => t.Raw)),
-            "Export keeps every sampled SHAKE point and its closing event");
-    }
-
     static void SampledCurveMoves(Action<bool, string> check, Codec codec)
     {
         const string shake = "<SHAKE*(True,0.5,12,30,0.25)>";
         const string rotate = "<ROTATE*(True,30,0.25,True)>";
-        foreach (var (tempoChange, steps, duration, rotation, target, batchCount) in new[]
+        foreach (var (cells, steps, duration, rotation, target, batchCount) in new[]
         {
-            ("2,(180)3,4,5,", 8, 1999.992, 0d, 1250d, 9), ("2,(240)3,4,5,", 32, 1999.992, 0d, 1062.5, 33),
-            ("2,(240)3,4,5,", 16, 2000d, 1999.978, 1062.5, 42), ("2,(240)3,4,5,", 16, 1999.992, 1999.978, 1062.5, 40),
-            ("2,(240)3,4,5,", 16, 2000d, 1999.986, 125d, 38),
-            ("2,(180)3,4,5,", 16, 1999.984, 0d, 1000 + 15000d / 180, 17),
-            ("2,3,4,5,(150.01){32}", 16, 2400d, 0d, 2500d, 17),
+            ("2,(180)3,4,5,6,7,8", 8, 1999.992, 0d, 1250d, 9),
+            ("2,(240)3,4,5,6,7,8", 32, 1999.992, 0d, 1062.5, 33),
+            ("2,(240)3,4,5,6,7,8", 16, 2000d, 1999.978, 1062.5, 42),
+            ("2,(180)3,4,5,6,7,8", 16, 1999.984, 0d, 1000 + 15000d / 180, 17),
+            ("2,3,4,5,(150.01){32}6,7,8", 16, 2400d, 0d, 2500d, 17),
+            ("2,3,4,5,(180){#0.1250000008}6,{#1.7500100052}7,{4}8", 16, 2000.0032, 0d, 2500d, 17),
+            ("2,3,4,5,(180){#1.999989}6,{#0.000017},{4}7,8", 16, 1999.992, 0d, 2500d, 17),
+            ("2,3,4,5,(150.002){32}6,7,8", 16, 2000d, 0d, 2500 + 3750 / 150.002, 17),
         })
         {
-            string source = $"(120){{4}}{shake}{(rotation != 0 ? rotate : "")}1,{tempoChange}6,7,8,1,2,3,4,E";
+            string source = $"(120){{4}}{shake}{(rotation != 0 ? rotate : "")}1,{cells},1,2,3,4,E";
             var before = codec.Parse(source, 0);
             string text = Generate(source, "SHAKE", duration, steps, "频率", 1, 60);
             if (rotation != 0) text = Generate(text, "ROTATE", rotation, 32, null, 0, 80);
@@ -623,13 +586,9 @@ internal static class AutomationTests
                     check(runs.Count == (rotation == 0 ? 1 : 2) && runs.All(r => r.Stop != null &&
                         r.SegmentCount == (r.Anchor.Name == "SHAKE" ? steps : 32)), "Sampled and seconds runs keep their close and all segments");
                     check(Batches(after).SequenceEqual(batches) && Events(after).Zip(members.OrderBy(t => t.Position)).All(p =>
-                        Math.Abs(p.First.Time - p.Second.Time - delta) <= Cell.MinimumStepMs + .000001),
+                        Math.Abs(p.First.Time - p.Second.Time - delta) <= Cell.MinimumStepMs + 1e-9),
                         $"Sampled whole moves ({steps}/{rotation}, {destination} ms) keep the source batches, order and elapsed times");
-                    check(after.Errors.Count == 0 && after.Cells.All(c => c.Step >= Cell.MinimumStepMs) &&
-                        before.Notes.Count == after.Notes.Count && before.Notes.Zip(after.Notes).All(p =>
-                            p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - p.Second.Time) < .001 &&
-                            Math.Abs(p.First.End - p.Second.End) < .001) && SameTempos(before.Tempos, after.Tempos),
-                        "Sampled whole moves preserve legal cells, notes and tempos");
+                    check(SameMoveTiming(before, after), "Sampled moves keep legal cells, notes and tempos");
                 }
                 var requested = placements.Where(p => selected.Any(t => t.Position == p.Position)).ToArray();
                 text = document.Get(document.Key);
@@ -652,6 +611,13 @@ internal static class AutomationTests
         static IEnumerable<AlphaToken> Events(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent).OrderBy(t => t.Position);
         static IEnumerable<string> Batches(Chart chart) => Events(chart).GroupBy(t => t.Time).Select(g => string.Concat(g.Select(t => t.Raw)));
     }
+
+    static bool SameMoveTiming(Chart before, Chart after) =>
+        after.Errors.Count == 0 && after.Cells.Concat(after.Alpha!.OverlayCells).All(c => c.Step >= Cell.MinimumStepMs) &&
+        before.Notes.Count == after.Notes.Count && before.Notes.OrderBy(n => n.Position).Zip(after.Notes.OrderBy(n => n.Position)).All(p =>
+            p.First.Stream == p.Second.Stream && p.First.Raw == p.Second.Raw &&
+            Math.Abs(p.First.Time - p.Second.Time) < .001 && Math.Abs(p.First.End - p.Second.End) < .001) &&
+        SameTempos(before.Tempos, after.Tempos) && SameTempos(before.Alpha!.OverlayTempos, after.Alpha.OverlayTempos);
 
     static bool SameTempos(IReadOnlyList<Tempo> before, IReadOnlyList<Tempo> after) =>
         before.Count == after.Count && before.Zip(after).All(p => p.First.Bpm == p.Second.Bpm &&

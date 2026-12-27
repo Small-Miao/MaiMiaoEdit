@@ -4,6 +4,7 @@
 
 - Sampled automation curves keep their segments after a resize or export when cell rounding slightly changes the spacing between points.
 - Resizing a sampled curve leaves a separate closing event in its original cell.
+- Moving a sampled curve across tempo changes can keep the full fold and its close even when destination cells shift the first sample interval.
 
 ## 0.19.3 · 2026-12-27
 

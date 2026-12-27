@@ -212,42 +212,28 @@ public static class AlphaEditing
             curves = AlphaAutomation.Recognize(original)
                 .Where(r => (r.IsSampled || r.SecondsStep != 0) && r.Members.All(t => positions.Contains(t.Position))).ToArray();
         }
-        try
+        var aligned = curves.Length > 0 ? PlaceCurveCells(before, items, curves, delta, destinationStream) : null;
+        var targets = items.Select(t => t with
         {
-            return Move(preferExisting: true, out placements);
-        }
-        catch (FormatException) when (curves.Any(r => r.IsSampled))
+            Stream = destinationStream ?? t.Stream,
+            Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta
+        }).ToArray();
+        string result = PasteEvents(source, before, first, targets, 0, out var after);
+        foreach (int id in targets.Select(t => t.Stream).Distinct())
         {
-            // Reusing a cell for either interval endpoint can make the rest of the sampled run infeasible.
-            return Move(preferExisting: false, out placements);
+            var oldStream = Stream(before, id);
+            var newStream = Stream(after, id);
+            if (newStream.Cells.Count(c => c.Step < Cell.MinimumStepMs) > oldStream.Cells.Count(c => c.Step < Cell.MinimumStepMs))
+                throw ShortMove();
+            if (oldStream.Tempos.Count != newStream.Tempos.Count || oldStream.Tempos.Zip(newStream.Tempos).Any(p =>
+                p.First.Bpm != p.Second.Bpm || Math.Abs(p.First.Time - p.Second.Time) > .001))
+                throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
         }
+        if (aligned != null) VerifyCurves(aligned);
+        placements = targets;
+        return result;
 
-        string Move(bool preferExisting, out AlphaToken[] moved)
-        {
-            moved = [];
-            var aligned = curves.Length > 0 ? PlaceCurveCells(before, items, curves, delta, destinationStream, preferExisting) : null;
-            var targets = items.Select(t => t with
-            {
-                Stream = destinationStream ?? t.Stream,
-                Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta
-            }).ToArray();
-            string result = PasteEvents(source, before, first, targets, 0, out var after);
-            foreach (int id in targets.Select(t => t.Stream).Distinct())
-            {
-                var oldStream = Stream(before, id);
-                var newStream = Stream(after, id);
-                if (newStream.Cells.Count(c => c.Step < Cell.MinimumStepMs) > oldStream.Cells.Count(c => c.Step < Cell.MinimumStepMs))
-                    throw ShortMove();
-                if (oldStream.Tempos.Count != newStream.Tempos.Count || oldStream.Tempos.Zip(newStream.Tempos).Any(p =>
-                    p.First.Bpm != p.Second.Bpm || Math.Abs(p.First.Time - p.Second.Time) > .001))
-                    throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
-            }
-            if (aligned != null) VerifyCurves(after, aligned);
-            moved = targets;
-            return result;
-        }
-
-        void VerifyCurves(Chart after, Dictionary<(int Stream, double Time), double> aligned)
+        void VerifyCurves(Dictionary<(int Stream, double Time), double> cells)
         {
             var recognized = AlphaAutomation.Recognize(after).ToLookup(r => (r.Anchor.Stream, r.Anchor.Name, r.Target, r.Label));
             foreach (var curve in curves)
@@ -256,7 +242,7 @@ public static class AlphaEditing
                 if (!recognized[key].Any(r => r.IsSampled == curve.IsSampled &&
                     r.SegmentCount == curve.SegmentCount && r.Points.Length == curve.Points.Length &&
                     (r.Stop == null) == (curve.Stop == null) && r.Members.Zip(curve.Members).All(p =>
-                        p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - aligned[(p.Second.Stream, p.Second.Time)]) < .001 &&
+                        p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - cells[(p.Second.Stream, p.Second.Time)]) < .001 &&
                         (!curve.IsSampled || WithinMoveLimit(p.First.Time, p.Second.Time + delta)))))
                     throw ShortMove();
             }
@@ -269,10 +255,9 @@ public static class AlphaEditing
     static FormatException ShortMove() => new(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
 
     static Dictionary<(int Stream, double Time), double> PlaceCurveCells(Chart destination,
-        AlphaToken[] items, AutomationRun[] curves, double delta, int? destinationStream, bool preferExisting)
+        AlphaToken[] items, AutomationRun[] curves, double delta, int? destinationStream)
     {
         var offsets = new Dictionary<(int Stream, double Time), (double Min, double Max)>();
-        var sampled = curves.Where(r => r.IsSampled).ToArray();
         foreach (var run in curves)
         {
             if (run.SecondsStep == 0) continue;
@@ -280,51 +265,11 @@ public static class AlphaEditing
             foreach (var point in run.Members)
                 Constrain((point.Stream, point.Time), run.Anchor.Time + delta + Math.Max(0, index++) * run.SecondsStep);
         }
-        var sampledCells = sampled.SelectMany(r => r.Members).Select(t => (t.Stream, t.Time)).ToHashSet();
-        foreach (var key in sampledCells) Constrain(key, key.Time + delta);
-        var intervalCells = preferExisting ? [] : sampled.SelectMany(r => r.Points.Take(2))
-            .Select(t => (t.Stream, t.Time)).ToHashSet();
-        var pins = new Dictionary<(int Stream, double Time), double>();
-        var aligned = PlaceMoveCells(destination, items, delta, destinationStream, offsets, sampledCells, pins, intervalCells);
-        bool retry = false;
-        foreach (var run in sampled)
-        {
-            // Recognition measures the interval from these two cells. Use their legal
-            // destinations to constrain the rest without changing recognition or raw commands.
-            var head = (run.Anchor.Stream, run.Anchor.Time);
-            var second = (run.Points[1].Stream, run.Points[1].Time);
-            double start = pins[head] = aligned[head];
-            double step = (pins[second] = aligned[second]) - start;
-            if (step < 1)
-                throw ShortMove();
-            int index = 0;
-            foreach (var point in run.Members)
-            {
-                var key = (point.Stream, point.Time);
-                double expected = start + Math.Min(run.SegmentCount, index++) * step;
-                retry |= Math.Abs(aligned[key] - expected) > Cell.MinimumStepMs - MoveRoundingPadding;
-                // Unlike translation alone, a sample at the exact recognition limit can
-                // detach after comma serialization shifts the interval or the sample.
-                Constrain(key, expected - MoveRoundingPadding);
-                Constrain(key, expected + MoveRoundingPadding);
-            }
-        }
-        return retry ? PlaceMoveCells(destination, items, delta, destinationStream, offsets, sampledCells, pins, intervalCells) : aligned;
-
-        void Constrain((int Stream, double Time) key, double time)
-        {
-            if (offsets.TryGetValue(key, out var span))
-                offsets[key] = (Math.Min(span.Min, time), Math.Max(span.Max, time));
-            else offsets.Add(key, (time, time));
-        }
-    }
-
-    static Dictionary<(int Stream, double Time), double> PlaceMoveCells(Chart destination,
-        AlphaToken[] items, double delta, int? destinationStream,
-        Dictionary<(int Stream, double Time), (double Min, double Max)> offsets,
-        HashSet<(int Stream, double Time)> sampledCells, Dictionary<(int Stream, double Time), double> pins,
-        HashSet<(int Stream, double Time)> intervalCells)
-    {
+        // A sampled close shares the final point's cell. Use each sample cell once per run.
+        var sampled = curves.Where(r => r.IsSampled).SelectMany(r => r.Points.Select((point, i) =>
+            (Key: (point.Stream, point.Time), Head: (r.Anchor.Stream, r.Anchor.Time),
+                Offset: i * (r.Duration / r.SegmentCount)))).ToLookup(p => p.Key);
+        foreach (var cell in sampled) Constrain(cell.Key, cell.Key.Time + delta);
         var targets = offsets.Keys.Select(k => destinationStream ?? k.Stream).ToHashSet();
         var aligned = new Dictionary<(int Stream, double Time), double>();
         // Group before translating: shared source cells are indivisible, distinct cells stay ordered.
@@ -348,26 +293,29 @@ public static class AlphaEditing
             double next = double.PositiveInfinity;
             for (int i = schedule.Length - 1; i >= 0; i--)
             {
-                var (key, span) = schedule[i];
-                double cap = pins.GetValueOrDefault(key, double.PositiveInfinity);
-                latest[i] = next = Legal(Math.Min(cap, Math.Min(span.Min + limit, next - gap)),
-                    Math.Min(cap, Math.Min(span.Min + minimum, next - minimum)), forward: false);
+                var span = schedule[i].Span;
+                latest[i] = next = Legal(Math.Min(span.Min + limit, next - gap),
+                    Math.Min(span.Min + minimum, next - minimum), forward: false);
             }
             double previous = double.NegativeInfinity;
             for (int i = 0; i < schedule.Length; i++)
             {
                 var (key, span) = schedule[i];
-                double floor = pins.GetValueOrDefault(key, double.NegativeInfinity);
-                double earliest = Legal(Math.Max(floor, Math.Max(span.Max - limit, previous + gap)),
-                    Math.Max(floor, Math.Max(span.Max - minimum, previous + minimum)), forward: true);
+                double earliest = Legal(Math.Max(span.Max - limit, previous + gap),
+                    Math.Max(span.Max - minimum, previous + minimum), forward: true);
                 if (earliest > latest[i])
                     throw ShortMove();
-                double ideal = sampledCells.Contains(key) ? key.Time + delta : (span.Min + span.Max) / 2;
-                int at = boundaries.BinarySearch(ideal);
-                if (at < 0 && !intervalCells.Contains(key))
+                // Use the full sampled cadence as a preference, not a constraint from
+                // the first interval. Translation bounds still apply to every sample.
+                bool hasSamples = sampled.Contains(key);
+                double ideal = hasSamples
+                    ? sampled[key].Average(p => aligned.GetValueOrDefault(p.Head, p.Head.Time + delta) + p.Offset)
+                    : (span.Min + span.Max) / 2;
+                int at = hasSamples ? 0 : boundaries.BinarySearch(ideal);
+                if (at < 0)
                 {
-                    double before = Boundary(~at, false), after = Boundary(~at, true);
-                    double nearest = ideal - before < after - ideal ? before : after;
+                    double leftBoundary = Boundary(~at, false), rightBoundary = Boundary(~at, true);
+                    double nearest = ideal - leftBoundary < rightBoundary - ideal ? leftBoundary : rightBoundary;
                     if (ideal > nearest - minimum && ideal < nearest + minimum) ideal = nearest;
                 }
                 ideal = Math.Clamp(ideal, earliest, latest[i]);
@@ -396,6 +344,12 @@ public static class AlphaEditing
                 : i > 0 ? boundaries[i - 1] : double.NegativeInfinity;
         }
         return aligned;
+
+        void Constrain((int Stream, double Time) key, double time)
+        {
+            var span = offsets.GetValueOrDefault(key, (Min: time, Max: time));
+            offsets[key] = (Math.Min(span.Min, time), Math.Max(span.Max, time));
+        }
     }
 
     // 剪贴板的源位置可能已经失效，例如刚刚剪切或跨难度粘贴。只读取指令及相对时间。
