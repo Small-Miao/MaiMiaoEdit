@@ -422,18 +422,22 @@ internal static class AutomationTests
         foreach (var (rotationDuration, duration, steps, targets) in new[] {
             (1999.986, 1999.986, 8, repeated), (1999.986, 1999.992, 32, repeated), (1999.986, 2000d, 4, repeated),
             (2000d, 1999.984, 8, new[] { 1062.5, 0d, 1062.5, 0d }),
-            (2000.008, 1999.986, 16, new[] { 1062.5, 1125d }) })
+            (2000.008, 1999.986, 16, new[] { 1062.5, 1125d }),
+            (1999.978, 1999.995, 2, new[] { 125d, 0d, 62.5, 0d }) })
         {
             string rotation = Generate(source, "ROTATE", rotationDuration, 32, true, 80, 0);
             string text = Generate(rotation, "SV", duration, steps, false, 1, 3);
             var chart = codec.Parse(text, 0);
             var original = AlphaAutomation.Recognize(chart).OrderBy(r => r.Anchor.Name).ToArray();
             var batches = Batches(chart);
+            if (steps == 2)
+                check(batches.Count() == 34 && original[0].Anchor.Time == original[1].Anchor.Time,
+                    "The two-segment regression starts with a shared head and distinct middle cells");
             var selected = original.Select(r => r.Anchor).ToArray();
             foreach (double target in targets)
             {
                 var members = AlphaAutomation.Recognize(chart).Where(r => selected.Contains(r.Anchor))
-                    .SelectMany(r => r.Members).ToArray();
+                    .SelectMany(r => r.Members).Reverse().ToArray();
                 text = AlphaEditing.EditEvents(text, chart, 0, members, target - selected.Min(t => t.Time), out var placements);
                 var document = new Document(new Document("&inote_4=" + text) { Level = 4 }.ExportText()) { Level = 4 };
                 foreach (var after in new[] { codec.Parse(text, 0), document.Read(codec) })
@@ -444,7 +448,7 @@ internal static class AutomationTests
                         $"Whole move to {target} keeps ROTATE and SV {duration}/{steps} folded, with the close");
                     check(Batches(after).SequenceEqual(batches) && runs.All(r => r.Members.Select((t, i) =>
                         Math.Abs(t.Time - (target + Math.Max(0, i + r.SegmentCount - r.Points.Length) * r.Duration / r.SegmentCount)))
-                        .All(error => error <= Cell.MinimumStepMs)), "Shared moves preserve same-cell commands, order and elapsed schedules");
+                        .All(error => error <= Cell.MinimumStepMs)), "Whole moves preserve shared and distinct source cells, command order and elapsed schedules");
                     check(after.Errors.Count == 0 && after.Cells.All(c => c.Step >= Cell.MinimumStepMs) &&
                         before.Notes.Count == after.Notes.Count && before.Notes.Zip(after.Notes).All(p => p.First.Raw == p.Second.Raw &&
                             Math.Abs(p.First.Time - p.Second.Time) < .001 && Math.Abs(p.First.End - p.Second.End) < .001) &&

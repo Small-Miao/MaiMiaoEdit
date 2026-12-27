@@ -178,7 +178,7 @@ public static class AlphaEditing
         double delta = 0, bool remove = false, bool duplicate = false, int? destinationStream = null) =>
         EditEvents(source, original, first, selected, delta, out _, remove, duplicate, destinationStream);
 
-    // The requested placements (before cell alignment) retain source positions for selection matching.
+    // Placements retain source positions for selection matching after the text is rewritten.
     public static string EditEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> selected,
         double delta, out AlphaToken[] placements, bool remove = false, bool duplicate = false, int? destinationStream = null)
     {
@@ -201,11 +201,19 @@ public static class AlphaEditing
             source = text.Append(source, cursor, source.Length - cursor).ToString();
         }
         if (remove) return source;
+        if (!double.IsFinite(delta)) throw new FormatException(Ui.Tr("请选择有效的设计事件"));
         var before = duplicate ? original : new Codec().Parse(source, first);
-        if (!duplicate && items.Length > 1) RestoreCurveOffsets(original, before, items, delta, destinationStream);
-        if (destinationStream is int stream)
-            for (int i = 0; i < items.Length; i++) items[i] = items[i] with { Stream = stream };
-        string result = PasteEvents(source, before, first, items, delta, out var after);
+        var aligned = !duplicate && items.Length > 1
+            ? PlaceCurveCells(original, before, items, delta, destinationStream) : null;
+        for (int i = 0; i < items.Length; i++)
+        {
+            var item = items[i];
+            int stream = destinationStream ?? item.Stream;
+            double time = item.Time + delta;
+            if (aligned != null) time = aligned.GetValueOrDefault((item.Stream, item.Time), time);
+            items[i] = item with { Stream = stream, Time = time };
+        }
+        string result = PasteEvents(source, before, first, items, 0, out var after);
         foreach (int id in items.Select(t => t.Stream).Distinct())
         {
             var oldStream = Stream(before, id);
@@ -216,16 +224,15 @@ public static class AlphaEditing
                 p.First.Bpm != p.Second.Bpm || Math.Abs(p.First.Time - p.Second.Time) > .001))
                 throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
         }
-        for (int i = 0; i < items.Length; i++) items[i] = items[i] with { Time = items[i].Time + delta };
         placements = items;
         return result;
     }
 
-    static void RestoreCurveOffsets(Chart chart, Chart destination, AlphaToken[] items, double delta, int? destinationStream)
+    static Dictionary<(int Stream, double Time), double>? PlaceCurveCells(Chart chart, Chart destination,
+        AlphaToken[] items, double delta, int? destinationStream)
     {
         var selected = items.Select(t => t.Position).ToHashSet();
         var offsets = new Dictionary<(int Stream, double Time), (double Min, double Max)>();
-        var sharedStreams = new HashSet<int>();
         foreach (var run in AlphaAutomation.Recognize(chart))
         {
             if (run.SecondsStep == 0 || !run.Members.All(t => selected.Contains(t.Position))) continue;
@@ -233,22 +240,26 @@ public static class AlphaEditing
             foreach (var point in run.Members)
             {
                 var key = (point.Stream, point.Time);
-                double time = run.Anchor.Time + Math.Max(0, index++) * run.SecondsStep;
+                double time = run.Anchor.Time + delta + Math.Max(0, index++) * run.SecondsStep;
                 if (offsets.TryGetValue(key, out var other))
-                {
-                    if (time != other.Min) sharedStreams.Add(point.Stream);
                     offsets[key] = (Math.Min(other.Min, time), Math.Max(other.Max, time));
-                }
                 else offsets.Add(key, (time, time));
             }
         }
-        foreach (int stream in sharedStreams)
+        if (offsets.Count == 0) return null;
+        var targets = offsets.Keys.Select(k => destinationStream ?? k.Stream).ToHashSet();
+        var aligned = new Dictionary<(int Stream, double Time), double>();
+        // Group before translating: shared source cells are indivisible, distinct cells stay ordered.
+        foreach (var target in items.Select(t => (t.Stream, t.Time)).Distinct()
+            .GroupBy(k => destinationStream ?? k.Stream).Where(g => targets.Contains(g.Key)))
         {
-            var schedule = offsets.Where(p => p.Key.Stream == stream).OrderBy(p => p.Key.Time).ToArray();
-            var map = Stream(destination, destinationStream ?? stream);
+            var schedule = target.OrderBy(k => k.Time).Select(k =>
+                (Key: k, Span: offsets.GetValueOrDefault(k, (Min: k.Time + delta, Max: k.Time + delta)))).ToArray();
+            var map = Stream(destination, target.Key);
             var boundaries = map.Cells.Select(c => c.Time).ToList();
             if (map.Cells.LastOrDefault() is { } last)
-                boundaries.Add(map.Alpha?.Continuations.GetValueOrDefault(destinationStream ?? stream)?.Time ?? last.Time + last.Step);
+                boundaries.Add(map.Alpha?.Continuations.GetValueOrDefault(target.Key)?.Time ?? last.Time + last.Step);
+            else boundaries.Add(map.Tempos.FirstOrDefault()?.Time ?? 0);
             var latest = new double[schedule.Length];
             // Only new cells need room for rounding on write and reparse.
             const double padding = .000002;
@@ -260,22 +271,30 @@ public static class AlphaEditing
             double next = double.PositiveInfinity;
             for (int i = schedule.Length - 1; i >= 0; i--)
             {
-                var span = schedule[i].Value;
-                latest[i] = next = Legal(Math.Min(span.Min + delta + limit, next - gap),
-                    Math.Min(span.Min + delta + minimum, next - minimum), forward: false);
+                var span = schedule[i].Span;
+                latest[i] = next = Legal(Math.Min(span.Min + limit, next - gap),
+                    Math.Min(span.Min + minimum, next - minimum), forward: false);
             }
             double previous = double.NegativeInfinity;
             for (int i = 0; i < schedule.Length; i++)
             {
                 var (key, span) = schedule[i];
-                double earliest = Legal(Math.Max(span.Max + delta - limit, previous + gap),
-                    Math.Max(span.Max + delta - minimum, previous + minimum), forward: true);
+                double earliest = Legal(Math.Max(span.Max - limit, previous + gap),
+                    Math.Max(span.Max - minimum, previous + minimum), forward: true);
                 if (earliest > latest[i])
                     throw new FormatException(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
-                double ideal = Math.Clamp((span.Min + span.Max) / 2 + delta, earliest, latest[i]);
+                double ideal = (span.Min + span.Max) / 2;
+                int at = boundaries.BinarySearch(ideal);
+                if (at < 0)
+                {
+                    double before = Boundary(~at, false), after = Boundary(~at, true);
+                    double nearest = ideal - before < after - ideal ? before : after;
+                    if (ideal > nearest - minimum && ideal < nearest + minimum) ideal = nearest;
+                }
+                ideal = Math.Clamp(ideal, earliest, latest[i]);
                 double left = Legal(ideal, ideal, forward: false), right = Legal(ideal, ideal, forward: true);
                 previous = left >= earliest && (right > latest[i] || ideal - left <= right - ideal) ? left : right;
-                offsets[key] = (previous - delta, previous - delta);
+                aligned.Add(key, previous);
             }
 
             double Legal(double time, double existingLimit, bool forward)
@@ -287,6 +306,7 @@ public static class AlphaEditing
 
                 i = ~boundaries.BinarySearch(time);
                 double left = Boundary(i, false), right = Boundary(i, true);
+                if (i == 0) return existing;
                 double first = left + gap, last = right - gap;
                 double candidate = forward ? Math.Max(time, first) : Math.Min(time, last);
                 return candidate >= first && candidate <= last ? candidate : existing;
@@ -296,11 +316,7 @@ public static class AlphaEditing
                 ? i < boundaries.Count ? boundaries[i] : double.PositiveInfinity
                 : i > 0 ? boundaries[i - 1] : double.NegativeInfinity;
         }
-        for (int i = 0; i < items.Length; i++)
-        {
-            var key = (items[i].Stream, items[i].Time);
-            if (offsets.TryGetValue(key, out var span)) items[i] = items[i] with { Time = (span.Min + span.Max) / 2 };
-        }
+        return aligned;
     }
 
     // 剪贴板的源位置可能已经失效，例如刚刚剪切或跨难度粘贴。只读取指令及相对时间。
