@@ -425,6 +425,27 @@ public partial class Studio
             });
             w.Until("The reopened SHAKE anchor moves the entire curve back", () => ShakeAt(0) && designSelection.Count == 1);
         }
+
+        w.Do(() =>
+        {
+            const string source = "(120){4}\n@{#2.49999}1,{#0.00002},{4}2,3,4,5,6,7,8,\n" +
+                "1,2,3,4,5,(180)<SHAKE*(True,0.5,12,30,0.25)>6,7,8,1,2,3,4,E";
+            var map = new Codec().Parse(source);
+            var model = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "SHAKE"));
+            var field = model.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };
+            StartDocument(new Document("&inote_5=" + model.Prepare(new(2000, true, field, AutomationCurve.InOut, 16)).Apply(source, 0)), null, 3);
+            ChooseDesignStream(0);
+            Seek(2500);
+            Select("SHAKE");
+        });
+        w.Until("Inspector starts with the main SHAKE curve selected", () => designSelection is [{ Time: 2500, Stream: 0 }]);
+        w.Do(() => w.Click(Side(90, 90)));
+        w.Until("Inspector opens the stream picker", () => dialogs.TryPeek(out var menu) && menu.Card.Children.OfType<StreamBrowser>().Any());
+        w.Do(() => { w.Press(Key.Number1); w.Press(Key.Enter); });
+        w.Until("Inspector follows the placed 2499.99 ms anchor and retains all 18 commands", () => DesignTarget == 1 &&
+            designSelection is [{ Time: 2499.99, Stream: 1 }] && WithMediaEnds(designSelection).Length == 18);
+        w.Do(() => w.Press(Key.Delete));
+        w.Until("Deleting the retained selection removes the full transferred curve", () => !chart.Alpha!.Tokens.Any(AlphaClip.IsDesignEvent));
         w.Run();
     }
 }

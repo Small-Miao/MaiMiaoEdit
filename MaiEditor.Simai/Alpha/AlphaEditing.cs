@@ -212,42 +212,71 @@ public static class AlphaEditing
             curves = AlphaAutomation.Recognize(original)
                 .Where(r => (r.IsSampled || r.SecondsStep != 0) && r.Members.All(t => positions.Contains(t.Position))).ToArray();
         }
-        var aligned = curves.Length > 0 ? PlaceCurveCells(before, items, curves, delta, destinationStream) : null;
-        var targets = items.Select(t => t with
+        int[] streams = items.Select(t => destinationStream ?? t.Stream).Distinct().ToArray();
+        for (int attempt = 0; attempt < (curves.Length == 0 ? 1 : 2); attempt++)
         {
-            Stream = destinationStream ?? t.Stream,
-            Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta
-        }).ToArray();
-        string result = PasteEvents(source, before, first, targets, 0, out var after);
-        foreach (int id in targets.Select(t => t.Stream).Distinct())
-        {
-            var oldStream = Stream(before, id);
-            var newStream = Stream(after, id);
-            if (newStream.Cells.Count(c => c.Step < Cell.MinimumStepMs) > oldStream.Cells.Count(c => c.Step < Cell.MinimumStepMs))
-                throw ShortMove();
-            if (oldStream.Tempos.Count != newStream.Tempos.Count || oldStream.Tempos.Zip(newStream.Tempos).Any(p =>
-                p.First.Bpm != p.Second.Bpm || Math.Abs(p.First.Time - p.Second.Time) > .001))
-                throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
+            var aligned = curves.Length > 0
+                ? PlaceCurveCells(before, items, curves, delta, destinationStream, preferBoundaries: attempt == 0) : null;
+            var targets = items.Select(t => t with
+            {
+                Stream = destinationStream ?? t.Stream,
+                Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta
+            }).ToArray();
+            string result = PasteEvents(source, before, first, targets, 0, out var after, batchEmptyTail: aligned != null);
+            if (!KeepsTiming(after)) continue;
+            if (aligned != null)
+            {
+                if (!KeepsCurves(after, aligned)) continue;
+                // Export can turn seconds gaps into beat gaps and nudge the curve across its phase limit.
+                // If boundary preference used up that margin, retry once with the nearest legal cells.
+                string standardized = Codec.StandardizeGaps(result);
+                if (standardized != result)
+                {
+                    var exported = new Codec().Parse(standardized, first);
+                    if (!KeepsTiming(exported) || !KeepsCurves(exported, aligned)) continue;
+                }
+            }
+            placements = targets;
+            return result;
         }
-        if (aligned != null) VerifyCurves(aligned);
-        placements = targets;
-        return result;
+        throw ShortMove();
 
-        void VerifyCurves(Dictionary<(int Stream, double Time), double> cells)
+        bool KeepsTiming(Chart after)
+        {
+            foreach (int id in streams)
+            {
+                var oldStream = Stream(before, id);
+                var newStream = Stream(after, id);
+                if (newStream.Cells.Count(c => c.Step < Cell.MinimumStepMs) > oldStream.Cells.Count(c => c.Step < Cell.MinimumStepMs))
+                    return false;
+                if (oldStream.Tempos.Count != newStream.Tempos.Count || oldStream.Tempos.Zip(newStream.Tempos).Any(p =>
+                    p.First.Bpm != p.Second.Bpm || Math.Abs(p.First.Time - p.Second.Time) > .001))
+                    throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
+            }
+            return true;
+        }
+
+        bool KeepsCurves(Chart after, Dictionary<(int Stream, double Time), double> cells)
         {
             var recognized = AlphaAutomation.Recognize(after).ToLookup(r => (r.Anchor.Stream, r.Anchor.Name, r.Target, r.Label));
             foreach (var curve in curves)
             {
                 var key = (destinationStream ?? curve.Anchor.Stream, curve.Anchor.Name, curve.Target, curve.Label);
+                var schedule = curve.Members.Select((point, i) => (Point: point,
+                    Time: curve.IsSampled ? point.Time + delta : EncodedTime(curve, i, delta)));
                 if (!recognized[key].Any(r => r.IsSampled == curve.IsSampled &&
                     r.SegmentCount == curve.SegmentCount && r.Points.Length == curve.Points.Length &&
-                    (r.Stop == null) == (curve.Stop == null) && r.Members.Zip(curve.Members).All(p =>
-                        p.First.Raw == p.Second.Raw && Math.Abs(p.First.Time - cells[(p.Second.Stream, p.Second.Time)]) < .001 &&
-                        (!curve.IsSampled || WithinMoveLimit(p.First.Time, p.Second.Time + delta)))))
-                    throw ShortMove();
+                    (r.Stop == null) == (curve.Stop == null) && r.Members.Zip(schedule).All(p =>
+                        p.First.Raw == p.Second.Point.Raw &&
+                        Math.Abs(p.First.Time - cells[(p.Second.Point.Stream, p.Second.Point.Time)]) < .001 &&
+                        WithinMoveLimit(p.First.Time, p.Second.Time)))) return false;
             }
+            return true;
         }
     }
+
+    static double EncodedTime(AutomationRun run, int index, double delta) => run.Anchor.Time + delta +
+        Math.Max(0, index + run.SegmentCount - run.Points.Length) * run.SecondsStep;
 
     static bool WithinMoveLimit(double time, double requested) =>
         time >= requested - Cell.MinimumStepMs && time <= requested + Cell.MinimumStepMs;
@@ -255,15 +284,15 @@ public static class AlphaEditing
     static FormatException ShortMove() => new(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
 
     static Dictionary<(int Stream, double Time), double> PlaceCurveCells(Chart destination,
-        AlphaToken[] items, AutomationRun[] curves, double delta, int? destinationStream)
+        AlphaToken[] items, AutomationRun[] curves, double delta, int? destinationStream, bool preferBoundaries)
     {
         var offsets = new Dictionary<(int Stream, double Time), (double Min, double Max)>();
         foreach (var run in curves)
         {
             if (run.SecondsStep == 0) continue;
-            int index = run.SegmentCount - run.Points.Length;
+            int index = 0;
             foreach (var point in run.Members)
-                Constrain((point.Stream, point.Time), run.Anchor.Time + delta + Math.Max(0, index++) * run.SecondsStep);
+                Constrain((point.Stream, point.Time), EncodedTime(run, index++, delta));
         }
         // A sampled close shares the final point's cell. Use each sample cell once per run.
         var sampled = curves.Where(r => r.IsSampled).SelectMany(r => r.Points.Select((point, i) =>
@@ -311,7 +340,7 @@ public static class AlphaEditing
                 double ideal = hasSamples
                     ? sampled[key].Average(p => aligned.GetValueOrDefault(p.Head, p.Head.Time + delta) + p.Offset)
                     : (span.Min + span.Max) / 2;
-                int at = hasSamples ? 0 : boundaries.BinarySearch(ideal);
+                int at = preferBoundaries && !hasSamples ? boundaries.BinarySearch(ideal) : 0;
                 if (at < 0)
                 {
                     double leftBoundary = Boundary(~at, false), rightBoundary = Boundary(~at, true);
@@ -356,7 +385,8 @@ public static class AlphaEditing
     public static string PasteEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> items, double delta) =>
         PasteEvents(source, original, first, items, delta, out _);
 
-    internal static string PasteEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> items, double delta, out Chart after)
+    internal static string PasteEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> items, double delta,
+        out Chart after, bool batchEmptyTail = false)
     {
         after = original;
         if (items.Count == 0) return source;
@@ -391,7 +421,7 @@ public static class AlphaEditing
                 existing.Add((cells[i - 1].Position, raw));
             else if (atBoundary && i < cells.Count)
                 existing.Add((cells[i].Position, raw));
-            else if (i == cells.Count && (atBoundary || time >= end) && last != null)
+            else if (i == cells.Count && (atBoundary || time >= end) && (last != null || batchEmptyTail && tail != null))
             {
                 if (!append.TryGetValue(stream, out var points)) append.Add(stream, points = []);
                 points.Add((atBoundary ? end : time, raw));
@@ -441,14 +471,14 @@ public static class AlphaEditing
         foreach (var (stream, points) in append)
         {
             var section = grid[stream];
-            var last = section.Cells[^1];
+            var last = section.Cells.LastOrDefault();
             var tail = section.Alpha?.Continuations.GetValueOrDefault(stream);
-            double time = tail?.Time ?? last.Time + last.Step;
-            string restore = tail?.Division ?? last.Division;
+            double time = tail?.Time ?? last!.Time + last.Step;
+            string restore = tail?.Division ?? last!.Division;
             string division = restore;
             double bpm = section.At(time).Bpm;
             var suffix = new StringBuilder();
-            if (last.Comma >= source.Length || source[last.Comma] is not (',' or '，')) suffix.Append(',');
+            if (last != null && (last.Comma >= source.Length || source[last.Comma] is not (',' or '，'))) suffix.Append(',');
             foreach (var g in points.GroupBy(p => p.Time))
             {
                 if (g.Key > time)
@@ -462,7 +492,7 @@ public static class AlphaEditing
                 time = g.Key;
             }
             if (division != restore) suffix.Append('{').Append(restore).Append('}');
-            endings.Add((tail?.Position ?? last.Comma + 1, suffix.Append(',').ToString()));
+            endings.Add((tail?.Position ?? last!.Comma + 1, suffix.Append(',').ToString()));
         }
         if (existing.Count > 0 || endings.Count > 0)
         {

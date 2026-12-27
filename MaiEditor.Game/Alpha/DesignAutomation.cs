@@ -49,9 +49,10 @@ public partial class Studio
         double delta = when - anchor.Time;
         if (stream == anchor.Stream && Math.Abs(delta) < .00001) { Seek(when); return; }
         double first = (double)doc.FirstMilliseconds(doc.Level);
-        string result = AlphaEditing.EditEvents(body, chart, first, run.Members.ToArray(), delta, destinationStream: stream);
-        CommitDesign(result, [(anchor.Raw, when, stream)]);
-        Seek(when);
+        string result = AlphaEditing.EditEvents(body, chart, first, run.Members.ToArray(), delta, out var placements, destinationStream: stream);
+        var placed = placements.Single(t => t.Position == anchor.Position);
+        CommitDesign(result, [(placed.Raw, placed.Time, placed.Stream)]);
+        Seek(placed.Time);
     }
 
     AlphaClip[] FoldClips(AlphaClip[] clips)

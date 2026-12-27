@@ -194,6 +194,7 @@ internal static class AutomationTests
         MovedCurveEditing(check, codec);
         SharedCurveMoves(check, codec);
         SampledCurveMoves(check, codec);
+        CurveMoveRoundTrips(check, codec);
         SampledRetimes(check, codec);
         SampledSeparateClose(check, codec);
 
@@ -610,6 +611,50 @@ internal static class AutomationTests
 
         static IEnumerable<AlphaToken> Events(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent).OrderBy(t => t.Position);
         static IEnumerable<string> Batches(Chart chart) => Events(chart).GroupBy(t => t.Time).Select(g => string.Concat(g.Select(t => t.Raw)));
+    }
+
+    static void CurveMoveRoundTrips(Action<bool, string> check, Codec codec)
+    {
+        const string rotate = "<ROTATE*(True,30,0.25,True)>", sv = "<SV*tap=1>";
+        foreach (var (source, stream, target, steps, duration, close) in new[]
+        {
+            ($"(120){{4}}{rotate}1,2,3,4,5,(180){{#0.2499900002}}6,{{#0.1249999992}}7,{{#0.1250200004}}8,{{4}}1,2,3,4,E", 0, 2500d, 8, 2000d, true),
+            ($"(120){{4}}\n@{{4}}\n{rotate}1,2,(240)3,4,5,6,7,8,E", 1, 0d, 16, 1999.992, true),
+            ($"(120){{4}}\n@*{{8}}*@\n{sv}1,2,(240)3,4,5,6,7,8,E", 1, 0d, 16, 1999.992, false),
+        })
+        {
+            var before = codec.Parse(source, 0);
+            var tool = new AlphaAutomation(before, before.Alpha!.Tokens.Single(AlphaClip.IsDesignEvent));
+            string text = tool.Prepare(new(duration, close, tool.Fields[0] with { Start = close ? 0 : 1, End = close ? 80 : 3 },
+                AutomationCurve.InOut, steps)).Apply(source, 0);
+            var chart = codec.Parse(text, 0);
+            var original = AlphaAutomation.Recognize(chart).Single();
+            var batches = Batches(chart).ToArray();
+            foreach (var (destination, time) in new[] { (stream, target), (0, 0d) })
+            {
+                var run = AlphaAutomation.Recognize(chart).Single();
+                text = AlphaEditing.EditEvents(text, chart, 0, run.Members.ToArray(), time - run.Anchor.Time,
+                    out var placed, destinationStream: destination);
+                var doc = new Document("&inote_4=" + text) { Level = 4 };
+                var exported = new Document(doc.ExportText()) { Level = 4 };
+                foreach (var map in new[] { codec.Parse(text, 0), exported.Read(codec) })
+                {
+                    check(SameMoveTiming(before, map) && Batches(map).SequenceEqual(batches),
+                        "Whole curve round trips keep legal cells, raw batches, notes and tempos");
+                    check(AlphaAutomation.Recognize(map) is [var moved] && moved.SegmentCount == steps &&
+                        (moved.Stop != null) == close && moved.Duration == original.Duration &&
+                        moved.Values.SequenceEqual(original.Values) && moved.Anchor.Stream == destination &&
+                        Math.Abs(moved.Anchor.Time - placed[0].Time) < .001 && moved.Members.Select((point, i) =>
+                            Math.Abs(point.Time - (time + Math.Max(0, i + steps - moved.Points.Length) * duration / steps)))
+                            .All(error => error <= Cell.MinimumStepMs), "The placed anchor owns the full encoded schedule after export and return");
+                }
+                text = exported.Get(exported.Key);
+                chart = exported.Read(codec);
+            }
+        }
+
+        static IEnumerable<string> Batches(Chart chart) => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent)
+            .GroupBy(t => (t.Stream, t.Time)).Select(g => string.Concat(g.Select(t => t.Raw)));
     }
 
     static bool SameMoveTiming(Chart before, Chart after) =>
