@@ -1,4 +1,5 @@
 using MaiEditor;
+using MaiEditor.Collaboration;
 
 internal static class AutomationTests
 {
@@ -189,6 +190,8 @@ internal static class AutomationTests
         check(clip.Automation == saved && clip.Start == saved.Anchor.Time && clip.Length == saved.Duration && clip.Resizable,
             "顶部单个片段覆盖整条曲线，避免误改首段时长");
 
+        GeneratedMoves(check, codec);
+
         var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
         var shortened = AlphaAutomation.Recognize(shorterMap).Single();
         check(Math.Abs(shortened.Duration - 833.3333333) < .001 && saved.Values.SequenceEqual(shortened.Values) &&
@@ -242,5 +245,77 @@ internal static class AutomationTests
             "<MOVE*(True,1,2)>,<MOVE*(True,2,3)>,<MOVE*(True,3,4)>,",
             "<ALPHA*0.2>,<ALPHA*0.4>,,<ALPHA*0.6>," })
             check(AlphaAutomation.Recognize(Read("(120){4}" + text + "E")).Count == 0, "不误合并 " + text);
+    }
+
+    static void GeneratedMoves(Action<bool, string> check, Codec codec)
+    {
+        const string rotate = "<ROTATE*(True,30,0.25,True)>";
+        const double duration = 1999.992;
+        foreach (var (source, steps, destination) in new[]
+        {
+            ($"(120){{4}}{rotate}1,2,(180)3,4,5,6,7,8,E", 8, 1250d),
+            ($"(120){{4}}{rotate}1,2,(240)3,4,5,6,7,8,E", 32, 1062.5),
+            ($"(120){{4}}\n@{{4}}{rotate}1,2,3,4,5,6,7,8,\n1,2,(240)3,4,5,6,7,8,E", 32, 1062.5),
+            ($"(120){{4}}\n@{{4}}{rotate}1,2,(137)3,4,5,6,7,8,\n1,2,3,4,E", 32, 1000 + 15000d / 137),
+        })
+        {
+            var before = codec.Parse(source, 0);
+            var tool = new AlphaAutomation(before, before.Alpha!.Tokens.Single(t => t.Name == "ROTATE"));
+            string text = tool.Prepare(new(duration, true, tool.Fields[0] with { Start = 0, End = 80 },
+                AutomationCurve.InOut, steps)).Apply(source, 0);
+            var map = codec.Parse(text, 0);
+            var original = AlphaAutomation.Recognize(map).Single();
+            var raw = original.Members.Select(t => t.Raw).ToArray();
+            int stream = original.Anchor.Stream;
+            foreach (double time in new[] { destination, 0, destination, 0 })
+            {
+                var run = AlphaAutomation.Recognize(map).Single(r => !r.IsPair);
+                var clip = AlphaClip.Read(map).Single(c => c.Token == run.Anchor).Fold(run);
+                if (original.Anchor.Stream == 0)
+                    text = clip.Write(text, map, 0, time, clip.Length, 4, resize: false);
+                else
+                {
+                    int target = time == 0 ? original.Anchor.Stream : 0;
+                    text = AlphaEditing.EditEvents(text, map, 0, run.Members.ToArray(), time - run.Anchor.Time, destinationStream: target);
+                    stream = target;
+                }
+                var document = new Document("&inote_4=" + text) { Level = 4 };
+                Verify(new Document(document.ExportText()) { Level = 4 }.Read(codec), time);
+                map = codec.Parse(text, 0);
+                Verify(map, time);
+            }
+
+            void Verify(Chart after, double time)
+            {
+                var runs = AlphaAutomation.Recognize(after);
+                var run = runs.SingleOrDefault();
+                check(after.Errors.Count == 0 && run != null && run.Anchor.Stream == stream && run.SegmentCount == steps && run.Stop != null &&
+                    run.Points[1].Time == run.Anchor.Time && run.Duration == original.Duration &&
+                    run.Values.SequenceEqual(original.Values) && run.Members.Select(t => t.Raw).SequenceEqual(raw),
+                    $"Moving the {steps}-segment rotation to {time} preserves every member and the close");
+                check(run!.Members.Select((t, i) => Math.Abs(t.Time - (time + Math.Max(0, i - 1) * duration / steps)))
+                    .All(error => error < .010001), "Moved members keep their elapsed offsets within the cell minimum");
+                check(after.Cells.Concat(after.Alpha!.OverlayCells).All(c => c.Step >= Cell.MinimumStepMs),
+                    $"Moving the {steps}-segment rotation to {time} preserves legal cells: " + string.Join(", ",
+                        after.Cells.Concat(after.Alpha.OverlayCells).Where(c => c.Step < Cell.MinimumStepMs)));
+                check(before.Notes.OrderBy(n => n.Position).Zip(after.Notes.OrderBy(n => n.Position)).All(p =>
+                        p.First.Stream == p.Second.Stream && p.First.Raw == p.Second.Raw &&
+                        Math.Abs(p.First.Time - p.Second.Time) < .001 && Math.Abs(p.First.End - p.Second.End) < .001) &&
+                    before.Notes.Count == after.Notes.Count &&
+                    SameTempos(before.Tempos, after.Tempos) && SameTempos(before.Alpha!.OverlayTempos, after.Alpha!.OverlayTempos),
+                    $"Moving the {steps}-segment rotation to {time} preserves notes and tempos");
+            }
+        }
+
+        // Each start is individually close to the encoded schedule, but the offsets
+        // cannot all come from rounding one elapsed-time curve at cell boundaries.
+        const string separate = "(120){#0.500015}<SV*tap=(1,2,0.5,linear)>,{#0.49997}<SV*tap=(2,3,0.5,linear)>,<SV*tap=(3,4,0.5,linear)>,E";
+        var independent = codec.Parse(separate, 0);
+        check(independent.Errors.Count == 0 && AlphaAutomation.Recognize(independent).All(r => r.SegmentCount < 3),
+            "Independent transitions with incompatible offsets do not fold together");
+
+        static bool SameTempos(IReadOnlyList<Tempo> before, IReadOnlyList<Tempo> after) =>
+            before.Count == after.Count && before.Zip(after).All(p => p.First.Bpm == p.Second.Bpm &&
+                p.First.Stream == p.Second.Stream && Math.Abs(p.First.Time - p.Second.Time) < .001);
     }
 }

@@ -49,11 +49,7 @@ public partial class Studio
         double delta = when - anchor.Time;
         if (stream == anchor.Stream && Math.Abs(delta) < .00001) { Seek(when); return; }
         double first = (double)doc.FirstMilliseconds(doc.Level);
-        var group = run.Members.ToArray();
-        string removed = AlphaEditing.EditEvents(body, chart, first, group, remove: true);
-        var destination = new Codec().Parse(removed, first);
-        var moved = group.Select(t => t with { Stream = stream }).ToArray();
-        string result = AlphaEditing.PasteEvents(removed, destination, first, moved, delta);
+        string result = AlphaEditing.EditEvents(body, chart, first, run.Members.ToArray(), delta, destinationStream: stream);
         CommitDesign(result, [(anchor.Raw, when, stream)]);
         Seek(when);
     }

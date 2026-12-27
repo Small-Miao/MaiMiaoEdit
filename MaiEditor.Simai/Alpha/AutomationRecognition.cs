@@ -10,13 +10,14 @@ public sealed record AutomationRun(AlphaToken[] Points, string Target, string La
     public int SegmentCount => IsPair ? 0 : Values.Length - 1;
     public int EventCount => Points.Length + (Stop == null ? 0 : 1);
     public IEnumerable<AlphaToken> Members => Stop == null ? Points : Points.Append(Stop);
+    internal double SecondsStep { get; init; }
 }
 
 public sealed partial class AlphaAutomation
 {
     enum Encoding { Point, Scalar, State }
     readonly record struct Segment(AlphaToken Token, string Target, string Label, string Rest,
-        double From, double To, double Span, Encoding Kind);
+        double From, double To, double Span, Encoding Kind, bool InSeconds);
 
     // 同一时刻可有不同流、不同作用对象的采样点。每条指令只归属一个可编辑分组。
     public static IReadOnlyList<AutomationRun> Recognize(Chart chart)
@@ -63,6 +64,8 @@ public sealed partial class AlphaAutomation
                     var values = new List<double> { start.From };
                     if (start.Kind == Encoding.Scalar) values.Add(start.To);
                     double step = start.Span;
+                    bool fixedStep = start.InSeconds;
+                    double minPhase = -Cell.MinimumStepMs, maxPhase = Cell.MinimumStepMs;
                     int direction = Math.Sign(start.To - start.From);
                     Encoding kind = start.Kind;
                     int end = i + 1;
@@ -84,14 +87,18 @@ public sealed partial class AlphaAutomation
                             kind = next.Kind;
                             if (kind == Encoding.Scalar) break;
                             step = kind == Encoding.State ? next.Span : next.Token.Time - start.Token.Time;
+                            fixedStep = kind == Encoding.State && next.InSeconds && next.Token.Time == start.Token.Time;
                         }
                         if (next.Kind != kind || step < 1) break;
                         int offset = kind == Encoding.State ? end - i - 1 : end - i;
-                        if (!Near(next.Token.Time, start.Token.Time + step * offset) ||
-                            kind != Encoding.Point && !Near(next.Span, step) ||
+                        bool exactSpan = fixedStep && next.InSeconds && next.Span == step;
+                        if (kind != Encoding.Point && !Near(next.Span, step) ||
                             kind == Encoding.Scalar && Math.Abs(next.From - values[^1]) > 1e-6) break;
                         int sign = Math.Sign(next.To - values[^1]);
                         if (sign != 0 && direction != 0 && sign != direction) break;
+                        double expected = start.Token.Time + step * offset;
+                        if (!FitTime(next.Token.Time, expected, exactSpan, ref minPhase, ref maxPhase)) break;
+                        fixedStep = exactSpan;
                         if (sign != 0) direction = sign;
                         values.Add(next.To);
                         end++;
@@ -100,10 +107,12 @@ public sealed partial class AlphaAutomation
                     if (values.Count < (kind == Encoding.State ? 2 : 3) || direction == 0 ||
                         longest != null && longest.Points.Length >= end - i) continue;
                     double duration = step * (values.Count - 1);
-                    var stop = end < tokens.Length && Near(tokens[end].Time, start.Token.Time + duration)
-                        && IsOn(new AlphaProperties(start.Token.Raw, start.Target)) && IsOff(tokens[end], start.Target)
+                    var stop = end < tokens.Length && IsOff(tokens[end], start.Target) &&
+                        IsOn(new AlphaProperties(start.Token.Raw, start.Target)) &&
+                        FitTime(tokens[end].Time, start.Token.Time + duration, fixedStep, ref minPhase, ref maxPhase)
                         ? tokens[end] : null;
-                    longest = new(tokens[i..end], start.Target, start.Label, values.ToArray(), duration, stop);
+                    longest = new(tokens[i..end], start.Target, start.Label, values.ToArray(), duration, stop)
+                        { SecondsStep = fixedStep ? step : 0 };
                 }
                 if (longest == null)
                 {
@@ -124,6 +133,24 @@ public sealed partial class AlphaAutomation
         return result.OrderBy(r => r.Anchor.Time).ThenBy(r => r.Anchor.Position).ToArray();
     }
 
+    // A cell boundary can displace even the head. Require one shared phase that puts every
+    // timestamp within one cell minimum of its encoded schedule, not a wider per-point tolerance.
+    static bool FitTime(double actual, double expected, bool fixedStep, ref double minPhase, ref double maxPhase)
+    {
+        double error = actual - expected;
+        double lower = Math.Max(minPhase, error - Cell.MinimumStepMs);
+        double upper = Math.Min(maxPhase, error + Cell.MinimumStepMs);
+        if (!fixedStep)
+        {
+            lower = Math.Max(lower, 0);
+            upper = Math.Min(upper, 0);
+        }
+        if (lower > upper) return false;
+        minPhase = lower;
+        maxPhase = upper;
+        return true;
+    }
+
     static List<Segment> Segments(Chart chart, AlphaToken token)
     {
         var list = new List<Segment>();
@@ -134,6 +161,7 @@ public sealed partial class AlphaAutomation
             if (p.Targets.Length != 1) return list;
             string key = p.Target;
             double length = DurationOf(p.Fields, bpm, "持续");
+            bool seconds = p.Transition && p.Fields.Any(a => a.Label == "持续" && Number(a.Value, out _));
             if (p.Transition && (length < 1 || p.Fields.FirstOrDefault(f => f.Label == "缓动")?.Value != "linear"))
                 return list;
             foreach (var a in p.Fields)
@@ -151,7 +179,7 @@ public sealed partial class AlphaAutomation
                 string rest = string.Join("|", p.Fields.Where(f => f != a && f.Label != "结束" + label &&
                     f.Label is not ("持续" or "缓动")).Select(f => f.Label + "=" + f.Value));
                 list.Add(new(token, key, label, rest, from, to, length,
-                    p.Transition ? Encoding.Scalar : Encoding.Point));
+                    p.Transition ? Encoding.Scalar : Encoding.Point, seconds));
             }
             return list;
         }
@@ -160,13 +188,14 @@ public sealed partial class AlphaAutomation
         if (args.Count == 0 || token.Command?.category == AlphaCommandCategory.Filter &&
             !args[0].Value.Equals("True", StringComparison.OrdinalIgnoreCase)) return list;
         double span = DurationOf(args, bpm, "过渡");
+        bool inSeconds = span > 0 && args.Any(a => a.Label == "过渡" && Number(a.Value, out _));
         foreach (var field in args)
         {
             if (field.Kind != AlphaValueKind.Number || field.Options.Length != 0 || !Number(field.Value, out double amount))
                 continue;
             string rest = string.Join("|", args.Where(f => f != field && f.Label != "过渡" && f.Value.Length > 0)
                 .Select(f => f.Label + "=" + f.Value));
-            list.Add(new(token, "", field.Label, rest, amount, amount, span, span > 0 ? Encoding.State : Encoding.Point));
+            list.Add(new(token, "", field.Label, rest, amount, amount, span, span > 0 ? Encoding.State : Encoding.Point, inSeconds));
         }
         return list;
     }

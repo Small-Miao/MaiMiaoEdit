@@ -175,9 +175,10 @@ public static class AlphaEditing
 
     // 先从后向前移除，再按独立流和节拍合并插入，避免同拍命令顺序反转。
     public static string EditEvents(string source, Chart original, double first, IReadOnlyList<AlphaToken> selected,
-        double delta = 0, bool remove = false, bool duplicate = false)
+        double delta = 0, bool remove = false, bool duplicate = false, int? destinationStream = null)
     {
-        if (selected.Count == 0 || !remove && !duplicate && Math.Abs(delta) < .00001) return source;
+        if (selected.Count == 0 || !remove && !duplicate && Math.Abs(delta) < .00001 &&
+            (destinationStream == null || selected.All(t => t.Stream == destinationStream))) return source;
         var items = selected.DistinctBy(t => t.Position).OrderBy(t => t.Position).ToArray();
         if (items.Any(t => !AlphaClip.IsDesignEvent(t) || t.Position < 0 || t.End > source.Length ||
             !source.AsSpan(t.Position, t.Raw.Length).SequenceEqual(t.Raw)))
@@ -194,7 +195,41 @@ public static class AlphaEditing
             source = text.Append(source, cursor, source.Length - cursor).ToString();
         }
         if (remove) return source;
-        return PasteEvents(source, duplicate ? original : new Codec().Parse(source, first), first, items, delta);
+        if (!duplicate && items.Length > 1) RestoreCurveOffsets(original, items);
+        if (destinationStream is int stream)
+            for (int i = 0; i < items.Length; i++) items[i] = items[i] with { Stream = stream };
+        var before = duplicate ? original : new Codec().Parse(source, first);
+        string result = PasteEvents(source, before, first, items, delta, out var after);
+        foreach (int id in items.Select(t => t.Stream).Distinct())
+        {
+            var oldStream = Stream(before, id);
+            var newStream = Stream(after, id);
+            if (newStream.Cells.Count(c => c.Step < Cell.MinimumStepMs) > oldStream.Cells.Count(c => c.Step < Cell.MinimumStepMs))
+                throw new FormatException(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
+            if (oldStream.Tempos.Count != newStream.Tempos.Count || oldStream.Tempos.Zip(newStream.Tempos).Any(p =>
+                p.First.Bpm != p.Second.Bpm || Math.Abs(p.First.Time - p.Second.Time) > .001))
+                throw new FormatException(Ui.Tr("插入后音符或时刻发生变化，已取消写入"));
+        }
+        return result;
+    }
+
+    static void RestoreCurveOffsets(Chart chart, AlphaToken[] items)
+    {
+        var indices = items.Select((token, i) => (token.Position, i)).ToDictionary(p => p.Position, p => p.i);
+        var selectedTimes = items.ToLookup(t => (t.Stream, t.Time));
+        foreach (var run in AlphaAutomation.Recognize(chart))
+        {
+            if (run.SecondsStep == 0 || !run.Members.All(t => indices.ContainsKey(t.Position))) continue;
+            // Translate the encoded schedule, not the previous insertion's boundary rounding.
+            int firstStep = run.Points.Length - run.SegmentCount + 1;
+            var later = run.Members.Skip(firstStep).ToArray();
+            if (later.Any(t => selectedTimes[(t.Stream, t.Time)].Count() > 1)) continue;
+            for (int i = 0; i < later.Length; i++)
+            {
+                var point = later[i];
+                items[indices[point.Position]] = point with { Time = run.Anchor.Time + (i + 1) * run.SecondsStep };
+            }
+        }
     }
 
     // 剪贴板的源位置可能已经失效，例如刚刚剪切或跨难度粘贴。只读取指令及相对时间。
@@ -212,6 +247,7 @@ public static class AlphaEditing
         var existing = new List<(int Position, string Raw)>();
         var split = new Dictionary<Cell, List<(double Time, string Raw)>>();
         var extra = new List<(int Stream, double Time, string Raw)>();
+        var append = new Dictionary<int, List<(double Time, string Raw)>>();
         foreach (var g in items.GroupBy(t => (t.Stream, t.Time)).OrderBy(g => g.Key.Time))
         {
             int stream = g.Key.Stream;
@@ -224,8 +260,10 @@ public static class AlphaEditing
             cursors[stream] = i;
             // 曲线秒数取整后可能落在格线任意一侧。只吸附会拆出非法短格的点，末格右侧也是格线。
             double left = i > 0 ? time - cells[i - 1].Time : double.PositiveInfinity;
-            double boundary = i < cells.Count ? cells[i].Time :
-                section.Alpha?.Continuations.GetValueOrDefault(stream)?.Time ?? double.PositiveInfinity;
+            var last = cells.LastOrDefault();
+            var tail = section.Alpha?.Continuations.GetValueOrDefault(stream);
+            double end = tail?.Time ?? (last == null ? double.PositiveInfinity : last.Time + last.Step);
+            double boundary = i < cells.Count ? cells[i].Time : end;
             double right = Math.Abs(boundary - time);
             // 直接比较边界，避免 500.01 - 500 的浮点尾差把合法的 0.01 毫秒误判为短格。
             bool atBoundary = time > boundary - Cell.MinimumStepMs && time < boundary + Cell.MinimumStepMs;
@@ -233,6 +271,11 @@ public static class AlphaEditing
                 existing.Add((cells[i - 1].Position, raw));
             else if (atBoundary && i < cells.Count)
                 existing.Add((cells[i].Position, raw));
+            else if (i == cells.Count && (atBoundary || time >= end) && last != null)
+            {
+                if (!append.TryGetValue(stream, out var points)) append.Add(stream, points = []);
+                points.Add((atBoundary ? end : time, raw));
+            }
             else if (atBoundary)
                 extra.Add((stream, boundary, raw));
             else if (i > 0 && cells[i - 1] is { } cell && time < cell.Time + cell.Step &&
@@ -254,8 +297,8 @@ public static class AlphaEditing
             var suffix = new StringBuilder();
             for (int i = 0; i <= points.Count; i++)
             {
-                double end = i == points.Count ? cell.Time + cell.Step : points[i].Time;
-                double ms = end - start;
+                double next = i == points.Count ? cell.Time + cell.Step : points[i].Time;
+                double ms = next - start;
                 var gap = Codec.BeatGap(ms, bpm, "#" + Chart.Number(ms / 1000));
                 if (i == 0)
                 {
@@ -268,10 +311,38 @@ public static class AlphaEditing
                     suffix.Append(points[i - 1].Raw).Append(gap.Commas);
                 }
                 division = gap.EndDivision;
-                start = end;
+                start = next;
             }
             if (division != cell.Division) suffix.Append('{').Append(cell.Division).Append('}');
             endings.Add((cell.Comma + 1, suffix.ToString()));
+        }
+        // Write the tail as one sequence. Appending each point separately creates temporary
+        // cell boundaries that can become short gaps before later points.
+        foreach (var (stream, points) in append)
+        {
+            var section = grid[stream];
+            var last = section.Cells[^1];
+            var tail = section.Alpha?.Continuations.GetValueOrDefault(stream);
+            double time = tail?.Time ?? last.Time + last.Step;
+            string restore = tail?.Division ?? last.Division;
+            string division = restore;
+            double bpm = section.At(time).Bpm;
+            var suffix = new StringBuilder();
+            if (last.Comma >= source.Length || source[last.Comma] is not (',' or '，')) suffix.Append(',');
+            foreach (var g in points.GroupBy(p => p.Time))
+            {
+                if (g.Key > time)
+                {
+                    var gap = Codec.BeatGap(g.Key - time, bpm, "#" + Chart.Number((g.Key - time) / 1000));
+                    if (gap.Division != division) suffix.Append(gap.Grid);
+                    suffix.Append(gap.Commas);
+                    division = gap.EndDivision;
+                }
+                foreach (var point in g) suffix.Append(point.Raw);
+                time = g.Key;
+            }
+            if (division != restore) suffix.Append('{').Append(restore).Append('}');
+            endings.Add((tail?.Position ?? last.Comma + 1, suffix.Append(',').ToString()));
         }
         if (existing.Count > 0 || endings.Count > 0)
         {

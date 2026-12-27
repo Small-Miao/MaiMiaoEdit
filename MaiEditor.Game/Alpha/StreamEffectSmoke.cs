@@ -286,6 +286,33 @@ public partial class Studio
             Step(-1);
             w.Check(Math.Abs(Time - 400) < .01, "Reverse step returns to the previous visible tick");
         });
+        string rotation = "";
+        w.Do(() =>
+        {
+            const string rotationBody = "(120){4}<ROTATE*(True,30,0.25,True)>1,2,(240)3,4,5,6,7,8,1,2,3,4,E";
+            var map = new Codec().Parse(rotationBody, 0);
+            var effect = new AlphaAutomation(map, map.Alpha!.Tokens.Single());
+            rotation = "&inote_5=" + effect.Prepare(new(1999.992, true, effect.Fields[0] with { Start = 0, End = 80 },
+                AutomationCurve.InOut, 32)).Apply(rotationBody, 0);
+            StartDocument(new Document(rotation), null, 3);
+            ChooseDesignStream(0);
+        });
+        w.Until("Generated rotation is visible as one clip", () => designHits.Any(h => h.Clip.Automation is { SegmentCount: 32 }));
+        bool MovedRotation() => AlphaAutomation.Recognize(chart).SingleOrDefault() is { SegmentCount: 32, Stop: not null } run &&
+            Math.Abs(run.Anchor.Time - 1062.5) < Cell.MinimumStepMs;
+        w.Do(() =>
+        {
+            var hit = designHits.First(h => h.Clip.Automation is { SegmentCount: 32 });
+            var point = new Vector2(hit.Left + 5, hit.Y);
+            w.Check(StartDesignDrag(point), "Start a whole-curve drag");
+            MoveDesign(point + new Vector2(Tx(1062.5) - Tx(0), 0));
+            w.Check(MovedRotation() && doc.Text == rotation && designDrag?.Moved.Count == 1,
+                "Preview keeps the moved curve folded and selected without changing the document");
+            EndDesignDrag();
+        });
+        w.Until("Commit keeps the whole curve and selection", () => MovedRotation() && doc.Text != rotation && designSelection.Count == 1);
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("One undo restores the original curve", () => doc.Text == rotation);
         w.Run();
     }
 }

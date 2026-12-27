@@ -357,7 +357,7 @@ public partial class Studio
             d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time - time) < .01)
                 ?? throw new FormatException(Ui.Tr("目标位置无法放置事件"));
             d.Moved = next.Alpha!.Tokens.Where(t => d.Selected.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
-                Math.Abs(t.Time - e.Time - delta) < .001)).ToHashSet();
+                Math.Abs(t.Time - e.Time - delta) < Cell.MinimumStepMs)).ToHashSet();
             UpdateDesignHighlight();
             d.Preview = text;
             d.Error = null;
