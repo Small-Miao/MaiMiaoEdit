@@ -6,6 +6,7 @@ internal static class AutomationTests
     public static void Run(Action<bool, string> check)
     {
         var codec = new Codec();
+        BeatDurationMoves(check, codec);
         Chart Read(string source)
         {
             var chart = codec.Parse(source, 0);
@@ -257,6 +258,61 @@ internal static class AutomationTests
             "<MOVE*(True,1,2)>,<MOVE*(True,2,3)>,<MOVE*(True,3,4)>,",
             "<ALPHA*0.2>,<ALPHA*0.4>,,<ALPHA*0.6>," })
             check(AlphaAutomation.Recognize(Read("(120){4}" + text + "E")).Count == 0, "不误合并 " + text);
+    }
+
+    static void BeatDurationMoves(Action<bool, string> check, Codec codec)
+    {
+        const string source = "(120){4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>2,(240)3,4,5,6,7,8,E";
+        var before = codec.Parse(source, 0);
+        var run = AlphaAutomation.Recognize(before).Single();
+        check(run.SegmentCount == 2 && run.Duration == 1000, "Beat-encoded transition fixture folds to 1000 ms");
+        string moved = AlphaEditing.EditEvents(source, before, 0, run.Members.ToArray(), 500);
+        var after = codec.Parse(moved, 0);
+        var movedRun = AlphaAutomation.Recognize(after).SingleOrDefault();
+        check(movedRun != null && Math.Abs(movedRun.Duration - 1000) < .001,
+            $"Moving folded beat-encoded transitions across a tempo change preserves elapsed duration ({moved} / {movedRun?.Duration})");
+        var reopened = new Document("&inote_4=" + moved) { Level = 4 }.Read(codec);
+        var reopenedRun = AlphaAutomation.Recognize(reopened).SingleOrDefault();
+        check(reopenedRun != null && Math.Abs(reopenedRun.Duration - 1000) < .001 &&
+            reopened.Notes.Select(n => n.Time).SequenceEqual(after.Notes.Select(n => n.Time)) &&
+            reopened.Tempos.Select(t => (t.Time, t.Bpm)).SequenceEqual(after.Tempos.Select(t => (t.Time, t.Bpm))),
+            "Frozen folded transitions survive export/reopen without moving notes or tempos");
+
+        const string reverse = "(240){4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>2,(120)3,4,5,6,7,8,E";
+        var reverseMap = codec.Parse(reverse, 0);
+        var reverseRun = AlphaAutomation.Recognize(reverseMap).Single();
+        var reverseAfter = codec.Parse(AlphaEditing.EditEvents(reverse, reverseMap, 0, reverseRun.Members.ToArray(), 500), 0);
+        check(AlphaAutomation.Recognize(reverseAfter).SingleOrDefault()?.Duration == 500,
+            "Reverse tempo direction preserves the folded elapsed duration");
+
+        var partialMap = codec.Parse(source, 0);
+        var partial = AlphaAutomation.Recognize(partialMap).Single().Members.Last();
+        var partialAfter = codec.Parse(AlphaEditing.EditEvents(source, partialMap, 0, [partial], 500), 0);
+        var partialToken = partialAfter.Alpha!.Tokens.Single(t => t.Name == "SV" && t.Time == 1000);
+        check(partialToken.Raw.Contains("0.5", StringComparison.Ordinal) && partialToken.Time == 1000,
+            "Partial selection freezes only a moved folded member when its tempo context changes");
+
+        string unchanged = AlphaEditing.EditEvents(source, partialMap, 0,
+            AlphaAutomation.Recognize(partialMap).Single().Members.ToArray(), 100);
+        check(unchanged.Contains("4:1", StringComparison.Ordinal),
+            "Beat-encoded raw values remain unchanged when the move keeps their tempo context");
+        const string standalone = "(120){4}<SV*tap=(1,2,4:1,linear)>1,(240)2,3,4,E";
+        var standaloneMap = codec.Parse(standalone, 0);
+        var standaloneToken = standaloneMap.Alpha!.Tokens.Single(t => t.Name == "SV");
+        var standaloneAfter = codec.Parse(AlphaEditing.EditEvents(standalone, standaloneMap, 0,
+            [standaloneToken], 500), 0);
+        check(standaloneAfter.Alpha!.Tokens.Single(t => t.Name == "SV").Raw == standaloneToken.Raw,
+            "Moving an ungrouped authored transition does not change its beat-encoded semantics");
+
+        const string overlay = "(120){4}@*{4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>2,*@1,2,(240)3,4,5,6,7,8,E";
+        var overlayMap = codec.Parse(overlay, 0);
+        var overlayRun = AlphaAutomation.Recognize(overlayMap).Single();
+        var overlayAfter = codec.Parse(AlphaEditing.EditEvents(overlay, overlayMap, 0,
+            overlayRun.Members.ToArray(), 500), 0);
+        var overlayMoved = AlphaAutomation.Recognize(overlayAfter).SingleOrDefault();
+        check(overlayMoved != null && overlayMoved.Anchor.Stream == overlayRun.Anchor.Stream &&
+            Math.Abs(overlayMoved.Duration - overlayRun.Duration) < .001,
+            "Overlay folded transitions preserve elapsed duration across inherited tempo changes");
     }
 
     static void GeneratedMoves(Action<bool, string> check, Codec codec)

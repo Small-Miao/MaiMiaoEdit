@@ -218,10 +218,24 @@ public static class AlphaEditing
         {
             var aligned = curves.Length > 0
                 ? PlaceCurveCells(before, items, curves, delta, destinationStream, failed) : null;
-            var targets = items.Select(t => t with
+            var selectedPositions = items.Select(t => t.Position).ToHashSet();
+            var freezePositions = new HashSet<int>();
+            foreach (var run in AlphaAutomation.Recognize(original))
             {
-                Stream = destinationStream ?? t.Stream,
-                Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta
+                var members = run.Members.Where(t => selectedPositions.Contains(t.Position)).ToArray();
+                if (members.Length == 0 || !members.Any(t =>
+                    Math.Abs(EventBpm(before, t with
+                        { Stream = destinationStream ?? t.Stream,
+                          Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta }) -
+                    EventBpm(before, t)) > .000001)) continue;
+                freezePositions.UnionWith(members.Select(t => t.Position));
+            }
+            var targets = items.Select(t =>
+            {
+                double time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta;
+                var moved = t with { Stream = destinationStream ?? t.Stream, Time = time };
+                if (freezePositions.Contains(t.Position)) moved = FreezeBeatDuration(moved, before, t);
+                return moved;
             }).ToArray();
             string result = PasteEvents(source, before, first, targets, 0, out var after, batchTail: aligned != null);
             bool keepsTiming = KeepsTiming(after);
@@ -276,6 +290,16 @@ public static class AlphaEditing
                          WithinMoveLimit(p.First.Time, p.Second.Time)))) failed.Add(curve);
             }
         }
+    }
+
+    static AlphaToken FreezeBeatDuration(AlphaToken token, Chart chart, AlphaToken original)
+    {
+        double from = EventBpm(chart, original);
+        var duration = AlphaArgument.Parse(token.Raw).FirstOrDefault(a => (a.Label is "过渡" or "持续") &&
+            a.Kind == AlphaValueKind.Duration && a.Value.Contains(':'));
+        if (duration == null || !AlphaCommandGrammar.TryParseDuration(duration.Value, (float)from, out float seconds) ||
+            !float.IsFinite(seconds)) return token;
+        return token with { Raw = duration.Replace(token.Raw, Chart.Number(seconds)) };
     }
 
     static double EncodedTime(AutomationRun run, int index, double delta) => run.Anchor.Time + delta +
