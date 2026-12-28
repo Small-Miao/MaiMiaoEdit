@@ -255,7 +255,7 @@ public partial class Studio
         public readonly string Source = source;
         public readonly Chart Map = map, Grid = grid;
         public readonly Chart Ruler = ruler ?? AlphaEditing.Ruler(map, grid);
-        public double Time = clip.Start, Length = clip.Length;
+        public double Time = clip.Start, Length = clip.Length, RequestedLength = clip.Length;
         public AlphaToken Current = clip.Token;
         public AlphaToken? ClickTarget;
         public string? Preview;
@@ -328,9 +328,9 @@ public partial class Studio
         double length = !d.Resize ? d.Clip.Length : d.Clip.Automation != null
             ? d.Clip.SnapAutomationLength(d.Ruler, Ms(p.X), divisor)
             : d.Clip.SnapLength(d.Clip.Length + delta, divisor);
-        if (Math.Abs(d.Time - time) < .001 && Math.Abs(d.Length - length) < .001) return;
+        if (Math.Abs(d.Time - time) < .001 && Math.Abs(d.RequestedLength - length) < .001) return;
         d.Time = time;
-        d.Length = length;
+        d.RequestedLength = d.Length = length;
         PreviewDesignMove(d, time, length);
     }
 
@@ -341,14 +341,16 @@ public partial class Studio
         {
             double first = (double)doc.FirstMilliseconds(doc.Level);
             double delta = time - d.Clip.Start;
-            var stretch = d.Resize && d.Clip.Automation is { } run
-                ? new AlphaAutomation(d.Map, run.Anchor, run.Target, run).Retime(length) : null;
-            d.Conflicts = stretch?.Conflicts.Length ?? 0;
+            AutomationPlan? stretch = null;
+            d.Conflicts = 0;
             string text;
             Chart next;
             d.Placements = [];
-            if (stretch != null)
-                text = stretch.Apply(d.Source, first, out next, confirmed: true);
+            if (d.Resize && d.Clip.Automation != null)
+            {
+                (text, next, stretch, d.Length) = d.Clip.ResizeAutomation(d.Source, d.Map, first, d.Ruler, length, divisor, confirmed: true);
+                d.Conflicts = stretch.Conflicts.Length;
+            }
             else
             {
                 if (d.Members.Length > 0)

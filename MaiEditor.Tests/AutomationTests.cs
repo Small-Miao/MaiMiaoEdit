@@ -198,6 +198,7 @@ internal static class AutomationTests
         SampledStreamTransfer(check, codec);
         CutPasteAtTrailingTempo(check, codec);
         ResizeOnRuler(check, codec);
+        ResizeAtMinimum(check, codec);
         SampledRetimes(check, codec);
         SampledSeparateClose(check, codec);
 
@@ -447,6 +448,34 @@ internal static class AutomationTests
                 resized.Anchor.Raw == on && resized.Stop?.Raw == off && Math.Abs(resized.Stop.Time - expected) < .001 &&
                 map.Notes.Select(n => (n.Stream, n.Time, n.Raw)).SequenceEqual(after.Notes.Select(n => (n.Stream, n.Time, n.Raw))),
                 $"Folded resize follows the ruler ({label}): expected {expected} ms, got {resized.Stop?.Time} ms");
+        }
+    }
+
+    static void ResizeAtMinimum(Action<bool, string> check, Codec codec)
+    {
+        const string on = "<ROTATE*(True,30,0.25,True)>", off = "<ROTATE*(False,True)>";
+        foreach (var (source, cursor, expected, minimum, label) in new[]
+        {
+            ($"(180){{8}},{{#0.249}},{{4}}{on},,{off},,,E", 0d, 1250d / 3, 1, "fractional main tick"),
+            ("(180){4}@*{8},{#0.248},{4}<SV*1>,<SV*2>,<SV*3>,,,*@1,2,3,4,E", 0d, 1250d / 3, 2, "fractional inherited tick"),
+            ($"(120){{#1.0231}},{{#0.001}}{on},(180){{4}},,{off},,,E", 1024.1, 1024.1, 1, "tempo marker at the exact minimum"),
+            ($"(120){{#0.124}},{{#0.000995}}{on},{{4}}1,,{off},,,E", 125d, 250d, 1, "adjacent note makes the pair too short"),
+            ("(120){#0.123},{#0.001995}<SV*1>,{#0.498005}1,{4}<SV*2>,<SV*3>,,,E", 125d, 250d, 2, "adjacent note makes the sampled run too short"),
+        })
+        {
+            var map = codec.Parse(source);
+            var run = AlphaAutomation.Recognize(map).Single();
+            var clip = AlphaClip.Read(map).Single(c => c.Token == run.Anchor).Fold(run);
+            var ruler = AlphaEditing.Ruler(map, AlphaEditing.Stream(map, run.Anchor.Stream));
+            check(clip.SnapAutomationLength(ruler, cursor, 4) == minimum, $"Normalize the nominal minimum: {label}");
+            var text = clip.Write(source, map, 0, clip.Start, cursor - clip.Start, 4, true);
+            var after = codec.Parse(text);
+            var resized = AlphaAutomation.Recognize(after).Single();
+            double tail = resized.Stop?.Time ?? resized.Points[^1].Time;
+            check(Math.Abs(tail - expected) < .000001 && resized.Duration >= minimum - 1e-9 &&
+                resized.Anchor.Time == clip.Start && resized.Values.SequenceEqual(run.Values) && resized.Stop?.Raw == run.Stop?.Raw &&
+                map.Notes.Select(n => (n.Stream, n.Time, n.Raw)).SequenceEqual(after.Notes.Select(n => (n.Stream, n.Time, n.Raw))),
+                $"Keep the first legal resize endpoint and preserve notes: {label}, expected {expected} ms, got {tail} ms");
         }
     }
 

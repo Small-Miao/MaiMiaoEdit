@@ -101,14 +101,45 @@ public sealed class AlphaClip
         return Math.Max(min, Math.Round(length / step, MidpointRounding.AwayFromZero)) * step;
     }
 
+    double AutomationMinimum => Automation is { } run ? run.IsPair ? 1 : run.SegmentCount : throw new InvalidOperationException();
+
+    // Allow only arithmetic and serialized timing roundoff, not the cell reuse tolerance.
+    double ResizeRoundoff(double end)
+    {
+        double scale = Math.Max(Math.Abs(Start), Math.Abs(end));
+        return Math.Max(1e-9, 8 * (Math.BitIncrement(scale) - scale));
+    }
+
     public double SnapAutomationLength(Chart ruler, double end, int divisor)
     {
-        var run = Automation ?? throw new InvalidOperationException();
-        double minEnd = Start + (run.IsPair ? 1 : run.SegmentCount);
+        double minimum = AutomationMinimum;
+        double minEnd = Start + minimum;
         double snappedEnd = BeatGrid.Snap(ruler, Math.Max(end, minEnd), divisor);
         // If the nearest line is too early, use the first line that can fit every segment.
-        if (snappedEnd < minEnd) snappedEnd = BeatGrid.Step(ruler, snappedEnd, divisor, 1);
-        return snappedEnd - Start;
+        if (snappedEnd < minEnd - ResizeRoundoff(minEnd)) snappedEnd = BeatGrid.Step(ruler, snappedEnd, divisor, 1);
+        double length = snappedEnd - Start;
+        return Math.Abs(length - minimum) <= ResizeRoundoff(snappedEnd) ? minimum : length;
+    }
+
+    public (string Text, Chart Chart, AutomationPlan Plan, double Length) ResizeAutomation(string source, Chart map,
+        double first, Chart ruler, double length, int divisor, bool confirmed = false)
+    {
+        double minimum = AutomationMinimum;
+        var run = Automation!;
+        var automation = new AlphaAutomation(map, Token, Target, run);
+        while (true)
+        {
+            var plan = automation.Retime(length);
+            string text = plan.Apply(source, first, out var after, out double lastTime, confirmed: true);
+            // Cell reuse may move a real end command or final sample slightly earlier. If that
+            // makes the written span too short, try the next ruler line against the original text.
+            if (run.Stop == null && !run.IsSampled || lastTime >= Start + minimum - ResizeRoundoff(lastTime))
+            {
+                plan.CheckConfirmation(confirmed);
+                return (text, after, plan, length);
+            }
+            length = BeatGrid.Step(ruler, Start + length, divisor, 1) - Start;
+        }
     }
 
     public string Resize(double length, int divisor)
@@ -138,8 +169,7 @@ public sealed class AlphaClip
         {
             if (!resize) return AlphaEditing.EditEvents(source, map, first, run.Members.ToArray(), time - Start);
             var ruler = AlphaEditing.Ruler(map, AlphaEditing.Stream(map, Token.Stream));
-            var plan = new AlphaAutomation(map, Token, Target, run).Retime(SnapAutomationLength(ruler, Start + length, divisor));
-            return plan.Apply(source, first);
+            return ResizeAutomation(source, map, first, ruler, SnapAutomationLength(ruler, Start + length, divisor), divisor).Text;
         }
         if (!MediaOn)
             return AlphaEditing.Write(source, map, time, Token.Stream, resize ? Resize(length, divisor) : Token.Raw, Token);
