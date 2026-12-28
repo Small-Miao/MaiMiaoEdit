@@ -124,6 +124,21 @@ public static class AlphaEditing
             : Insert(source, chart, when, stream, raw, prefixOnly: true);
     }
 
+    public static string WritePlaced(string source, Chart chart, double first, double when, int stream,
+        string raw, AlphaToken token, out AlphaToken placement)
+    {
+        string intended = Math.Abs(when - token.Time) >= .00001
+            ? FreezeMovedFoldMember(chart, token, stream, when, raw) : raw;
+        string result = Write(source, chart, when, stream, raw, token);
+        var placed = new Codec().Parse(result, first).Alpha?.Tokens
+            .Where(t => t.Raw == intended && t.Stream == stream)
+            .OrderBy(t => Math.Abs(t.Time - when))
+            .FirstOrDefault(t => Math.Abs(t.Time - when) <= Cell.MinimumStepMs)
+            ?? throw new FormatException(Ui.Tr("目标位置无法放置事件"));
+        placement = placed with { Position = token.Position };
+        return result;
+    }
+
     internal static string Insert(string source, Chart chart, double when, int stream, string raw,
         bool directive = false, bool prefixOnly = false)
     {
@@ -255,6 +270,7 @@ public static class AlphaEditing
                 result = PasteEvents(source, before, first, targets, 0, out after,
                     batchTail: aligned != null || automation.Any(r => r.Members.All(t => selectedPositions.Contains(t.Position))));
             }
+            if (!PlacementsMatch(after, targets)) break;
             bool keepsTiming = KeepsTiming(after);
             if (aligned != null)
             {
@@ -275,6 +291,10 @@ public static class AlphaEditing
             return result;
         }
         throw ShortMove();
+
+        bool PlacementsMatch(Chart after, AlphaToken[] intended) => after.Alpha != null && intended.All(target =>
+            after.Alpha.Tokens.Any(placed => placed.Raw == target.Raw && placed.Stream == target.Stream &&
+                Math.Abs(placed.Time - target.Time) <= Cell.MinimumStepMs));
 
         bool KeepsTiming(Chart after)
         {
@@ -539,7 +559,7 @@ public static class AlphaEditing
             var last = section.Cells.LastOrDefault();
             var tail = section.Alpha?.Continuations.GetValueOrDefault(stream);
             double time = tail?.Time ?? last!.Time + last.Step;
-            string restore = tail?.Division ?? last!.Division;
+            string restore = tail?.Division ?? section.EndDivision;
             string division = restore;
             double bpm = section.At(time).Bpm;
             var suffix = new StringBuilder();
@@ -557,8 +577,7 @@ public static class AlphaEditing
                 time = g.Key;
             }
             if (division != restore) suffix.Append('{').Append(restore).Append('}');
-            int appendAt = tail?.Position ?? (last == null ? source.Length :
-                source.LastIndexOf('E') is var ending && ending >= last.Position + last.Length ? ending : last.Comma + 1);
+            int appendAt = tail?.Position ?? original.EndPosition ?? last!.Comma + 1;
             endings.Add((appendAt, suffix.Append(',').ToString()));
         }
         if (existing.Count > 0 || endings.Count > 0)

@@ -358,6 +358,12 @@ public partial class Studio
                     text = AlphaEditing.EditEvents(d.Source, d.Map, first, d.Members, delta, out var placements);
                     d.Placements = PlacedSelection(placements, d.Selected).ToArray();
                 }
+                else if (!d.Resize && placement == null && !d.Clip.MediaOn)
+                {
+                    text = AlphaEditing.WritePlaced(d.Source, d.Map, first, time, d.Clip.Token.Stream,
+                        d.Clip.Token.Raw, d.Clip.Token, out var placedToken);
+                    d.Placements = [placedToken];
+                }
                 else text = placement == null ? d.Clip.Write(d.Source, d.Map, first, time, length, divisor, d.Resize)
                     : AlphaEditing.Write(d.Source, d.Map, time, d.Clip.Token.Stream, placement, d.Clip.Token);
                 next = new Codec().Parse(text, first);

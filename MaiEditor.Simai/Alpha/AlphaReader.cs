@@ -234,7 +234,13 @@ public sealed partial class Codec
                     SkipTrivia(ref after, end);
                     if (after == end || text[after] is ',' or '，')
                     {
-                        if (stream == 0) ended = true;
+                        if (stream == 0)
+                        {
+                            ended = true;
+                            chart.EndPosition = i;
+                            chart.EndDivision = division;
+                        }
+                        append = i;
                         break;
                     }
                 }

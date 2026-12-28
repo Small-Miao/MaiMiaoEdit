@@ -111,6 +111,8 @@ public class Chart : ITimingMap
     public List<Cell> Cells { get; } = [];
     public List<Issue> Errors { get; } = [];
     public List<Tempo> Tempos { get; } = [];
+    public int? EndPosition { get; set; }
+    public string EndDivision { get; set; } = "4";
     // 主谱和各独立流内部按时间递增，同拍最后一条 BPM 生效。
     public int TempoAfter(double time)
     {

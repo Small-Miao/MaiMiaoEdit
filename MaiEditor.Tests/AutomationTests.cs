@@ -316,9 +316,17 @@ internal static class AutomationTests
             "Moving an ungrouped authored transition does not change its beat-encoded semantics");
         var single = codec.Parse(source, 0);
         var second = AlphaAutomation.Recognize(single).Single().Members.Last();
-        string dragSingle = AlphaEditing.Write(source, single, 1000, 0, second.Raw, second);
-        check(codec.Parse(dragSingle, 0).Alpha!.Tokens.Single(t => t.Name == "SV" && t.Time == 1000).Raw.Contains("0.5", StringComparison.Ordinal),
-            "Single-member drag applies the same selected-fold-member duration policy as Move Here");
+        string dragSingle = AlphaEditing.WritePlaced(source, single, 0, 1000, 0,
+            second.Raw, second, out var singlePlacement);
+        var dragSingleMap = codec.Parse(dragSingle, 0);
+        check(singlePlacement.Position == second.Position && singlePlacement.Time == 1000 &&
+            singlePlacement.Raw.Contains("0.5", StringComparison.Ordinal) &&
+            dragSingleMap.Alpha!.Tokens.Any(t => t.Name == "SV" && t.Time == 0 &&
+                t.Raw == AlphaAutomation.Recognize(single).Single().Anchor.Raw) &&
+            AlphaClip.Read(dragSingleMap).Single(t => t.Token.Name == "SV" && t.Start == 1000).Length == 500 &&
+            dragSingleMap.Alpha.Tokens.Any(t => t.Name == "SV" &&
+                t.Time == singlePlacement.Time && t.Raw == singlePlacement.Raw),
+            "Single-member drag resolves the rewritten selected placement at its actual destination");
 
         const string overlay = "(120){4}@*{4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>2,*@1,2,(240)3,4,5,6,7,8,E";
         var overlayMap = codec.Parse(overlay, 0);
@@ -384,6 +392,31 @@ internal static class AutomationTests
                 .SequenceEqual(new[] { 2500d, 3000d, 3500d }) && tailAfter.At(3000).Bpm == 240 &&
             tailAfter.Notes.Select(n => n.Time).SequenceEqual(tailMap.Notes.Select(n => n.Time)),
             "Batched tail move inserts after trailing tempo directives without changing timing");
+        VerifyBatchedTail("(120){4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>2,<SV*tap=(3,4,4:1,linear)>3,4,5,6,(240)E || END", "comments after the parsed E");
+        VerifyBatchedTail("(120){4}<SV*1>1,<SV*2>2,<SV*3>3,4,5,6,(240)E || END", "sampled points before comments");
+        VerifyBatchedTail("(120){4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>2,<SV*tap=(3,4,4:1,linear)>3,4,5,6,{8}E", "trailing division");
+        VerifyBatchedTail("(120){4}<SV*1>1,<SV*2>2,<SV*3>3,4,5,6,{8}E", "sampled points with trailing division");
+
+        void VerifyBatchedTail(string text, string label)
+        {
+            try
+            {
+                var map = codec.Parse(text, 0);
+                var members = AlphaAutomation.Recognize(map).Single().Members.ToArray();
+                string movedText = AlphaEditing.EditEvents(text, map, 0, members, 2500, out var placements);
+                var movedMap = codec.Parse(movedText, 0);
+                var reopened = new Document("&inote_5=" + movedText) { Level = 5 }.Read(codec);
+                double[] expected = [2500, 3000, 3500];
+                bool Placed(Chart chart) => placements.All(p => chart.Alpha!.Tokens.Any(t => t.Raw == p.Raw &&
+                    t.Stream == p.Stream && Math.Abs(t.Time - p.Time) < .01)) &&
+                    chart.Alpha!.Tokens.Where(t => t.Name == "SV").Select(t => t.Time).Order().SequenceEqual(expected);
+                check(Placed(movedMap) && Placed(reopened), $"Batched tail retains every member at {label} after export/reopen");
+            }
+            catch (FormatException)
+            {
+                check(false, $"Batched tail move is accepted with {label}");
+            }
+        }
     }
 
     static void GeneratedMoves(Action<bool, string> check, Codec codec)

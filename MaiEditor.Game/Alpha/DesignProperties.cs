@@ -64,10 +64,19 @@ public partial class Studio
                 app.Seek(token.Time);
                 return;
             }
-            string result = related.Length == 1 ? AlphaEditing.Write(app.body, app.chart, when, token.Stream, token.Raw, token) :
-                AlphaEditing.EditEvents(app.body, app.chart, (double)app.doc.FirstMilliseconds(app.doc.Level), related, when - token.Time);
-            app.CommitDesign(result, [(token.Raw, when, token.Stream)]);
-            app.Seek(when);
+            string result;
+            AlphaToken placed;
+            if (related.Length == 1)
+                result = AlphaEditing.WritePlaced(app.body, app.chart,
+                    (double)app.doc.FirstMilliseconds(app.doc.Level), when, token.Stream, token.Raw, token, out placed);
+            else
+            {
+                result = AlphaEditing.EditEvents(app.body, app.chart,
+                    (double)app.doc.FirstMilliseconds(app.doc.Level), related, when - token.Time, out var placements);
+                placed = placements.Single(t => t.Position == token.Position);
+            }
+            app.CommitDesign(result, [(placed.Raw, placed.Time, placed.Stream)]);
+            app.Seek(placed.Time);
         }
 
         void PickTarget()
