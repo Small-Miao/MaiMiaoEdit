@@ -197,15 +197,18 @@ internal static class AutomationTests
         CurveMoveRoundTrips(check, codec);
         SampledStreamTransfer(check, codec);
         CutPasteAtTrailingTempo(check, codec);
+        ResizeOnRuler(check, codec);
         SampledRetimes(check, codec);
         SampledSeparateClose(check, codec);
 
         var shorterMap = Read(clip.Write(formatted, reopened, 0, clip.Start, 824, 4, true));
         var shortened = AlphaAutomation.Recognize(shorterMap).Single();
-        check(Math.Abs(shortened.Duration - 833.3333333) < .001 && saved.Values.SequenceEqual(shortened.Values) &&
+        check(Math.Abs(shortened.Duration - (2 * 60000d / 180 + 2 * 15000d / 150)) < .001 && saved.Values.SequenceEqual(shortened.Values) &&
             saved.Points.Length == shortened.Points.Length && shortened.Stop == null,
-            "64 段曲线按所在流吸附缩短，跨 BPM 保留原值与段数");
-        check(clip.SnapLength(1, 192) >= 64, "高分拍拖到最左仍为每段保留至少 1 毫秒");
+            "A 64-segment curve snaps across the tempo change without changing its values or segment count");
+        double minLength = clip.SnapAutomationLength(reopened, clip.Start + 1, 192);
+        check(minLength >= 64 && Math.Abs(minLength - 37 * (60000d / 180 / 192)) < .001,
+            "The earliest legal subdivision keeps at least 1 ms per segment");
         const string points = "(120){8}<SV*-2>1,<SV*0>2,<SV*2>3,<SV*1>4,5,E";
         var pointMap = Read(points);
         var originalRun = AlphaAutomation.Recognize(pointMap).Single();
@@ -419,6 +422,34 @@ internal static class AutomationTests
         check(rejected, "Reject a shared move when neither existing nor new cells fit both schedules");
     }
 
+    static void ResizeOnRuler(Action<bool, string> check, Codec codec)
+    {
+        const string on = "<ROTATE*(True,30,0.25,True)>", off = "<ROTATE*(False,True)>";
+        foreach (var (source, divisor, cursor, expected, label) in new[]
+        {
+            ($"(120){{4}}@*{{4}}{on},,{off},,,*@1,2,(240)3,4,5,6,E", 4, 1313d, 1312.5, "inherited overlay, speeding up"),
+            ($"(120){{4}}@*{{4}}{on},,(240){off},,,*@1,2,3,4,5,6,E", 4, 1313d, 1312.5, "explicit overlay, speeding up"),
+            ($"(120){{4}}@*{{#0.03}},{{4}}{on},,{off},,,*@1,2,(90)3,4,5,6,E", 3, 1223d, 1000 + 20000d / 90,
+                "off-grid head, slowing down into a fractional subdivision"),
+            ($"(150){{4}}@*{{4}}{on},,{off},,,*@1,{{24}},(300){{8}},{{4}}2,3,4,5,E", 4, 460d, 1400d / 3,
+                "truncated subdivision at a tempo boundary"),
+            ($"(120){{4}}@*{{#0.1245}},{{4}}{on},,{off},,,*@1,2,3,4,5,E", 4, -10d, 250d,
+                "pair minimum skips a line less than 1 ms after the head"),
+        })
+        {
+            var map = codec.Parse(source, 0);
+            var run = AlphaAutomation.Recognize(map).Single();
+            var clip = AlphaClip.Read(map).Single(c => c.Token == run.Anchor).Fold(run);
+            var text = clip.Write(source, map, 0, clip.Start, cursor - clip.Start, divisor, true);
+            var after = codec.Parse(text, 0);
+            var resized = AlphaAutomation.Recognize(after).Single();
+            check(after.Errors.Count == 0 && resized.IsPair && resized.Anchor.Time == clip.Start &&
+                resized.Anchor.Raw == on && resized.Stop?.Raw == off && Math.Abs(resized.Stop.Time - expected) < .001 &&
+                map.Notes.Select(n => (n.Stream, n.Time, n.Raw)).SequenceEqual(after.Notes.Select(n => (n.Stream, n.Time, n.Raw))),
+                $"Folded resize follows the ruler ({label}): expected {expected} ms, got {resized.Stop?.Time} ms");
+        }
+    }
+
     static void SampledRetimes(Action<bool, string> check, Codec codec)
     {
         const string source = "(120){8}<SV*1>1,<SV*2>2,<SV*3>3,<SV*4>4,(240)<SV*5>5,6,7,8,E";
@@ -484,11 +515,10 @@ internal static class AutomationTests
         string draft = "(120.001){#0.25}<SHAKE*(True,0.5,1,30,0)>1,<SHAKE*(True,0.5,2,30,0)>2," +
             "<SHAKE*(True,0.5,3,30,0)>3,<SHAKE*(True,0.5,4,30,0)>4,5,6,7,8," + off + "1,2,E";
         var map = codec.Parse(draft, 0);
-        foreach (double length in new[] { 2000d, 750d })
+        foreach (var (length, expectedLength) in new[] { (2000d, 16 * 15000 / 120.001), (750d, 6 * 15000 / 120.001) })
         {
             var run = AlphaAutomation.Recognize(map).Single();
             var clip = AlphaClip.Read(map).Single(c => c.Token == run.Anchor).Fold(run);
-            double expectedLength = clip.SnapLength(length, 4);
             draft = clip.Write(draft, map, 0, 0, length, 4, true);
             var doc = new Document("&inote_4=" + draft) { Level = 4 };
             var reopened = new Document(doc.ExportText()) { Level = 4 };

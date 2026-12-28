@@ -247,14 +247,14 @@ public partial class Studio
         if (hit.EndsHere) Box(hit.Right - 6, y - 6, 2, 12, tint);
     }
 
-    sealed class DesignDrag(AlphaClip clip, bool resize, Vector2 origin, string source, Chart map, Chart grid)
+    sealed class DesignDrag(AlphaClip clip, bool resize, Vector2 origin, string source, Chart map, Chart grid, Chart? ruler = null)
     {
         public readonly AlphaClip Clip = clip;
         public readonly bool Resize = resize;
         public readonly Vector2 Origin = origin;
         public readonly string Source = source;
         public readonly Chart Map = map, Grid = grid;
-        public readonly Chart Ruler = AlphaEditing.Ruler(map, grid);
+        public readonly Chart Ruler = ruler ?? AlphaEditing.Ruler(map, grid);
         public double Time = clip.Start, Length = clip.Length;
         public AlphaToken Current = clip.Token;
         public AlphaToken? ClickTarget;
@@ -284,7 +284,8 @@ public partial class Studio
             return true;
         }
         bool resize = hit.EndsHere && p.X >= hit.Right - Math.Min(11, (hit.Right - hit.Left) * .45f);
-        designDrag = new(hit.Clip, resize, p, alphaDesk?.PreviewBody ?? body, chart, AlphaEditing.Stream(chart, hit.Clip.Token.Stream));
+        designDrag = new(hit.Clip, resize, p, alphaDesk?.PreviewBody ?? body, chart, AlphaEditing.Stream(chart, hit.Clip.Token.Stream),
+            resize && hit.Clip.Automation != null ? Ruler : null);
         if (designPicks.Count > 1 && designSelection.Count == 1 && designSelection[0] == hit.Clip.Token)
             designDrag.ClickTarget = designPicks[(designPicks.IndexOf(hit) + 1) % designPicks.Count].Clip.Token;
         if (!resize && designSelection.Count > 1 && visibleSelection.Contains(hit.Clip.Token.Position))
@@ -324,7 +325,9 @@ public partial class Studio
             double to = Math.Max(0, Duration - d.Members.Max(e => e.Time));
             time = d.Clip.Start + Math.Clamp(time - d.Clip.Start, Math.Min(from, 0), to);
         }
-        double length = d.Resize ? d.Clip.SnapLength(d.Clip.Length + delta, divisor) : d.Clip.Length;
+        double length = !d.Resize ? d.Clip.Length : d.Clip.Automation != null
+            ? d.Clip.SnapAutomationLength(d.Ruler, Ms(p.X), divisor)
+            : d.Clip.SnapLength(d.Clip.Length + delta, divisor);
         if (Math.Abs(d.Time - time) < .001 && Math.Abs(d.Length - length) < .001) return;
         d.Time = time;
         d.Length = length;

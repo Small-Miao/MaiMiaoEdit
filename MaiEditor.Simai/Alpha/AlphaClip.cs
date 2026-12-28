@@ -93,13 +93,22 @@ public sealed class AlphaClip
     public static bool IsDesignEvent(AlphaToken item) => item.Command != null || item.Name == "HS";
     public static bool IsMarker(AlphaToken item) => !IsDesignEvent(item);
 
-    // 拖尾使用物件所在拍的网格。相同的拍值约成最短整数比例。
+    // Native durations use the BPM at the event start and can be expressed as beat ratios.
     public double SnapLength(double length, int divisor)
     {
         double step = beat / divisor;
-        double minimum = Automation is { IsPair: false } group ? group.SegmentCount : edges;
-        double min = Math.Max(1, Math.Ceiling(minimum / step - .00001));
+        double min = Math.Max(1, Math.Ceiling(edges / step - .00001));
         return Math.Max(min, Math.Round(length / step, MidpointRounding.AwayFromZero)) * step;
+    }
+
+    public double SnapAutomationLength(Chart ruler, double end, int divisor)
+    {
+        var run = Automation ?? throw new InvalidOperationException();
+        double minEnd = Start + (run.IsPair ? 1 : run.SegmentCount);
+        double snappedEnd = BeatGrid.Snap(ruler, Math.Max(end, minEnd), divisor);
+        // If the nearest line is too early, use the first line that can fit every segment.
+        if (snappedEnd < minEnd) snappedEnd = BeatGrid.Step(ruler, snappedEnd, divisor, 1);
+        return snappedEnd - Start;
     }
 
     public string Resize(double length, int divisor)
@@ -128,7 +137,8 @@ public sealed class AlphaClip
         if (Automation is { } run)
         {
             if (!resize) return AlphaEditing.EditEvents(source, map, first, run.Members.ToArray(), time - Start);
-            var plan = new AlphaAutomation(map, Token, Target, run).Retime(SnapLength(length, divisor));
+            var ruler = AlphaEditing.Ruler(map, AlphaEditing.Stream(map, Token.Stream));
+            var plan = new AlphaAutomation(map, Token, Target, run).Retime(SnapAutomationLength(ruler, Start + length, divisor));
             return plan.Apply(source, first);
         }
         if (!MediaOn)

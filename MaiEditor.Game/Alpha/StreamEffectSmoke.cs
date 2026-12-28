@@ -286,6 +286,43 @@ public partial class Studio
             Step(-1);
             w.Check(Math.Abs(Time - 400) < .01, "Reverse step returns to the previous visible tick");
         });
+        const string on = "<ROTATE*(True,30,0.25,True)>", off = "<ROTATE*(False,True)>";
+        foreach (var (overlay, main, stream, target, label) in new[]
+        {
+            ("", "(240)", 1, 1312.5, "inherited"),
+            ("(240)", "", 1, 1312.5, "explicit"),
+            ("(240)", "", allStreams, 1375d, "all-streams"),
+        })
+        {
+            string resize = $"&inote_5=(120){{4}}@*{{4}}{on},,{overlay}{off},,,*@1,2,{main}3,4,5,6,E";
+            string? preview = null;
+            bool AtTail(double end) => AlphaAutomation.Recognize(chart) is [{ IsPair: true, Stop: not null } run] &&
+                run.Anchor is { Time: 0, Stream: 1, Raw: on } && run.Stop.Raw == off && Math.Abs(run.Stop.Time - end) < .001;
+            w.Do(() =>
+            {
+                StartDocument(new Document(resize), null, 3);
+                ChooseDesignStream(stream);
+                Seek(500);
+            });
+            w.Until($"{label}: paired tail is visible", () => AtTail(1000) &&
+                designHits.Any(h => h is { EndsHere: true, Clip.Automation.IsPair: true }));
+            w.Do(() =>
+            {
+                var hit = designHits.Single(h => h.Clip.Automation is { IsPair: true });
+                w.Move(new(hit.Right - 8, hit.Y));
+                w.MouseState(MouseButton.Left, true);
+                w.Check(designDrag is { Resize: true }, $"{label}: grab the tail off-center");
+                w.Move(new(Tx(target), hit.Y));
+                preview = designDrag?.Preview;
+                w.Check(AtTail(target) && doc.Text == resize && preview != null,
+                    $"{label}: preview aligns to the cursor's {target} ms ruler line without committing");
+            });
+            if (label == "inherited") w.Shot("resize-on-ruler");
+            w.Do(() => w.MouseState(MouseButton.Left, false));
+            w.Until($"{label}: mouse-up commits the same tail", () => designDrag == null && AtTail(target) && body == preview);
+            w.Do(() => w.Press(Key.Z, true));
+            w.Until($"{label}: one undo restores the original tail", () => AtTail(1000) && doc.Text == resize);
+        }
         string rotation = "";
         string[] batches = [];
         string[] Batches() => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent).GroupBy(t => t.Time)

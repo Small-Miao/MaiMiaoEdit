@@ -22,14 +22,14 @@ async function prepare() {
         frame();
     };
     const edit = value => { studio.FieldChanged(0, value, true); frame(); };
-    const drag = (x,y,dx,dy,end = 'up') => {
+    const drag = (x,y,dx,dy,end = 'up', ms = 1120) => {
         point('down',x,y);
         point('move',x+dx,y+dy);
-        frame();
+        frame(ms);
         const during = snapshot().text;
         if (end === 'Escape') press('Escape');
         point(end === 'cancel' ? end : 'up',x+dx,y+dy);
-        frame();
+        frame(ms);
         return during;
     };
     studio.Preferences(JSON.stringify({ ...JSON.parse(studio.GetPreferences()), Muted:true, OsuCursor:false }));
@@ -113,7 +113,7 @@ async function automationTests(evaluate, waitFor, screenshot) {
         assert.deepEqual(output.match(/<SV\*[^>]+>/g), input.match(/<SV\*[^>]+>/g));
     }
     assert.equal(await evaluate('undo();text()'), sv, '曲包修复不改写编辑中的原谱');
-    const source = '&title=Automation\n&lv_5=13\n&inote_5=(120){4}<ROTATE*(True,25)>1,2,3,4,5,6,7,8,E';
+    const source = '&title=Automation\n&lv_5=13\n&inote_5=(120){4}<ROTATE*(True,25)>1,2,(240)3,4,5,6,7,8,E';
     await evaluate('studio.OpenProject(' + JSON.stringify(source) + ',5,0,"",null);frame(0);press("F3")');
     await waitWorkspace(waitFor, 3);
     await evaluate('frame(0);act(scene.w-257,341);act(scene.w-120,431)');
@@ -140,18 +140,19 @@ async function automationTests(evaluate, waitFor, screenshot) {
     assert.doesNotMatch(await evaluate('press("Delete");text()'), /<ROTATE\*/, '删除一行同时删除全部曲线点');
     assert.equal(await evaluate('undo();text()'), grouped);
     assert.equal(await evaluate('undo();text()'), source, '整条自动化一次撤销');
-    // 让 1 秒处的尾柄正好位于播放头，按同一拍格延长 500 ms。
+    // Start inside the handle at 1000 ms, then move the cursor to the fifth 240 BPM subdivision.
     await evaluate('press("Y",1);frame(1000)');
-    const pull = 'frame(1000);drag(112+(scene.w-267)/2-3,68,(scene.w-267)/12,0';
-    assert.equal(await evaluate(pull + ',"cancel");text()'), grouped, '取消拖尾保留每条指令');
-    assert.equal(await evaluate(pull + ')'), grouped, '拖动预览不会写入文档');
+    const pull = 'frame(1000);drag(112+(scene.w-267)/2-3,68,3+(scene.w-267)*312.5/6000,0';
+    assert.equal(await evaluate(pull + ',"cancel",1000);text()'), grouped, '取消拖尾保留每条指令');
+    assert.equal(await evaluate(pull + ',"up",1000)'), grouped, '拖动预览不会写入文档');
     const longer = await evaluate('text()');
     const segments = chart => Array.from(chart.matchAll(/<ROTATE\*\(True,([^,>]+),([\d.]+)\)>/g), m => [m[1], Number(m[2])]);
     const knots = segments(longer);
     assert.equal(knots.length, count);
     assert.deepEqual(knots.map(k => k[0]), segments(grouped).map(k => k[0]), '曲线缩放保留全部采样值');
-    assert.ok(knots.every(k => Math.abs(k[1] * count - 1.5) < .000001), '曲线尾端可拖至 1.5 秒');
-    assert.match(longer, /<ROTATE\*\(False\)>4,/);
+    assert.ok(knots.every(k => Math.abs(k[1] * count - 1.3125) < .000001),
+        `Curve tail snaps to 1312.5 ms past the tempo change; got ${knots[0]?.[1] * count * 1000} ms`);
+    assert.match(longer, /<ROTATE\*\(False\)>/);
     await screenshot('artifacts/web/automation-stretched.png');
     assert.equal(await evaluate('undo();text()'), grouped, '拖动整条曲线一次撤销');
     assert.equal(await evaluate('undo();text()'), source);

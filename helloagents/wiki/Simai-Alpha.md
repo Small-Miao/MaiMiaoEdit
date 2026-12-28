@@ -65,6 +65,8 @@ Moving a generated curve keeps its elapsed-time segments and closing command tog
 
 **只想调整时长时，拖动上方片段的右边缘。** 保持起点固定，向右拉长，向左缩短。所有采样点按比例移动，数值不变，配对的关闭事件也会移到新终点。拖动中可以预览。松手后，如果覆盖了同一流、同一指令和作用对象的其他事件，会先请你确认。取消可保留原文，确认后可用一次 Ctrl+Z 还原。
 
+The tail snaps to the Design ruler under the cursor, even if the fixed head is off-grid. If that line would make a segment shorter than 1 ms, the tail stops at the first legal ruler line instead.
+
 **保存后仍是标准 Alpha。** 编辑器按流、指令、对象、时间间隔及其余参数识别连续的同向数值变化，无需在谱面里加入额外注释。再次打开曲线时，金色点代表原始值，绿色线是拟合预览。在曲线编辑器里确认应用后才会按拟合结果重新生成采样点。手写点也可能被识别，间隔突变、变化方向反转或多对象共用一条指令时会分开显示。
 
 ## 让判定按演出需要出现
