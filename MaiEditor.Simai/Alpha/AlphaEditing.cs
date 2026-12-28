@@ -97,6 +97,8 @@ public static class AlphaEditing
         {
             if (token.Position < 0 || token.End > source.Length || source[token.Position..token.End] != token.Raw)
                 throw new FormatException(Ui.Tr("指令已变化，请重新选择"));
+            if (Math.Abs(when - token.Time) >= .00001 && raw.Length > 0)
+                raw = FreezeMovedFoldMember(chart, token, stream, when, raw);
             if (Math.Abs(when - token.Time) < .00001 && (stream == token.Stream || token.Name == "叠加流") || raw == "")
                 return new Patch(token.Position, token.Raw.Length, raw).Apply(source);
             source = new Patch(token.Position, token.Raw.Length, "").Apply(source);
@@ -205,51 +207,66 @@ public static class AlphaEditing
         if (remove) return source;
         if (!double.IsFinite(delta)) throw new FormatException(Ui.Tr("请选择有效的设计事件"));
         var before = duplicate ? original : new Codec().Parse(source, first);
+        var automation = AlphaAutomation.Recognize(original).Where(r =>
+            r.Anchor.Command?.category != AlphaCommandCategory.Media).ToArray();
         AutomationRun[] curves = [];
         if (!duplicate && items.Length > 1)
         {
             var positions = items.Select(t => t.Position).ToHashSet();
-            curves = AlphaAutomation.Recognize(original)
+            curves = automation
                 .Where(r => (r.IsSampled || r.SecondsStep != 0) && r.Members.All(t => positions.Contains(t.Position))).ToArray();
         }
         int[] streams = items.Select(t => destinationStream ?? t.Stream).Distinct().ToArray();
         var failed = new HashSet<AutomationRun>();
+        var selectedPositions = items.Select(t => t.Position).ToHashSet();
         for (int attempt = 0; attempt < (curves.Length == 0 ? 1 : 2); attempt++)
         {
             var aligned = curves.Length > 0
                 ? PlaceCurveCells(before, items, curves, delta, destinationStream, failed) : null;
-            var selectedPositions = items.Select(t => t.Position).ToHashSet();
-            var freezePositions = new HashSet<int>();
-            foreach (var run in AlphaAutomation.Recognize(original))
+            var targets = items.Select(t => t with
             {
-                var members = run.Members.Where(t => selectedPositions.Contains(t.Position)).ToArray();
-                if (members.Length == 0 || !members.Any(t =>
-                    Math.Abs(EventBpm(before, t with
-                        { Stream = destinationStream ?? t.Stream,
-                          Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta }) -
-                    EventBpm(before, t)) > .000001)) continue;
-                freezePositions.UnionWith(members.Select(t => t.Position));
-            }
-            var targets = items.Select(t =>
-            {
-                double time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta;
-                var moved = t with { Stream = destinationStream ?? t.Stream, Time = time };
-                if (freezePositions.Contains(t.Position)) moved = FreezeBeatDuration(moved, before, t);
-                return moved;
+                Stream = destinationStream ?? t.Stream,
+                Time = aligned?.GetValueOrDefault((t.Stream, t.Time), t.Time + delta) ?? t.Time + delta
             }).ToArray();
-            string result = PasteEvents(source, before, first, targets, 0, out var after, batchTail: aligned != null);
+            string result = PasteEvents(source, before, first, targets, 0, out var after,
+                batchTail: aligned != null || automation.Any(r => r.Members.All(t => selectedPositions.Contains(t.Position))));
+            var freezePositions = new HashSet<int>();
+            if (after.Alpha != null)
+            {
+                foreach (var run in automation)
+                {
+                    var members = run.Members.Where(t => selectedPositions.Contains(t.Position)).ToArray();
+                    if (members.Length == 0) continue;
+                    bool changedBpm = members.Any(t =>
+                    {
+                        var target = targets.Single(p => p.Position == t.Position);
+                        var placed = after.Alpha.Tokens.Where(p => p.Stream == target.Stream && p.Raw == target.Raw)
+                            .OrderBy(p => Math.Abs(p.Time - target.Time))
+                            .FirstOrDefault(p => Math.Abs(p.Time - target.Time) <= Cell.MinimumStepMs);
+                        return placed != null && Math.Abs(EventBpm(before, t) - EventBpm(after, placed)) > .000001;
+                    });
+                    if (changedBpm) freezePositions.UnionWith(members.Select(t => t.Position));
+                }
+            }
+            if (freezePositions.Count > 0)
+            {
+                targets = targets.Select(t => freezePositions.Contains(t.Position)
+                    ? FreezeBeatDuration(t, before, items.Single(i => i.Position == t.Position)) : t).ToArray();
+                result = PasteEvents(source, before, first, targets, 0, out after,
+                    batchTail: aligned != null || automation.Any(r => r.Members.All(t => selectedPositions.Contains(t.Position))));
+            }
             bool keepsTiming = KeepsTiming(after);
             if (aligned != null)
             {
                 failed.Clear();
-                FindBrokenCurves(after, aligned);
+                FindBrokenCurves(after, aligned, targets);
                 // Export can turn seconds gaps into beat gaps and nudge the curve across its phase limit.
                 string standardized = Codec.StandardizeGaps(result);
                 if (standardized != result)
                 {
                     var exported = new Codec().Parse(standardized, first);
                     if (keepsTiming && failed.Count == 0) keepsTiming = KeepsTiming(exported);
-                    FindBrokenCurves(exported, aligned);
+                    FindBrokenCurves(exported, aligned, targets);
                 }
                 if (failed.Count != 0) continue;
             }
@@ -274,22 +291,34 @@ public static class AlphaEditing
             return true;
         }
 
-        void FindBrokenCurves(Chart after, Dictionary<(int Stream, double Time), double> cells)
+        void FindBrokenCurves(Chart after, Dictionary<(int Stream, double Time), double> cells,
+            AlphaToken[] intended)
         {
             var recognized = AlphaAutomation.Recognize(after).ToLookup(r => (r.Anchor.Stream, r.Anchor.Name, r.Target, r.Label));
             foreach (var curve in curves)
             {
                 var key = (destinationStream ?? curve.Anchor.Stream, curve.Anchor.Name, curve.Target, curve.Label);
+                var expected = intended.ToDictionary(t => t.Position, t => t.Raw);
                 var schedule = curve.Members.Select((point, i) => (Point: point,
+                    Raw: expected.GetValueOrDefault(point.Position, point.Raw),
                     Time: curve.IsSampled ? point.Time + delta : EncodedTime(curve, i, delta)));
                 if (!recognized[key].Any(r => r.IsSampled == curve.IsSampled &&
                     r.SegmentCount == curve.SegmentCount && r.Points.Length == curve.Points.Length &&
                     (r.Stop == null) == (curve.Stop == null) && r.Members.Zip(schedule).All(p =>
-                        p.First.Raw == p.Second.Point.Raw &&
+                        p.First.Raw == p.Second.Raw &&
                         Math.Abs(p.First.Time - cells[(p.Second.Point.Stream, p.Second.Point.Time)]) < .001 &&
                          WithinMoveLimit(p.First.Time, p.Second.Time)))) failed.Add(curve);
             }
         }
+    }
+
+    static string FreezeMovedFoldMember(Chart chart, AlphaToken token, int stream, double when, string raw)
+    {
+        var run = AlphaAutomation.Recognize(chart).FirstOrDefault(r =>
+            r.Anchor.Command?.category != AlphaCommandCategory.Media && r.Members.Any(t => t.Position == token.Position));
+        if (run == null || Math.Abs(EventBpm(chart, token) -
+            EventBpm(chart, token with { Stream = stream, Time = when })) < .000001) return raw;
+        return FreezeBeatDuration(token with { Raw = raw }, chart, token).Raw;
     }
 
     static AlphaToken FreezeBeatDuration(AlphaToken token, Chart chart, AlphaToken original)
@@ -528,7 +557,9 @@ public static class AlphaEditing
                 time = g.Key;
             }
             if (division != restore) suffix.Append('{').Append(restore).Append('}');
-            endings.Add((tail?.Position ?? last!.Comma + 1, suffix.Append(',').ToString()));
+            int appendAt = tail?.Position ?? (last == null ? source.Length :
+                source.LastIndexOf('E') is var ending && ending >= last.Position + last.Length ? ending : last.Comma + 1);
+            endings.Add((appendAt, suffix.Append(',').ToString()));
         }
         if (existing.Count > 0 || endings.Count > 0)
         {

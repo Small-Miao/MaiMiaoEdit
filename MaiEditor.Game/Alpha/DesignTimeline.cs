@@ -364,9 +364,12 @@ public partial class Studio
             }
             if (next.Errors.Count > 0) throw new FormatException(next.Errors[0].DisplayMessage);
             var token = d.Clip.Token;
-            string expected = placement ?? stretch?.Output[0].Raw ?? (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
-            double target = d.Placements.FirstOrDefault(t => t.Position == token.Position)?.Time ?? time;
-            d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time - target) < .01)
+            var placed = d.Placements.FirstOrDefault(t => t.Position == token.Position);
+            string expected = placement ?? placed?.Raw ?? stretch?.Output[0].Raw ??
+                (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
+            double target = placed?.Time ?? time;
+            int targetStream = placed?.Stream ?? token.Stream;
+            d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == targetStream && Math.Abs(t.Time - target) < .01)
                 ?? throw new FormatException(Ui.Tr("目标位置无法放置事件"));
             d.Moved = next.Alpha!.Tokens.Where(t => d.Placements.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
                 Math.Abs(t.Time - e.Time) < Cell.MinimumStepMs)).ToHashSet();

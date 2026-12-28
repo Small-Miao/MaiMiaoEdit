@@ -278,6 +278,17 @@ internal static class AutomationTests
             reopened.Tempos.Select(t => (t.Time, t.Bpm)).SequenceEqual(after.Tempos.Select(t => (t.Time, t.Bpm))),
             "Frozen folded transitions survive export/reopen without moving notes or tempos");
 
+        var offGrid = "(120){4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>{#0.500005}2,(240){4}3,4,5,6,7,8,E";
+        var offGridMap = codec.Parse(offGrid, 0);
+        var offGridRun = AlphaAutomation.Recognize(offGridMap).Single();
+        var offGridText = AlphaEditing.EditEvents(offGrid, offGridMap, 0,
+            offGridRun.Members.ToArray(), 500);
+        var offGridAfter = codec.Parse(offGridText, 0);
+        var offGridReopened = new Document("&inote_4=" + offGridText) { Level = 4 }.Read(codec);
+        check(AlphaAutomation.Recognize(offGridAfter).SingleOrDefault()?.Duration == 1000 &&
+            AlphaAutomation.Recognize(offGridReopened).SingleOrDefault()?.Duration == 1000,
+            "Beat transition duration follows the actual reused cell across a BPM boundary after export/reopen");
+
         const string reverse = "(240){4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>2,(120)3,4,5,6,7,8,E";
         var reverseMap = codec.Parse(reverse, 0);
         var reverseRun = AlphaAutomation.Recognize(reverseMap).Single();
@@ -303,6 +314,11 @@ internal static class AutomationTests
             [standaloneToken], 500), 0);
         check(standaloneAfter.Alpha!.Tokens.Single(t => t.Name == "SV").Raw == standaloneToken.Raw,
             "Moving an ungrouped authored transition does not change its beat-encoded semantics");
+        var single = codec.Parse(source, 0);
+        var second = AlphaAutomation.Recognize(single).Single().Members.Last();
+        string dragSingle = AlphaEditing.Write(source, single, 1000, 0, second.Raw, second);
+        check(codec.Parse(dragSingle, 0).Alpha!.Tokens.Single(t => t.Name == "SV" && t.Time == 1000).Raw.Contains("0.5", StringComparison.Ordinal),
+            "Single-member drag applies the same selected-fold-member duration policy as Move Here");
 
         const string overlay = "(120){4}@*{4}<SV*tap=(1,2,4:1,linear)>1,<SV*tap=(2,3,4:1,linear)>2,*@1,2,(240)3,4,5,6,7,8,E";
         var overlayMap = codec.Parse(overlay, 0);
@@ -313,6 +329,61 @@ internal static class AutomationTests
         check(overlayMoved != null && overlayMoved.Anchor.Stream == overlayRun.Anchor.Stream &&
             Math.Abs(overlayMoved.Duration - overlayRun.Duration) < .001,
             "Overlay folded transitions preserve elapsed duration across inherited tempo changes");
+
+        const string explicitOverlay = "(120){4}@*{4}<SV*tap=(1,2,4:1,linear)>1,{#0.500005}<SV*tap=(2,3,4:1,linear)>2,(240){4}3,4,5,6,*@1,2,3,4,5,6,7,E";
+        var explicitMap = codec.Parse(explicitOverlay, 0);
+        var explicitRun = AlphaAutomation.Recognize(explicitMap).Single();
+        var explicitText = AlphaEditing.EditEvents(explicitOverlay, explicitMap, 0,
+            explicitRun.Members.ToArray(), 500);
+        var explicitAfter = codec.Parse(explicitText, 0);
+        var explicitReopened = new Document("&inote_4=" + explicitText) { Level = 4 }.Read(codec);
+        check(AlphaAutomation.Recognize(explicitAfter).SingleOrDefault()?.Duration == explicitRun.Duration &&
+            AlphaAutomation.Recognize(explicitReopened).SingleOrDefault()?.Duration == explicitRun.Duration,
+            "Explicit overlay BPM boundary uses the actual reused cell when freezing transition durations");
+
+        const string rotation = "(120){4}<ROTATE*(True,0,0,True)><ROTATE*(True,30,0.5,True)>1,<ROTATE*(True,60,0.5,True)>2,<ROTATE*(False,4:1,True)>3,(240)4,5,6,7,8,E";
+        var rotationMap = codec.Parse(rotation, 0);
+        var rotationRun = AlphaAutomation.Recognize(rotationMap).Single();
+        var rotationAfter = codec.Parse(AlphaEditing.EditEvents(rotation, rotationMap, 0,
+            rotationRun.Members.ToArray(), 500), 0);
+        var movedRotation = AlphaAutomation.Recognize(rotationAfter).SingleOrDefault();
+        check(movedRotation != null && movedRotation.Stop?.Time == 1500 &&
+            AlphaArgument.Parse(movedRotation.Stop.Raw).Any(a => a.Value == "0.5"),
+            "Beat-written grouped closing transition remains folded and frozen in seconds");
+        const string shake = "(120){4}<SHAKE*(True,0.5,1,30,0)>1,<SHAKE*(True,0.5,2,30,0)>2,<SHAKE*(True,0.5,3,30,0)><SHAKE*(False,4:1)>3,(240)4,5,6,7,8,E";
+        var shakeMap = codec.Parse(shake, 0);
+        var shakeRun = AlphaAutomation.Recognize(shakeMap).Single();
+        var shakeAfter = codec.Parse(AlphaEditing.EditEvents(shake, shakeMap, 0,
+            shakeRun.Members.ToArray(), 500), 0);
+        var movedShake = AlphaAutomation.Recognize(shakeAfter).SingleOrDefault();
+        check(movedShake != null && movedShake.SegmentCount == 2 && movedShake.Stop?.Time == 1500 &&
+            AlphaArgument.Parse(movedShake.Stop.Raw).Any(a => a.Value == "0.5"),
+            "Beat-written sampled SHAKE close remains folded and frozen in seconds");
+
+        const string media = "(120){4}<PVOVERLAY*(True,media/a.png,4:1)>1,<PVOVERLAY*(False,4:1)>2,(240)3,4,5,6,7,8,E";
+        var mediaMap = codec.Parse(media, 0);
+        var mediaRun = AlphaAutomation.Recognize(mediaMap).Single();
+        var mediaMembers = mediaRun.Members.ToArray();
+        string mediaMoveHere = AlphaEditing.EditEvents(media, mediaMap, 0, mediaMembers, 500,
+            out var mediaPlacements);
+        var mediaAfter = codec.Parse(mediaMoveHere, 0);
+        var mediaTokens = mediaAfter.Alpha!.Tokens.Where(t => t.Name == "PVOVERLAY").ToArray();
+        var mediaClip = AlphaClip.Read(mediaMap).Single(c => c.MediaOn);
+        string mediaDrag = mediaClip.Write(media, mediaMap, 0, 500, mediaClip.Length, 4, resize: false);
+        var draggedMediaTokens = codec.Parse(mediaDrag, 0).Alpha!.Tokens.Where(t => t.Name == "PVOVERLAY").ToArray();
+        check(mediaTokens.All(t => t.Raw.Contains("4:1", StringComparison.Ordinal)) &&
+            draggedMediaTokens.All(t => t.Raw.Contains("4:1", StringComparison.Ordinal)) &&
+            mediaPlacements.All(p => mediaTokens.Any(t => t.Raw == p.Raw && t.Stream == p.Stream && Math.Abs(t.Time - p.Time) < .01)),
+            "Native media drag and Move Here preserve authored durations and commit placements");
+
+        const string tail = "(120){4}<SV*1>1,<SV*2>2,<SV*3>3,4,5,6,(240)E";
+        var tailMap = codec.Parse(tail, 0);
+        var tailMembers = AlphaAutomation.Recognize(tailMap).Single().Members.ToArray();
+        var tailAfter = codec.Parse(AlphaEditing.EditEvents(tail, tailMap, 0, tailMembers, 2500), 0);
+        check(tailAfter.Alpha!.Tokens.Where(t => t.Name == "SV").Select(t => t.Time).Order()
+                .SequenceEqual(new[] { 2500d, 3000d, 3500d }) && tailAfter.At(3000).Bpm == 240 &&
+            tailAfter.Notes.Select(n => n.Time).SequenceEqual(tailMap.Notes.Select(n => n.Time)),
+            "Batched tail move inserts after trailing tempo directives without changing timing");
     }
 
     static void GeneratedMoves(Action<bool, string> check, Codec codec)
