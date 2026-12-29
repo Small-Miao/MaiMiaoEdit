@@ -231,7 +231,7 @@ public partial class Studio
         var d = Popup(Ui.Tr("房间设置"), 683, 397, FontAwesome.Solid.Cog);
         d.Check(Ui.Tr("向房间分享我的鼠标和播放位置"), 31, 94, 620, () => sharePosition, v => sharePosition = v);
         d.Check(Ui.Tr("显示其他人的鼠标"), 31, 147, 620, () => showOthers, v => showOthers = v);
-        d.Caption(Ui.Tr("只分享圆盘与时间轴位置。流速、音量与播放 Offset 保留在各自设备上。"), 31, 222, 16);
+        d.Caption(Ui.Tr("分享圆盘、时间轴和 Simai 光标位置。未同步的草稿只保留在本机。"), 31, 222, 16);
         if (!string.IsNullOrEmpty(backupDraft))
             d.Button(Ui.Tr("复制未提交的草稿"), 31, 262, 206, 43, () =>
             {

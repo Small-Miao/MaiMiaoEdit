@@ -6,14 +6,14 @@ using System.Text.Json.Serialization;
 namespace MaiEditor.Collaboration;
 
 public enum RoomRole { Viewer, Editor, Host }
-public enum EditKind { Notes, Level, Project, Undo, Redo }
-public enum CursorSurface { Hidden, Disc, Timeline }
+public enum EditKind { Notes, Level, Project, Undo, Redo, Script }
+public enum CursorSurface { Hidden, Disc, Timeline, Script }
 public readonly record struct NoteKey(long Id, long Version);
 public record LevelMap(long Epoch, long LastEdit, NoteKey[] Keys);
 public record Mutation(long Id, long Version, string Raw, double Time, bool Duplicate = false,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Stream = 0);
 public record RoomEdit(Guid Id, int Level, long Epoch, long Basis, long Music, EditKind Kind,
-    Mutation[]? Changes = null, string? Text = null, Guid Lease = default);
+    Mutation[]? Changes = null, string? Text = null, Guid Lease = default, Patch? Script = null);
 public record Reservation(Guid Id, int Level, long Epoch, long Basis, NoteKey[] Targets);
 public record Occupancy(Guid Member, int Level, long[] Targets);
 public record Pointer(int Level, double Playback, CursorSurface Surface = CursorSurface.Hidden,
@@ -22,7 +22,8 @@ public record Pointer(int Level, double Playback, CursorSurface Surface = Cursor
     internal bool Valid => Level is >= 1 and <= 7 && Enum.IsDefined(Surface) && double.IsFinite(X) && double.IsFinite(Y) &&
         double.IsFinite(Playback) && Math.Abs(Playback) <= 86400000 &&
         (Surface != CursorSurface.Disc || Math.Abs(X) <= 1.25 && Math.Abs(Y) <= 1.25) &&
-        (Surface != CursorSurface.Timeline || Math.Abs(X) <= 86400000 && Y is >= 0 and <= 8);
+        (Surface != CursorSurface.Timeline || Math.Abs(X) <= 86400000 && Y is >= 0 and <= 8) &&
+        (Surface != CursorSurface.Script || Math.Abs(X) <= 86400000 && Y is >= 0 and <= 786432 && Y == Math.Truncate(Y));
 }
 public record Participant(Guid Id, string Name, RoomRole Role, bool Ready, Pointer? Cursor);
 public record NoteLink(int Level, long Id, double Time, int Lane, string Kind, string Raw);
@@ -208,7 +209,7 @@ public sealed record Sheet(long Revision, string Source, LevelMap[] Levels, stri
 
 internal static class Wire
 {
-    public const int Version = 3;
+    public const int Version = 4;
     public static readonly JsonSerializerOptions Json = new()
     {
         MaxDepth = 16, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,

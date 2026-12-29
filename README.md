@@ -83,6 +83,8 @@ Toy 只用 `.maiz` 交换谱面。`Ctrl+S` 保存本机副本，`Ctrl+Shift+E` �
 
 **联机协作**　房主在 **协作** 菜单选择分享范围，发送一次性邀请。搭档从起始页加入，获准后即可共同编辑。
 
+开发版支持同一难度的 Simai 与 VM 同时编辑。有效的 Simai 输入先在本机圆盘预览，停笔约 350 毫秒后自动同步。遇到重叠修改时，先保留草稿再核对差异。[查看同步和冲突恢复方法](helloagents/wiki/协作与审阅.md#同时编辑-simai-和-vm)
+
 **审阅**　在 **审阅** 页选择原稿，按住 `Tab` 对照修改，按 `Ctrl+Alt+M` 写批注。保存 `.maireview` 可一并交付两个版本和讨论。
 
 ![并排检查同一拍的 Slide 和 Hold，右侧查看变动与讨论](helloagents/wiki/images/review-compare.png)
@@ -157,7 +159,7 @@ v0.19.2 起可勾选 **显示难度卡**，用 BG 展示 3 秒曲目信息，再
 
 > **图片安全提醒**　当前桌面版使用的 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12) 有[已知风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信图片和曲包，导入时可跳过素材。
 
-**联机前请一起升级。** v0.19.3 改用房间协议 v3，无法与使用 v2 的房主或成员联机。已有 v2 恢复记录仍可读取。
+**联机请使用相同协议。** 下方发布版 v0.19.3 使用 v3。含 Simai 自动同步的开发版使用 v4，房主和成员需要一起切换。开发版仍能读取 v2 和 v3 的恢复记录。
 
 [MaiEditor v0.19.3 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 

@@ -303,7 +303,7 @@ public partial class Studio
         w.Do(() => { session!.ReplaceRaw("5p1[4:3]"); EndSlideEdit(true); });
         w.Until("确认 Slide 只提交一次", () => roomSheet!.Revision == 5 && body.Contains("5p1[4:3]"));
         w.Do(ShowEditor);
-        w.Until("Simai 草稿持有难度独占", () => local.HasLease(reservation));
+        w.Until("打开 Simai 不占用难度", () => roomScript != null && reservation == default && local.Lobby!.Locks.All(l => l.Member != local.Id));
         w.Do(() =>
         {
             var d = dialogs.Peek();
@@ -312,13 +312,11 @@ public partial class Studio
             fields[1].Text = "B7";
             w.InDialog(839, 114);
         });
-        w.Do(() =>
-        {
-            w.Check(!doc.Text.Contains("B7") && !guest.Current!.Source.Contains("B7"), "文本修改未提前广播");
-            w.InDialog(886, 811);
-        });
-        w.Until("明确提交后同步文本", () => roomSheet!.Revision == 6 && body.Contains("B7"));
+        w.Do(() => w.Check(chart.Notes.Any(n => n.Raw == "B7") && !doc.Text.Contains("B7") &&
+            !guest.Current!.Source.Contains("B7"), "正文输入先在本机预览"));
+        w.Until("不点提交也会同步文本", () => roomSheet!.Revision == 6 && body.Contains("B7"));
         w.Until("对端可见最新谱面", () => guest.Current!.Revision == 6);
+        w.Do(() => dialogs.Peek().Close());
         w.Do(() =>
         {
             var reply = new ReviewReply(Guid.NewGuid(), "拾光", "已经调整。", 0);
@@ -379,6 +377,76 @@ public partial class Studio
         w.Do(() => { session!.ReplaceRaw("5-2[8:1]*-7[4:1]"); EndSlideEdit(true); });
         w.Until("Workspace adds a new branch under the existing lease", () => roomSheet!.Revision == 12 && guest.Current!.Revision == 12 &&
             notesById[addedSlide].Raw == "5-2[8:1]" && body.Contains("5-2[8:1]*-7[4:1]") && guest.Current.Source == doc.Text);
+        CodeView ScriptView() => (CodeView)simaiPane!.InitialFocus!;
+        void TypeChange(string old, string next)
+        {
+            var view = ScriptView();
+            w.Check(view.TestBuffer.ReplaceAll(old, next) == 1, "定位草稿中的 " + old);
+            view.Changed();
+            view.Reveal();
+        }
+        void GuestChanges(string old, string next)
+        {
+            var sheet = guest.Current!;
+            var notes = Edits.Expand(new Document(sheet.Source) { Level = 5 }.Read().Notes);
+            int index = Enumerable.Range(0, notes.Count).Single(i => notes[i].Raw == old);
+            var map = sheet.Map(5);
+            var key = map.Keys[index];
+            guest.Send(new(Guid.NewGuid(), 5, map.Epoch, sheet.Revision, 0, EditKind.Notes,
+                [new(key.Id, key.Version, next, notes[index].Time)]));
+        }
+        w.Do(() => ChooseEditorMode(true));
+        w.Until("同难度打开分屏，正文与房间一致", () => simaiPane != null && roomScript != null && ScriptView().TestBuffer.Text == body.ReplaceLineEndings("\n"));
+        w.Do(() => guest.Move(new(5, 0, CursorSurface.Script, 1000, 4)));
+        w.Until("正文光标可投影到时间轴", () => roomScript!.PeerCarets().Any(c => c.Offset == 4) &&
+            RemotePoint(new(5, 0, CursorSurface.Script, Time, 4)) != null);
+        w.Do(() =>
+        {
+            showOthers = false;
+            w.Check(!roomScript!.PeerCarets().Any(), "关闭共享光标显示后隐藏同伴编辑位置");
+            showOthers = true;
+        });
+        w.Do(() =>
+        {
+            TypeChange("B7", "7-");
+            var buffer = ScriptView().TestBuffer;
+            buffer.Move(buffer.Text.IndexOf("7-", StringComparison.Ordinal));
+            buffer.Move(buffer.Caret + 2, true);
+            GuestChanges("3h[4:2]", "3bh[4:2]");
+        });
+        w.Until("VM 提交到达时保留未写完的 Slide 和选区", () => roomSheet!.Revision == 13 &&
+            ScriptView().TestBuffer.Text.Contains("3bh[4:2]") && ScriptView().TestBuffer.Selection == "7-" &&
+            !roomScript!.Conflict && chart.Notes.Any(n => n.Raw == "B7"));
+        w.Do(() =>
+        {
+            TypeChange("7-", "A7");
+            w.Check(chart.Notes.Any(n => n.Raw == "A7") && body.Contains("B7"), "分屏在同步前使用草稿预览");
+            Preview();
+        });
+        w.Until("F5 使用本地有效草稿", () => full && chart.Notes.Any(n => n.Raw == "A7"));
+        w.Do(() => { Preview(); if (Playing) Toggle(); });
+        w.Until("分屏自动同步，双端保留 VM 和 Simai 两份修改", () => roomSheet!.Revision == 14 &&
+            guest.Current!.Source == doc.Text && body.Contains("A7") && body.Contains("3bh[4:2]") && !roomScript!.Dirty);
+        w.Do(() =>
+        {
+            TypeChange("A7", "A5");
+            roomScript!.Synchronize();
+            TypeChange("A5", "A6");
+        });
+        w.Until("回执不能覆盖继续输入的文字", () => roomSheet!.Revision == 16 && guest.Current!.Source == doc.Text &&
+            body.Contains("A6") && ScriptView().TestBuffer.Text.Contains("A6") && !roomScript!.Dirty);
+        w.Do(() =>
+        {
+            TypeChange("A6", "6-");
+            GuestChanges("A6", "B6");
+        });
+        w.Until("同一处冲突暂停同步并保留草稿", () => roomSheet!.Revision == 17 && roomScript!.Conflict &&
+            ScriptView().TestBuffer.Text.Contains("6-") && body.Contains("B6"));
+        w.Do(() => roomScript!.Synchronize());
+        w.Until("可取最新并从房间设置找回冲突草稿", () => !roomScript!.Dirty && backupDraft!.Contains("6-") &&
+            ScriptView().TestBuffer.Text.Contains("B6") && !roomScript.Conflict);
+        w.Do(() => ChooseEditorMode(false));
+        w.Until("返回 VM 使用已确认物件编号", () => simaiPane == null && roomScript == null && notesById[addedSlide].Raw == "5-2[8:1]");
         w.Do(() =>
         {
             SaveRoom(path);

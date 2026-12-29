@@ -123,12 +123,12 @@ public partial class Studio
         if (id != default) Safe(() => roomClient?.Release(id));
     }
 
-    void SendRoom(EditKind kind, Mutation[]? changes = null, string? text = null, string? draft = null)
+    void SendRoom(EditKind kind, Mutation[]? changes = null, string? text = null, string? draft = null, Patch? script = null)
     {
         var writer = Writer();
         var sheet = roomSheet!;
         var id = Guid.NewGuid();
-        writer.Send(new(id, doc.Level, sheet.Map(doc.Level).Epoch, sheet.Revision, shownMusic, kind, changes, text, reservation));
+        writer.Send(new(id, doc.Level, sheet.Map(doc.Level).Epoch, sheet.Revision, shownMusic, kind, changes, text, reservation, script));
         sentEdit = id;
         reservation = default;
         submittedDraft = draft;
@@ -185,6 +185,7 @@ public partial class Studio
                 if (notice.Operation == sentEdit) afterSelection = notice.Selection;
                 continue;
             }
+            if (notice.Operation != default) roomScript?.Complete(notice.Operation, notice.Failure);
             if (notice.Operation == sentEdit && sentEdit != default)
             {
                 if (notice.Failure)
