@@ -388,7 +388,7 @@ public partial class Studio
             {
                 if (page == 1 && !IncludesStream(target.Stream)) ChooseStream(target.Stream);
                 selected.Clear();
-                if (target.Note != null) selected.Add(target.Note);
+                if (target.Note != null && LayerEditable(target.Note.Stream)) selected.Add(target.Note);
             }
             Seek(target.Time);
         }

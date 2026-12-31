@@ -88,7 +88,7 @@ public partial class Studio
         while (lo < hi)
         {
             int mid = lo + (hi - lo) / 2;
-            if (Tx(latestEnds[mid]) < NoteTracks.Gutter) lo = mid + 1;
+            if (Tx(latestEnds[mid]) < trackGutter) lo = mid + 1;
             else hi = mid;
         }
         return lo;
@@ -103,7 +103,7 @@ public partial class Studio
             foreach (var item in referenceTracks)
             {
                 if (Tx(item.Note.Time) > timelineW) break;
-                if (Tx(item.End) >= NoteTracks.Gutter) DrawTrackNote(item, false, true);
+                if (Tx(item.End) >= trackGutter) DrawTrackNote(item, false, true);
             }
         int first = FirstTrackNote(), last = first;
         // 先画所有长条和虚线，同拍头部保持原来的覆盖关系。
@@ -113,7 +113,7 @@ public partial class Studio
             if (Tx(e.Note.Time) > timelineW) break;
             if (session != null && session.Original == e.Note)
                 DrawTrackNote(e with { Note = session.Current, End = session.Current.End }, false);
-            else if ((e.Note.Hold > 0 || e.Note.Slides.Count > 0) && Tx(e.End) >= NoteTracks.Gutter)
+            else if ((e.Note.Hold > 0 || e.Note.Slides.Count > 0) && Tx(e.End) >= trackGutter)
                 DrawTrackNote(e, false);
         }
         bool plain = ui.Batch && dragGhosts.Count == 0 && selected.Count == 0 && session == null;
@@ -129,8 +129,8 @@ public partial class Studio
                 head = PrepareHead(n, e.RowHeight);
             }
             float x = Tx(n.Time), y = e.Y, size = head.Size;
-            if (x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2) continue;
-            timelineHits.Add((n, x, y, size));
+            if (x < trackGutter + size / 2 || x > timelineW - size / 2) continue;
+            if (LayerEditable(n.Stream)) timelineHits.Add((n, x, y, size));
 #if !WEB
             if (plain && head.Glyph != null)
             {
@@ -150,7 +150,7 @@ public partial class Studio
         }
         Target? hover = null;
         if (ComposeSurface && drag == "" && !Playing && !modal && session == null && !pending.Active &&
-            popup == null && Over(NoteTracks.Gutter, NoteTracks.MenuHeight, trackWidth, NoteTracks.Height))
+            popup == null && Over(trackGutter, NoteTracks.MenuHeight, trackWidth, NoteTracks.Height))
         {
             CollectPicks(mouse);
             if (pickGroup.Count > 0)
@@ -199,7 +199,7 @@ public partial class Studio
     {
         if (CanHoldTrack && grabbed is { } pressed && Clock.CurrentTime - pressedAt > 90)
         {
-            float x = Math.Clamp(Tx(pressed.Time), NoteTracks.Gutter + 13, timelineW - 13);
+            float x = Math.Clamp(Tx(pressed.Time), trackGutter + 13, timelineW - 13);
             float y = NoteTracks.Y(pressed) + (NoteTracks.Lane(pressed) == NoteTracks.Count ? -12 : 10);
             float progress = (float)Math.Clamp((Clock.CurrentTime - pressedAt) / trackHoldMs, 0, 1);
             Box(x - 13, y - 1, 26, 4, ink);
@@ -210,7 +210,7 @@ public partial class Studio
         if (dragGhosts.Count == 0)
             return;
         foreach (var row in ghostRows)
-            if (Tx(row.End) >= NoteTracks.Gutter && Tx(row.Note.Time) <= timelineW)
+            if (Tx(row.End) >= trackGutter && Tx(row.Note.Time) <= timelineW)
                 DrawTrackNote(row, true);
         if (popup != null || drag == "track")
             return;
@@ -227,7 +227,7 @@ public partial class Studio
         }
         else
             info = drag == "move" ? Ui.F($"{dragGhosts.Count} 个物件    →    {DragAt(moveTarget)}") : $"{Ui.Tr(note.Kind)}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
-        float left = Math.Clamp(mouse.X, NoteTracks.Gutter + 118, timelineW - 118);
+        float left = Math.Clamp(mouse.X, trackGutter + 118, timelineW - 118);
         float top = mouse.Y < 108 ? mouse.Y + 35 : mouse.Y - 35;
         top = Math.Clamp(top, 58, NoteTracks.Bottom - 16);
         Box(left - 116, top - 14, 232, 28, ink, .97f, 6);
@@ -279,7 +279,7 @@ public partial class Studio
             foreach (int sign in new[] { -1, 1 })
             {
                 float x = t.X + 9 * sign;
-                if (x < NoteTracks.Gutter + 2 || x > timelineW - 2)
+                if (x < trackGutter + 2 || x > timelineW - 2)
                     continue;
                 Line(new(x, t.Y), new(x - sign * 3, t.Y - 3), 1.6f, cyan);
                 Line(new(x, t.Y), new(x - sign * 3, t.Y + 3), 1.6f, cyan);
@@ -323,14 +323,14 @@ public partial class Studio
         float opacity = reference ? .18f : ghost ? .7f : HasDragPreview(n) ? .38f : .92f;
         void Span(float start, float end, float centreY, float height, string tint)
         {
-            float left = Math.Max(NoteTracks.Gutter, start);
+            float left = Math.Max(trackGutter, start);
             float length = Math.Min(end, timelineW) - left;
             if (length > 0)
                 Box(left, centreY - height / 2, length, height, reference ? referenceGrey : ghost ? cyan : tint, opacity);
         }
         void Tail(float end, float centreY, float radius, string tint, int branch, bool startGrip = false, int copies = 1)
         {
-            if (reference || end < NoteTracks.Gutter + radius || end >= timelineW - radius)
+            if (reference || !LayerEditable(n.Stream) || end < trackGutter + radius || end >= timelineW - radius)
                 return;
             // Timing grips operate on the full token, using its original branch index.
             int sourceBranch = Edits.BranchIndex(n);
@@ -371,15 +371,15 @@ public partial class Studio
             if (ghost || TrackSelected(n) || session?.Current == n)
                 Span(x + size / 2, start, cy, 1, tint);
             Tail(start, cy, Math.Min(6, height * .44f), tint, b, true, copies);
-            if (start < NoteTracks.Gutter)
-                start += 6 * MathF.Ceiling((NoteTracks.Gutter - start) / 6);
+            if (start < trackGutter)
+                start += 6 * MathF.Ceiling((trackGutter - start) / 6);
             float limit = Math.Min(timelineW, end);
             for (float xx = start; xx < limit; xx += 6)
                 Span(xx, Math.Min(xx + 3, limit), cy, Math.Min(thickness, height * .52f), tint);
             Tail(end, cy, Math.Min(4.5f, height * .42f), tint, b, false, copies);
             b += copies - 1;
         }
-        if (!ghost && !reference || x < NoteTracks.Gutter + size / 2 || x > timelineW - size / 2)
+        if (!ghost && !reference || x < trackGutter + size / 2 || x > timelineW - size / 2)
             return;
         if (reference)
             DrawTrackHead(n, tool, x, y, size, referenceGrey, opacity);

@@ -48,7 +48,7 @@ public partial class Studio
     void DrawNoteGuides(double now)
     {
         var alpha = PlaybackFor(chart);
-        var notes = VisibleNotes(chart, now);
+        var notes = VisibleNotes(EditMap, now);
         ui.Batch = notes.Length > 64;
         for (int i = notes.Length - 1; i >= 0; i--)
         {

@@ -257,6 +257,8 @@ public partial class Studio
         Box(0, 40, timelineW, NoteTracks.Height, ink, .18f);
         Box(0, 40, timelineW, NoteTracks.RulerHeight, panel);
         Box(0, 40, trackGutter, NoteTracks.Height, EditorTheme.Base);
+        if (LayerWidth > 0 && layers.Solo is int solo && solo > 0)
+            Box(trackGutter, NoteTracks.MenuHeight, trackWidth, NoteTracks.Height, LayerColour(solo), .16f);
         // Web 画布按顺序绘制，先铺底再画轨道翻页控件。
         Box(timelineW, 40, 25, NoteTracks.Height, EditorTheme.Button);
         Box(timelineW + 25, 40, 130, NoteTracks.Height, EditorTheme.Heading);
@@ -265,7 +267,7 @@ public partial class Studio
         {
             float y = NoteTracks.Centre(lane);
             bool destination = drag == "track" && dropLane == lane && grabbed?.Zone != "C";
-            bool hover = drag != "track" && NoteTracks.At(mouse.Y) == lane && mouse.X < timelineW;
+            bool hover = drag != "track" && NoteTracks.At(mouse.Y) == lane && mouse.X >= LayerWidth && mouse.X < timelineW;
             if (destination)
             {
                 Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, cyan, .18f);
@@ -274,7 +276,7 @@ public partial class Studio
             else if (hover || lane % 2 == 0)
                 Box(0, y - NoteTracks.LaneHeight / 2, timelineW, NoteTracks.LaneHeight, hover ? cyan : bright, hover ? .087f : .025f);
             Box(0, y - NoteTracks.LaneHeight / 2, timelineW, 1, muted, lane == 5 ? .36f : .14f);
-            Label(lane.ToString(), 14, y, 12, destination ? ink : hover ? cyan : muted, true, true);
+            Label(lane.ToString(), LayerWidth + 14, y, 12, destination ? ink : hover ? cyan : muted, true, true);
         }
         Box(trackGutter - 1, 40, 1, NoteTracks.Height, muted, .26f);
         BeatSnapSelector();

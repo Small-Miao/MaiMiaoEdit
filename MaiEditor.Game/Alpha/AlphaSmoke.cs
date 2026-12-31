@@ -496,9 +496,9 @@ public partial class Studio
                 rows.All(row => row.Clips.All(c => c.Key == row.Type)), $"按类型合并为 {rows.Length} 轨，保留不同流及作用对象");
             w.Check(timer.Elapsed.TotalSeconds < 14 && clips == chart.Alpha!.Tokens.Count(AlphaClip.IsDesignEvent),
                 $"首次切页 {timer.ElapsedMilliseconds} ms，{chart.Alpha!.Streams.Length} 条流，已排入 {clips} 个事件");
-            w.Wheel(new(58, NoteTracks.Top + 37), -1);
+            w.Wheel(new(LayerWidth + 58, NoteTracks.Top + 37), -1);
         }, 0);
-        w.Until("滚动事件轨道后复用分行结果", () => designOffset == 1 && rows == designRowsCache);
+        w.Until("滚动事件轨道后复用分行结果，图层位置不变", () => designOffset == 1 && layerOffset == 0 && rows == designRowsCache);
         w.Do(() => w.Click(new(W - 91, 172)));
         w.Until("翻轨按钮能上移且不重建列表", () => designOffset == 0 && rows == designRowsCache);
         w.Do(() => w.Click(new(W - 37, 172)));
@@ -508,7 +508,7 @@ public partial class Studio
         w.Do(() => w.Check(overview != null && overview == summaryTicks && summarySource == chart.Alpha!.Markers &&
             pool.Take(used).Count(s => s.Texture == eventTicks || s.Texture == streamTicks) == 2 &&
             !clicks.Any(c => c.bounds.IntersectsWith(new D.RectangleF(150, H - 50, summaryW, 50))),
-            "切页和定位复用概览，两行标记合计两个精灵，无独立点击区域"));
+            "切页和定位复用概览，事件与所有色带合计两个精灵，无独立点击区域"));
         w.Do(() => { Seek(0); w.Press(Key.A, true); });
         w.Until("全选保留每个源事件，重合的选区描边有界", () => designSelection.Count == rows.Sum(r => r.Clips.Length) &&
             visibleSelection.Count == designSelection.Count && designOutlines.Count <= designRows * (trackWidth / 6 + 2));
@@ -978,6 +978,9 @@ public partial class Studio
             popup == null && !modal && alphaDesk == null && doc.Text == source && EditMap.Notes.All(n => n.Stream == id);
         w.Do(() => { StartDocument(new Document(source), null, 1); Seek(1800); });
         w.Until("节点测试谱包含普通事件和四条流", () => chart.Alpha?.Streams.Length == 4 && chart.Errors.Count == 0);
+        w.Until("非独显时事件与叠加流分列在分界线上下", () =>
+            pool.Take(used).Any(s => s.Texture == eventTicks && s.Y + s.Height / 2 < H - 26) &&
+            streamTicks != null && pool.Take(used).Any(s => s.Texture == streamTicks && s.Y - s.Height / 2 > H - 25));
         w.Do(() => Click(2000));
         w.Until("顶栏叠加流菱形单击切换并定位，同拍普通事件不拦截", () => On(1, 2000));
         w.Until("标尺 BPM 为同拍流与事件让位", () => RulerTextX(Tx(2000)) >= Tx(2000) + 22);
@@ -988,12 +991,11 @@ public partial class Studio
             var pixels = new Rgba32[32];
             PaintSummaryTicks([colour with { Time = 0 }, colour with { Time = 125 }, colour with { Time = 187.5 },
                 stream with { Time = 125 }, stream with { Time = 1000 }, colour with { Time = -1 },
-                stream with { Time = 1001 }], 1000, pixels);
+                stream with { Time = 1001 }], 1000, pixels, 16, [new(1, 0, 2, 3), new(2, 0, 15, 16)]);
             w.Check(pixels.Select((pixel, i) => (pixel, i)).Where(p => p.pixel.A != 0).Select(p => p.i)
                 .SequenceEqual([0, 2, 3, 18, 31]), "相邻事件各占一线，同拍流单列在下半区，首尾可见");
-            w.Check(pool.Take(used).Any(s => s.Texture == eventTicks && s.Y + s.Height / 2 < H - 26) &&
-                pool.Take(used).Any(s => s.Texture == streamTicks && s.Y - s.Height / 2 > H - 25),
-                "事件与叠加流分列在分界线上下");
+            w.Check(streamTicks == null && pool.Take(used).Any(s => s.Texture == eventTicks && s.Y + s.Height / 2 < H - 26),
+                "独显只保留上半区事件，底部仍可拖动定位");
             w.Click(new(At(6000), H - 15));
         });
         w.Until("底部叠加流只定位，不切换正在编辑的流", () => On(1, 6000));

@@ -225,6 +225,27 @@ public partial class Studio
         w.Until("恢复引导线、Hit 与烟花", () => cfg.NoteGuides && cfg.Markers && cfg.Effects);
         w.Do(() => w.Click(new(255, 398)));
         w.Until("关闭预览圆心读数", () => cfg.ComboDisplay == MajdataEdit.EditorComboIndicator.None);
+        w.Do(() => w.Click(new(81, 459)));
+        w.Until("无理检测分类独立预览", () => settingsDrawer!.ShowMuri && settings!.Detection.Shown == cfg.Muri &&
+            settings.Preview.VisibleObjects == 0 && Math.Abs(settingsDrawer.Scroll.Current - settingsDrawer.SectionOffset(7)) < 1);
+        w.Shot("muri-ranges");
+        w.Do(() => w.Click(new(530, 160)));
+        w.Do(() =>
+        {
+            ((DialogField)dialogs.Peek().InitialFocus!).Text = "157";
+            dialogs.Peek().Submit!();
+        });
+        w.Until("手部半径按百分之十取整", () => settings!.Detection.Shown is { HandRadiusPercent: 160 } value && value.HandRadiusPx() == 48);
+        w.Do(() => w.Click(new(530, 228)));
+        w.Do(() =>
+        {
+            ((DialogField)dialogs.Peek().InitialFocus!).Text = "249";
+            dialogs.Peek().Submit!();
+        });
+        w.Until("撞尾阈值按五毫秒取整", () => settings!.Detection.Shown is { TapOnSlideMs: 250 } value && value.EarlyMs() == 100);
+        w.Shot("muri-custom");
+        w.Do(() => w.Click(new(257, 299)));
+        w.Until("一键恢复所有检测窗口", () => cfg.Muri == MuriOptions.Default && settings!.Detection.Shown == cfg.Muri);
         w.Do(() => w.Press(Key.Escape));
         w.Until("退出回到原编辑页", () => page == 1 && settingsDrawer == null);
         w.Do(() => { page = 3; OpenSettings(); });
@@ -308,6 +329,18 @@ public partial class Studio
         w.Shot("key-list");
         w.Do(() => w.Press(Key.Escape));
         w.Until("退出不保存改动", () => !modal && Shortcut(Cmd.PathBreak) == "Alt+B");
+        const string boundary = "&inote_5=(120){8}2-6[4:1],,,2,,E";
+        w.Do(() => StartDocument(new Document(boundary), null, 4));
+        w.Until("默认窗口不包含晚 250 ms 的按键", () => page == 4 && health?.Muri.Count == 0);
+        w.Do(() =>
+        {
+            FilterFindings(FindingKind.Muri);
+            cfg.Muri = cfg.Muri with { TapOnSlideMs = 250 };
+        });
+        w.Until("放宽阈值立即重算并保留无理筛选", () => findingFilter == FindingKind.Muri &&
+            VisibleWarnings is [{ Kind: ChartWarning.SlideHeadTap }] && doc.Text == boundary && !doc.Dirty);
+        w.Do(() => cfg.Muri = MuriOptions.Default);
+        w.Until("恢复默认后清除过期警告", () => findingFilter == FindingKind.Muri && FindingCount == 0 && doc.Text == boundary);
         w.Run();
     }
 }

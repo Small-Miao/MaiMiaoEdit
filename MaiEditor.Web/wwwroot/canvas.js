@@ -105,14 +105,14 @@ function glyph(g, kind) {
     else g.arc(48, 48, kind === 'star' ? 10 : 25, 0, tau);
     g.fill();
 }
-// 共用桌面端的两行逐像素投影。保留最近一份全曲标记，移动播放头无需重新采样。
-export function summaryTexture(pixels) {
-    const width = pixels.length / 2, tile = surface(width, 2);
+// 共用桌面端的事件行和叠加流色带。保留最近一份全曲标记，移动播放头无需重新采样。
+export function summaryTexture(pixels, width) {
+    const tile = surface(width, pixels.length / width);
     const ctx = tile.getContext('2d');
     for (let i = 0; i < pixels.length; i++) {
         if (!pixels[i]) continue;
         ctx.fillStyle = '#' + pixels[i];
-        ctx.fillRect(i % width, i < width ? 0 : 1, 1, 1);
+        ctx.fillRect(i % width, Math.floor(i / width), 1, 1);
     }
     images.set('summary-ticks', tile);
 }

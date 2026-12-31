@@ -120,7 +120,7 @@ public partial class Studio
         if (exists && notesById.TryGetValue(link.Id, out var target))
         {
             if (page == 1 && !IncludesStream(target.Stream)) ChooseStream(target.Stream);
-            selected.Add(target);
+            if (LayerEditable(target.Stream)) selected.Add(target);
             Seek(target.Time);
             Msg($"{levels[link.Level]}   ·   {Stamp(target.Time)}   ·   {Ui.Tr(target.Kind)}  {target.Raw}");
         }

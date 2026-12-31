@@ -75,6 +75,7 @@ public class Settings
     public bool Markers { get; set; } = true;
     public bool NoteGuides { get; set; } = true;
     public bool ComposeEffects { get; set; } = true;
+    public MuriOptions Muri { get; set => field = value ?? MuriOptions.Default; } = MuriOptions.Default;
     public bool DesignStats { get; set; }
     public bool ShowJudgeInfo { get; set; } = true;
     public bool ShowComboInfo { get; set; } = true;
@@ -262,6 +263,11 @@ public partial class Studio
         InitialisePointer();
         dropWindow = Window;
         dropWindow.DragDrop += QueueFileDrop;
+        if (smoke && args.Contains("--layer-audit"))
+        {
+            LayerSmoke();
+            return;
+        }
         if (smoke && args.Contains("--stream-effect-audit"))
         {
             StreamEffectSmoke();

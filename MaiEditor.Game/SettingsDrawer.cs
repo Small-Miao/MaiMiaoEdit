@@ -70,6 +70,7 @@ public partial class Studio
         readonly Studio owner;
         public SettingsDrawer Drawer { get; private set; }
         public readonly SpeedPreview Preview;
+        public readonly MuriPreview Detection;
 
         public SettingsOverlay(Studio app)
         {
@@ -80,6 +81,7 @@ public partial class Studio
             [
                 new Fill { RelativeSizeAxes = Axes.Both, Colour = Color4.Black, Alpha = .68f },
                 Preview = new SpeedPreview(app),
+                Detection = new MuriPreview(),
                 Drawer = new SettingsDrawer(app)
             ];
         }
@@ -114,11 +116,12 @@ public partial class Studio
         protected override void Update()
         {
             base.Update();
-            Preview.ShowExample(Drawer.ShowSpeed, DrawSize);
+            Preview.ShowExample(Drawer.ShowSpeed && !Drawer.ShowMuri, DrawSize);
+            Detection.ShowExample(Drawer.ShowMuri, DrawSize, owner.cfg.Muri, owner.cfg.Language);
         }
         protected override bool OnClick(ClickEvent e)
         {
-            if (ToLocalSpace(e.ScreenSpaceMousePosition).X > drawerWidth && !Preview.IsHovered)
+            if (ToLocalSpace(e.ScreenSpaceMousePosition).X > drawerWidth && !Preview.IsHovered && !Detection.IsHovered)
                 owner.CloseSettings();
             return true;
         }
@@ -133,6 +136,8 @@ public partial class Studio
     {
         static readonly string accent = PaletteHex(preferencesPalette.Highlight1);
         static readonly string secondary = PaletteHex(preferencesPalette.Light1);
+        public bool ShowMuri => highlighted == muriSection;
+        int muriSection;
         public bool ShowSpeed => highlighted == 2 || Search.Text.Contains(Ui.Tr("流速"), StringComparison.OrdinalIgnoreCase) ||
             Search.Text.Trim() is { Length: > 0 } query && Ui.Tr("物件皮肤 经典 maimai DX").Contains(query, StringComparison.OrdinalIgnoreCase);
         const int side = 170, bodyWidth = drawerWidth - side, inner = bodyWidth - 52;
@@ -477,6 +482,17 @@ public partial class Studio
             Check(Ui.Tr("物件引导线"), () => c.NoteGuides, () => c.NoteGuides = !c.NoteGuides);
             Check(Ui.Tr("Hit 打击特效"), () => c.Markers, () => c.Markers = !c.Markers);
             Check(Ui.Tr("烟花"), () => c.Effects, () => c.Effects = !c.Effects);
+
+            muriSection = groups.Count;
+            SectionHeader(Ui.Tr("无理检测"), FontAwesome.Solid.ExclamationTriangle);
+            var defaults = MuriOptions.Default;
+            Adjust(Ui.Tr("手部半径"), () => c.Muri.HandRadiusPercent,
+                v => c.Muri = c.Muri with { HandRadiusPercent = (int)MathF.Round(v) },
+                MuriOptions.RadiusMin, MuriOptions.RadiusMax, MuriOptions.RadiusStep, defaults.HandRadiusPercent);
+            Adjust(Ui.Tr("撞尾阈值"), () => c.Muri.TapOnSlideMs,
+                v => c.Muri = c.Muri with { TapOnSlideMs = (int)MathF.Round(v) },
+                MuriOptions.ThresholdMin, MuriOptions.ThresholdMax, MuriOptions.ThresholdStep, defaults.TapOnSlideMs, " ms");
+            Command(Ui.Tr("恢复默认检测范围"), FontAwesome.Solid.Undo, () => c.Muri = defaults);
         }
 
         protected override bool OnMouseDown(MouseDownEvent e) => true;

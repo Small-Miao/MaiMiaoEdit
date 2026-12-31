@@ -2,6 +2,7 @@
 
 ## 2026 年 12 月
 
+- [202612312328_stream_layers_muri](2026-12/202612312328_stream_layers_muri/task.md) · 编排与演出共用叠加流图层，独显时给时间轴加半透明底色，非独显时在底部展示色带。设置新增 MiaCode 无理检测参数和范围示意。
 - [202612291931_simai_vm_sync](2026-12/202612291931_simai_vm_sync/task.md) · 房间协议 v4，支持 Simai 与 VM 同难度协作、实时预览、自动同步和冲突恢复。
 
 - [202612271331_release_0_19_3](2026-12/202612271331_release_0_19_3/task.md) · [v0.19.3](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3) 同头 Slide 可分开拖动，房间协议升级到 v3，修复自动化曲线产生极短拍格导致的曲包导出失败。

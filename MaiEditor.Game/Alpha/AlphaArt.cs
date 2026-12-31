@@ -41,7 +41,7 @@ public partial class Studio
         var rates = (cfg.Speed, cfg.TouchSpeed, cfg.HoldSpeed, RenderChartEffects);
         if (view.Window == null || rates != view.WindowRates)
         {
-            var alpha = PlaybackFor(map == streamMap ? chart : map);
+            var alpha = PlaybackFor(map);
             view.WindowRates = rates;
             view.Window = new(map.Notes, alpha != null ? alpha.VisibleFrom : n => n.Time - Lead(n, cfg) - .001);
         }

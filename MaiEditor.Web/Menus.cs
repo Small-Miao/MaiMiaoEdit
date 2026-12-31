@@ -116,13 +116,13 @@ public partial class Studio
     }
 
     const int SummaryLimit = 16384;
-    void UploadSummary(AlphaTimeline alpha, double duration, int width)
+    void UploadSummary(AlphaTimeline alpha, double duration, int width, int height, List<StreamBand> bands)
     {
-        var pixels = new string[width * 2];
-        PaintSummaryTicks(alpha.Tokens, duration, pixels.AsSpan(), static value => value, summaryStream);
-        SetSummaryTexture(pixels);
+        var pixels = new string[width * height];
+        PaintSummaryTicks(alpha.Tokens, duration, pixels.AsSpan(), width, bands, static value => value, summaryStream);
+        SetSummaryTexture(pixels, width);
         eventTicks = new("summary-ticks", width, 1);
-        streamTicks = new("summary-ticks", width, 1, 0, 1);
+        streamTicks = height > 1 ? new("summary-ticks", width, height - 1, 0, 1) : null;
     }
 
     sealed record Menu(float X, float Y, float Width, float Height)

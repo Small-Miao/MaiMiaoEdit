@@ -3044,3 +3044,30 @@ Ctrl + 空格 补全    ·    紫线指示编辑位置    ·    Ctrl + Enter 试
 难度卡自动裁去 BG 成对的窄黑边。三套转场单独处理透明度，减少细线和半透明图形的绿边。	The difficulty card crops narrow black bars on opposite edges of the BG. Separate opacity masks reduce green fringes on fine lines and translucent shapes in all three transitions.	難易度カードでは BG の向かい合う辺にある細い黒帯を自動的に取り除きます。3 種類のトランジションで透過度を個別に処理し、細い線や半透明の図形に残る緑の縁を抑えました。
 修复无音轨且全部物件都在零拍时无法导出视频的问题。	Fixed video export for charts with no audio and all notes on beat zero.	音声がなく、すべてのノーツが 0 拍目にある譜面でも動画を書き出せるようにしました。
 精简 README，保留章节、截图、下载表和详细指南入口。	Shortened the README while keeping its sections, screenshots, download table and links to the full guides.	章立て、スクリーンショット、ダウンロード一覧、詳しいガイドへのリンクを残して README を簡潔にしました。
+无理检测	Muri detection	無理押し検出
+无理检测范围	Muri detection ranges	無理押しの検出範囲
+手部半径	Hand radius	手の半径
+撞尾阈值	Tap-on-slide threshold	巻き込みのしきい値
+恢复默认检测范围	Reset detection ranges	検出範囲を初期値に戻す
+0%–200% · 每档 10%	0%–200% · 10% steps	0%〜200% · 10% 刻み
+150–250 ms · 每档 5 ms	150–250 ms · 5 ms steps	150〜250 ms · 5 ms 刻み
+A 区触达半径	Reach around A	A エリアの接触半径
+Wi-Fi 扇形固定为 100 px	Wi-Fi stays at 100 px	Wi-Fi は 100 px 固定
+以 1080 px 判定区为参照	On a 1080 px playfield	1080 px の判定領域を基準に表示
+白线为进入触区，黄线为晚 210 ms 的按键	White marks pad entry. Yellow marks a tap 210 ms later.	白線はセンサー進入、黄線は 210 ms 後のタップ
+仅影响校验警告，不改变谱面或播放。	Only verification warnings change. Charts and playback stay the same.	検証時の警告にのみ反映され、譜面や再生には影響しません。
+已触及 A1	Touching A1	A1 に接触中
+未触及 A1	Outside A1	A1 の外
+范围内	Inside	範囲内
+范围外	Outside	範囲外
+写入	Write to	書き込み先
+已锁定	Locked	ロック中
+已隐藏	Hidden	非表示
+独显	Solo	単独
+请先解锁图层	Unlock the layer first	先にレイヤーのロックを解除してください
+请先显示图层	Show the layer first	先にレイヤーを表示してください
+重命名图层	Rename layer	レイヤー名を変更
+复制图层	Duplicate layer	レイヤーを複製
+删除图层	Delete layer	レイヤーを削除
+删除「{0}」及其中的全部物件和事件？	Delete “{0}” and all its notes and events?	「{0}」とその中のすべてのノーツとイベントを削除しますか？
+名称限 32 个字符，不能包含换行或注释分隔符	Use up to 32 characters without line breaks or comment delimiters.	改行やコメント区切りを含めず、32 文字以内で入力してください

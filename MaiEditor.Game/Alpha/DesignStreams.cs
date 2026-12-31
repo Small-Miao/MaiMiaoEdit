@@ -1,16 +1,15 @@
-// Design 的流筛选与物件编排共用流号。播放与保存始终使用全谱，筛选只限制编辑与选择范围。
+// Design 的流筛选与物件编排共用流号。显隐与写入目标分开，旧菜单的参照仍保留灰色。
 namespace MaiEditor;
 
 public partial class Studio
 {
     const string referenceGrey = "C0C0C0";
-    int EventStream => !full && page is 1 or 3 && composeStream <= (chart.Alpha?.Streams.Length ?? 0)
-        ? composeStream : allStreams;
-    int DesignTarget => Math.Max(0, EventStream);
-    bool IncludesEvent(int stream) => EventStream == allStreams || EventStream == stream;
-    bool InDesignStream(AlphaToken t) => IncludesEvent(t.Stream);
+    int EventStream => LayerSurface && layers.Count > 1 ? composeStream : allStreams;
+    int DesignTarget => EditStream;
+    bool IncludesEvent(int stream) => IncludesStream(stream);
+    bool InDesignStream(AlphaToken t) => LayerEditable(t.Stream);
     string DesignStreamCaption => chart.Alpha?.Streams.Length > 0
-        ? (EventStream == allStreams ? Ui.Tr("全部 → 主谱") : StreamCaption(EventStream)) + "  ›"
+        ? (!layers.Filtered && ActiveLayer == 0 ? Ui.Tr("全部 → 主谱") : TargetLabel) + "  ›"
         : Ui.Tr("+  叠加流");
 
     Chart EventGrid(int id)
@@ -32,6 +31,7 @@ public partial class Studio
         if (Playing) Toggle();
         ClosePopup();
         if (page != 3) OpenWorkspace(3);
+        if (layers.Locked(token.Stream)) { Msg(Ui.Tr("请先解锁图层")); return; }
         if (!InDesignStream(token)) ChooseDesignStream(token.Stream);
         Seek(token.Time);
         InspectDesign(token);
@@ -43,7 +43,7 @@ public partial class Studio
         if (id < allStreams || id > (chart.Alpha?.Streams.Length ?? 0)) throw new FormatException(Ui.Tr("叠加流已变化，请重新选择"));
         if (Playing) Toggle();
         ClosePopup();
-        composeStream = id;
+        FocusStream(id);
         PrepareStream();
         ResetPicks();
         drag = "";
@@ -54,7 +54,7 @@ public partial class Studio
 
     void PickDesignStream()
     {
-        if (chart.Alpha?.Streams.Length is not > 0) { AddStream(); return; }
+        if (chart.Alpha?.Streams.Length is not > 0) { CreateLayer(false); return; }
         StreamMenu();
     }
 
@@ -68,7 +68,7 @@ public partial class Studio
         AlphaToken[] effects = [];
         AlphaTimeline? eventMap;
         bool listDirty = true;
-        int shownStream = int.MinValue;
+        int shownStream = int.MinValue, shownLayers;
         public IReadOnlyList<AlphaToken> ListedEffects => effects;
         string FilterCaption => filterType != null ? NameOf(filterType) : filterGroup > 0 ? Ui.Tr(groups[filterGroup]) : Ui.Tr("全部事件");
         public void FilterDesign(int category = 0, string? type = null)
@@ -94,7 +94,7 @@ public partial class Studio
         {
             var map = app.chart.Alpha;
             if (shownStream != app.EventStream) manualFirst = -1;
-            if (listDirty || listedVersion != app.automationVersion || !ReferenceEquals(eventMap, map) || shownStream != app.EventStream)
+            if (listDirty || listedVersion != app.automationVersion || !ReferenceEquals(eventMap, map) || shownStream != app.EventStream || shownLayers != app.layerRevision)
             {
                 listDirty = false;
                 listedVersion = app.automationVersion;
@@ -103,6 +103,7 @@ public partial class Studio
                     (app.FoldedRun(t) is not { } run || t == run.Anchor) &&
                     (filterType == null || t.Name == filterType) && (filterGroup == 0 || GroupOf(t.Name) == filterGroup)).ToArray() ?? [];
                 shownStream = app.EventStream;
+                shownLayers = app.layerRevision;
                 if (manualFirst >= 0) ScrollList(manualFirst);
                 return true;
             }
@@ -132,7 +133,7 @@ public partial class Studio
         }
 
         string EventTitle(AlphaToken item) => NameOf(item.Name) +
-            (app.chart.Alpha?.Streams.Length > 0 ? " · " + (item.Stream == 0 ? Ui.Tr("主谱") : "#" + item.Stream) : "");
+            (app.chart.Alpha?.Streams.Length > 0 ? " · " + app.LayerName(item.Stream) : "");
         string EventDetails(AlphaToken item)
         {
             if (app.FoldedRun(item) is { } run)

@@ -18,7 +18,16 @@ internal static partial class SimaiProcess
         float currentHs = 1;
         if (descriptor.category != AlphaCommandCategory.Note || descriptor.kind == AlphaCommandKind.JudgeLine)
         {
+            int displays = a.Displays.Count, captions = a.Captions.Count, effects = a.Effects.Count, media = a.Media.Count, colors = a.Colors.Count;
             TryParseGlobalTimelineChange(token, time, bpm, a.Displays, a.Captions, a.Effects, a.Media, a.Colors);
+            if (stream > 0)
+            {
+                for (int i = colors; i < a.Colors.Count; i++) a.Colors[i].streamIndex = stream;
+                for (int i = displays; i < a.Displays.Count; i++) a.SceneStreams[a.Displays[i]] = stream;
+                for (int i = captions; i < a.Captions.Count; i++) a.SceneStreams[a.Captions[i]] = stream;
+                for (int i = effects; i < a.Effects.Count; i++) a.SceneStreams[a.Effects[i]] = stream;
+                for (int i = media; i < a.Media.Count; i++) a.SceneStreams[a.Media[i]] = stream;
+            }
         }
         else if (!TryParseNoteTransition(token, time, bpm, stream, position, ref currentHs, a.Scroll, a.Speeds,
                      a.Spawns, a.Bounces, a.Destinations, a.Sizes, a.Opacities, a.Angles))
