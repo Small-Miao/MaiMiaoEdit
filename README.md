@@ -6,7 +6,7 @@
 
 **用圆盘和八轨时间轴编写 maimai 谱面，也可以边写 Simai 边预览。**
 
-[![版本 v0.19.3](https://img.shields.io/badge/tag-v0.19.3-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3)
+[![版本 v0.20.0](https://img.shields.io/badge/tag-v0.20.0-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.20.0)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -84,7 +84,7 @@ Toy 只用 `.maiz` 交换谱面。`Ctrl+S` 保存本机副本，`Ctrl+Shift+E` �
 
 **联机协作**　房主在 **协作** 菜单选择分享范围，发送一次性邀请。搭档从起始页加入，获准后即可共同编辑。
 
-开发版支持同一难度的 Simai 与 VM 同时编辑。有效的 Simai 输入先在本机圆盘预览，停笔约 350 毫秒后自动同步。遇到重叠修改时，先保留草稿再核对差异。[查看同步和冲突恢复方法](helloagents/wiki/协作与审阅.md#同时编辑-simai-和-vm)
+桌面版支持同一难度的 Simai 与 VM 同时编辑。有效的 Simai 输入先在本机圆盘预览，停笔约 350 毫秒后自动同步。遇到重叠修改时，先保留草稿再核对差异。[查看同步和冲突恢复方法](helloagents/wiki/协作与审阅.md#同时编辑-simai-和-vm)
 
 **审阅**　在 **审阅** 页选择原稿，按住 `Tab` 对照修改，按 `Ctrl+Alt+M` 写批注。保存 `.maireview` 可一并交付两个版本和讨论。
 
@@ -160,18 +160,18 @@ v0.19.2 起可勾选 **显示难度卡**，用 BG 展示 3 秒曲目信息，再
 
 > **图片安全提醒**　当前桌面版使用的 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12) 有[已知风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信图片和曲包，导入时可跳过素材。
 
-**联机请使用相同协议。** 下方发布版 v0.19.3 使用 v3。含 Simai 自动同步的开发版使用 v4，房主和成员需要一起切换。开发版仍能读取 v2 和 v3 的恢复记录。
+**联机前请一起更新。** v0.20.0 使用房间协议 v4，无法与旧版 v3 客户端联机。仍可读取 v2 和 v3 的恢复记录。
 
-[MaiEditor v0.19.3 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.20.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.20.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Windows-x64-v0.19.3.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Windows-arm64-v0.19.3.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-x64-v0.19.3.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-x64-v0.19.3.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-arm64-v0.19.3.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-arm64-v0.19.3.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Windows-x64-v0.20.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Windows-arm64-v0.20.0.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Linux-x64-v0.20.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Linux-x64-v0.20.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Linux-arm64-v0.20.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Linux-arm64-v0.20.0.tar.gz) |
 
 - **Windows**　解压到可写目录，双击 `MaiEditor.exe`。请保留压缩包中的所有文件。
 - **Linux**　`uname -m` 显示 x86_64 时选 x64，aarch64 时选 ARM64。解压后运行 `./MaiEditor`。
-- **Android**　[Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 提供 ARM64 测试版 APK。[安装与限制](helloagents/wiki/Android.md)
+- **Android**　[下载 ARM64 测试版 APK](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Android-arm64-v0.20.0.apk) · [安装与限制](helloagents/wiki/Android.md)。测试签名可能变化，请在卸载旧版前导出谱面并备份素材。
 
 开发版可从 [Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 成功构建的 **Artifacts** 下载。
 
@@ -211,7 +211,7 @@ dotnet run --project "MaiEditor.Tests" -c Release
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.19.3.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.20.0.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 

@@ -1,8 +1,8 @@
 # MaiEditor 安卓测试版
 
-[查看源码标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [返回项目首页](../../README.md)
+[下载 v0.20.0 ARM64 测试版 APK](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Android-arm64-v0.20.0.apk) · [查看源码标签](https://github.com/Small-Miao/MaiMiaoEdit/tags) · [返回项目首页](../../README.md)
 
-Git 仓库仅保存源码和运行素材。以下验证记录对应本地构建的测试包。
+发布页的 APK 使用测试签名，SHA-256 列在发布说明里。如果系统提示签名冲突，请先在旧版中导出谱面并备份素材。卸载旧版会清除应用内数据。下文的本地构建验证记录仅适用于对应的测试包。
 
 ## 使用
 

@@ -1,5 +1,9 @@
 # 开发历史
 
+## 2027 年 1 月
+
+- [202701010036_release_0_20_0](2027-01/202701010036_release_0_20_0/task.md) · [v0.20.0](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.20.0) 发布叠加流图层、无理检测参数可视化与 Simai 和 VM 实时协作，房间协议升级至 v4。
+
 ## 2026 年 12 月
 
 - [202612312328_stream_layers_muri](2026-12/202612312328_stream_layers_muri/task.md) · 编排与演出共用叠加流图层，独显时给时间轴加半透明底色，非独显时在底部展示色带。设置新增 MiaCode 无理检测参数和范围示意。
