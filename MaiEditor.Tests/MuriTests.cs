@@ -43,6 +43,30 @@ static class MuriTests
         bool Head(double gap) => MuriAnalyzer.Check(Timed(("2-6[4:1]", 0), ("2", 500 + gap)))
             .Any(f => f.Kind == ChartWarning.SlideHeadTap);
         check(!Head(tick - .01) && Head(tick) && Head(200) && !Head(200.01), "启动后一个 tick 至 200 ms 的闭区间");
+        var defaults = MuriOptions.Default;
+        check(defaults.HandRadiusPx() == 30 && defaults.TapOnSlideMs == 200 && defaults.EarlyMs() == 50,
+            "无理检测沿用默认手部半径与撞尾阈值");
+        var large = new MuriOptions { HandRadiusPercent = 250, TapOnSlideMs = 300 };
+        var small = new MuriOptions { HandRadiusPercent = -1, TapOnSlideMs = -1 };
+        check(large.HandRadiusPx() == 60 && large.TapOnSlideMs == 250 && small.HandRadiusPx() == 0 && small.TapOnSlideMs == 150 &&
+            new MuriOptions { HandRadiusPercent = 107, TapOnSlideMs = 213 } is { HandRadiusPercent: 110, TapOnSlideMs: 215 },
+            "手部半径按 10% 取整，撞尾阈值按 5 毫秒取整，并限制范围");
+        var headAt = Timed(("2-6[4:1]", 0), ("2", 750));
+        check(MuriAnalyzer.Check(headAt).Count == 0 &&
+              MuriAnalyzer.Check(headAt, large).Any(f => f.Kind == ChartWarning.SlideHeadTap) &&
+              MuriAnalyzer.Check(Timed(("2-6[4:1]", 0), ("2", 750.01)), large).All(f => f.Kind != ChartWarning.SlideHeadTap),
+            "滑轨启动碰撞使用可调阈值，包含右边界");
+        bool Tail(string raw, double at, MuriOptions o) =>
+            MuriAnalyzer.Check(Timed((raw, 0), ("5", at)), o).Any(f => f.Kind == ChartWarning.TapOnSlide);
+        var radius = large with { TapOnSlideMs = 200 };
+        check(Enumerable.Range(50, 45).Any(i => Tail("1-5[4:1]", i * 10, radius) && !Tail("1-5[4:1]", i * 10, defaults)),
+            "普通滑轨手部半径变大后更早进入尾区");
+        check(Enumerable.Range(50, 65).All(i => Tail("1w5[4:1]", i * 10, radius) == Tail("1w5[4:1]", i * 10, defaults)),
+            "Wi-Fi 固定使用 100 px 扇形");
+        var nearby = Read("(180){16}2>5[8:1],4,D6,");
+        check(MuriAnalyzer.Check(nearby).All(f => f.Kind != ChartWarning.SlideTooFast) &&
+            MuriAnalyzer.Check(nearby, radius).Any(f => f.Kind == ChartWarning.SlideTooFast && f.Related?.Raw == "D6"),
+            "手部覆盖相邻触区时，触摸也能推进提前完成判定");
         check(Has("(120){4}1-5[4:1],,5-1[4:1],", ChartWarning.TapOnSlide), "星头也会撞尾");
         check(Has("(120){4}1-5[4:1],,5h[4:1],", ChartWarning.TapOnSlide), "长按头也会撞尾");
         check(!Has("(120){4}1-5[4:1],,A5,", ChartWarning.TapOnSlide), "Touch 不作为静态撞尾目标");

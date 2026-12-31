@@ -6,9 +6,9 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    // 这里只改变绘制和命中计算。始终用完整谱面解析时间、音效和事件，F5 与离线渲染走全谱。
+    // 仅在编排与演出页面过滤图层。F5 与离线渲染走全谱。
     bool RenderChartEffects => full || page != 1 || cfg.ComposeEffects;
-    AlphaTimeline? SceneTimeline => RenderChartEffects ? chart.Alpha : null;
+    AlphaTimeline? SceneTimeline => RenderChartEffects ? LayerTimeline : null;
 
     readonly record struct Camera(Vector2 Position, Vector2 Scale, float Rotation)
     {

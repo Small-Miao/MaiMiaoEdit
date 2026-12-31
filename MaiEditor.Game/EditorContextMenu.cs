@@ -11,7 +11,7 @@ public partial class Studio
             return;
         Vector2 at = mouse;
         Vector2 local = DiscPointer;
-        bool onTrack = Over(NoteTracks.Gutter, 40, trackWidth, NoteTracks.Height);
+        bool onTrack = Over(trackGutter, 40, trackWidth, NoteTracks.Height);
         if (session is { } edit)
         {
             if (at.X > W - 360 && at.Y - extraY / 2 is >= 310 and < 538)
@@ -76,6 +76,7 @@ public partial class Studio
             {
                 if (v is < 1 or > 10000 || !double.IsFinite(v))
                     throw new FormatException(Ui.Tr("BPM 范围 1 至 10000"));
+                EnsureLayerWritable(EditStream);
                 Commit(Edits.Insert(body, chart, time, "(" + Number(v) + ")", true, EditStream));
             })),
             new(Ui.Tr("设置循环起点"), () => loopA = time),
@@ -178,7 +179,7 @@ public partial class Studio
         ]);
         List<Option> rows = [];
         if (page == 1 && composeStream == allStreams && single && chart.Alpha?.Streams.Length > 0)
-            rows.Add(new(Ui.Tr("只编辑此流"), () => Isolate(note), StreamCaption(note.Stream)));
+            rows.Add(new(Ui.Tr("只编辑此流"), () => Isolate(note), LayerName(note.Stream)));
 #if !ANDROID && !WEB
         if (InRoom) rows.Add(new(Ui.Tr("分享至聊天"), () => ShareNote(note), "Note"));
         rows.Add(new(Ui.Tr("写批注"), () => MarkNote(note), Shortcut(Cmd.Annotate)));

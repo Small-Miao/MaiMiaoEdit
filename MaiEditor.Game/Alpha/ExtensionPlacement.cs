@@ -147,11 +147,11 @@ public partial class Studio
     {
         if (extensionShelf == null || !DrawingExtension) return;
         RefreshExtension();
-        if (extensionPreview is not { } n || Tx(n.End) < NoteTracks.Gutter || Tx(n.Time) > timelineW) return;
+        if (extensionPreview is not { } n || Tx(n.End) < trackGutter || Tx(n.Time) > timelineW) return;
         DrawTrackNote(new(n, n.End, NoteTracks.Y(n), NoteTracks.LaneHeight), true);
         if (drag is not ("alpha-hold" or "alpha-start" or "alpha-end")) return;
         double span = n.Slides.Count == 0 ? n.Hold : drag == "alpha-start" ? n.Slides[0].Delay : n.Slides[0].Duration;
-        float x = Math.Clamp(Tx(drag == "alpha-start" ? n.Time + span : n.End), NoteTracks.Gutter + 103, timelineW - 103);
+        float x = Math.Clamp(Tx(drag == "alpha-start" ? n.Time + span : n.End), trackGutter + 103, timelineW - 103);
         float y = NoteTracks.Y(n) + (NoteTracks.Y(n) < 115 ? 29 : -29);
         Box(x - 100, y - 14, 200, 28, ink, .96f, 5);
         Label((drag == "alpha-start" ? Ui.Tr("等待    ") : Ui.Tr("时长    ")) + DragDuration(span, EditMap.At(n.Time).Beat), x, y, 16, cyan, true, true);

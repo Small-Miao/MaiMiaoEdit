@@ -118,7 +118,7 @@ public partial class Studio
         {
             Label(Ui.Tr(n.Kind) + "   × " + selected.Count, 18, 251, 20, cyan, true, false, 212);
             if (composeStream == allStreams && selected.Count == 1)
-                Btn(StreamCaption(n.Stream), 236, 235, 106, () => Isolate(n), false, 31, cyan, 15);
+                Btn(LayerName(n.Stream), 236, 235, 106, () => Isolate(n), false, 31, cyan, 15);
         }
         else if (tool == 3)
             Label("Slide", 18, 251, 20, cyan, true);

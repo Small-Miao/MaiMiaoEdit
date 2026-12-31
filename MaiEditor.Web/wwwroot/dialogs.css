@@ -93,7 +93,40 @@
     border-radius: 0; width: 622px; margin: 0; inset: 0 auto 0 0; height: 100%;
     grid-template-columns: 170px 1fr; grid-template-rows: 72px 1fr; font-size: 13px;
 }
-.sheet.prefs[open] { display: grid; }
+.sheet.prefs[open] { display: grid; overflow: visible; }
+.prefs .muri-settings { min-height: 100%; }
+.prefs .muri-guide {
+    position: absolute; left: calc(50% + 50vw / var(--scale, 1)); top: 50%; transform: translate(-50%, -50%);
+    width: 558px; max-height: 95%; overflow: auto; border-radius: 15px; background: var(--input);
+}
+.muri-guide > strong, .muri-guide small { display: block; padding: 18px 24px; font-size: 15px; color: var(--muted); }
+.muri-guide > strong { font-size: 19px; color: white; }
+.muri-radius { display: grid; grid-template-columns: 315px 1fr; align-items: center; background: var(--ink); }
+.muri-radius > div:last-child { display: grid; gap: 16px; font-size: 16px; }
+.muri-radius b { color: #ffd373; font-size: 22px; }
+.muri-radius span { color: var(--muted); }
+.muri-radius strong:nth-child(4) { color: var(--accent); }
+.muri-radius small, .muri-scale small { padding: 0; }
+.muri-guide strong small { margin-top: 6px; font-size: 14px; font-weight: 500; }
+.muri-zone { height: 290px; display: grid; place-items: center; }
+.muri-zone > *, .muri-zone::before { grid-area: 1/1; border-radius: 50%; }
+.muri-zone::before { content: ""; width: 280px; border-top: 2px solid #fff6; }
+.muri-zone span { width: calc(2 * var(--pad)); aspect-ratio: 1; border: 2px solid var(--accent); color: var(--accent); text-align: center; line-height: 28px; font-size: 18px; }
+.muri-hand { background: #ffd373b8; display: grid; place-content: center; }
+.muri-hand::after { content: ""; background: white; border-radius: 50%; width: 5px; height: 5px; }
+.muri-reach { opacity: .13; background: var(--accent); }
+.touching .muri-reach { opacity: .3; }
+.muri-scale { padding: 22px 28px 16px; background: var(--ink); display: grid; grid-template-columns: 1fr 1fr; gap: 15px 0; font-size: 16px; }
+.muri-scale > :nth-child(2), .muri-scale .hit, .touching + div strong:nth-child(5) { color: #ffd373; }
+.muri-scale > :nth-child(2), .muri-scale > :nth-child(4) { text-align: right; }
+.muri-scale > :nth-child(3) { color: var(--accent); }
+.muri-axis { grid-column: 1/-1; display: flex; justify-content: space-between; position: relative; color: var(--muted); font-size: 14px; }
+.muri-axis span:nth-child(2) { position: absolute; left: 28.5714%; transform: translateX(-50%); color: white; }
+.muri-rail { grid-column: 1/-1; position: relative; background: var(--canvas); height: 12px; }
+.muri-rail i { position: absolute; }
+.muri-rail i:first-child { inset: 0 var(--edge); background: var(--accent); }
+.muri-rail i:nth-child(2) { top: -6px; left: 28.5714%; height: 24px; width: 2px; background: white; }
+.muri-rail i:last-child { top: -9px; left: 88.5714%; height: 30px; width: 3px; background: #ffd373; }
 .prefs [hidden] { display: none !important; }
 .prefs nav { display: flex; flex-direction: column; background: var(--input); grid-row: 1/-1; padding: 0 7px; }
 .prefs nav strong, .prefs h3, .prefs button { display: flex; align-items: center; gap: 12px; }

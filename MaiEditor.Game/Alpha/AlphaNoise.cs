@@ -14,7 +14,7 @@ public partial class Studio
         if (view.FieldSource != sampler || view.Field == null)
         {
             view.FieldSource = sampler;
-            view.Field = new(sampler, map == streamMap ? EditStream : null);
+            view.Field = new(sampler);
         }
         var frame = view.Field.Sample(ms);
         if (frame == NoiseFrame.Empty) return;

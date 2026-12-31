@@ -10,6 +10,15 @@ void Check(bool ok, string name)
     passed++;
 }
 void Equal(double a, double b, string name) => Check(Math.Abs(a - b) < .0001, $"{name} {a} != {b}");
+if (args is [] or ["--layers"])
+{
+    LayerTests.Run(Check);
+    if (args is ["--layers"])
+    {
+        Console.WriteLine($"时间轴图层通过 {passed} 项断言");
+        return;
+    }
+}
 if (args is [] or ["--muri"])
 {
     MuriTests.Run(Check);

@@ -8,6 +8,8 @@ public sealed record AlphaToken(int Position, string Raw, double Time, int Strea
     AlphaCommandDescriptor? Command = null, EditorDirective Directive = default)
 {
     public int End => Position + Raw.Length;
+    // 叠加流首个分拍在标记内的偏移，跳过引导注释里的花括号。
+    public int DivisionOffset { get; init; }
 }
 
 public sealed partial class AlphaTimeline
@@ -23,6 +25,7 @@ public sealed partial class AlphaTimeline
     public List<Tempo> OverlayTempos { get; } = [];
     public double? ClipStart { get; set; }
     public double? ClipEnd { get; set; }
+    public double OriginMs { get; private set; }
     public double End { get; private set; }
     public List<SvPoint> Scroll { get; } = [];
     public List<SpeedChange> Speeds { get; } = [];
@@ -41,12 +44,29 @@ public sealed partial class AlphaTimeline
     public AlphaMedia? Clips { get; private set; }
     public List<MediaChange> Media { get; } = [];
 
+    // 全局镜头、字幕和媒体对象本身没有流号。只记录来自副流的对象，过滤后仍复用原实例供拖动命中。
+    public Dictionary<object, int> SceneStreams { get; } = new(ReferenceEqualityComparer.Instance);
+    public AlphaTimeline VisibleScene(Func<int, bool> visible)
+    {
+        bool Keep(object change) => visible(SceneStreams.GetValueOrDefault(change));
+        var scene = new AlphaTimeline();
+        scene.Tokens.AddRange(Tokens.Where(t => visible(t.Stream)));
+        scene.Colors.AddRange(Colors.Where(c => visible(c.streamIndex)));
+        scene.Displays.AddRange(Displays.Where(Keep));
+        scene.Captions.AddRange(Captions.Where(Keep));
+        scene.Effects.AddRange(Effects.Where(Keep));
+        scene.Media.AddRange(Media.Where(Keep));
+        scene.Finish(OriginMs);
+        return scene;
+    }
+
     public AlphaToken? TokenAt(int position) =>
         Tokens.LastOrDefault(t => t.Position <= position && position < t.End);
 
     // 不打乱同一时间点上的原文顺序，独立流也可以在主流之前写入将来的指令。
     public void Finish(double first)
     {
+        OriginMs = first;
         Markers = Tokens.GroupBy(t => t.Time).OrderBy(g => g.Key).Select(g => g.ToArray()).ToArray();
         Streams = Tokens.Where(t => t.Name == "叠加流").ToArray();
         Sections = Tokens.Where(t => t.Stream == 0 && t.Directive.kind is EditorDirectiveKind.SectionColor or EditorDirectiveKind.SectionReset).ToArray();

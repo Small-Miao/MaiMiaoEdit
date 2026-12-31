@@ -165,9 +165,12 @@ public partial class Studio
     void RoomNotes(IEnumerable<NoteEdit> edits, double? seek = null, bool sound = false)
     {
         Writer();
+        MapRoomNotes();
         var changes = edits.Select(e =>
         {
             var k = e.Index < 0 ? default : KeyAtIndex(e.Index);
+            if (e.Index < 0) EnsureLayerWritable(e.Stream);
+            else if (notesById.TryGetValue(k.Id, out var original)) EnsureLayerWritable(original.Stream);
             return new Mutation(k.Id, k.Version, e.Raw, e.Time, e.Duplicate, e.Stream);
         }).ToArray();
         if (changes.Length == 0) return;
@@ -236,7 +239,7 @@ public partial class Studio
             Reload();
             MapRoomNotes();
             foreach (long id in keep)
-                if (notesById.TryGetValue(id, out var target) && IncludesStream(target.Stream)) selected.Add(target);
+                if (notesById.TryGetValue(id, out var target) && LayerEditable(target.Stream)) selected.Add(target);
         }
         if (seekAfterCommit.HasValue) Seek(seekAfterCommit.Value);
         if (playOnCommit && focus is { } note)

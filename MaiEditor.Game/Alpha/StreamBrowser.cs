@@ -193,7 +193,7 @@ public partial class Studio
                 button.Alpha = 1;
                 var item = results[index];
                 bool active = item.Id == current;
-                button.SetRow(StreamCaption(item.Id), active ? cyan : bright, index == cursor || cursor < 0 && active, button.Action!);
+                button.SetRow(app.LayerName(item.Id), active ? cyan : bright, index == cursor || cursor < 0 && active, button.Action!);
                 count.Text = item.Count == 0 ? Ui.Tr("空") : Ui.F($"{item.Count} 物件");
                 span.X = Plot(item.Start) - 1;
                 span.Width = Math.Max(3, Plot(item.End) - span.X + 1);
