@@ -7,6 +7,7 @@ internal static class AutomationTests
     {
         var codec = new Codec();
         BeatDurationMoves(check, codec);
+        AuthorReviewMoves(check, codec);
         Chart Read(string source)
         {
             var chart = codec.Parse(source, 0);
@@ -892,4 +893,37 @@ internal static class AutomationTests
     static bool SameTempos(IReadOnlyList<Tempo> before, IReadOnlyList<Tempo> after) =>
         before.Count == after.Count && before.Zip(after).All(p => p.First.Bpm == p.Second.Bpm &&
             p.First.Stream == p.Second.Stream && Math.Abs(p.First.Time - p.Second.Time) < .001);
+
+    static void AuthorReviewMoves(Action<bool, string> check, Codec codec)
+    {
+        // Synthetic review reproduction; preserving the reported 500 ms is inferred from the measured duration.
+        const string transition = "<SV*tap=(1,2,4:1,linear)>";
+        const string movedTransition = "<SV*tap=(1,2,0.5,linear)>";
+        const string layered = "(120){4}\n@*{4}" + transition + "1,*@1,2,3,4,\n@*{4}(240)1,2,3,4,*@E";
+        var original = codec.Parse(layered, 0);
+        var token = original.Alpha!.Tokens.Single(t => t.Name == "SV");
+        int destination = original.Alpha.Streams[^1].Stream;
+        double destinationTime = original.Alpha.Streams[^1].Time;
+        string moved = AlphaEditing.Write(layered, original, destinationTime, destination, token.Raw, token);
+        var after = codec.Parse(moved, 0);
+        var placed = after.Alpha!.Tokens.Single(t => t.Name == "SV");
+        check(after.Errors.Count == 0 && placed.Stream == destination && Math.Abs(placed.Time - destinationTime) < .001,
+            "Synthetic: expanded SV point moves to a later overlay stream with a different BPM");
+        check(placed.Raw == movedTransition && Math.Abs(new AlphaAutomation(after, placed, "tap").ParseDuration("0.5") - 500) < .001,
+            $"Synthetic: BPM change preserves the original 500 ms SV duration: raw={placed.Raw}");
+
+        const string dense = "(120){4}<SV*0>1,<SV*1>2,<SV*2>3,<SV*3>4,5,6,7,8,E";
+        var sampled = codec.Parse(dense, 0);
+        var points = sampled.Alpha!.Tokens.Where(t => t.Name == "SV").Take(3).ToArray();
+        bool accepted = true;
+        string relocated = "";
+        try { relocated = AlphaEditing.EditEvents(dense, sampled, 0, points, 250); }
+        catch (FormatException) { accepted = false; }
+        var relocatedChart = accepted ? codec.Parse(relocated, 0) : sampled;
+        check(accepted && relocatedChart.Errors.Count == 0 && relocatedChart.Alpha!.Tokens.Where(t => t.Name == "SV")
+            .OrderBy(t => t.Time).Take(3).Select(t => t.Raw).SequenceEqual(points.Select(t => t.Raw)) &&
+            relocatedChart.Alpha.Tokens.Where(t => t.Name == "SV").OrderBy(t => t.Time).Take(3)
+                .Select((t, i) => Math.Abs(t.Time - (250 + i * 500))).All(e => e < .001),
+            "Synthetic: three 500 ms-spaced SV samples move before a following sample without short-cell rejection");
+    }
 }

@@ -245,8 +245,10 @@ public static class AlphaEditing
             }).ToArray();
             string result = PasteEvents(source, before, first, targets, 0, out var after,
                 batchTail: aligned != null || automation.Any(r => r.Members.All(t => selectedPositions.Contains(t.Position))));
+            var indexedPlacements = after.Alpha == null ? null : IndexPlacements(after.Alpha, targets);
+            var targetByPosition = targets.ToDictionary(t => t.Position);
             var freezePositions = new HashSet<int>();
-            if (after.Alpha != null)
+            if (indexedPlacements != null)
             {
                 foreach (var run in automation)
                 {
@@ -254,10 +256,8 @@ public static class AlphaEditing
                     if (members.Length == 0) continue;
                     bool changedBpm = members.Any(t =>
                     {
-                        var target = targets.Single(p => p.Position == t.Position);
-                        var placed = after.Alpha.Tokens.Where(p => p.Stream == target.Stream && p.Raw == target.Raw)
-                            .OrderBy(p => Math.Abs(p.Time - target.Time))
-                            .FirstOrDefault(p => Math.Abs(p.Time - target.Time) <= Cell.MinimumStepMs);
+                        var target = targetByPosition[t.Position];
+                        var placed = FindPlacement(indexedPlacements, target);
                         return placed != null && Math.Abs(EventBpm(before, t) - EventBpm(after, placed)) > .000001;
                     });
                     if (changedBpm) freezePositions.UnionWith(members.Select(t => t.Position));
@@ -269,8 +269,9 @@ public static class AlphaEditing
                     ? FreezeBeatDuration(t, before, items.Single(i => i.Position == t.Position)) : t).ToArray();
                 result = PasteEvents(source, before, first, targets, 0, out after,
                     batchTail: aligned != null || automation.Any(r => r.Members.All(t => selectedPositions.Contains(t.Position))));
+                indexedPlacements = after.Alpha == null ? null : IndexPlacements(after.Alpha, targets);
             }
-            if (!PlacementsMatch(after, targets)) break;
+            if (!PlacementsMatch(indexedPlacements, targets)) break;
             bool keepsTiming = KeepsTiming(after);
             if (aligned != null)
             {
@@ -292,9 +293,33 @@ public static class AlphaEditing
         }
         throw ShortMove();
 
-        bool PlacementsMatch(Chart after, AlphaToken[] intended) => after.Alpha != null && intended.All(target =>
-            after.Alpha.Tokens.Any(placed => placed.Raw == target.Raw && placed.Stream == target.Stream &&
-                Math.Abs(placed.Time - target.Time) <= Cell.MinimumStepMs));
+        bool PlacementsMatch(Dictionary<(int Stream, string Raw), AlphaToken[]>? index, AlphaToken[] intended) =>
+            index != null && intended.All(target => FindPlacement(index, target) != null);
+
+        Dictionary<(int Stream, string Raw), AlphaToken[]> IndexPlacements(AlphaTimeline alpha, AlphaToken[] intended)
+        {
+            var candidates = intended.Select(t => (t.Stream, t.Raw)).Distinct()
+                .ToDictionary(key => key, _ => new List<AlphaToken>());
+            foreach (var token in alpha.Tokens)
+                if (candidates.TryGetValue((token.Stream, token.Raw), out var matching)) matching.Add(token);
+            return candidates.ToDictionary(pair => pair.Key, pair => pair.Value.OrderBy(t => t.Time).ToArray());
+        }
+
+        static AlphaToken? FindPlacement(Dictionary<(int Stream, string Raw), AlphaToken[]> index, AlphaToken target)
+        {
+            if (!index.TryGetValue((target.Stream, target.Raw), out var candidates)) return null;
+            int lo = 0, hi = candidates.Length;
+            while (lo < hi)
+            {
+                int mid = lo + (hi - lo) / 2;
+                if (candidates[mid].Time < target.Time) lo = mid + 1;
+                else hi = mid;
+            }
+            AlphaToken? closest = lo < candidates.Length ? candidates[lo] : null;
+            if (lo > 0 && (closest == null || Math.Abs(candidates[lo - 1].Time - target.Time) <
+                Math.Abs(closest.Time - target.Time))) closest = candidates[lo - 1];
+            return closest != null && Math.Abs(closest.Time - target.Time) <= Cell.MinimumStepMs ? closest : null;
+        }
 
         bool KeepsTiming(Chart after)
         {
@@ -334,9 +359,7 @@ public static class AlphaEditing
 
     static string FreezeMovedFoldMember(Chart chart, AlphaToken token, int stream, double when, string raw)
     {
-        var run = AlphaAutomation.Recognize(chart).FirstOrDefault(r =>
-            r.Anchor.Command?.category != AlphaCommandCategory.Media && r.Members.Any(t => t.Position == token.Position));
-        if (run == null || Math.Abs(EventBpm(chart, token) -
+        if (Math.Abs(EventBpm(chart, token) -
             EventBpm(chart, token with { Stream = stream, Time = when })) < .000001) return raw;
         return FreezeBeatDuration(token with { Raw = raw }, chart, token).Raw;
     }

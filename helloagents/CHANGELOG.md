@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Design 的叠加流放置吸附使用共享标尺，未定义本地 BPM 的叠加流会跟随主谱变速。
+- 批量移动自动化按一次建立的放置索引校验落点，保留事件顺序与导出结果。
+
 - Dragging a folded automation tail snaps it to the Design ruler under the cursor, even across tempo changes and with the head off-grid. Exact minimum lengths can land on fractional ruler lines; a nearby cell cannot shorten the written curve below the minimum.
 - Sampled automation curves keep their segments after a resize or export when cell rounding slightly changes the spacing between points.
 - Resizing a sampled curve leaves a separate closing event in its original cell.
@@ -9,6 +12,7 @@
 - Whole curves stay folded when exporting a move near cell boundaries or transferring into an empty overlay. The inspector keeps the moved curve selected at its placed anchor.
 - A sampled curve can use the other nearby cell when its nearest anchor would break the fold. Ordinary Design paste keeps its snapped time past a trailing tempo marker.
 - When sampled and seconds-based curves move together, export-safe placement can adjust shared points without flipping a viable sampled anchor, even when the two curves share every cell.
+- Moving a standalone beat-duration event to a different BPM writes its elapsed duration in seconds, including across overlay streams.
 
 ## 0.20.0 · 2027-01-01
 

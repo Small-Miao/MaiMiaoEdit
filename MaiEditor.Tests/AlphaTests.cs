@@ -509,6 +509,16 @@ internal static class AlphaTests
             && map.Notes.Where(n => n.Stream != 1).All(n => !n.VisualOnly), "FAKE 隔离");
         check(map.Notes.Single(n => n.Lane == 4).Time == 1875 && map.Notes.Single(n => n.Lane == 6).Time == 1375,
             "副流时间和偏移");
+        const string lateFlow = "(120){#0.166667}1,@*{4},*@E";
+        var lateMap = Read(lateFlow, 0);
+        double lateStart = lateMap.Alpha!.Streams.Single().Time;
+        bool beforeStartRejected = false;
+        try { AlphaEditing.Write(lateFlow, lateMap, 125, 1, "2", isNote: true); }
+        catch (FormatException) { beforeStartRejected = true; }
+        string atStart = AlphaEditing.Write(lateFlow, lateMap, lateStart, 1, "2", isNote: true);
+        var latePlaced = Read(atStart, 0).Notes.Single(n => n.Raw == "2");
+        check(beforeStartRejected && latePlaced.Stream == 1 && Math.Abs(latePlaced.Time - lateStart) < .001,
+            "Overlay notes cannot snap before a 166.67 ms flow start");
         foreach (var token in a.Tokens)
             check(streams[token.Position..token.End] == token.Raw, "保留指令位置");
         string edit = AlphaEditing.Write(streams, map, 1500, 1, "<COLOR*FF1166>");

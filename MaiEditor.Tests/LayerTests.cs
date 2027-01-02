@@ -69,6 +69,17 @@ static class LayerTests
         check(solo.Clips != null && solo.Media.SequenceEqual(alpha.Media), "独显可恢复媒体");
         check(alpha.Captions.Count == 3 && map.Notes.Count == 7, "原谱面不受影响");
 
+        var inheritedRulerMap = Read("(120){4}@*{4}1,2,3,4,*@1,2,(240)3,4,5,6,E");
+        var inheritedGrid = AlphaEditing.Stream(inheritedRulerMap, 1);
+        var designRuler = AlphaEditing.Ruler(inheritedRulerMap, inheritedGrid);
+        double probe = 1060;
+        double localSnap = BeatGrid.Snap(inheritedGrid, probe, 4);
+        double designSnap = BeatGrid.Snap(designRuler, probe, 4);
+        double actualTime = Math.Max(inheritedGrid.Tempos[0].Time, BeatGrid.Snap(designRuler, probe, 4));
+        check(inheritedGrid.Tempos is [{ Bpm: 120 }] && designRuler.Tempos.Any(t => t.Bpm == 240) &&
+            actualTime == designSnap && designSnap == 1062.5,
+            "Design ruler snap follows main BPM changes inherited by an overlay");
+
         var overview = Read("""
             (120){4}1,
             @*{8}3h[4:3],*@
