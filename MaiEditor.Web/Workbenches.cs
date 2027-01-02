@@ -30,17 +30,17 @@ public partial class Studio
             if (page == 3) ChooseDesignStream(stream);
             else ChooseStream(stream, stream > 0);
         }
-        List<Option> options = [new(Ui.Tr("全部"), () => Pick(-1)), new(Ui.Tr("主谱"), () => Pick(0))];
+        List<Option> options = [new(Ui.Tr("全部"), () => Pick(-1)), new(LayerName(0), () => Pick(0))];
         for (int i = 1; i <= chart.Alpha?.Streams.Length; i++)
         {
             int stream = i;
-            options.Add(new(StreamCaption(i), () => Pick(stream)));
+            options.Add(new(LayerName(i), () => Pick(stream)));
         }
         options.Add(new(Ui.Tr("+ 叠加流"), AddStream));
         ShowPopup(Ui.Tr("叠加流"), options, mouse);
     }
     void OpenStreamBrowser(AlphaToken[] items, Vector2 location) => ShowPopup(Ui.Tr("跳到叠加流"),
-        items.Select(t => new Option(StreamCaption(t.Stream), () => ChooseStream(t.Stream, true))), location);
+        items.Select(t => new Option(LayerName(t.Stream), () => ChooseStream(t.Stream, true))), location);
     string RoomPickHint(Note note) => "";
     void ShowAlpha(AlphaToken? token = null, Note? note = null, double? at = null, int category = -1,
         string? effect = null, bool inDesign = false)
@@ -64,6 +64,7 @@ public partial class Studio
             if (note == null && page == 2 && next.Length > 0 && !IsMarkerText(next.Trim()))
                 throw new FormatException(Ui.Tr("请在演出页编辑效果事件"));
             if (note == null) next = next.Trim();
+            EnsureLayerWritable(token?.Stream ?? note?.Stream ?? 0);
             var changed = AlphaEditing.Write(body, chart, when, token?.Name == "叠加流" ? 0 : token?.Stream ?? note?.Stream ?? 0, next, token, note, note != null);
             if (page == 2 && note == null) ValidateMarker(changed, next, when);
             Commit(changed);

@@ -53,7 +53,7 @@ public partial class Studio
 
     IEnumerable<MarkerGroup> GroupMarkers()
     {
-        if (chart.Alpha is not { Markers.Length: > 0 } alpha) yield break;
+        if (LayerTimeline is not { Markers.Length: > 0 } alpha) yield break;
         var marks = alpha.Markers;
         // 从窗口左边界开始，避免播放到曲尾时逐帧扫描前面的几万个时间点。
         int start = 0, end = marks.Length;
@@ -122,53 +122,57 @@ public partial class Studio
             else OpenStreamBrowser(group.StreamItems(), new(x, y));
         });
         if (!hover) return;
-        string title = group.Streams == 1 ? StreamCaption(group.Stream!.Stream) : Ui.F($"{group.Streams} 条叠加流");
+        string title = group.Streams == 1 ? LayerName(group.Stream!.Stream) : Ui.F($"{group.Streams} 条叠加流");
         float left = x + 202 < timelineW ? x + 36 : x - 168;
         float labelY = NoteTracks.Top + 2;
         Box(left, labelY, 160, 28, ink, .98f, 5);
         Label(title, left + 12, labelY + 14, 15, colour, true, false, 136);
     }
 
-    // 全曲概览用两行像素保存细线。每个词元独立投影，不扩大间距或注册点击区域。
-    // 同一像素内的线自然覆盖，分界线上下互不遮挡。
-    static void PaintSummaryTicks<T>(List<AlphaToken> tokens, double duration, Span<T> pixels, Func<string, T> colour, int streamId = allStreams)
+    // 同一张贴图的首行保存事件，后续每行对应一条可见的叠加流色带。播放头与循环标记单独覆盖。
+    static void PaintSummaryTicks<T>(List<AlphaToken> tokens, double duration, Span<T> pixels,
+        int width, List<StreamBand> bands, Func<string, T> colour, int streamId)
     {
-        int width = pixels.Length / 2;
         pixels.Clear();
-        var stream = colour(cyan);
         var faint = colour(referenceGrey + "70");
         foreach (var token in tokens)
         {
-            if (!(token.Time >= 0 && token.Time <= duration)) continue;
+            if (token.Name == "叠加流" || !(token.Time >= 0 && token.Time <= duration)) continue;
             int x = Math.Min(width - 1, (int)(token.Time / duration * width));
-            bool marker = token.Name == "叠加流";
-            int index = marker ? x + width : x;
             // 同一像素永远由当前流覆盖参照，不依赖各流在原文中的先后。
             if (streamId == allStreams || token.Stream == streamId)
-                pixels[index] = marker ? stream : colour(EventColour(token));
-            else if (EqualityComparer<T>.Default.Equals(pixels[index], default))
-                pixels[index] = faint;
+                pixels[x] = colour(EventColour(token));
+            else if (EqualityComparer<T>.Default.Equals(pixels[x], default))
+                pixels[x] = faint;
+        }
+        foreach (var band in bands)
+        {
+            int index = (1 + band.Row) * width + band.Left;
+            string tint = LayerColour(band.Stream);
+            pixels.Slice(index, band.Right - band.Left).Fill(colour(tint + "99"));
+            pixels[index] = colour(tint);
         }
     }
 
 #if !WEB
-    static void PaintSummaryTicks(List<AlphaToken> tokens, double duration, Span<Rgba32> pixels, int streamId = allStreams) =>
-        PaintSummaryTicks(tokens, duration, pixels, static value => Rgba32.ParseHex(value), streamId);
+    static void PaintSummaryTicks(List<AlphaToken> tokens, double duration, Span<Rgba32> pixels,
+        int width, List<StreamBand> bands, int streamId = allStreams) =>
+        PaintSummaryTicks(tokens, duration, pixels, width, bands, static value => Rgba32.ParseHex(value), streamId);
 
     Texture? summaryTicks;
     int SummaryLimit => renderer.MaxTextureSize;
 
-    void UploadSummary(AlphaTimeline alpha, double duration, int width)
+    void UploadSummary(AlphaTimeline alpha, double duration, int width, int height, List<StreamBand> bands)
     {
-        if (summaryTicks == null || summaryTicks.Width != width)
+        if (summaryTicks == null || summaryTicks.Width != width || summaryTicks.Height != height)
         {
             summaryTicks?.Dispose();
-            summaryTicks = renderer.CreateTexture(width, 2, true, TextureFilteringMode.Nearest);
+            summaryTicks = renderer.CreateTexture(width, height, true, TextureFilteringMode.Nearest);
             eventTicks = summaryTicks.Crop(new(0, 0, width, 1));
-            streamTicks = summaryTicks.Crop(new(0, 1, width, 1));
+            streamTicks = height > 1 ? summaryTicks.Crop(new(0, 1, width, height - 1)) : null;
         }
-        var upload = new ArrayPoolTextureUpload(width, 2);
-        PaintSummaryTicks(alpha.Tokens, duration, upload.RawData[..(2 * width)], summaryStream);
+        var upload = new ArrayPoolTextureUpload(width, height);
+        PaintSummaryTicks(alpha.Tokens, duration, upload.RawData[..(height * width)], width, bands, summaryStream);
         summaryTicks.SetData(upload);
     }
 #endif
@@ -180,7 +184,7 @@ public partial class Studio
 
     void AlphaSummary()
     {
-        if (summaryW < 1 || chart.Alpha is not { Tokens.Count: > 0 } alpha)
+        if (summaryW < 1 || LayerTimeline is not { Tokens.Count: > 0 } alpha)
         {
             summarySource = null;
             return;
@@ -193,13 +197,20 @@ public partial class Studio
         if (summarySource != alpha.Markers || summaryDuration != duration || eventTicks?.Width != width || summaryStream != stream)
         {
             summaryStream = stream;
-            UploadSummary(alpha, duration, width);
+            List<StreamBand> bands = stream == allStreams ? StreamOverview.Project(chart, alpha.Streams, duration, width) : [];
+            int height = bands.Count == 0 ? 1 : 2 + bands.Max(b => b.Row);
+            UploadSummary(alpha, duration, width, height, bands);
             summarySource = alpha.Markers;
             summaryDuration = duration;
         }
         float centreX = 150 + summaryW / 2f;
         Draw(eventTicks!, centreX, H - 36, summaryW, 16, bright, .85f);
-        Draw(streamTicks!, centreX, H - 15, summaryW, 16, bright, .85f);
+        if (streamTicks != null)
+        {
+            Draw(streamTicks, centreX, H - 13, summaryW, 20, bright, .95f);
+            for (int row = 1; row < streamTicks.Height; row++)
+                Box(150, H - 23 + row * 20 / streamTicks.Height, summaryW, 1, ink, .8f);
+        }
     }
     readonly List<MarkerGroup> rulerMarks = [];
 
@@ -232,7 +243,7 @@ public partial class Studio
             bool current = IncludesEvent(item.Stream);
             string colour = current ? EventColour(item) : referenceGrey;
             float opacity = current ? 1 : .44f;
-            bool enabled = CanPickMarker && page is 1 or 2;
+            bool enabled = CanPickMarker && page is 1 or 2 && LayerEditable(item.Stream);
             bool hover = enabled && Over(x - 7, y - 8, 14, 16);
             Box(x - 5, y - 6, 10, 12, ink, .98f * opacity, 3);
             Dot(x, y, hover ? 7 : 5, colour, opacity);
@@ -241,7 +252,7 @@ public partial class Studio
             Hit(x - 7, y - 8, 14, 16, () => ShowAlpha(item));
             if (!hover) continue;
             var desc = mark.Events > 1 ? $"{item.Name}   +{mark.Events - 1}" : item.Name;
-            if (page == 1 && chart.Alpha?.Streams.Length > 0) desc += " · " + StreamCaption(item.Stream);
+            if (page == 1 && chart.Alpha?.Streams.Length > 0) desc += " · " + LayerName(item.Stream);
             float left = x + 212 < timelineW ? x + 36 : x - 176;
             Box(left, 58, 168, 28, ink, .97f, 4);
             Label(desc, left + 10, 72, 14, colour, true, false, 150);
@@ -250,7 +261,7 @@ public partial class Studio
 
     void AlphaSections()
     {
-        if (chart.Alpha is not { } alpha) return;
+        if (LayerTimeline is not { } alpha) return;
         for (int i = 0; i < alpha.Sections.Length; i++)
         {
             var token = alpha.Sections[i];

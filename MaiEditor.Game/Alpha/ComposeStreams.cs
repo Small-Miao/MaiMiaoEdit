@@ -3,22 +3,39 @@ namespace MaiEditor;
 public partial class Studio
 {
     const int allStreams = -1;
-    int composeStream, streamDifficulty;
+    int streamDifficulty, layerRevision;
+    readonly StreamLayers layers = new();
+    AlphaToken[] boundLayers = [];
+    string layerSource = "";
+    bool layerReferences;
+    AlphaTimeline? layerScene;
+    int composeStream => layers.Solo ?? (layers.Count > 1 ? allStreams : 0);
     readonly Dictionary<int, Chart> localGrids = [];
     Document? streamDocument;
     Chart? streamMap, displayedMap, streamRuler, displayedRuler;
     bool showReferences = true;
     readonly List<Note> referenceNotes = [];
     NoteTracks.Entry[] referenceTracks = [];
-    double? newStreamAt;
+    (double Time, bool Focus)? newStreamAt;
+    int? copiedLayer, deletedLayer;
 
-    // 完整谱面始终用于保存、Design、审阅和 F5。只有 Compose 的工具和试听使用当前流。
-    Chart EditMap => page == 1 && !full && streamMap != null ? streamMap : chart;
+    // 图层状态只影响编排与演出视图。校验、保存、审阅和 F5 都使用完整谱面。
+    bool LayerSurface => !full && page is 1 or 3;
+    int ActiveLayer => layers.Target <= (chart.Alpha?.Streams.Length ?? 0) ? layers.Target : 0;
+    // 旧菜单中单流的参照模式在演出页仍然试听全谱。图层栏的可见性在两页一致。
+    Chart EditMap => LayerSurface && (page == 1 || !layerReferences) && streamMap != null ? streamMap : chart;
+    int EditStream => LayerSurface ? ActiveLayer : 0;
     Chart Ruler => !full && page is 1 or 3 && streamRuler != null ? streamRuler : chart;
-    int EditStream => ReferenceEquals(EditMap, chart) || composeStream > (chart.Alpha?.Streams.Length ?? 0) ? 0 : composeStream;
-    bool ShowReferences => showReferences && !ReferenceEquals(EditMap, chart);
+    AlphaTimeline? LayerTimeline => LayerSurface && layerScene != null ? layerScene : chart.Alpha;
+    bool ShowReferences => page == 1 && !full && layerReferences && showReferences && layers.Solo != null;
     static string StreamCaption(int id) => id switch { allStreams => Ui.Tr("全部"), 0 => Ui.Tr("主谱"), _ => Ui.Tr("叠加流 ") + id };
-    bool IncludesStream(int id) => EditMap == chart || id == EditStream;
+    bool IncludesStream(int id) => !LayerSurface || layers.Visible(id);
+    bool LayerEditable(int id) => !LayerSurface || layers.Editable(id);
+    void EnsureLayerWritable(int id)
+    {
+        if (LayerEditable(id)) return;
+        throw new FormatException(Ui.Tr(layers.Locked(id) ? "请先解锁图层" : "请先显示图层"));
+    }
 
     // 全部模式下，既有物件的时长和拖动吸附仍取各自流的 BPM。
     Chart GridFor(Note? note)
@@ -29,33 +46,50 @@ public partial class Studio
             localGrids[note.Stream] = grid = AlphaEditing.Stream(chart, note.Stream);
         return grid;
     }
-    string StreamSuffix => EditStream == 0 ? "" : "   /   " + StreamCaption(EditStream);
+    string StreamSuffix => EditStream == 0 ? "" : "   /   " + LayerName(EditStream);
+
+    void FocusStream(int id)
+    {
+        layers.ShowAll();
+        layers.Select(0);
+        layerReferences = id >= 0 && layers.Count > 1;
+        if (layerReferences) layers.ToggleSolo(id);
+        RevealLayer();
+    }
 
     void RestoreStream(Chart next)
     {
         var streams = next.Alpha?.Streams ?? [];
-        if (streamDifficulty != doc.Level || streamDocument != doc && !InRoom)
+        if (streamDifficulty != doc.Level || streamDocument != doc && !InRoom || streams.Length == 0)
         {
-            composeStream = streams.Length > 0 ? allStreams : 0;
-            newStreamAt = null;
+            layers.Reset(streams.Length);
+            layerReferences = false;
+            layerOffset = 0;
         }
-        else if (composeStream > 0 && chart.Alpha?.Streams is { } prior && composeStream <= prior.Length)
+        else
         {
-            // 流号按源码顺序分配。整体插入、删除或移动标记后，不能把同一序号直接套到相邻流。
-            var old = prior[composeStream - 1];
-            if (prior.Length != streams.Length || old.Time != streams[composeStream - 1].Time)
+            var created = newStreamAt is { } request ? streams.LastOrDefault(t =>
+                Math.Abs(t.Time - request.Time) < .001 && t.Raw == emptyStream) : null;
+            int? added = created?.Stream ?? copiedLayer;
+            layers.Rebind(boundLayers, streams, added ?? deletedLayer);
+            if (added is int id && id < layers.Count)
             {
-                var matches = streams.Where(t => t.Raw == old.Raw).ToArray();
-                composeStream = matches.Length == 1 ? matches[0].Stream : 0;
+                if (newStreamAt is { Focus: true }) FocusStream(id);
+                else
+                {
+                    layers.Select(id);
+                    layerReferences = false;
+                }
             }
+            if (layers.Solo == null) layerReferences = false;
+            if (boundLayers.Length != streams.Length) RevealLayer();
         }
-        if (newStreamAt is { } time && streams.LastOrDefault(t =>
-            Math.Abs(t.Time - time) < .001 && t.Raw == emptyStream) is { } created)
-        {
-            composeStream = created.Stream;
-            newStreamAt = null;
-        }
-        if (streams.Length == 0 || composeStream > streams.Length) composeStream = 0;
+        newStreamAt = null;
+        copiedLayer = deletedLayer = null;
+        boundLayers = streams;
+        layerSource = body;
+        layerNames = streams.Length == 0 || next.Errors.Count > 0 ? [] :
+            [LayerText.Name(layerSource, null), .. streams.Select(t => LayerText.Name(layerSource, t))];
         streamDifficulty = doc.Level;
         streamDocument = doc;
     }
@@ -63,17 +97,20 @@ public partial class Studio
     void PrepareStream()
     {
         localGrids.Clear();
+        streamStats = null;
         referenceNotes.Clear();
         referenceTracks = [];
-        var map = composeStream == allStreams ? chart :
-            AlphaEditing.ForNotes(chart, composeStream <= (chart.Alpha?.Streams.Length ?? 0) ? composeStream : 0);
-        streamMap = ReferenceEquals(chart, map) ? null : map;
-        streamRuler = AlphaEditing.Ruler(chart, map);
-        if (streamMap != null)
+        streamMap = !layers.Filtered && ActiveLayer == 0 ? null : AlphaEditing.ForNotes(chart, ActiveLayer, layers.Visible);
+        streamRuler = AlphaEditing.Ruler(chart, streamMap ?? chart);
+        layerScene = !layerReferences && layers.Filtered ? chart.Alpha?.VisibleScene(layers.Visible) : null;
+        if (layerReferences && layers.Solo != null)
         {
-            referenceNotes.AddRange(chart.Notes.Where(n => n.Stream != composeStream));
+            referenceNotes.AddRange(chart.Notes.Where(n => !layers.Visible(n.Stream)));
             referenceTracks = NoteTracks.Layout(referenceNotes);
         }
+        designReady = false;
+        layerRevision++;
+        displayedMap = null;
         SyncStreamSurface();
     }
 
@@ -96,7 +133,7 @@ public partial class Studio
         }
         if (ReferenceEquals(displayedMap, active)) return;
         displayedMap = active;
-        if (active != chart) selected.RemoveWhere(n => n.Stream != composeStream);
+        selected.RemoveWhere(n => !LayerEditable(n.Stream));
         ResetPicks();
         timelineHits.Clear();
         timelineTails.Clear();
@@ -126,7 +163,7 @@ public partial class Studio
         page = 1;
         timingIndex = -1;
         compact = false;
-        composeStream = id;
+        FocusStream(id);
         PrepareStream();
         var start = id <= 0 ? (double)doc.FirstMilliseconds(doc.Level) : chart.Alpha!.Streams[id - 1].Time;
         if (locate || id > 0 && Time < start) Seek(start);
@@ -134,12 +171,14 @@ public partial class Studio
 
     const string emptyStream = "@*{8},*@";
 
-    void AddStream()
+    void AddStream() => CreateLayer(true);
+
+    void CreateLayer(bool focus)
     {
         if (Playing) Toggle();
         double when = Snap(Time, chart);
         var text = AlphaEditing.Write(body, chart, when, 0, emptyStream);
-        newStreamAt = when;
+        newStreamAt = (when, focus);
         try { Commit(text); }
         catch { newStreamAt = null; throw; }
         Seek(when);
@@ -153,7 +192,7 @@ public partial class Studio
 
     string PickLabel(Target target) =>
         (page == 1 && composeStream == allStreams && chart.Alpha?.Streams.Length > 0
-            ? (target.Note.Stream == 0 ? Ui.Tr("主谱") : "#" + target.Note.Stream) + "  ·  " : "") +
+            ? LayerName(target.Note.Stream) + "  ·  " : "") +
         target.Label + RoomPickHint(target.Note);
 
     void StreamControls()
@@ -161,15 +200,17 @@ public partial class Studio
         if (chart.Alpha?.Streams.Length is not > 0)
         {
             Label(AudioCaption == "" ? Ui.Tr("未载入音轨") : AudioCaption, 16, 222, 14, muted, false, false, 106);
-            Btn(Ui.Tr("+  叠加流"), 127, 207, 97, AddStream, false, 31, cyan, 15);
+            Btn(Ui.Tr("+  叠加流"), 127, 207, 97, () => CreateLayer(false), false, 31, cyan, 15);
             return;
         }
-        if (composeStream == allStreams)
+        if (!layerReferences)
         {
-            Btn(Ui.F($"全部   ·   {chart.Alpha.Streams.Length} 条叠加流    ›"), 16, 207, 208, StreamMenu, true, 32, cyan, 16);
+            string label = !layers.Filtered && ActiveLayer == 0 ? Ui.F($"全部   ·   {chart.Alpha.Streams.Length} 条叠加流    ›")
+                : TargetLabel + "   ›";
+            Btn(label, 16, 207, 208, StreamMenu, true, 32, cyan, 16);
             return;
         }
-        Btn(StreamCaption(composeStream) + "   ›", 16, 207, 132, StreamMenu, true, 32, cyan, 16);
+        Btn(LayerName(composeStream) + "   ›", 16, 207, 132, StreamMenu, true, 32, cyan, 16);
         Btn(Ui.Tr("参照"), 155, 207, 69, () => showReferences = !showReferences, showReferences, 32, cyan, 15);
     }
 

@@ -175,6 +175,7 @@ public partial class Studio
         }
         DrawStreamReferences(now);
         DrawMapNotes(EditMap, now, 0, null);
+        if (LayerSurface && layers.HasLocks) targets.RemoveAll(hit => layers.Locked(hit.n.Stream));
         if (PreviewIndicatorsVisible)
             DrawJudgements(now);
 #if !ANDROID && !WEB
@@ -217,7 +218,7 @@ public partial class Studio
         List<Note>? ghosts = null)
     {
         var notes = ghosts == null ? VisibleNotes(map, now) : System.Runtime.InteropServices.CollectionsMarshal.AsSpan(ghosts);
-        var alpha = PlaybackFor(map == streamMap ? chart : map);
+        var alpha = PlaybackFor(map);
         if (alpha != null && ghosts == null) DrawNoise(map, alpha, now);
         float arcDepth = .5f - used;
 #if !WEB

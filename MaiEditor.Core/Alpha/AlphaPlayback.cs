@@ -28,7 +28,8 @@ public sealed partial class AlphaPlayback
         ringSpeed = AlphaVisualTiming.ToViewNoteSpeed(rate);
         holdSpeed = hold > 0 ? AlphaVisualTiming.ToViewNoteSpeed(hold) : ringSpeed;
         touchSpeed = touch;
-        sv.Load(a.Scroll, (chart.Tempos.FirstOrDefault()?.Time ?? 0) / 1000);
+        // 写入层的拍格可能晚于其他层的第一条变速。所有视图沿用原谱的积分起点。
+        sv.Load(a.Scroll, a.OriginMs / 1000);
         fixedPath = a.Scroll.Count == 0 && a.Spawns.Count == 0 && a.Destinations.Count == 0 &&
             a.Bounces.Count == 0 && !a.Speeds.Any(s => s.transition != null);
         defaultOpacity = a.Opacities.Count == 0;

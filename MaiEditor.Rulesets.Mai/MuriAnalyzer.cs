@@ -7,7 +7,8 @@ namespace MaiEditor;
 
 public sealed partial class MuriAnalyzer
 {
-    const double tick = 1000d / 180, release = tick * 3, overlap = tick * 6, collision = 200;
+    const double tick = 1000d / 180, release = tick * 3, overlap = tick * 6;
+    readonly MuriOptions options;
     const double epsilon = .00001;
     readonly List<ChartFinding> warnings = [];
     readonly HashSet<(ChartWarning Kind, int Stream, int Position, double Time)> emitted = [];
@@ -32,12 +33,14 @@ public sealed partial class MuriAnalyzer
         return lo;
     }
 
-    MuriAnalyzer() { }
+    MuriAnalyzer(MuriOptions options) => this.options = options;
 
-    public static IReadOnlyList<ChartFinding> Check(Chart chart)
+    public static IReadOnlyList<ChartFinding> Check(Chart chart) => Check(chart, MuriOptions.Default);
+
+    public static IReadOnlyList<ChartFinding> Check(Chart chart, MuriOptions options)
     {
         if (chart.Errors.Count != 0 || chart.Notes.Count == 0) return [];
-        var review = new MuriAnalyzer();
+        var review = new MuriAnalyzer(options);
         review.Index(chart);
         review.CheckPresses();
         review.CheckSlides();

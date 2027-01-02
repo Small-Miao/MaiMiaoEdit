@@ -6,7 +6,7 @@
 
 **用圆盘和八轨时间轴编写 maimai 谱面，也可以边写 Simai 边预览。**
 
-[![版本 v0.19.3](https://img.shields.io/badge/tag-v0.19.3-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3)
+[![版本 v0.20.0](https://img.shields.io/badge/tag-v0.20.0-66ffcc?style=flat-square)](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.20.0)
 [![.NET 10](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square)](Directory.Build.props)
 [![osu!framework](https://img.shields.io/badge/osu!framework-2026.1117.0-ff66aa?style=flat-square)](https://github.com/ppy/osu-framework)
 [![Windows x64 / ARM64](https://img.shields.io/badge/Windows-x64%20%7C%20ARM64-2275d7?style=flat-square)](#windows)
@@ -62,8 +62,9 @@ Toy 只用 `.maiz` 交换谱面。`Ctrl+S` 保存本机副本，`Ctrl+Shift+E` �
 
 ![Orbit 演出示例中选中 STARLIGHT 字幕，右侧显示分组属性](helloagents/wiki/images/design-orbit.png)
 
-- **编排**　选中主谱或叠加流，放置 D 键、Touch Slide、噪域等物件。
-- **演出 → 轨道**　添加 SV、HS 和假物件。选「全部」时写入主谱，选定流后，事件列表只显示该流。
+- **[时间轴图层](helloagents/wiki/Simai-Alpha.md#时间轴图层)**　默认显示主谱和所有叠加流。点层名切换写入目标，点眼睛控制显隐，平时可在底部进度条下半段查看叠加流范围。点「独显」后，上方时间轴用半透明底色标识当前叠加流，再点一次恢复。
+- **编排**　放置 D 键、Touch Slide、噪域等物件。
+- **演出 → 轨道**　添加 SV、HS 和假物件。新事件写入当前图层，初始目标为主谱。
 - **演出 → 事件列表**　筛选指令，按对象设置参数。用预设或贝塞尔曲线做[自动化](helloagents/wiki/Simai-Alpha.md#自动化曲线与到时关闭)，拖动片段右端调整时长。
 
 [Alpha 操作与谱例](helloagents/wiki/Simai-Alpha.md) · [支持范围](helloagents/wiki/Alpha-audit.md)
@@ -82,6 +83,8 @@ Toy 只用 `.maiz` 交换谱面。`Ctrl+S` 保存本机副本，`Ctrl+Shift+E` �
 </details>
 
 **联机协作**　房主在 **协作** 菜单选择分享范围，发送一次性邀请。搭档从起始页加入，获准后即可共同编辑。
+
+桌面版支持同一难度的 Simai 与 VM 同时编辑。有效的 Simai 输入先在本机圆盘预览，停笔约 350 毫秒后自动同步。遇到重叠修改时，先保留草稿再核对差异。[查看同步和冲突恢复方法](helloagents/wiki/协作与审阅.md#同时编辑-simai-和-vm)
 
 **审阅**　在 **审阅** 页选择原稿，按住 `Tab` 对照修改，按 `Ctrl+Alt+M` 写批注。保存 `.maireview` 可一并交付两个版本和讨论。
 
@@ -138,7 +141,7 @@ Toy 只用 `.maiz` 交换谱面。`Ctrl+S` 保存本机副本，`Ctrl+Shift+E` �
 1. **项目**　添加音乐，填写曲名、谱师和难度。BG 和 PV 可同时添加，编辑器会复制素材。预览优先显示 PV，视频不可用时显示 BG。
 2. **对拍**　分析 BPM，结合波形和节拍器校准偏移。变速曲可分段设置控制点。
 3. **编排**　在圆盘或时间轴上放置 Tap、Hold、Slide 和 Touch。同一流里，同拍同起点且头部修饰一致的 Slide 共用星星头，可在时间轴上分别拖动。
-4. **校验**　点密度曲线试听，点警告定位物件。v0.19.2 新增「无理」筛选，内无、外无、撞尾、叠键和多押只作警告，不影响保存和导出。
+4. **校验**　点密度曲线试听，点警告定位物件。在 [设置 → 无理检测](helloagents/wiki/MaiEditor-功能介绍.md#无理检测参数) 调节手部半径和撞尾阈值，右侧实时演示触区和时间窗。警告不影响保存或导出。
 5. **保存**　按 `Ctrl+S` 保存。保存和导出曲包会自动按小节换行。
 
 ## 导出预览视频
@@ -157,18 +160,18 @@ v0.19.2 起可勾选 **显示难度卡**，用 BG 展示 3 秒曲目信息，再
 
 > **图片安全提醒**　当前桌面版使用的 [ImageSharp 3.1.12](https://www.nuget.org/packages/SixLabors.ImageSharp/3.1.12) 有[已知风险](https://github.com/advisories/GHSA-j3p4-wp97-rph4)。请只加载可信图片和曲包，导入时可跳过素材。
 
-**联机前请一起升级。** v0.19.3 改用房间协议 v3，无法与使用 v2 的房主或成员联机。已有 v2 恢复记录仍可读取。
+**联机前请一起更新。** v0.20.0 使用房间协议 v4，无法与旧版 v3 客户端联机。仍可读取 v2 和 v3 的恢复记录。
 
-[MaiEditor v0.19.3 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.19.3) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
+[MaiEditor v0.20.0 发布页](https://github.com/Small-Miao/MaiMiaoEdit/releases/tag/v0.20.0) · [SHA-256 校验文件](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/SHA256SUMS.txt) · [更新日志](helloagents/CHANGELOG.md)
 
 | 系统 | x64 · Intel / AMD | ARM64 |
 | --- | --- | --- |
-| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Windows-x64-v0.19.3.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Windows-arm64-v0.19.3.zip) |
-| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-x64-v0.19.3.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-x64-v0.19.3.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-arm64-v0.19.3.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.19.3/MaiEditor-Linux-arm64-v0.19.3.tar.gz) |
+| Windows | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Windows-x64-v0.20.0.zip) | [下载 ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Windows-arm64-v0.20.0.zip) |
+| Linux | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Linux-x64-v0.20.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Linux-x64-v0.20.0.tar.gz) | [ZIP](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Linux-arm64-v0.20.0.zip) · [tar.gz](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Linux-arm64-v0.20.0.tar.gz) |
 
 - **Windows**　解压到可写目录，双击 `MaiEditor.exe`。请保留压缩包中的所有文件。
 - **Linux**　`uname -m` 显示 x86_64 时选 x64，aarch64 时选 ARM64。解压后运行 `./MaiEditor`。
-- **Android**　[Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 提供 ARM64 测试版 APK。[安装与限制](helloagents/wiki/Android.md)
+- **Android**　[下载 ARM64 测试版 APK](https://github.com/Small-Miao/MaiMiaoEdit/releases/download/v0.20.0/MaiEditor-Android-arm64-v0.20.0.apk) · [安装与限制](helloagents/wiki/Android.md)。测试签名可能变化，请在卸载旧版前导出谱面并备份素材。
 
 开发版可从 [Actions](https://github.com/Small-Miao/MaiMiaoEdit/actions/workflows/build.yml) 成功构建的 **Artifacts** 下载。
 
@@ -208,7 +211,7 @@ dotnet run --project "MaiEditor.Tests" -c Release
 ```bash
 arch=x64
 sha256sum --check --ignore-missing SHA256SUMS.txt
-tar -xzf "MaiEditor-Linux-$arch-v0.19.3.tar.gz"
+tar -xzf "MaiEditor-Linux-$arch-v0.20.0.tar.gz"
 "./MaiEditor-linux-$arch/MaiEditor"
 ```
 

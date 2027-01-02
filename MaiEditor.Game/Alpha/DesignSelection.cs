@@ -34,6 +34,7 @@ public partial class Studio
         if (Playing) Toggle();
         double time = at ?? DesignTime(Time);
         int stream = DesignTarget;
+        EnsureLayerWritable(stream);
         if (name == "TEXT" && chart.Alpha != null)
         {
             var occupied = chart.Alpha.Captions.Where(c => c.time * 1000 <= time &&
@@ -50,6 +51,8 @@ public partial class Studio
     void CommitDesign(string text, IEnumerable<(string Raw, double Time, int Stream)> wanted)
     {
         var remember = wanted.ToArray();
+        foreach (var item in remember)
+            if (layers.Locked(item.Stream)) EnsureLayerWritable(item.Stream);
         var map = new Codec().Parse(text, (double)doc.FirstMilliseconds(doc.Level));
         if (map.Errors.Count != 0) throw new FormatException(map.Errors[0].DisplayMessage);
         var candidates = map.Alpha?.Tokens.Where(AlphaClip.IsDesignEvent).ToList() ?? [];
@@ -101,6 +104,7 @@ public partial class Studio
     void CopyDesignTo(AlphaToken[] items, double start)
     {
         if (items.Length == 0) return;
+        foreach (var item in items) EnsureLayerWritable(item.Stream);
         double delta = start - items.Min(t => t.Time);
         double first = (double)doc.FirstMilliseconds(doc.Level);
         var updated = AlphaEditing.PasteEvents(body, chart, first, items, delta);

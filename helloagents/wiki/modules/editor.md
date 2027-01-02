@@ -10,12 +10,13 @@
 
 `MeasureMap` 按变速和拍号计算小节边界。`ChartHealth` 从 `AutoPreview` 的判定时间取每秒计数，长曲最多保留 320 个区间，每个区间记录最密一秒的计数和首判时刻。识别同拍同键、长按重叠、物件超过已载入音轨尾端及无等待滑轨。提示不阻止保存。正文有语法错误时保留上次可播放画面，关闭旧物件跳转。校验页可筛选、逐项定位和切换判定与物件统计。音轨外的提示可在暂停时定位，播放和拖动仍受实际时长约束。
 
-无理检测在校验页创建报告时运行，正文更新后重新计算。参考 [MiaCode 检测规范](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/docs/specs/muri/MURI_DETECTION_SPEC.md)，以 MaiEditor 的 `Geometry` 和触区模型独立实现，无需额外运行库。普通提示和无理警告统一进入 `ChartHealth.Findings`，后者也可通过 `Muri` 单独筛选。切换筛选时清空旧索引，跳转、滚动与上下条都使用同一个结果集。无理检测不参与解析、保存、交换和视频编码。
+无理检测在校验页创建报告时运行，正文、音轨长度或检测参数更新后重新计算。仅修改检测参数时沿用当前筛选，清空已失效的定位下标。参考 [MiaCode 检测规范](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/docs/specs/muri/MURI_DETECTION_SPEC.md)，以 MaiEditor 的 `Geometry` 和触区模型独立实现，无需额外运行库。普通提示和无理警告统一进入 `ChartHealth.Findings`，后者也可通过 `Muri` 单独筛选。切换筛选时清空旧索引，跳转、滚动与上下条都使用同一个结果集。无理检测不参与解析、保存、交换和视频编码。
 
+- `MuriOptions` 是本机偏好的不可变快照。沿用 [MiaCode 参数范围](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/src/core/analysis/MuriConfig.h) 与[显示单位](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/src/app/ui/preview/PreviewRenderModeMenu.qml#L214-L240)。手部半径取 0%–200%，每档 10%，默认 100% 对应 30 px。撞尾阈值取 150–250 ms，每档 5 ms，默认 200 ms。旧配置缺项沿用默认值，异常数字限制到合法档位。
 - `MuriAnalyzer` 按实际毫秒和物理触区处理所有流，排除地雷、纯视觉内容及不可判定的头部。相邻输入采用 6/180 秒重叠窗，同刻叠键去重。普通短 Hold 在不超过 3/180 秒且紧贴同区滑轨启动时复用滑动动作。
-- `MuriSlides` 沿分段几何采样，检查启动、途经和终点的按键碰撞。默认碰撞上限 200 毫秒，长轨迹终点持续占用另作叠键。内无要求其他输入实际推进触区并提前完成，Wi-Fi 同时检查三条路径。
+- `MuriSlides` 沿分段几何采样，检查启动、途经和终点的按键碰撞。设阈值为 T，按键窗口从进入触区前 T − 150 毫秒到进入后 T 毫秒，最早从滑轨启动后 1/180 秒开始。长轨迹终点持续占用另作叠键。普通滑轨与按键、长按和触摸共用手部半径，Wi-Fi 固定为 100 px。内无要求其他输入实际推进触区并提前完成，Wi-Fi 同时检查三条路径。
 - `MuriHands` 按手部动作边界检查同时占用，重合滑轨结合位置和方向合手。沿用 [MiaCode 默认多押过滤](https://github.com/Team-MiaCode/MiaCode/blob/5af1192c49b4db2b51239516a131e06e45023850/src/core/analysis/MuriRenderOptions.h)，Touch、Touch Hold 和同拍触摸组不参与手数叠加，仍参与触区判定与重叠检测。Touch Slide 的运动轨迹照常计手。长按和轨迹在实际结束时释放，触区抬手余量不延长占手。只在可能多押的区间内检查分叉，静止段直接跳至下个边界。该结果是基于本地路径的提示，和实际机器的逐帧判定可能有差别。
-- 专项回归使用 `dotnet run --project MaiEditor.Tests -c Release -- --muri`。桌面 `--mode-audit` 与 Web `tools/web/modes.mjs` 检查筛选、保存及定位。
+- 专项回归使用 `dotnet run --project MaiEditor.Tests -c Release -- --muri`。桌面 `--settings-audit` 验证独立预览、修改、复位及边界重算。桌面 `--mode-audit` 与 Web `tools/web/modes.mjs` 检查筛选、保存及定位。
 
 `ChartSyntaxException` 携带难度和正文偏移，保存和导出时通过「跳转并修复」定位到 Simai 分屏，保留当前原文，按实际换行和字符选中错误位置。曲包修补只作用于副本。
 
@@ -28,6 +29,8 @@
 ## 编辑模式与引导
 
 桌面与 Web 共用 `EditorModes.cs`。本机设置 `EditorMode` 为 0 时显示引导，1 和 2 分别代表 VM 和 Simai。分屏沿用顶部时间轴和底部播放栏，圆盘、背景与 Alpha 画面统一按右侧区域定位。正文编辑经过 `Document` 的同一套历史，拒绝引入其他字段。大谱面在桌面后台解析，切页或保存前提交待处理输入。Web 端通过 `ScriptChanged`、`ScriptHistory`、`ScriptCaret` 和 `ScriptLocate` 同步当前文档、难度和光标。
+
+桌面房间内由 `RoomScriptDraft` 分开记录已确认正文、在途修改和当前输入。草稿只替换本机预览，物件编号始终来自已确认版本。停笔后短暂申请变动物件，约 350 毫秒后发送正文差异。收到新版本时按共同基线合并不重叠的改动，映射选区两端。改动重叠或难度重建时停止自动写入，保留草稿并提供「取最新」。F5 保留输入上下文，返回后接收房间更新。
 
 播放时，`SimaiPlayhead` 使用音轨时钟扣除全局偏移，在解析器生成的 `Cell` 列表中二分查找。用原文行起点换算 UTF-16 行列，同押按整格标记，空格取解析器确认的逗号。点击叠加流后先跟随该流，结束后回到主谱。首拍之前、末格之后、输入尚未完成解析或正文有错时隐藏标记。
 
@@ -297,7 +300,13 @@ Setup 和 Timing 页面均有「谱面整体 Offset」。平移量默认按毫�
 
 `PreviewIndicatorsVisible` 在 Design、Simai 分屏和 F5 中启用，审阅时始终关闭。编排的可视化视图隐藏判定与命中动画。按设置创建默认显示状态，再按谱面覆盖判定面板、进度面板、判定文字和圆心读数。选择 Default 恢复本机设置。关闭文字不影响 Hit、烟花、物件引导线的独立开关。
 
-`ComposeStreams` 在多流谱面默认使用「全部」。`chart` 始终持有整份解析结果，`EditMap` 在单流模式复用对应物件及源位置，`GridFor` 让全部模式下的拖动和时长操作使用原流 BPM。主谱或叠加流单独试听时，参照先绘制，不占用命中、轨道行高或音效。Design、审阅和 F5 使用整谱。解析器记录每个流的续写位置，避免空流、尾注或省略末尾逗号时写出边界。协作按流校验回读后的物件编号。
+`StreamLayers` 记录本机的隐藏层、锁、独显前目标和当前写入目标。载入带叠加流的谱面默认全显并写主谱。重解析沿用未变的前后缀与可辨认的流，图层栏增删时按已知位置处理同内容的副本。换谱或换难度重置。名称由 `LayerText` 写到主谱开头或首个分拍后的块注释，其余视图状态不进入谱面和房间协议。协作场景仅房主可提交整段文本的结构操作。
+
+`TimelineLayers` 在编排和演出页的时间轴左侧划出 240 个布局单位，折叠后占 32，超过四行可滚动或翻页。眼睛控制显隐，锁定层能试听，独显再次点击恢复原组合。点层名切换写入目标，图层栏的「全部」保留目标，原选流菜单的「全部」切回主谱。锁定限制本地编排和演出中的图形操作。直接编辑 Simai、撤销和远端改动仍走原有事务。
+
+`chart` 保存整谱。图层视图用 `AlphaEditing.ForNotes` 选择显示的原物件及写入层拍格，`GridFor` 让已有物件沿用原流 BPM。音效、圆盘、统计和命中跟随视图。`AlphaTimeline.VisibleScene` 根据指令的来源流过滤镜头、滤镜、字幕、媒体和判定线。事件列表、自动化片段与概览同步更新。原单流菜单保留灰色参照，演出页仍可试听全谱。校验、审阅、F5、分享与导出始终使用整谱。解析器记录每个流的续写位置，协作按流校验回读后的物件编号。
+
+图层回归入口为 `dotnet run --project MaiEditor.Tests -c Release -- --layers`、桌面 `--smoke --window --layer-audit` 和 Web `node tools/web/layers.mjs`。
 
 Design 从主谱或叠加流的变速记录直接查找事件 BPM。AlphaReader 按流号连续写入副流拍格与变速点，每个流内时间递增。同拍多次变速沿用最后一条，副流没有独立 BPM 时按流起点的原文位置向主谱继承。仅在需要编辑网格时提取该流的拍格。附近事件跟随播放头二分定位，滚动和返回复用已排好的轨道。
 
@@ -317,7 +326,9 @@ Design 从主谱或叠加流的变速记录直接查找事件 BPM。AlphaReader 
 
 上方标尺的 `GroupMarkers` 二分定位可见窗口的第一个事件，再按缩放合并过近的节点。普通事件圆点和流起点菱形各自保留命中区。单流直接调用 `ChooseStream`，同组多条流交给流选择器。Timing 的列表只显示标记，其他效果在 Design 的事件列表中逐条选择。
 
-桌面和 Web 共用 `PaintSummaryTicks`，将 `AlphaTimeline.Tokens` 的原始时间分别投影到两行纹理。普通事件画在横线上方，叠加流起点在下方。同像素的线可以自然重叠，两个区域互不覆盖。仅在标记来源、音轨时长或实际像素宽度变化时重新上传。概览没有事件命中区，点击和拖动只按指针位置定位。白色播放头最后绘制，A/B 循环行为不变。Web 通过 `summaryTexture` 以最近邻方式绘制上下两行，`tools/web/alpha.mjs` 核对同拍投影、复用与时长、宽度和换曲后的刷新。
+独显叠加流时，`ShellFrame` 在网格和物件下方绘制 16% 不透明度的图层底色。音符、长按、滑条和演出片段沿用各自的颜色。切换写入目标不会给物件增加描边。
+
+桌面和 Web 共用 `StreamOverview.Project` 和 `PaintSummaryTicks`。同一张贴图的首行投影普通事件。非独显时，下面最多四行绘制可见叠加流，按流起点、末拍、长物件尾端和事件时长计算范围。先复用已结束的行，超过四条同时重叠的部分共用末行。每条流起点保留一个实色像素，后面用同色半透明填充。谱面、可见范围、时长或像素宽度变化时才重建，播放和拖动复用贴图。点击与拖动只定位，循环标记和白色播放头覆盖色带。Web 的 `summaryTexture` 使用最近邻采样，`tools/web/alpha.mjs` 和 `tools/web/layers.mjs` 验证像素、切换和复用。
 
 `NoteTracks.TimingChanges` 在同一时刻取最后一条 BPM 声明，仅在 BPM 发生变化时在横线上方绘制较长的青线。首个基准、重复 BPM、普通物件及循环区间均不画标记。
 
@@ -361,7 +372,7 @@ Web 的 `Timing.cs` 以选中控制点为波形基准，每拍推进一行，缓
 
 `Settings.PerformanceMonitor` 按 0、1、2 保存关闭、简洁、详细三档。桌面绑定框架 `FrameStatistics`，Web 的 `FrameMonitor` 使用真实 `requestAnimationFrame` 和绘制过程计时，不单独请求刷新。详细模式绘制最近 120 帧，同时记录动画回调的最长间隔与 .NET 托管堆。关闭时释放图表及历史缓冲，切换档位不重建音效队列。此项保留在本机，Toy 不上传。
 
-`SettingsDrawer` 覆盖整个窗口并压暗未占用区域。左侧目录通过滚动容器的实际布局定位，等待首帧测量完成再处理跳转。目录和内容均接收滚轮。右侧 `SpeedPreview` 根据流速设置独立预演。Timing 仅在该页面启用节拍器，退出、切换或进入 F5 时停止。Windows 可以从设置切回系统指针。[桌面框架](../arch.md#windows-框架与输入) 保留系统鼠标、触摸和 SDL3 笔输入，应用不再启动 OpenTabletDriver 或直接访问其设备。桌面初始化时关闭 [MouseHandler.UseRelativeMode](https://github.com/ppy/osu-framework/blob/932a5529e34eb8a0f993d51f3c3d501faf921055/osu.Framework/Input/Handlers/Mouse/MouseHandler.cs#L168-L192)，使系统指针和自绘光标都使用窗口绝对坐标。指针位置只做一次舞台坐标转换，光标大小和点击动画仅缩放图像。`EditorCursor` 和协作者位置各自渲染，均不参与命中检测。
+`SettingsDrawer` 覆盖整个窗口并压暗未占用区域。左侧目录通过滚动容器的实际布局定位，等待首帧测量完成再处理跳转。目录和内容均接收滚轮。右侧 `SpeedPreview` 根据流速设置独立预演，切到无理检测后由 `MuriPreview` 显示等比例的 A1 触达范围、相对进入时刻的碰撞窗口及晚 210 ms 的示例按键。Timing 仅在该页面启用节拍器，退出、切换或进入 F5 时停止。Windows 可以从设置切回系统指针。[桌面框架](../arch.md#windows-框架与输入) 保留系统鼠标、触摸和 SDL3 笔输入，应用不再启动 OpenTabletDriver 或直接访问其设备。桌面初始化时关闭 [MouseHandler.UseRelativeMode](https://github.com/ppy/osu-framework/blob/932a5529e34eb8a0f993d51f3c3d501faf921055/osu.Framework/Input/Handlers/Mouse/MouseHandler.cs#L168-L192)，使系统指针和自绘光标都使用窗口绝对坐标。指针位置只做一次舞台坐标转换，光标大小和点击动画仅缩放图像。`EditorCursor` 和协作者位置各自渲染，均不参与命中检测。
 
 ## 协作与聊天
 

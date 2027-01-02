@@ -22,7 +22,10 @@ export function settings(audio, value, scroll = 0) {
     dialog.ariaLabel = tr('设置');
     const sidebar = node('nav'), search = field(tr('搜索设置'));
     const bar = node('header'), body = node('main'), groups = [];
-    dialog.append(sidebar, bar, body);
+    const guide = node('aside', '', 'muri-guide');
+    guide.hidden = true;
+    guide.ariaLabel = tr('无理检测范围');
+    dialog.append(sidebar, bar, body, guide);
     const close = () => dialog.close();
     const back = button(tr('返回'), close);
     back.prepend(glyph(0xf060));
@@ -36,6 +39,7 @@ export function settings(audio, value, scroll = 0) {
     function update() {
         studio.Preferences(JSON.stringify(p));
         for (const { items } of groups) for (const item of items) item.draw?.();
+        if (!guide.hidden) renderGuide();
     }
     function section(title, code) {
         const list = node('section'), heading = node('h3', title);
@@ -64,7 +68,7 @@ export function settings(audio, value, scroll = 0) {
     function range(label, key, min = 0, max = 100, step = 1, suffix = '%', initial = 100, object = p) {
         const container = node('label', '', 'range');
         const slider = node('input'), readout = field(label);
-        const factor = suffix === '%' ? 100 : 1;
+        const factor = suffix === '%' && object !== p.Muri ? 100 : 1;
         slider.type = 'range';
         slider.ariaLabel = label;
         slider.min = min; slider.max = max; slider.step = step;
@@ -194,8 +198,69 @@ export function settings(audio, value, scroll = 0) {
     toggle(tr('判定文字'),'ShowJudgeText');
     choices(tr('圆心显示'),'ComboDisplay',[[0,tr('关')],[1,tr('连击数')],[2,tr('经典分数')],[3,tr('经典达成率')],[4,tr('经典达成率倒扣')],
         [11,tr('DX 达成率')],[12,tr('DX 达成率倒扣')],[13,tr('DX 分数')],[101,tr('绝赞分数')],[102,tr('绝赞分数倒扣')]]);
+    section(tr('无理检测'), 0xf071);
+    const muri = group, defaults = JSON.parse(studio.DefaultPreferences()).Muri;
+    p.Muri ??= { ...defaults };
+    muri.list.classList.add('muri-settings');
+    // 手部半径以参考半径为 100%，配置保存整数百分比。
+    range(tr('手部半径'),'HandRadiusPercent',0,200,10,'%',defaults.HandRadiusPercent,p.Muri);
+    range(tr('撞尾阈值'),'TapOnSlideMs',150,250,5,' ms',defaults.TapOnSlideMs,p.Muri);
+    command(tr('恢复默认检测范围'),0xf0e2,() => Object.assign(p.Muri,defaults));
+    const hand = node('div','','muri-hand'), reach = node('div','','muri-reach');
+    const radius = node('b'), limit = node('strong'), contact = node('strong');
+    const zone = node('div','','muri-zone');
+    const pad = 67, travel = 112;
+    zone.style.setProperty('--pad', pad + 'px');
+    zone.append(reach,node('span','A1'),hand);
+    const dimensions = node('div');
+    const handLabel = node('strong',tr('手部半径'));
+    handLabel.append(node('small',tr('0%–200% · 每档 10%')));
+    dimensions.append(handLabel,radius,node('span',tr('A 区触达半径')),limit,contact,
+        node('small',tr('Wi-Fi 扇形固定为 100 px')));
+    const radiusRow = node('div','','muri-radius');
+    radiusRow.append(zone,dimensions);
+    const scale = node('div','','muri-scale');
+    const threshold = node('strong'), interval = node('span'), sample = node('span');
+    const rail = node('div','','muri-rail');
+    rail.append(node('i'),node('i'),node('i'));
+    const tapLabel = node('strong',tr('撞尾阈值'));
+    tapLabel.append(node('small',tr('150–250 ms · 每档 5 ms')));
+    const axis = node('div','','muri-axis');
+    axis.append(node('span','−100 ms'),node('span','0'),node('span','+250 ms'));
+    scale.append(tapLabel,threshold,interval,sample,rail,axis);
+    guide.append(node('strong',guide.ariaLabel + '   ·   MiaCode'),radiusRow,node('small',tr('以 1080 px 判定区为参照')),scale,
+        node('small',tr('白线为进入触区，黄线为晚 210 ms 的按键')),node('small',tr('仅影响校验警告，不改变谱面或播放。')));
+    let frame = 0, touching;
+    function moveHand(t) {
+        frame = 0;
+        if (guide.hidden || !dialog.open) return;
+        const x = Math.cos(t*Math.PI/2400)*travel;
+        hand.style.transform = 'translateX(' + x + 'px)';
+        const hit = Math.abs(x) <= pad * (1 + p.Muri.HandRadiusPercent * .003);
+        if (hit !== touching) {
+            touching = hit;
+            contact.textContent = tr(hit ? '已触及 A1' : '未触及 A1');
+            zone.classList.toggle('touching',hit);
+        }
+        frame = requestAnimationFrame(moveHand);
+    }
+    function renderGuide() {
+        const px = p.Muri.HandRadiusPercent * 3 / 10, ms = p.Muri.TapOnSlideMs;
+        radius.textContent = p.Muri.HandRadiusPercent + '%   ·   ' + px + ' px';
+        limit.textContent = (100+px) + ' px';
+        hand.style.width = hand.style.height = (2*pad*px/100) + 'px';
+        reach.style.width = reach.style.height = (2*pad*(100+px)/100) + 'px';
+        threshold.textContent = ms + ' ms';
+        interval.textContent = (150-ms) + ' ms … +' + ms + ' ms';
+        sample.textContent = '210 ms · ' + tr(ms >= 210 ? '范围内' : '范围外');
+        sample.classList.toggle('hit',ms >= 210);
+        rail.style.setProperty('--edge', (250-ms)*100/350 + '%');
+        if (!frame) frame = requestAnimationFrame(moveHand);
+    }
     function highlight() {
         const current = groups.filter(g => !g.list.hidden && g.list.offsetTop <= body.scrollTop+4).at(-1);
+        if (current === muri && guide.hidden) renderGuide();
+        guide.hidden = current !== muri;
         for (const g of groups) g.link.classList.toggle('active', g === current);
         stripe.style.opacity = current ? '1' : '0';
         if (current) {

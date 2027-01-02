@@ -10,6 +10,22 @@
 - A sampled curve can use the other nearby cell when its nearest anchor would break the fold. Ordinary Design paste keeps its snapped time past a trailing tempo marker.
 - When sampled and seconds-based curves move together, export-safe placement can adjust shared points without flipping a viable sampled anchor, even when the two curves share every cell.
 
+## 0.20.0 · 2027-01-01
+
+### 时间轴图层
+
+- 编排和演出共用图层栏，默认显示主谱和所有叠加流。点层名切换写入目标，也可隐藏、锁定、重命名、复制或删除图层。F5、校验、保存与导出仍使用完整谱面。
+- 独显叠加流时，上方时间轴用该层的半透明底色标识，物件保留原色。退出独显后，底部进度条下半区用色带显示各条可见叠加流的起止时间。
+
+### 无理检测
+
+- 设置新增「无理检测」。参考 MiaCode，可调手部半径（0%–200%）和撞尾阈值（150–250 ms）。右侧实时显示触区与时间窗，支持恢复默认值。
+
+### 协作
+
+- Simai 与 VM 可同时编辑同一难度。输入时可在本机实时预览，停笔后自动同步。支持彩色同伴光标和短时物件占用，发生冲突时保留本地草稿。
+- 房间协议升级到 v4，房主和成员请一起更新。仍可读取 v2、v3 的恢复记录。
+
 ## 0.19.3 · 2026-12-27
 
 ### 编排

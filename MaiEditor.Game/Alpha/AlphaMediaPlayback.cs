@@ -119,7 +119,7 @@ public partial class Studio
 
     void SyncMedia()
     {
-        var frame = chart.Alpha?.Clips?.Sample(PlaybackTime, VisualTime) ?? default;
+        var frame = LayerTimeline?.Clips?.Sample(PlaybackTime, VisualTime) ?? default;
 #if !ANDROID
         if (movieExport == null)
 #endif

@@ -254,14 +254,20 @@ public partial class Studio
     }
     // 框架只向处理过第一次 Click 的控件分发 DoubleClick。
     protected override bool OnClick(ClickEvent e) =>
-        !modal && !full && ComposeSurface && e.Button == MouseButton.Left &&
-        (session != null || (tool == 0 || mouse.Y < NoteTracks.Bottom) && focus is { Slides.Count: > 0 });
+        !modal && !full && e.Button == MouseButton.Left &&
+        (OverLayerName || ComposeSurface && (session != null || (tool == 0 || mouse.Y < NoteTracks.Bottom) && focus is { Slides.Count: > 0 }));
 
     protected override bool OnDoubleClick(DoubleClickEvent e)
     {
-        if (welcome != null || modal || full || !ComposeSurface || pending.Active || popup != null || e.Button != MouseButton.Left)
+        if (welcome != null || modal || full || pending.Active || popup != null || e.Button != MouseButton.Left)
             return false;
         UpdateMouse(e);
+        if (OverLayerName)
+        {
+            Safe(() => RenameLayer(HoverLayer));
+            return true;
+        }
+        if (!ComposeSurface) return false;
         if (session != null)
         {
             if (connection != null || splitting || (DiscPointer - centre).Length > R * 1.18f)
@@ -274,7 +280,7 @@ public partial class Studio
             }
             return false;
         }
-        bool timeline = Over(NoteTracks.Gutter, 40, trackWidth, NoteTracks.Height);
+        bool timeline = Over(trackGutter, 40, trackWidth, NoteTracks.Height);
         if (timeline ? pickGroup.Count > 1 && pickGroup.Any(t => !t.Head || Edits.Source(t.Note) != Edits.Source(pickGroup[0].Note)) : tool != 0)
             return false;
         var note = timeline ? PickTimeline(mouse) : PickDisc(mouse);

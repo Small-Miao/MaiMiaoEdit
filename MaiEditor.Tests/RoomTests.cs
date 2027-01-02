@@ -57,6 +57,7 @@ internal static class RoomTests
 
     public static void Run(Action<bool, string> check)
     {
+        ScriptRoomTests.Run(check);
         BranchIdentities(check);
         var clock = new Clock();
         var board = new RoomBoard(Source, clock);

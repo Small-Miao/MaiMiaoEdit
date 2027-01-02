@@ -42,7 +42,7 @@ public partial class Studio
     bool mediaActive;
     void SyncAlphaMedia(bool home = false)
     {
-        var clips = home ? null : chart.Alpha?.Clips;
+        var clips = home ? null : LayerTimeline?.Clips;
         if (clips == null && !mediaActive)
             return;
         mediaActive = clips != null;

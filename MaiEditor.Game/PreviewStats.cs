@@ -9,7 +9,10 @@ namespace MaiEditor;
 
 public partial class Studio
 {
-    AutoPreview previewStats = new([]);
+    // 分享画布和视频渲染可以在一次绘制内临时切到全谱，统计跟随实际渲染范围。
+    AutoPreview? wholeStats, streamStats;
+    AutoPreview previewStats => EditMap == chart || !layers.Filtered
+        ? wholeStats ??= new(chart.Notes) : streamStats ??= new(EditMap.Notes);
     bool PreviewIndicatorsVisible =>
 #if !ANDROID
         !Reviewing &&

@@ -3044,3 +3044,36 @@ Ctrl + 空格 补全    ·    紫线指示编辑位置    ·    Ctrl + Enter 试
 难度卡自动裁去 BG 成对的窄黑边。三套转场单独处理透明度，减少细线和半透明图形的绿边。	The difficulty card crops narrow black bars on opposite edges of the BG. Separate opacity masks reduce green fringes on fine lines and translucent shapes in all three transitions.	難易度カードでは BG の向かい合う辺にある細い黒帯を自動的に取り除きます。3 種類のトランジションで透過度を個別に処理し、細い線や半透明の図形に残る緑の縁を抑えました。
 修复无音轨且全部物件都在零拍时无法导出视频的问题。	Fixed video export for charts with no audio and all notes on beat zero.	音声がなく、すべてのノーツが 0 拍目にある譜面でも動画を書き出せるようにしました。
 精简 README，保留章节、截图、下载表和详细指南入口。	Shortened the README while keeping its sections, screenshots, download table and links to the full guides.	章立て、スクリーンショット、ダウンロード一覧、詳しいガイドへのリンクを残して README を簡潔にしました。
+无理检测	Muri detection	無理押し検出
+无理检测范围	Muri detection ranges	無理押しの検出範囲
+手部半径	Hand radius	手の半径
+撞尾阈值	Tap-on-slide threshold	巻き込みのしきい値
+恢复默认检测范围	Reset detection ranges	検出範囲を初期値に戻す
+0%–200% · 每档 10%	0%–200% · 10% steps	0%〜200% · 10% 刻み
+150–250 ms · 每档 5 ms	150–250 ms · 5 ms steps	150〜250 ms · 5 ms 刻み
+A 区触达半径	Reach around A	A エリアの接触半径
+Wi-Fi 扇形固定为 100 px	Wi-Fi stays at 100 px	Wi-Fi は 100 px 固定
+以 1080 px 判定区为参照	On a 1080 px playfield	1080 px の判定領域を基準に表示
+白线为进入触区，黄线为晚 210 ms 的按键	White marks pad entry. Yellow marks a tap 210 ms later.	白線はセンサー進入、黄線は 210 ms 後のタップ
+仅影响校验警告，不改变谱面或播放。	Only verification warnings change. Charts and playback stay the same.	検証時の警告にのみ反映され、譜面や再生には影響しません。
+已触及 A1	Touching A1	A1 に接触中
+未触及 A1	Outside A1	A1 の外
+范围内	Inside	範囲内
+范围外	Outside	範囲外
+写入	Write to	書き込み先
+已锁定	Locked	ロック中
+已隐藏	Hidden	非表示
+独显	Solo	単独
+请先解锁图层	Unlock the layer first	先にレイヤーのロックを解除してください
+请先显示图层	Show the layer first	先にレイヤーを表示してください
+重命名图层	Rename layer	レイヤー名を変更
+复制图层	Duplicate layer	レイヤーを複製
+删除图层	Delete layer	レイヤーを削除
+删除「{0}」及其中的全部物件和事件？	Delete “{0}” and all its notes and events?	「{0}」とその中のすべてのノーツとイベントを削除しますか？
+名称限 32 个字符，不能包含换行或注释分隔符	Use up to 32 characters without line breaks or comment delimiters.	改行やコメント区切りを含めず、32 文字以内で入力してください
+时间轴图层	Timeline layers	タイムラインのレイヤー
+编排和演出共用图层栏，默认显示主谱和所有叠加流。点层名切换写入目标，也可隐藏、锁定、重命名、复制或删除图层。F5、校验、保存与导出仍使用完整谱面。	Compose and Design share a layer panel. The main chart and all overlays are visible by default. Click a name to choose where to write. You can hide, lock, rename, duplicate or delete layers. F5, validation, saving and export still use the full chart.	配置と演出でレイヤー欄を共有します。最初はメイン譜面とすべての追加ストリームが表示されます。名前を押すと書き込み先を切り替えられます。非表示、ロック、名前の変更、複製、削除に対応し、F5、検証、保存、書き出しには譜面全体を使います。
+独显叠加流时，上方时间轴用该层的半透明底色标识，物件保留原色。退出独显后，底部进度条下半区用色带显示各条可见叠加流的起止时间。	When you solo an overlay, the timeline background takes on a translucent layer tint. Notes keep their colors. Exit solo mode to see colored bars for each visible overlay in the lower half of the progress bar.	追加ストリームを単独表示すると、タイムラインの背景にレイヤーの色が半透明で付きます。ノーツの色は変わりません。単独表示を解除すると、下の進行バーの下半分に各ストリームの開始から終了までの範囲が色帯で示されます。
+设置新增「无理检测」。参考 MiaCode，可调手部半径（0%–200%）和撞尾阈值（150–250 ms）。右侧实时显示触区与时间窗，支持恢复默认值。	The new Muri detection settings follow MiaCode’s ranges for hand radius (0%–200%) and tap-on-slide threshold (150–250 ms). The panel on the right previews the contact area and timing window as you adjust them. You can restore the defaults.	設定に「無理押し検出」を追加しました。MiaCode を参考に、手の半径（0%～200%）と巻き込みのしきい値（150～250 ms）を調整できます。右側には接触範囲と判定時間がリアルタイムで表示され、初期値にも戻せます。
+Simai 与 VM 可同时编辑同一难度。输入时可在本机实时预览，停笔后自动同步。支持彩色同伴光标和短时物件占用，发生冲突时保留本地草稿。	Simai and VM can edit the same difficulty together. Preview text changes locally as you type and sync automatically when you pause. Colored cursors show collaborators, temporary locks protect notes, and conflicts preserve your local draft.	同じ難易度を Simai と VM で同時に編集できます。入力中は手元でプレビューし、入力が止まると自動同期します。参加者ごとの色付きカーソルとノーツの一時ロックに対応し、競合時も手元の下書きを保持します。
+房间协议升级到 v4，房主和成员请一起更新。仍可读取 v2、v3 的恢复记录。	Rooms now use protocol v4. Hosts and guests must update together. Recovery records from v2 and v3 are still supported.	ルームの通信プロトコルを v4 に更新しました。ホストと参加者は全員更新してください。v2 と v3 の復旧記録も読み込めます。

@@ -43,6 +43,8 @@ public partial class Studio
         mappedLevel = map;
         notesById.Clear();
         noteIndices.Clear();
+        // 本地草稿的物件顺序可能与已确认版本不同，不按下标套用房间编号。
+        if (roomScript?.Preview == chart) return;
         var notes = Edits.Expand(chart.Notes);
         if (map.Keys.Length != notes.Count) return;
         for (int i = 0; i < notes.Count; i++)
@@ -82,7 +84,9 @@ public partial class Studio
         if (!sharePosition || OverChat || full || welcome != null || settings != null || modal || !IsActive.Value) return null;
         long key = focus is { } note ? NoteId(note.Slides.Count > 1 ? Edits.VisualNotes(note)[0] : note) : 0;
         var pointer = new Pointer(doc.Level, Time, Selected: key, Playing: Playing);
-        if (mouse.X >= NoteTracks.Gutter && mouse.X < timelineW && mouse.Y >= NoteTracks.Top && mouse.Y < NoteTracks.Bottom)
+        if (page == simaiPage && roomScript is { } script && scriptCaretTime is { } at && Math.Abs(at) <= 86400000)
+            return pointer with { Surface = CursorSurface.Script, X = at, Y = script.SharedCaret };
+        if (mouse.X >= trackGutter && mouse.X < timelineW && mouse.Y >= NoteTracks.Top && mouse.Y < NoteTracks.Bottom)
             return pointer with { Surface = CursorSurface.Timeline, X = Ms(mouse.X), Y = (mouse.Y - NoteTracks.Top) / NoteTracks.LaneHeight };
         bool liveDisc = Reviewing && (!review!.Single || !previewingOld);
         if ((page is 1 or 3 || liveDisc) && R > 1 && mouse.Y >= NoteTracks.Bottom && mouse.Y < H - 50 &&
@@ -98,11 +102,11 @@ public partial class Studio
     Vector2? RemotePoint(Pointer p)
     {
         if (p.Level != doc.Level) return null;
-        if (p.Surface == CursorSurface.Timeline)
+        if (p.Surface is CursorSurface.Timeline or CursorSurface.Script)
         {
             float x = Tx(p.X);
-            if (x >= NoteTracks.Gutter && x < timelineW)
-                return new Vector2(x, (float)(NoteTracks.Top + p.Y * NoteTracks.LaneHeight));
+            if (x >= trackGutter && x < timelineW)
+                return new Vector2(x, p.Surface == CursorSurface.Script ? NoteTracks.Top + 8 : (float)(NoteTracks.Top + p.Y * NoteTracks.LaneHeight));
         }
         bool liveDisc = Reviewing && (!review!.Single || !previewingOld);
         if (p.Surface == CursorSurface.Disc && (page is 1 or 3 || liveDisc))
@@ -141,7 +145,7 @@ public partial class Studio
         if (notesById.TryGetValue(p.Selected, out var n))
         {
             if (!IncludesStream(n.Stream)) ChooseStream(n.Stream);
-            selected.Add(n);
+            if (LayerEditable(n.Stream)) selected.Add(n);
         }
         following = follow ? id : default;
         nextFollow = Clock.CurrentTime + 250;
@@ -176,7 +180,7 @@ public partial class Studio
             var held = lobby.Locks.FirstOrDefault(l => l.Member == member.Id && (l.Level == 0 || l.Level == doc.Level));
             if (held is { Targets.Length: 0 })
             {
-                Box(NoteTracks.Gutter, NoteTracks.Bottom - 2, trackWidth, 2, tint);
+                Box(trackGutter, NoteTracks.Bottom - 2, trackWidth, 2, tint);
                 Label(member.Name + Ui.Tr(" 正在编辑 ") + (held.Level == 0 ? Ui.Tr("项目") : "Simai"), playheadX + 14, 51, 12, tint, true);
             }
             if (held != null || showOthers && member.Cursor?.Selected > 0)
@@ -215,7 +219,7 @@ public partial class Studio
             }
             if (!showOthers || member.Cursor is not { } cursor || RemotePoint(cursor) is not { } point) continue;
             DrawPeerCursor(point, tint);
-            float right = cursor.Surface == CursorSurface.Timeline ? timelineW : Reviewing ? ReviewLeft : compact ? W : W - 360;
+            float right = cursor.Surface is CursorSurface.Timeline or CursorSurface.Script ? timelineW : Reviewing ? ReviewLeft : compact ? W : W - 360;
             float left = point.X + 149 > right ? point.X - 124 : point.X + 25;
             DrawName(new(left, Math.Min(H - 74, point.Y + 14)), member.Name, tint);
         }

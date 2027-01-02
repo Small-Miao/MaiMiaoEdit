@@ -123,12 +123,12 @@ public partial class Studio
         if (id != default) Safe(() => roomClient?.Release(id));
     }
 
-    void SendRoom(EditKind kind, Mutation[]? changes = null, string? text = null, string? draft = null)
+    void SendRoom(EditKind kind, Mutation[]? changes = null, string? text = null, string? draft = null, Patch? script = null)
     {
         var writer = Writer();
         var sheet = roomSheet!;
         var id = Guid.NewGuid();
-        writer.Send(new(id, doc.Level, sheet.Map(doc.Level).Epoch, sheet.Revision, shownMusic, kind, changes, text, reservation));
+        writer.Send(new(id, doc.Level, sheet.Map(doc.Level).Epoch, sheet.Revision, shownMusic, kind, changes, text, reservation, script));
         sentEdit = id;
         reservation = default;
         submittedDraft = draft;
@@ -165,9 +165,12 @@ public partial class Studio
     void RoomNotes(IEnumerable<NoteEdit> edits, double? seek = null, bool sound = false)
     {
         Writer();
+        MapRoomNotes();
         var changes = edits.Select(e =>
         {
             var k = e.Index < 0 ? default : KeyAtIndex(e.Index);
+            if (e.Index < 0) EnsureLayerWritable(e.Stream);
+            else if (notesById.TryGetValue(k.Id, out var original)) EnsureLayerWritable(original.Stream);
             return new Mutation(k.Id, k.Version, e.Raw, e.Time, e.Duplicate, e.Stream);
         }).ToArray();
         if (changes.Length == 0) return;
@@ -185,6 +188,7 @@ public partial class Studio
                 if (notice.Operation == sentEdit) afterSelection = notice.Selection;
                 continue;
             }
+            if (notice.Operation != default) roomScript?.Complete(notice.Operation, notice.Failure);
             if (notice.Operation == sentEdit && sentEdit != default)
             {
                 if (notice.Failure)
@@ -235,7 +239,7 @@ public partial class Studio
             Reload();
             MapRoomNotes();
             foreach (long id in keep)
-                if (notesById.TryGetValue(id, out var target) && IncludesStream(target.Stream)) selected.Add(target);
+                if (notesById.TryGetValue(id, out var target) && LayerEditable(target.Stream)) selected.Add(target);
         }
         if (seekAfterCommit.HasValue) Seek(seekAfterCommit.Value);
         if (playOnCommit && focus is { } note)

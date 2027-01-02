@@ -52,6 +52,7 @@ public partial class Studio
     }
     void Put(string raw, double when)
     {
+        EnsureLayerWritable(EditStream);
 #if !ANDROID && !WEB
         if (InRoom)
         {
@@ -75,12 +76,17 @@ public partial class Studio
         var group = notes.OrderBy(n => n.Time).ToList();
         if (group.Count == 0)
             return;
+        if (move)
+        {
+            foreach (var note in group) EnsureLayerWritable(note.Stream);
+        }
+        else EnsureLayerWritable(EditStream);
         if (move && Math.Abs(when - group[0].Time) < .00001)
             return;
 #if !ANDROID && !WEB
         if (InRoom)
         {
-            RoomNotes(VisualNotes(group).Select(n => new NoteEdit(move ? NoteIndex(n) : -1, n.Raw, when + n.Time - group[0].Time, Stream: EditStream)), when);
+            RoomNotes(VisualNotes(group).Select(n => new NoteEdit(move ? NoteIndex(n) : -1, n.Raw, when + n.Time - group[0].Time, Stream: move ? n.Stream : EditStream)), when);
             return;
         }
 #endif
@@ -190,6 +196,7 @@ public partial class Studio
         Put(head + HeadFlagsFor(kind) + (kind is 2 or 5 ? "h[" + (duration ?? length) + "]" : ""), when);
     void Select(Note n, bool extend = false)
     {
+        if (!LayerEditable(n.Stream)) return;
         if (!extend)
             selected.Clear();
         else if (n.Slides.Count > 1)
@@ -338,6 +345,11 @@ public partial class Studio
         {
             if (e.Button == MouseButton.Right)
                 drag = "";
+            return true;
+        }
+        if (OverLayers)
+        {
+            Safe(() => LayerMouse(e.Button, e.AltPressed));
             return true;
         }
         if (e.Button == MouseButton.Right)
@@ -633,6 +645,11 @@ public partial class Studio
         if (session == null && Over(SnapLeft, snapTop, snapWidth, snapHeight) && e.ScrollDelta.Y != 0)
         {
             StepSnap(Math.Sign(e.ScrollDelta.Y), mouse.Y >= snapTop + 60);
+            return true;
+        }
+        if (OverLayers)
+        {
+            ScrollLayers(-Math.Sign(e.ScrollDelta.Y));
             return true;
         }
         if (page == 3 && mouse.Y < NoteTracks.Bottom && (mouse.X < trackGutter || e.ShiftPressed))

@@ -61,8 +61,8 @@ public partial class Studio
         {
             var a = chart.Alpha!.Tokens.Single(t => t.Name == "FAKE");
             var b = chart.Alpha.Tokens.Single(t => t.Name == "SV");
-            var pixels = new Rgba32[20];
-            PaintSummaryTicks([a, b, b with { Time = 700 }, b with { Time = 300 }, a with { Time = 300 }], 1000, pixels, 2);
+            var pixels = new Rgba32[10];
+            PaintSummaryTicks([a, b, b with { Time = 700 }, b with { Time = 300 }, a with { Time = 300 }], 1000, pixels, 10, [], 2);
             w.Check(pixels[3] == pixels[5] && pixels[5].A == 255 && pixels[7] is { A: > 0 and < 160 } grey &&
                 grey.R == grey.G && grey.R == grey.B, "全曲概览本流优先，参照灰色半透明");
         });

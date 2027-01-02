@@ -73,9 +73,9 @@ public static class AlphaEditing
     }
 
     // 复用原始物件实例和绝对位置，房间编号、选中状态和文本替换都仍指向完整谱面。
-    public static Chart ForNotes(Chart chart, int stream)
+    public static Chart ForNotes(Chart chart, int stream, Func<int, bool>? visible = null)
     {
-        if (stream == 0 && chart.Alpha?.Streams.Length is not > 0) return chart;
+        if (stream == 0 && chart.Alpha?.Streams.Length is not > 0 && visible == null) return chart;
         var map = Stream(chart, stream);
         if (ReferenceEquals(map, chart))
         {
@@ -84,7 +84,7 @@ public static class AlphaEditing
             map.Tempos.AddRange(chart.Tempos);
             map.Errors.AddRange(chart.Errors);
         }
-        map.Notes.AddRange(chart.Notes.Where(n => n.Stream == stream));
+        map.Notes.AddRange(chart.Notes.Where(n => visible?.Invoke(n.Stream) ?? n.Stream == stream));
         return map;
     }
 

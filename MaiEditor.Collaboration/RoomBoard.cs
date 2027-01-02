@@ -159,11 +159,14 @@ public sealed partial class RoomBoard
             var targets = edit.Kind == EditKind.Notes ?
                 (edit.Changes ?? []).Where(n => n != null && n.Id > 0).Select(n => n.Id).ToHashSet() : null;
             int scope = edit.Kind == EditKind.Project ? 0 : edit.Level;
-            CheckOccupied(author, scope, targets);
+            // 正文的实际目标由房主解析后确定，不信任客户端提供的物件列表。
+            if (edit.Kind != EditKind.Script) CheckOccupied(author, scope, targets);
+            else if (edit.Changes != null || edit.Text != null)
+                throw new FormatException(Ui.Tr("无效的正文操作"));
             if (edit.Lease != default)
             {
                 if (!leases.TryGetValue(author, out var held) || held.Request.Id != edit.Lease ||
-                    held.Request.Level != scope || targets == null && held.Request.Targets.Length != 0 ||
+                    held.Request.Level != scope || edit.Kind != EditKind.Script && targets == null && held.Request.Targets.Length != 0 ||
                     targets != null && !targets.IsSubsetOf(held.Request.Targets.Select(k => k.Id)))
                     throw new FormatException(Ui.Tr("占用已失效，草稿不能覆盖其他人的修改"));
             }
@@ -174,9 +177,12 @@ public sealed partial class RoomBoard
                 throw new FormatException(Ui.Tr("没有项目权限或未取得难度独占"));
 
             var version = Current.Revision + 1;
-            var update = edit.Kind == EditKind.Notes
-                ? EditNotes(edit, version, reverse?.Restore)
-                : EditText(edit, version, role);
+            var update = edit.Kind switch
+            {
+                EditKind.Notes => EditNotes(edit, version, reverse?.Restore),
+                EditKind.Script => EditScript(author, edit, version, role),
+                _ => EditText(edit, version, role)
+            };
             var change = Current.Difference(update.Sheet, author, edit.Id, update.Selection);
             var result = new Receipt(author, edit.Id, true, version);
             var record = new CommitRecord(result, hash, change);

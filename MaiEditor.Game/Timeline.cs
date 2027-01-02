@@ -24,7 +24,7 @@ public partial class Studio
     double timelineTime;
     float Tx(double t) => playheadX + (float)((t - timelineTime) / zoom * trackWidth);
     double Ms(float x) => timelineTime + (x - playheadX) * zoom / trackWidth;
-    double Snap(double t) => Snap(t, Ruler);
+    double Snap(double t) => EditStream == 0 ? Snap(t, Ruler) : Math.Max(EditMap.Tempos[0].Time, Snap(t, EditMap));
     double Snap(double t, Chart grid) => Math.Clamp(BeatGrid.Snap(grid, t, divisor), 0, Duration);
     void Step(int dir) => Seek(BeatGrid.Step(Ruler, Time, divisor, dir));
     // 文本指针不改变播放时间。超出视野时保留小节和方向，重合时给播放线留出中心。
@@ -127,7 +127,7 @@ public partial class Studio
         if (cfg.Breaks && page != 3)
             foreach (var gap in breaks)
             {
-                var a = Math.Max(NoteTracks.Gutter, Tx(gap.Start));
+                var a = Math.Max(trackGutter, Tx(gap.Start));
                 var b = Math.Min(timelineW, Tx(gap.End));
                 if (b > a)
                     Box(a, 40, b - a, NoteTracks.Height, cyan, .07f);
@@ -150,5 +150,6 @@ public partial class Studio
         AlphaMarks();
         if (page == simaiPage && scriptCaretTime is double cursor && double.IsFinite(cursor))
             ScriptCursor(cursor);
+        DrawLayers();
     }
 }

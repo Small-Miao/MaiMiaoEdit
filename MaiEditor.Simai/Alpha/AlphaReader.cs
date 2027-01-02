@@ -125,7 +125,7 @@ public sealed partial class Codec
             SkipTrivia(ref start, close);
             if (current != 0) { Error(marker, Ui.Tr("独立音符流不可嵌套")); return; }
             if (start >= close || text[start] != '{') { Error(marker, Ui.Tr("独立音符流应从 {分拍} 开始")); return; }
-            timeline.Tokens.Add(new(marker, text[marker..i], ms, ++streams, "叠加流"));
+            timeline.Tokens.Add(new(marker, text[marker..i], ms, ++streams, "叠加流") { DivisionOffset = start - marker });
             ReadStream(start, close, streams, ms, bpm);
         }
 

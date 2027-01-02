@@ -7,7 +7,7 @@ public partial class Studio
 {
     // Design 保留波形、拍格、时间标尺。只画效果自身的轨道，空谱显示常用轨道入口。
     const int designRows = 6, designHeight = (NoteTracks.Bottom - NoteTracks.Top) / designRows;
-    int trackGutter => page == 3 ? 112 : NoteTracks.Gutter;
+    int trackGutter => LayerWidth + (page == 3 ? 112 : NoteTracks.Gutter);
     sealed record DesignRow(string Name, string Colour, string Type, AlphaClip[] Clips)
     {
         // 片段可交叠。按前缀最晚结束时间查找，保留从窗口左边延伸过来的长片段。
@@ -57,6 +57,8 @@ public partial class Studio
         if (designMap != null)
             foreach (var (caption, clip) in designMap.Captions.Zip(clips.Where(c => c.Token.Name == "TEXT")))
                 captionClips[caption] = clip;
+        if (!layerReferences && layers.Filtered)
+            clips = clips.Where(c => IncludesStream(c.Token.Stream)).ToArray();
         moveClips = clips.Where(c => c.Token.Name == "MOVE" && c.Automation is null or { IsPair: true }).ToArray();
         foreach (var group in clips.OrderBy(RowOrder).GroupBy(c => c.Key))
             rows.Add(new(AlphaWorkbench.NameOf(group.Key), EventTint(group.Key), group.Key, group.ToArray()));
@@ -86,16 +88,16 @@ public partial class Studio
         for (int r = 0; r < designRows; r++)
         {
             float y = NoteTracks.Top + r * designHeight;
-            bool hover = mouse.Y >= y && mouse.Y < y + designHeight && mouse.X < timelineW;
+            bool hover = mouse.Y >= y && mouse.Y < y + designHeight && mouse.X >= LayerWidth && mouse.X < timelineW;
             Box(0, y, timelineW, designHeight, hover ? cyan : bright, hover ? .058f : r % 2 == 0 ? .032f : .01f);
             Box(0, y, timelineW, 1, muted, .14f);
             if (r + designOffset >= designRowsCache.Length) continue;
             var row = designRowsCache[r + designOffset];
-            Box(1, y + 4, 3, designHeight - 8, row.Colour, row.Clips.Length == 0 ? .42f : 1);
-            Label(row.Name, 10, y + designHeight / 2f, 14, row.Clips.Length == 0 ? muted : row.Colour, true, false, trackGutter - 22);
+            Box(LayerWidth + 1, y + 4, 3, designHeight - 8, row.Colour, row.Clips.Length == 0 ? .42f : 1);
+            Label(row.Name, LayerWidth + 10, y + designHeight / 2f, 14, row.Clips.Length == 0 ? muted : row.Colour, true, false, trackGutter - LayerWidth - 22);
             if (row.Clips.Length == 0 || hover && mouse.X < trackGutter)
                 Label("+", trackGutter - 13, y + 12, 16, cyan, true, true);
-            Hit(0, y, trackGutter, designHeight, () => ShowAlpha(category: AlphaWorkbench.GroupOf(row.Type), effect: row.Type));
+            Hit(LayerWidth, y, trackGutter - LayerWidth, designHeight, () => ShowAlpha(category: AlphaWorkbench.GroupOf(row.Type), effect: row.Type));
         }
         OutlineButton(cfg.DesignStats ? Ui.Tr("统计  ·  开") : Ui.Tr("统计  ·  关"), SnapLeft, snapTop + snapHeight + 4, snapWidth, 30, () =>
         {
@@ -105,10 +107,10 @@ public partial class Studio
                 Msg(Ui.Tr("设置或当前谱面已隐藏两侧统计"));
         }, cfg.DesignStats ? EditorTheme.Current : EditorTheme.Subtle);
         bool more = designRowsCache.Length > designRows;
-        if (!more) Label(Ui.Tr("事件"), 12, 48, 12, muted, true);
+        if (!more) Label(Ui.Tr("事件"), LayerWidth + 12, 48, 12, muted, true);
         else
         {
-            Label($"{designOffset + 1} – {designOffset + designRows} / {designRowsCache.Length}", 9, 48, 12, muted, true, false, 96);
+            Label($"{designOffset + 1} – {designOffset + designRows} / {designRowsCache.Length}", LayerWidth + 9, 48, 12, muted, true, false, 96);
             Btn("↑", SnapLeft, 158, 54, () => ScrollDesign(-1), false, 30, cyan, 17);
             Btn("↓", SnapLeft + 58, 158, 54, () => ScrollDesign(1), false, 30, cyan, 17);
         }
@@ -124,7 +126,7 @@ public partial class Studio
         {
             var row = designRowsCache[r + designOffset];
             float y = NoteTracks.Top + r * designHeight + designHeight / 2f;
-            if (EventStream != allStreams) DrawDesignRow(row, y, true);
+            if (layerReferences || layers.HasLocks) DrawDesignRow(row, y, true);
             DrawDesignRow(row, y, false);
         }
         foreach (var outline in designOutlines) DrawOutline(outline, cyan);

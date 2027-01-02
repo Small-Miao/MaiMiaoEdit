@@ -123,7 +123,7 @@ public partial class Studio
             ClosePopup();
             CollectPicks(mouse);
         }
-        if (!Over(NoteTracks.Gutter, NoteTracks.MenuHeight, trackWidth, NoteTracks.Height))
+        if (!Over(trackGutter, NoteTracks.MenuHeight, trackWidth, NoteTracks.Height))
         {
             ResetPicks();
             return;
@@ -131,7 +131,7 @@ public partial class Studio
         if (pickGroup.Count < 2)
             return;
         var hit = CurrentPick();
-        float x = Math.Clamp(pickOrigin.X - 30, NoteTracks.Gutter + 21, timelineW - 21);
+        float x = Math.Clamp(pickOrigin.X - 30, trackGutter + 21, timelineW - 21);
         float y = Math.Max(53, pickOrigin.Y - 18);
         Box(x - 20, y - 10, 40, 20, ink, .98f, 6);
         Label($"{pickGroup.IndexOf(hit) + 1}/{pickGroup.Count}", x, y, 13, cyan, true, true, 38);

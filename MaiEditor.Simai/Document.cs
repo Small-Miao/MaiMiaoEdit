@@ -75,6 +75,8 @@ public sealed class Document
     }
     string saved;
     readonly List<string> undo = [], redo = [];
+    public bool CanUndo => undo.Count != 0;
+    public bool CanRedo => redo.Count != 0;
     public Document(string source = Empty, string? path = null)
     {
         Text = saved = source;

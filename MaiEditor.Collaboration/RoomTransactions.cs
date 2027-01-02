@@ -7,7 +7,7 @@ public sealed partial class RoomBoard
     sealed record Inverse(RoomEdit Edit, HashSet<long>? Restore, Dictionary<long, long>? Previous)
     {
         public long Music => Edit.Music;
-        public int Size => Edit.Text?.Length ?? Edit.Changes?.Sum(m => m.Raw.Length + 64) ?? 0;
+        public int Size => Edit.Text?.Length ?? Edit.Script?.Text.Length ?? Edit.Changes?.Sum(m => m.Raw.Length + 64) ?? 0;
     }
     sealed record Update(Sheet Sheet, Inverse Reverse, long[] Selection);
     sealed class PersonalHistory

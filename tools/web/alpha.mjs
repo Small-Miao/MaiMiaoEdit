@@ -64,8 +64,10 @@ function installSummaryProbe() {
         const read = at => Array.from(pixels.slice(4*at,4*at+4));
         const same = last === image;
         last = image;
-        return { same, width:image.width, event:read(x), stream:read(image.width+x),
-            visible:pixels.reduce((sum,v,i)=>sum+(i%4===3 && v>0 ? 1 : 0),0) };
+        const end = Math.ceil(image.width * 2500 / duration);
+        const visible = pixels.reduce((sum,v,i)=>sum+(i%4===3 && v>0 ? 1 : 0),0);
+        if (visible !== 1 + end - x || read(image.width+end)[3] !== 0) throw Error('下半区色带应覆盖整个叠加流');
+        return { same, width:image.width, event:read(x), stream:read(image.width+x), body:read(image.width+end-1) };
     };
 }
 
@@ -74,8 +76,8 @@ async function summaryTests(call, evaluate) {
     assert.equal(await evaluate('summaryChart("AB01EF",12000)'), '');
     const first = await evaluate('readSummary(0,12000)');
     assert.deepEqual(first.event,[171,1,239,255]);
-    assert.deepEqual(first.stream,[102,255,204,255], '叠加流概览使用 Aquamarine 强调色');
-    assert.equal(first.visible,2);
+    assert.deepEqual(first.stream,[255,169,128,255], '叠加流起点与左侧图层颜色一致');
+    assert.equal(first.body[3],153,'下半区半透明色带延伸到流结束');
     assert.deepEqual(await evaluate('readSummary(5000,12000)'),{...first,same:true},'拖动播放头复用概览');
     await evaluate('studio.Media("Starlight.wav",6000,"","","")');
     assert.deepEqual(await evaluate('readSummary(0,6000)'),first,'时长变化重新投影');

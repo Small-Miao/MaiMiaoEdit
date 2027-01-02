@@ -277,6 +277,9 @@ public partial class Studio
             {
                 if (app.page == 2 && !isNote && raw.Length > 0 && !IsMarkerText(raw))
                     throw new FormatException(Ui.Tr("请在演出页编辑效果事件"));
+                if (note != null) app.EnsureLayerWritable(note.Stream);
+                if (token != null) app.EnsureLayerWritable(token.Stream);
+                if (raw.Length > 0 && app.layers.Locked(stream)) app.EnsureLayerWritable(stream);
                 string body = AlphaEditing.Write(source, original, time, stream, raw, token, note, isNote);
                 if (raw.Length == 0 && token == null && note == null)
                     throw new FormatException(Ui.Tr("请先选择一个指令或物件"));

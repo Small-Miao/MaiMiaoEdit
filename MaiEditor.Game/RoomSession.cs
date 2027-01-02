@@ -78,7 +78,7 @@ public partial class Studio
             roomSaved = !doc.Dirty && doc.Path != null ? client.Current.Revision : -1;
             if (roomSaved >= 0) host.MarkSaved(roomSaved);
         }
-        // 加入房间时先浏览，主动切到文本模式才申请当前难度独占。
+        // 加入房间时先显示可视化工作区。
         if (page == simaiPage) page = 1;
         roomJournal = journal;
         roomHost = host;
@@ -103,6 +103,7 @@ public partial class Studio
         }
         if (roomClient is not { } client || client.Lobby is not { } lobby) return;
         ReadNotices(client);
+        roomScript?.ExpireLease();
         if (lastJoin != client.State)
         {
             lastJoin = client.State;
@@ -116,9 +117,12 @@ public partial class Studio
         if (client.Online && !full && !EditingGesture && (!modal || dialogs.Peek().LiveRoom))
         {
             if (sentEdit == default && client.Current is { } next) ApplyRoomSheet(next);
+            roomScript?.Tick();
             UpdateRoomMedia(client, lobby);
             FollowMember(lobby);
         }
+        // 全屏期间固定演出画面，已在预览前写好的正文仍可送出。
+        if (client.Online && full && roomSheet == client.Current) roomScript?.Tick();
         if (client.Online) BroadcastPointer(client);
         UpdateChat(client);
         ReceiveSharedReview(client);
@@ -136,7 +140,7 @@ public partial class Studio
     void SaveRoom(string path)
     {
         if (roomClient is not { Online: true } client || roomSheet is not { } snapshot ||
-            client.Busy || sentEdit != default || snapshot.Revision != client.Current?.Revision)
+            client.Busy || sentEdit != default || roomScript?.Dirty == true || snapshot.Revision != client.Current?.Revision)
             throw new InvalidOperationException(Ui.Tr("请等待房间同步完成后再保存"));
         if (client.Self?.Role == RoomRole.Viewer)
             throw new InvalidOperationException(Ui.Tr("旁观者不能导出房间谱面"));
@@ -167,7 +171,7 @@ public partial class Studio
         bool host = roomHost != null;
         string prompt = host ? Ui.Tr("成员将断开，最新谱面留在本机。未保存的改动会保留恢复记录。") :
             Ui.Tr("将恢复入房前的本机项目。需要副本时，请先另存为。");
-        if (exit || EditingGesture || sentEdit != default)
+        if (exit || EditingGesture || sentEdit != default || roomScript?.Dirty == true)
             prompt = Ui.Tr("未确认的编辑和本机草稿可能丢失。房主的已提交版本有恢复记录。");
         if (ReviewDirty && (!host || exit)) prompt = ReviewReadOnly
             ? Ui.Tr("本机仍有未保存的审阅改动。请联系房主恢复编辑权限，离开将丢失这些改动。")
@@ -211,6 +215,7 @@ public partial class Studio
         var host = roomHost;
         stoppingRoom = StopServices(client, host);
         roomHost = null;
+        roomScript = null;
         roomClient = null;
         roomSheet = null;
         mappedLevel = null;

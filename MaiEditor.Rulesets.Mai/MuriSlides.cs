@@ -14,12 +14,18 @@ public sealed partial class MuriAnalyzer
     static readonly Vector2[] centres = Geometry.Sensors()
         .OrderBy(s => NoiseZoneTimeline.SensorIndex(s.zone[0], s.lane)).Select(s => Geometry.Key(s.lane, s.zone)).ToArray();
 
+    static float Reach(int pad, int hand) => (hand + (pad switch
+    {
+        < 8 => MuriOptions.PadRadiusA, < 16 => 75, 16 => 105, < 25 => 65, _ => 60
+    })) / 480f;
+
     // 使用预览的路径、分段时间和本地触区。只把贴近轨迹的连续采样合并为一次进入，折返可再次进入同区。
-    static List<Area> Route(Trace trace, Geometry path, Slide slide)
+    List<Area> Route(Trace trace, Geometry path, Slide slide)
     {
         bool custom = slide.Alpha?.isTouchSlide == true || slide.Parts.Any(p =>
             p.Alpha is { } part && (part.start.isDZone || part.end.isDZone || part.middle.isDZone));
         int count = custom ? centres.Length : 17;
+        int hand = trace.Wifi ? MuriOptions.WifiRadiusPx : options.HandRadiusPx();
         Span<double> entered = stackalloc double[33];
         entered.Fill(double.NaN);
         var result = new List<Area>();
@@ -39,8 +45,7 @@ public sealed partial class MuriAnalyzer
             for (int i = 0; i < count; i++)
             {
                 float d = Vector2.DistanceSquared(position, centres[i]);
-                float radius = (i switch { < 8 => 100, < 16 => 75, 16 => 105, < 25 => 65, _ => 60 }
-                    + (trace.Wifi ? 100 : 30)) / 480f;
+                float radius = Reach(i, hand);
                 if (d > radius * radius)
                 {
                     entered[i] = double.NaN;
@@ -90,9 +95,9 @@ public sealed partial class MuriAnalyzer
     void CheckWindow(Trace trace, int pad, double entry, bool head, bool tail)
     {
         if (pad >= 8 && pad is not (>= 17 and < 25)) return;
-        double from = Math.Max(trace.Start + tick, entry - (collision - 27 * tick));
-        double to = entry + collision;
-        double until = tail ? Math.Max(to, trace.End + collision - 27 * tick) : to;
+        double from = Math.Max(trace.Start + tick, entry - options.EarlyMs());
+        double to = entry + options.TapOnSlideMs;
+        double until = tail ? Math.Max(to, trace.End + options.EarlyMs()) : to;
         var targets = heads[pad];
         for (int i = LowerBound(targets, from - epsilon, static n => n.Time); i < targets.Count; i++)
         {
@@ -129,11 +134,22 @@ public sealed partial class MuriAnalyzer
 
     void CheckEarlyFinishes()
     {
+        // 按键、长按和触摸的手部也可能覆盖相邻触区，参与提前完成判定。每个触区只查一次邻区。
+        int hand = options.HandRadiusPx();
+        for (int source = 0; source < heads.Length; source++)
+        {
+            if (heads[source].Count == 0) continue;
+            for (int target = 0; target < centres.Length; target++)
+            {
+                float radius = Reach(target, hand);
+                if (Vector2.DistanceSquared(centres[source], centres[target]) > radius * radius) continue;
+                foreach (var n in heads[source])
+                    contacts[target].Add(new(n.Time, n.Time + Math.Max(n.Hold, release), n, null));
+            }
+        }
         var history = new PadHistory[heads.Length];
         for (int pad = 0; pad < history.Length; pad++)
         {
-            foreach (var n in heads[pad])
-                contacts[pad].Add(new(n.Time, n.Time + Math.Max(n.Hold, release), n, null));
             history[pad] = new(contacts[pad]);
             history[pad].Index();
         }

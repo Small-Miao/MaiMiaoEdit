@@ -145,6 +145,8 @@ public partial class Studio
         w.Do(() =>
         {
             BoxDrag(new(45, 58), new(timelineW - 8, NoteTracks.Bottom - 2));
+            w.Check(Only(), "从图层栏起拖不会框选轨道物件");
+            BoxDrag(new(trackGutter + 17, 58), new(timelineW - 8, NoteTracks.Bottom - 2));
             w.Check(Only("1", "2"), "八轨全框也排除参照流");
             w.Drag(new(DiscLeft + 10, NoteTracks.Bottom + 10), new(DiscLeft + DiscWidth - 10, H - 60));
             w.Check(Only("1"), "圆盘全框也排除参照流");

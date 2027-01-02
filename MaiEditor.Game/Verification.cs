@@ -42,7 +42,7 @@ public partial class Studio
     void SelectGroup(Func<Note, bool> match)
     {
         selected.Clear();
-        selected.UnionWith(VisualNotes(EditMap.Notes).Where(match));
+        selected.UnionWith(VisualNotes(EditMap.Notes).Where(n => LayerEditable(n.Stream) && match(n)));
         if (selected.Count == 0) Msg(Ui.Tr("当前编辑范围没有符合条件的物件"));
     }
 
@@ -68,7 +68,7 @@ public partial class Studio
     void RefreshPreview(Chart view)
     {
         chart = view;
-        previewStats = new(view.Notes);
+        wholeStats = null;
         health = null;
         outsideTrack = null;
         measures = null;
@@ -87,6 +87,7 @@ public partial class Studio
     FindingKind findingFilter;
     int findingIndex = -1;
     string? checkedBody;
+    MuriOptions? checkedMuri;
 
     // 正文出错时解析器保留上次可播放的物件。此时只允许定位当前正文的语法错误。
     IReadOnlyList<ChartFinding> VisibleWarnings => findingFilter switch
@@ -144,7 +145,7 @@ public partial class Studio
         if (!CanNavigate() || chart.Errors.Count != 0 || !chart.Notes.Contains(note)) return;
         ChooseStream(note.Stream);
         tool = 0;
-        selected.Add(note);
+        if (LayerEditable(note.Stream)) selected.Add(note);
         Seek(note.Time);
         if (note.Time < 0 || note.Time > Duration)
         {
@@ -155,10 +156,12 @@ public partial class Studio
 
     void Verify()
     {
-        if (health == null || health.AudioLength != LoadedAudioLength)
+        if (health == null || health.AudioLength != LoadedAudioLength || checkedMuri != cfg.Muri)
         {
-            health = new(chart, previewStats, LoadedAudioLength, MuriAnalyzer.Check(chart));
-            FilterFindings(FindingKind.All);
+            var filter = health != null && checkedMuri != cfg.Muri ? findingFilter : FindingKind.All;
+            checkedMuri = cfg.Muri;
+            health = new(chart, previewStats, LoadedAudioLength, MuriAnalyzer.Check(chart, checkedMuri));
+            FilterFindings(filter);
         }
         if (!ReferenceEquals(checkedBody, body))
         {

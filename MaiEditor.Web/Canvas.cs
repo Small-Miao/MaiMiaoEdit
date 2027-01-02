@@ -14,7 +14,7 @@ public partial class Studio
     private static partial void MakeTexture(string key, int width, int height, string instructions);
 
     [JSImport("summaryTexture", "studio")]
-    private static partial void SetSummaryTexture(string[] pixels);
+    private static partial void SetSummaryTexture(string[] pixels, int width);
 
     [JSImport("imageSize", "studio")]
     private static partial int ImageSize(string path);
