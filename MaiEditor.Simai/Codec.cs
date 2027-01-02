@@ -194,6 +194,8 @@ public sealed partial class Codec : ISimaiCodec
                 if (end == src.Length && raw.SequenceEqual("E"))
                 {
                     ended = true;
+                    chart.EndPosition = i;
+                    chart.EndDivision = div;
                     break;
                 }
                 double at = (double)t;

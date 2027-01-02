@@ -11,6 +11,7 @@ public partial class Studio
     NoteTracks.Entry[] ghostRows = [];
     double lastDragTarget = double.NaN;
     int dragBranch;
+    Chart? dragRuler;
     double dragScale, moveStart, moveTarget;
     bool SlideDrag => drag is "slide-start" or "slide-tail";
     bool ObjectDrag => SlideDrag || drag is "move" or "lane" or "track" or "tail";
@@ -42,6 +43,7 @@ public partial class Studio
             return;
         }
         grabbed = n;
+        dragRuler = n.Stream == EditStream ? Ruler : AlphaEditing.Ruler(chart, GridFor(n));
         drag = mode;
         pressedAt = Clock.CurrentTime;
         movedVertically = false;
@@ -76,6 +78,7 @@ public partial class Studio
         onClick = null;
         drag = "";
         grabbed = null;
+        dragRuler = null;
         dropLane = 0;
         lastDragTarget = double.NaN;
         ghostRows = [];
@@ -138,11 +141,11 @@ public partial class Studio
         double beat = grid.At(n.Time).Beat;
         double target = !active ? double.NaN : drag switch
         {
-            "move" => Snap(moveStart + delta, grid),
+            "move" => Snap(moveStart + delta, dragRuler ?? Ruler),
             "track" => dropLane,
             "lane" when n.Touch => TouchDragTarget(),
             "lane" => n.DKey ? HalfLane(AlphaLocal(mouse)) : Lane(AlphaLocal(mouse)),
-            "tail" => Snap(n.End + delta, grid),
+            "tail" => Snap(n.End + delta, dragRuler ?? Ruler),
             "slide-start" => SlideTiming.SnapDelay(n.Slides[dragBranch], delta, beat, divisor),
             _ => SlideTiming.SnapTail(n.Slides[dragBranch], delta, beat, divisor)
         };

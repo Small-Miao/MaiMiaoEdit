@@ -51,12 +51,12 @@ public partial class Studio
         {
             if (app.designDrag != null || !app.designSelection.Contains(token))
                 throw new FormatException(Ui.Tr("事件已更新，请重新选择"));
-            var grid = AlphaEditing.Stream(app.chart, token.Stream);
-            var tempo = grid.At(token.Time + direction * .001);
+            var stream = app.EventGrid(token.Stream);
+            var grid = AlphaEditing.Ruler(app.chart, stream);
             double when = direction == 0 ? app.Snap(app.Time, grid) :
-                app.Snap(token.Time + direction * tempo.Beat / app.divisor, grid);
+                BeatGrid.Step(grid, token.Time, app.divisor, direction);
             var related = app.WithMediaEnds([token]);
-            double earliest = grid.Cells.FirstOrDefault()?.Time ?? 0;
+            double earliest = stream.Cells.FirstOrDefault()?.Time ?? 0;
             double last = Math.Max(earliest, app.Duration - (related[^1].Time - token.Time));
             when = Math.Clamp(when, earliest, last);
             if (Math.Abs(when - token.Time) < .001)
@@ -64,10 +64,19 @@ public partial class Studio
                 app.Seek(token.Time);
                 return;
             }
-            string result = related.Length == 1 ? AlphaEditing.Write(app.body, app.chart, when, token.Stream, token.Raw, token) :
-                AlphaEditing.EditEvents(app.body, app.chart, (double)app.doc.FirstMilliseconds(app.doc.Level), related, when - token.Time);
-            app.CommitDesign(result, [(token.Raw, when, token.Stream)]);
-            app.Seek(when);
+            string result;
+            AlphaToken placed;
+            if (related.Length == 1)
+                result = AlphaEditing.WritePlaced(app.body, app.chart,
+                    (double)app.doc.FirstMilliseconds(app.doc.Level), when, token.Stream, token.Raw, token, out placed);
+            else
+            {
+                result = AlphaEditing.EditEvents(app.body, app.chart,
+                    (double)app.doc.FirstMilliseconds(app.doc.Level), related, when - token.Time, out var placements);
+                placed = placements.Single(t => t.Position == token.Position);
+            }
+            app.CommitDesign(result, [(placed.Raw, placed.Time, placed.Stream)]);
+            app.Seek(placed.Time);
         }
 
         void PickTarget()

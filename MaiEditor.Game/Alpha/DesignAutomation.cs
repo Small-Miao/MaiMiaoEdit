@@ -49,13 +49,10 @@ public partial class Studio
         double delta = when - anchor.Time;
         if (stream == anchor.Stream && Math.Abs(delta) < .00001) { Seek(when); return; }
         double first = (double)doc.FirstMilliseconds(doc.Level);
-        var group = run.Members.ToArray();
-        string removed = AlphaEditing.EditEvents(body, chart, first, group, remove: true);
-        var destination = new Codec().Parse(removed, first);
-        var moved = group.Select(t => t with { Stream = stream }).ToArray();
-        string result = AlphaEditing.PasteEvents(removed, destination, first, moved, delta);
-        CommitDesign(result, [(anchor.Raw, when, stream)]);
-        Seek(when);
+        string result = AlphaEditing.EditEvents(body, chart, first, run.Members.ToArray(), delta, out var placements, destinationStream: stream);
+        var placed = placements.Single(t => t.Position == anchor.Position);
+        CommitDesign(result, [(placed.Raw, placed.Time, placed.Stream)]);
+        Seek(placed.Time);
     }
 
     AlphaClip[] FoldClips(AlphaClip[] clips)
@@ -122,7 +119,7 @@ public partial class Studio
             Label(Summary(item.Raw, 42), 18, 444, 15, EditorTheme.Code);
             Label(Ui.Tr("末条指令"), 18, 488, 14, muted);
             Label(Summary((run.Stop ?? run.Points[^1]).Raw, 42), 18, 518, 15, EditorTheme.Code);
-            double Snapped() => app.Snap(app.Time, app.EventGrid(item.Stream));
+            double Snapped() => app.Snap(app.Time, AlphaEditing.Ruler(app.chart, app.EventGrid(item.Stream)));
             Button(Ui.Tr("移至当前拍"), 16, 542, 159, () => app.MoveAutomation(run, item.Stream, Snapped()));
             Button(Ui.Tr("定位到末尾"), 181, 542, 163, () => app.Seek(item.Time + run.Duration));
             Button(Ui.Tr("定位"), 16, 590, 93, () => app.Seek(item.Time));

@@ -12,7 +12,7 @@ public partial class Studio
     int composeStream => layers.Solo ?? (layers.Count > 1 ? allStreams : 0);
     readonly Dictionary<int, Chart> localGrids = [];
     Document? streamDocument;
-    Chart? streamMap, displayedMap;
+    Chart? streamMap, displayedMap, streamRuler, displayedRuler;
     bool showReferences = true;
     readonly List<Note> referenceNotes = [];
     NoteTracks.Entry[] referenceTracks = [];
@@ -25,6 +25,7 @@ public partial class Studio
     // 旧菜单中单流的参照模式在演出页仍然试听全谱。图层栏的可见性在两页一致。
     Chart EditMap => LayerSurface && (page == 1 || !layerReferences) && streamMap != null ? streamMap : chart;
     int EditStream => LayerSurface ? ActiveLayer : 0;
+    Chart Ruler => !full && page is 1 or 3 && streamRuler != null ? streamRuler : chart;
     AlphaTimeline? LayerTimeline => LayerSurface && layerScene != null ? layerScene : chart.Alpha;
     bool ShowReferences => page == 1 && !full && layerReferences && showReferences && layers.Solo != null;
     static string StreamCaption(int id) => id switch { allStreams => Ui.Tr("全部"), 0 => Ui.Tr("主谱"), _ => Ui.Tr("叠加流 ") + id };
@@ -100,6 +101,7 @@ public partial class Studio
         referenceNotes.Clear();
         referenceTracks = [];
         streamMap = !layers.Filtered && ActiveLayer == 0 ? null : AlphaEditing.ForNotes(chart, ActiveLayer, layers.Visible);
+        streamRuler = AlphaEditing.Ruler(chart, streamMap ?? chart);
         layerScene = !layerReferences && layers.Filtered ? chart.Alpha?.VisibleScene(layers.Visible) : null;
         if (layerReferences && layers.Solo != null)
         {
@@ -124,6 +126,11 @@ public partial class Studio
     void SyncStreamSurface()
     {
         var active = EditMap;
+        if (displayedRuler != Ruler)
+        {
+            displayedRuler = Ruler;
+            timingChanges = NoteTracks.TimingChanges(Ruler);
+        }
         if (ReferenceEquals(displayedMap, active)) return;
         displayedMap = active;
         selected.RemoveWhere(n => !LayerEditable(n.Stream));
@@ -132,7 +139,6 @@ public partial class Studio
         timelineTails.Clear();
         targets.Clear();
         guideStars.Clear();
-        timingChanges = NoteTracks.TimingChanges(active);
         LayoutTimeline();
         breaks.Clear();
         for (int i = 1; i < active.Notes.Count; i++)
@@ -170,7 +176,7 @@ public partial class Studio
     void CreateLayer(bool focus)
     {
         if (Playing) Toggle();
-        double when = Math.Clamp(chart.At(Time).Snap(Time, divisor), 0, Duration);
+        double when = Snap(Time, chart);
         var text = AlphaEditing.Write(body, chart, when, 0, emptyStream);
         newStreamAt = (when, focus);
         try { Commit(text); }

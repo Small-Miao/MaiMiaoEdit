@@ -76,6 +76,7 @@ public partial class Studio
         w.Until("选流与指令筛选取交集", () => designShelf?.ListedEffects.Count == 0);
         w.Do(() => ChooseDesignStream(1));
         w.Until("切换后同一筛选只显示目标流事件", () => designShelf?.ListedEffects is [{ Name: "SV", Stream: 1 }] && doc.Text == source);
+        w.Do(() => w.Check(DesignTime(566) == 562.5, "An explicit overlay BPM still sets its own grid"));
         w.Do(() => { cfg.ComposeEffects = false; ChooseStream(0); Seek(500); });
         w.Until("关闭特效同时跳过镜头、SV、HS 物件倍率", () => !onAlphaSurface && PlaybackFor(chart) == null &&
             chart.Notes.Any(n => n.Speed == 1.5) && Speed(chart.Notes.First(n => n.Speed == 1.5), cfg) == PreviewSpeed.Units(cfg.Speed) &&
@@ -262,6 +263,230 @@ public partial class Studio
             chart.Alpha?.Tokens.Count == 4 && chart.Alpha.Tokens.All(t => t.Raw.Contains("0.428571429,linear")));
         w.Do(() => w.Press(Key.Z, true));
         w.Until("精确拍长曲线一次撤销", () => doc.Text == precise);
+        w.Do(() =>
+        {
+            const string shift = "&inote_5=(150){4}@*{4},,<TVNOISE*(False,8:1)>,*@1,{24},(300){8},(150){16}2,3,4,5,E";
+            StartDocument(new Document(shift), null, 3);
+            beatDivisor.SetArbitraryDivisor(4, true);
+            ChooseDesignStream(1);
+            var effect = chart.Alpha!.Tokens.Single(t => t.Name == "TVNOISE");
+            double target = DesignTime(effect.Time);
+            w.Check(Math.Abs(target - 2300d / 3) < .001, $"Overlay snaps to the shifted main sixteenth: {target}");
+            string moved = AlphaEditing.Write(body, chart, target, 1, effect.Raw, effect);
+            var parsed = new Codec().Parse(moved);
+            w.Check(parsed.Errors.Count == 0 && Math.Abs(parsed.Alpha!.Tokens.Single(t => t.Name == "TVNOISE").Time - target) < .001 &&
+                chart.Notes.Select(n => n.Time).SequenceEqual(parsed.Notes.Select(n => n.Time)), "Reparse keeps the snapped effect and main notes aligned");
+            ChooseStream(1);
+            w.Check(timingChanges.SequenceEqual(NoteTracks.TimingChanges(chart)) && Math.Abs(Snap(800) - target) < .001,
+                $"Compose inherits both main tempo markers and the Design grid: {timingChanges.Length} changes, {Snap(800)} ms");
+            w.Check(Math.Abs(Snap(460) - 1400d / 3) < .001, "Snap to the upcoming tempo instead of a phantom tick");
+            Seek(400);
+            Step(1);
+            w.Check(Math.Abs(Time - 1400d / 3) < .01, "Forward step stops at the short tempo segment");
+            Step(-1);
+            w.Check(Math.Abs(Time - 400) < .01, "Reverse step returns to the previous visible tick");
+        });
+        const string on = "<ROTATE*(True,30,0.25,True)>", off = "<ROTATE*(False,True)>";
+        string OverlayPair(string overlay, string main) => $"(120){{4}}@*{{4}}{on},,{overlay}{off},,,*@1,2,{main}3,4,5,6,E";
+        foreach (var (sourceBody, stream, head, originalTail, cursor, target, label) in new[]
+        {
+            (OverlayPair("", "(240)"), 1, 0d, 1000d, 1312.5, 1312.5, "inherited"),
+            (OverlayPair("(240)", ""), 1, 0d, 1000d, 1312.5, 1312.5, "explicit"),
+            (OverlayPair("(240)", ""), allStreams, 0d, 1000d, 1375d, 1375d, "all-streams"),
+            ($"(120){{#0.124}},{{#0.000995}}{on},{{4}}1,,{off},,,E", 0, 124d, 1124.995, 125d, 250d, "adjacent cell"),
+        })
+        {
+            string resize = "&inote_5=" + sourceBody;
+            string? preview = null;
+            bool AtTail(double end) => AlphaAutomation.Recognize(chart) is [{ IsPair: true, Stop: not null } run] &&
+                run.Anchor.Time == head && run.Anchor.Stream == (stream == 0 ? 0 : 1) && run.Anchor.Raw == on &&
+                run.Stop.Raw == off && Math.Abs(run.Stop.Time - end) < .001;
+            w.Do(() =>
+            {
+                StartDocument(new Document(resize), null, 3);
+                ChooseDesignStream(stream);
+                Seek(500);
+            });
+            w.Until($"{label}: paired tail is visible", () => AtTail(originalTail) &&
+                designHits.Any(h => h is { EndsHere: true, Clip.Automation.IsPair: true }));
+            w.Do(() =>
+            {
+                var hit = designHits.Single(h => h.Clip.Automation is { IsPair: true });
+                w.Move(new(hit.Right - 8, hit.Y));
+                w.MouseState(MouseButton.Left, true);
+                w.Check(designDrag is { Resize: true }, $"{label}: grab the tail off-center");
+                w.Move(new(Tx(cursor), hit.Y));
+                preview = designDrag?.Preview;
+                w.Check(AtTail(target) && doc.Text == resize && preview != null,
+                    $"{label}: cursor at {cursor} ms previews the legal {target} ms tail without committing");
+            });
+            if (label == "inherited") w.Shot("resize-on-ruler");
+            if (label == "adjacent cell") w.Shot("resize-minimum");
+            w.Do(() => w.MouseState(MouseButton.Left, false));
+            w.Until($"{label}: mouse-up commits the same tail", () => designDrag == null && AtTail(target) && body == preview);
+            w.Do(() => w.Press(Key.Z, true));
+            w.Until($"{label}: one undo restores the original tail", () => AtTail(originalTail) && doc.Text == resize);
+        }
+        string rotation = "";
+        string[] batches = [];
+        string[] Batches() => chart.Alpha!.Tokens.Where(AlphaClip.IsDesignEvent).GroupBy(t => t.Time)
+            .Select(g => string.Concat(g.Select(t => t.Raw))).ToArray();
+        w.Do(() =>
+        {
+            const string rotationBody = "(120){4}<ROTATE*(True,30,0.25,True)><SV*tap=1>1,2,(240)3,4,5,6,7,8,1,2,3,4,E";
+            var codec = new Codec();
+            var map = codec.Parse(rotationBody, 0);
+            var effect = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "ROTATE"));
+            string text = effect.Prepare(new(2000, true, effect.Fields[0] with { Start = 80, End = 0 },
+                AutomationCurve.InOut, 32)).Apply(rotationBody, 0);
+            map = codec.Parse(text, 0);
+            var speed = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "SV"));
+            rotation = "&inote_5=" + speed.Prepare(new(1999.984, false, speed.Fields[0] with { Start = 1, End = 3 },
+                AutomationCurve.InOut, 8)).Apply(text, 0);
+            StartDocument(new Document(rotation), null, 3);
+            ChooseDesignStream(0);
+            batches = Batches();
+        });
+        bool MovedCurves(double time) => AlphaAutomation.Recognize(chart).OrderBy(r => r.Anchor.Name).ToArray() is
+            [{ SegmentCount: 32, Stop: not null } rotate, { SegmentCount: 8, Stop: null }] &&
+            Math.Abs(rotate.Anchor.Time - time) < Cell.MinimumStepMs &&
+            Batches().SequenceEqual(batches);
+        w.Until("Both generated curves are folded", () => MovedCurves(0) &&
+            designHits.Any(h => h.Clip.Automation is { SegmentCount: 32 }));
+        w.Do(() =>
+        {
+            var hit = designHits.First(h => h.Clip.Automation is { SegmentCount: 32 });
+            var point = new Vector2(hit.Left + 5, hit.Y);
+            SetDesignSelection(AlphaAutomation.Recognize(chart).Select(r => r.Anchor));
+            w.Check(StartDesignDrag(point), "Start a shared-cell multi-curve drag");
+            MoveDesign(point + new Vector2(Tx(1062.5) - Tx(0), 0));
+            w.Check(MovedCurves(1062.5) && doc.Text == rotation && designDrag?.Moved.Count == 2,
+                "Preview keeps both curves folded and selected without changing the document");
+            EndDesignDrag();
+        });
+        w.Until("Commit keeps both curves and their selection", () => MovedCurves(1062.5) && doc.Text != rotation && designSelection.Count == 2);
+        w.Do(() =>
+        {
+            Seek(0);
+            w.Check(DesignCommand(Cmd.MoveHere), "Return the same selection using Move Here");
+        });
+        w.Until("The return keeps both curves folded and selected", () => MovedCurves(0) && designSelection.Count == 2);
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("One undo restores the first move", () => MovedCurves(1062.5));
+        w.Do(() => w.Press(Key.Z, true));
+        w.Until("One undo restores the original curve", () => doc.Text == rotation);
+
+        string sampled = "";
+        bool SampledAt(double time) => AlphaAutomation.Recognize(chart).OrderBy(r => r.Anchor.Name).ToArray() is
+            [{ SegmentCount: 32, Stop: not null } rotate, { SegmentCount: 16, Stop: not null } shake] &&
+            Math.Abs(rotate.Anchor.Time - time) < Cell.MinimumStepMs && rotate.Anchor.Time == shake.Anchor.Time &&
+            Batches().SequenceEqual(batches);
+        w.Do(() =>
+        {
+            const string sampledBody = "(120){4}<SHAKE*(True,0.5,12,30,0.25)><ROTATE*(True,30,0.25,True)>1,2,(240)3,4,5,6,7,8,1,2,3,4,E";
+            var codec = new Codec();
+            var map = codec.Parse(sampledBody);
+            var shake = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "SHAKE"));
+            var frequency = shake.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };
+            string text = shake.Prepare(new(2000, true, frequency, AutomationCurve.InOut, 16)).Apply(sampledBody, 0);
+            map = codec.Parse(text);
+            var rotate = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "ROTATE"));
+            sampled = "&inote_5=" + rotate.Prepare(new(1999.978, true, rotate.Fields[0] with { Start = 0, End = 80 },
+                AutomationCurve.InOut, 32)).Apply(text, 0);
+            StartDocument(new Document(sampled), null, 3);
+            ChooseDesignStream(0);
+            Seek(0);
+            batches = Batches();
+        });
+        w.Until("Sampled and seconds runs start folded in 42 cells", () => SampledAt(0) && batches.Length == 42 &&
+            designHits.Any(h => h.Clip.Automation is { SegmentCount: 32 }));
+        w.Do(() =>
+        {
+            var hit = designHits.First(h => h.Clip.Automation is { SegmentCount: 32 });
+            var point = new Vector2(hit.Left + 5, hit.Y);
+            SetDesignSelection(AlphaAutomation.Recognize(chart).Select(r => r.Anchor));
+            w.Check(WithMediaEnds(designSelection).Length == 52 && StartDesignDrag(point), "Drag all 52 commands by their two folded anchors");
+            MoveDesign(point + new Vector2(Tx(1062.5) - Tx(0), 0));
+            w.Check(SampledAt(1062.5) && doc.Text == sampled && designDrag?.Moved.Count == 2,
+                "Preview keeps both runs folded without writing the document");
+            EndDesignDrag();
+        });
+        w.Until("Commit keeps the two selected runs folded", () => SampledAt(1062.5) && doc.Text != sampled && designSelection.Count == 2);
+        w.Do(() => StartDocument(new Document(doc.ExportText()), null, 3));
+        w.Until("Reopening the export retains both runs and all 42 ordered cells", () => SampledAt(1062.5));
+        w.Do(() =>
+        {
+            SetDesignSelection(AlphaAutomation.Recognize(chart).Select(r => r.Anchor));
+            Seek(0);
+            w.Check(WithMediaEnds(designSelection).Length == 52 && DesignCommand(Cmd.MoveHere), "Return all 52 commands after reopening");
+        });
+        w.Until("Both reopened anchors move back with all their members", () => SampledAt(0) && designSelection.Count == 2);
+
+        foreach (var (cells, duration, target) in new[] {
+            ("2,3,4,5,(180){#1.999989}6,{#0.000017},{4}7,8", 1999.992, 2500d),
+            ("2,3,4,5,(150.002){32}6,7,8", 2000d, 2500 + 3750 / 150.002) })
+        {
+            bool ShakeAt(double time) => AlphaAutomation.Recognize(chart) is
+                [{ SegmentCount: 16, Stop: not null, EventCount: 18 } run] &&
+                Math.Abs(run.Anchor.Time - time) < Cell.MinimumStepMs && Batches().SequenceEqual(batches);
+            w.Do(() =>
+            {
+                string source = $"(120){{4}}<SHAKE*(True,0.5,12,30,0.25)>1,{cells},1,2,3,4,E";
+                var map = new Codec().Parse(source);
+                var effect = new AlphaAutomation(map, map.Alpha!.Tokens.Single());
+                var field = effect.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };
+                sampled = "&inote_5=" + effect.Prepare(new(duration, true, field, AutomationCurve.InOut, 16)).Apply(source, 0);
+                StartDocument(new Document(sampled), null, 3);
+                ChooseDesignStream(0);
+                beatDivisor.SetArbitraryDivisor(16, true);
+                Seek(0);
+                batches = Batches();
+            });
+            w.Until($"SHAKE starts folded in 17 cells before moving to {target:F3}", () => ShakeAt(0) && batches.Length == 17 &&
+                designHits.Any(h => h.Clip.Automation is { SegmentCount: 16 }));
+            w.Do(() =>
+            {
+                var hit = designHits.First(h => h.Clip.Automation is { SegmentCount: 16 });
+                var point = new Vector2(hit.Left + 5, hit.Y);
+                SetDesignSelection([hit.Clip.Token]);
+                w.Check(StartDesignDrag(point), "Drag SHAKE by its folded anchor");
+                MoveDesign(point + new Vector2(Tx(target) - Tx(0), 0));
+                w.Check(ShakeAt(target) && doc.Text == sampled && designDrag?.Moved.Count == 1,
+                    "SHAKE preview keeps all 18 commands folded without writing the document");
+                EndDesignDrag();
+            });
+            w.Until("Commit retains the entire selected SHAKE run", () => ShakeAt(target) && doc.Text != sampled && designSelection.Count == 1);
+            w.Do(() => StartDocument(new Document(doc.ExportText()), null, 3));
+            w.Until("Reopened SHAKE stays folded at the destination", () => ShakeAt(target));
+            w.Do(() =>
+            {
+                SetDesignSelection([AlphaAutomation.Recognize(chart).Single().Anchor]);
+                Seek(0);
+                w.Check(WithMediaEnds(designSelection).Length == 18 && DesignCommand(Cmd.MoveHere), "Return all 18 SHAKE commands after reopening");
+            });
+            w.Until("The reopened SHAKE anchor moves the entire curve back", () => ShakeAt(0) && designSelection.Count == 1);
+        }
+
+        w.Do(() =>
+        {
+            const string source = "(120){4}\n@{#2.49999}1,{#0.00002},{4}2,3,4,5,6,7,8,\n" +
+                "1,2,3,4,5,(180)<SHAKE*(True,0.5,12,30,0.25)>6,7,8,1,2,3,4,E";
+            var map = new Codec().Parse(source);
+            var model = new AlphaAutomation(map, map.Alpha!.Tokens.Single(t => t.Name == "SHAKE"));
+            var field = model.Fields.Single(f => f.Label == "频率") with { Start = 1, End = 60 };
+            StartDocument(new Document("&inote_5=" + model.Prepare(new(2000, true, field, AutomationCurve.InOut, 16)).Apply(source, 0)), null, 3);
+            ChooseDesignStream(0);
+            Seek(2500);
+            Select("SHAKE");
+        });
+        w.Until("Inspector starts with the main SHAKE curve selected", () => designSelection is [{ Time: 2500, Stream: 0 }]);
+        w.Do(() => w.Click(Side(90, 90)));
+        w.Until("Inspector opens the stream picker", () => dialogs.TryPeek(out var menu) && menu.Card.Children.OfType<StreamBrowser>().Any());
+        w.Do(() => { w.Press(Key.Number1); w.Press(Key.Enter); });
+        w.Until("Inspector follows the placed 2499.99 ms anchor and retains all 18 commands", () => DesignTarget == 1 &&
+            designSelection is [{ Time: 2499.99, Stream: 1 }] && WithMediaEnds(designSelection).Length == 18);
+        w.Do(() => w.Press(Key.Delete));
+        w.Until("Deleting the retained selection removes the full transferred curve", () => !chart.Alpha!.Tokens.Any(AlphaClip.IsDesignEvent));
         w.Run();
     }
 }

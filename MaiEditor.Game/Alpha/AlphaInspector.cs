@@ -152,8 +152,8 @@ public partial class Studio
             if (direction == 0) time = app.Snap(app.Time);
             else
             {
-                var t = AlphaEditing.Stream(original, stream).At(time + .001 * direction);
-                time = Math.Clamp(t.Snap(time + direction * t.Beat / app.divisor, app.divisor), 0, app.Duration);
+                var grid = AlphaEditing.Ruler(original, AlphaEditing.Stream(original, stream));
+                time = Math.Clamp(BeatGrid.Step(grid, time, app.divisor, direction), 0, app.Duration);
             }
             app.Seek(time);
             if (title != "") Preview();

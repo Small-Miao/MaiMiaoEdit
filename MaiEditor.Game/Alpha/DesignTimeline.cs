@@ -139,7 +139,9 @@ public partial class Studio
         {
             float x = Math.Clamp(mouse.X, trackGutter + 114, timelineW - 114);
             Box(x - 111, 41, 222, 15, ink, .98f, 3);
-            Label((d.Resize ? Ui.Tr("时长   ") + DragDuration(d.Length, d.Grid.At(d.Time).Beat) : Ui.Tr("起点   ") + DragAt(d.Time, d.Grid)), x, 48, 13, cyan, true, true);
+            var hint = d.Resize ? Ui.Tr("时长   ") + DragDuration(d.Length, d.Grid.At(d.Time).Beat)
+                : Ui.Tr("起点   ") + DragAt(d.Time, d.Ruler);
+            Label(hint, x, 48, 13, cyan, true, true);
         }
     }
 
@@ -247,14 +249,15 @@ public partial class Studio
         if (hit.EndsHere) Box(hit.Right - 6, y - 6, 2, 12, tint);
     }
 
-    sealed class DesignDrag(AlphaClip clip, bool resize, Vector2 origin, string source, Chart map, Chart grid)
+    sealed class DesignDrag(AlphaClip clip, bool resize, Vector2 origin, string source, Chart map, Chart grid, Chart? ruler = null)
     {
         public readonly AlphaClip Clip = clip;
         public readonly bool Resize = resize;
         public readonly Vector2 Origin = origin;
         public readonly string Source = source;
         public readonly Chart Map = map, Grid = grid;
-        public double Time = clip.Start, Length = clip.Length;
+        public readonly Chart Ruler = ruler ?? AlphaEditing.Ruler(map, grid);
+        public double Time = clip.Start, Length = clip.Length, RequestedLength = clip.Length;
         public AlphaToken Current = clip.Token;
         public AlphaToken? ClickTarget;
         public string? Preview;
@@ -262,6 +265,7 @@ public partial class Studio
         public string? LastPlacement;
         public bool Changed;
         public AlphaToken[] Selected = [], Members = [];
+        public AlphaToken[] Placements = [];
         public HashSet<AlphaToken> Moved = [];
         public string? Error;
         public int Conflicts;
@@ -282,7 +286,8 @@ public partial class Studio
             return true;
         }
         bool resize = hit.EndsHere && p.X >= hit.Right - Math.Min(11, (hit.Right - hit.Left) * .45f);
-        designDrag = new(hit.Clip, resize, p, alphaDesk?.PreviewBody ?? body, chart, AlphaEditing.Stream(chart, hit.Clip.Token.Stream));
+        designDrag = new(hit.Clip, resize, p, alphaDesk?.PreviewBody ?? body, chart, AlphaEditing.Stream(chart, hit.Clip.Token.Stream),
+            resize && hit.Clip.Automation != null ? Ruler : null);
         if (designPicks.Count > 1 && designSelection.Count == 1 && designSelection[0] == hit.Clip.Token)
             designDrag.ClickTarget = designPicks[(designPicks.IndexOf(hit) + 1) % designPicks.Count].Clip.Token;
         if (!resize && designSelection.Count > 1 && visibleSelection.Contains(hit.Clip.Token.Position))
@@ -313,19 +318,21 @@ public partial class Studio
         }
         d.Changed = true;
         double delta = (p.X - d.Origin.X) * zoom / trackWidth;
-        double t = Math.Clamp(d.Clip.Start + delta, Math.Min(d.Grid.Cells.FirstOrDefault()?.Time ?? 0, Duration), Duration);
-        double time = d.Resize ? d.Clip.Start : Math.Clamp(d.Grid.At(t).Snap(t, divisor),
-            Math.Min(Duration, d.Grid.Cells.FirstOrDefault()?.Time ?? 0), Duration);
+        double earliest = Math.Min(d.Grid.Cells.FirstOrDefault()?.Time ?? 0, Duration);
+        double t = Math.Clamp(d.Clip.Start + delta, earliest, Duration);
+        double time = d.Resize ? d.Clip.Start : Math.Clamp(BeatGrid.Snap(d.Ruler, t, divisor), earliest, Duration);
         if (d.Members.Length > 0)
         {
             double from = d.Members.Max(e => (AlphaEditing.Stream(d.Map, e.Stream).Cells.FirstOrDefault()?.Time ?? 0) - e.Time);
             double to = Math.Max(0, Duration - d.Members.Max(e => e.Time));
             time = d.Clip.Start + Math.Clamp(time - d.Clip.Start, Math.Min(from, 0), to);
         }
-        double length = d.Resize ? d.Clip.SnapLength(d.Clip.Length + delta, divisor) : d.Clip.Length;
-        if (Math.Abs(d.Time - time) < .001 && Math.Abs(d.Length - length) < .001) return;
+        double length = !d.Resize ? d.Clip.Length : d.Clip.Automation != null
+            ? d.Clip.SnapAutomationLength(d.Ruler, Ms(p.X), divisor)
+            : d.Clip.SnapLength(d.Clip.Length + delta, divisor);
+        if (Math.Abs(d.Time - time) < .001 && Math.Abs(d.RequestedLength - length) < .001) return;
         d.Time = time;
-        d.Length = length;
+        d.RequestedLength = d.Length = length;
         PreviewDesignMove(d, time, length);
     }
 
@@ -336,27 +343,44 @@ public partial class Studio
         {
             double first = (double)doc.FirstMilliseconds(doc.Level);
             double delta = time - d.Clip.Start;
-            var stretch = d.Resize && d.Clip.Automation is { } run
-                ? new AlphaAutomation(d.Map, run.Anchor, run.Target, run).Retime(length) : null;
-            d.Conflicts = stretch?.Conflicts.Length ?? 0;
+            AutomationPlan? stretch = null;
+            d.Conflicts = 0;
             string text;
             Chart next;
-            if (stretch != null)
-                text = stretch.Apply(d.Source, first, out next, confirmed: true);
+            d.Placements = [];
+            if (d.Resize && d.Clip.Automation != null)
+            {
+                (text, next, stretch, d.Length) = d.Clip.ResizeAutomation(d.Source, d.Map, first, d.Ruler, length, divisor, confirmed: true);
+                d.Conflicts = stretch.Conflicts.Length;
+            }
             else
             {
-                text = d.Members.Length > 0 ? AlphaEditing.EditEvents(d.Source, d.Map, first, d.Members, delta) :
-                    placement == null ? d.Clip.Write(d.Source, d.Map, first, time, length, divisor, d.Resize)
+                if (d.Members.Length > 0)
+                {
+                    text = AlphaEditing.EditEvents(d.Source, d.Map, first, d.Members, delta, out var placements);
+                    d.Placements = PlacedSelection(placements, d.Selected).ToArray();
+                }
+                else if (!d.Resize && placement == null && !d.Clip.MediaOn)
+                {
+                    text = AlphaEditing.WritePlaced(d.Source, d.Map, first, time, d.Clip.Token.Stream,
+                        d.Clip.Token.Raw, d.Clip.Token, out var placedToken);
+                    d.Placements = [placedToken];
+                }
+                else text = placement == null ? d.Clip.Write(d.Source, d.Map, first, time, length, divisor, d.Resize)
                     : AlphaEditing.Write(d.Source, d.Map, time, d.Clip.Token.Stream, placement, d.Clip.Token);
                 next = new Codec().Parse(text, first);
             }
             if (next.Errors.Count > 0) throw new FormatException(next.Errors[0].DisplayMessage);
             var token = d.Clip.Token;
-            string expected = placement ?? stretch?.Output[0].Raw ?? (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
-            d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == token.Stream && Math.Abs(t.Time - time) < .01)
+            var placed = d.Placements.FirstOrDefault(t => t.Position == token.Position);
+            string expected = placement ?? placed?.Raw ?? stretch?.Output[0].Raw ??
+                (d.Resize && !d.Clip.MediaOn ? d.Clip.Resize(length, divisor) : token.Raw);
+            double target = placed?.Time ?? time;
+            int targetStream = placed?.Stream ?? token.Stream;
+            d.Current = next.Alpha?.Tokens.FirstOrDefault(t => t.Raw == expected && t.Stream == targetStream && Math.Abs(t.Time - target) < .01)
                 ?? throw new FormatException(Ui.Tr("目标位置无法放置事件"));
-            d.Moved = next.Alpha!.Tokens.Where(t => d.Selected.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
-                Math.Abs(t.Time - e.Time - delta) < .001)).ToHashSet();
+            d.Moved = next.Alpha!.Tokens.Where(t => d.Placements.Any(e => e.Raw == t.Raw && t.Stream == e.Stream &&
+                Math.Abs(t.Time - e.Time) < Cell.MinimumStepMs)).ToHashSet();
             UpdateDesignHighlight();
             d.Preview = text;
             d.Error = null;
@@ -391,8 +415,8 @@ public partial class Studio
         {
             if (owner != doc || level != doc.Level || (double)doc.FirstMilliseconds(level) != start || body != d.Source)
                 throw new FormatException(Ui.Tr("谱面已更新，请重新选择"));
-            if (d.Selected.Length > 0)
-                CommitDesign(d.Preview, d.Selected.Select(t => (t.Raw, t.Time + d.Time - d.Clip.Start, t.Stream)));
+            if (d.Placements.Length > 0)
+                CommitDesign(d.Preview, d.Placements.Select(t => (t.Raw, t.Time, t.Stream)));
             else CommitDesign(d.Preview, [(d.Current.Raw, d.Current.Time, d.Current.Stream)]);
         }
         if (d.Conflicts > 0)

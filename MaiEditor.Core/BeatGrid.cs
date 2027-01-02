@@ -15,6 +15,30 @@ public readonly record struct BeatMeter(double Origin, int Numerator, int Denomi
 
 public static class BeatGrid
 {
+    // Fractional beats can land a few ulps before the next marker. Emit that tick only once.
+    public static double SegmentEnd(Chart map, int index, double end) =>
+        index + 1 < map.Tempos.Count ? Math.Min(end, map.Tempos[index + 1].Time - .00001) : end;
+
+    public static double Snap(Chart map, double time, int divisor)
+    {
+        var tick = map.At(time).Snap(time, divisor);
+        int next = map.TempoAfter(time + .00001);
+        if (next == map.Tempos.Count) return tick;
+        double boundary = map.Tempos[next].Time;
+        return tick >= boundary || boundary - time < Math.Abs(tick - time) ? boundary : tick;
+    }
+
+    public static double Step(Chart map, double time, int divisor, int direction)
+    {
+        double probe = time + direction * .00001;
+        int next = map.TempoAfter(probe);
+        var tempo = next == 0 ? map.At(probe) : map.Tempos[next - 1];
+        double step = tempo.Beat / divisor;
+        double index = (probe - tempo.Time) / step;
+        double tick = tempo.Time + (direction > 0 ? Math.Ceiling(index) : Math.Floor(index)) * step;
+        return direction > 0 && next < map.Tempos.Count ? Math.Min(tick, map.Tempos[next].Time) : tick;
+    }
+
     public static AlphaToken? MeterEvent(Chart map, double time)
     {
         if (map.Alpha?.Meters is not { Length: > 0 } entries) return null;
@@ -41,7 +65,7 @@ public static class BeatGrid
             var p = chart.Tempos[i];
             if (p.Time >= end)
                 yield break;
-            double limit = i + 1 == chart.Tempos.Count ? end : Math.Min(end, chart.Tempos[i + 1].Time);
+            double limit = SegmentEnd(chart, i, end);
             if (limit <= start)
                 continue;
             double step = p.Beat / divisor;

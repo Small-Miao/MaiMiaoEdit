@@ -6,14 +6,14 @@ public partial class Studio
 
     void ComposeSummary()
     {
-        if (measures?.Map != EditMap || measures.Fallback != meter)
-            measures = new(EditMap, meter);
+        if (measures?.Map != Ruler || measures.Fallback != meter)
+            measures = new(Ruler, meter);
         var bar = measures.At(Time);
         var total = previewStats.Total;
 
         Label(Ui.F($"第 {bar.Number} 小节   ·   第 {bar.Beat} 拍"), 18, 253, 18, bright, true, max: 245);
         Label($"{bar.Meter.Numerator}/{bar.Meter.Denominator}", 306, 253, 17, cyan, true, true, 72);
-        Label($"{EditMap.At(Time).Bpm:0.##} BPM", 18, 289, 16, muted, true, max: 155);
+        Label($"{Ruler.At(Time).Bpm:0.##} BPM", 18, 289, 16, muted, true, max: 155);
         Label(Stamp(Time), 256, 289, 16, muted, false, true, 170);
 
         void Count(int index, string name, int count, string color)

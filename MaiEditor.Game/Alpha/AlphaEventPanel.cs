@@ -93,7 +93,7 @@ public partial class Studio
     void MoveEvent(AlphaToken item)
     {
         int stream = item.Name == "叠加流" ? 0 : item.Stream;
-        double time = Snap(Time, AlphaEditing.Stream(chart, stream));
+        double time = Snap(Time, AlphaEditing.Ruler(chart, EventGrid(stream)));
         if (Math.Abs(time - item.Time) < .00001) return;
         var text = AlphaEditing.Write(body, chart, time, stream, item.Raw, item);
         Commit(text);

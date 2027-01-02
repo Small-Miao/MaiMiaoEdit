@@ -24,20 +24,16 @@ public partial class Studio
     double timelineTime;
     float Tx(double t) => playheadX + (float)((t - timelineTime) / zoom * trackWidth);
     double Ms(float x) => timelineTime + (x - playheadX) * zoom / trackWidth;
-    double Snap(double t) => EditStream == 0 ? Snap(t, EditMap) : Math.Max(EditMap.Tempos[0].Time, Snap(t, EditMap));
-    double Snap(double t, Chart grid) => Math.Clamp(grid.At(t).Snap(t, divisor), 0, Duration);
-    void Step(int dir)
-    {
-        var t = EditMap.At(Time + dir * .01);
-        Seek(t.Snap(Time + dir * t.Beat * .55 / divisor, divisor));
-    }
+    double Snap(double t) => EditStream == 0 ? Snap(t, Ruler) : Math.Max(EditMap.Tempos[0].Time, Snap(t, EditMap));
+    double Snap(double t, Chart grid) => Math.Clamp(BeatGrid.Snap(grid, t, divisor), 0, Duration);
+    void Step(int dir) => Seek(BeatGrid.Step(Ruler, Time, divisor, dir));
     // 文本指针不改变播放时间。超出视野时保留小节和方向，重合时给播放线留出中心。
     void ScriptCursor(double time)
     {
         float x = Tx(time);
         bool left = x < trackGutter, right = x > timelineW;
-        if (measures?.Map != EditMap || measures.Fallback != meter)
-            measures = new(EditMap, meter);
+        if (measures?.Map != Ruler || measures.Fallback != meter)
+            measures = new(Ruler, meter);
         var bar = measures.At(time);
         string title = $"{bar.Number}:{bar.Beat}";
         bool outside = left || right;
@@ -94,12 +90,12 @@ public partial class Studio
         if (chart.Alpha != null) rulerMarks.AddRange(GroupMarkers());
         if (cfg.Ticks)
         {
-            int first = Math.Max(0, EditMap.TempoAfter(timelineTime - zoom / 2) - 1);
-            for (int i = first; i < EditMap.Tempos.Count; i++)
+            int first = Math.Max(0, Ruler.TempoAfter(timelineTime - zoom / 2) - 1);
+            for (int i = first; i < Ruler.Tempos.Count; i++)
             {
-                var p = EditMap.Tempos[i];
+                var p = Ruler.Tempos[i];
                 if (p.Time > timelineTime + zoom / 2) break;
-                double from = timelineTime - zoom / 2, to = Math.Min(timelineTime + zoom / 2, i + 1 < EditMap.Tempos.Count ? EditMap.Tempos[i + 1].Time : double.MaxValue);
+                double from = timelineTime - zoom / 2, to = BeatGrid.SegmentEnd(Ruler, i, timelineTime + zoom / 2);
                 double step = p.Beat / divisor;
                 int stride = Math.Max(1, (int)Math.Ceiling(zoom / 400 / step));
                 for (long j = (long)Math.Max(0, Math.Ceiling((from - p.Time) / step)); p.Time + j * step < to; j += stride)
@@ -107,7 +103,7 @@ public partial class Studio
                     double time = p.Time + j * step;
                     float x = Tx(time);
                     if (x < trackGutter || x > timelineW) continue;
-                    var signature = BeatGrid.MeterAt(EditMap, p, time, meter);
+                    var signature = BeatGrid.MeterAt(Ruler, p, time, meter);
                     bool downbeat = signature.Downbeat(time, p.Beat);
                     var style = BeatStyle.At(j, divisor, downbeat);
                     // 各级细分贯穿全部轨道，只有小节首拍延伸到标尺。
@@ -119,7 +115,7 @@ public partial class Studio
             }
         }
         if (cfg.Timing)
-            foreach (var p in EditMap.Tempos)
+            foreach (var p in Ruler.Tempos)
             {
                 float x = Tx(p.Time);
                 if (x < trackGutter || x > timelineW)

@@ -72,7 +72,7 @@ public partial class Studio
             new(Ui.Tr("粘贴到此时间"), copied.Count > 0 ? () => Paste(time, copied) : null, Shortcut(Cmd.Paste)),
             new(Ui.Tr("粘贴到此轨道"), copied.Count > 0 ? () => PasteAtLane(time, lane) : null),
             new(Ui.Tr("在此处放置"), PlaceMenu, "›"),
-            new(Ui.Tr("添加 BPM 控制点"), () => NumberDialog("BPM", EditMap.At(time).Bpm, v =>
+            new(Ui.Tr("添加 BPM 控制点"), () => NumberDialog("BPM", Ruler.At(time).Bpm, v =>
             {
                 if (v is < 1 or > 10000 || !double.IsFinite(v))
                     throw new FormatException(Ui.Tr("BPM 范围 1 至 10000"));

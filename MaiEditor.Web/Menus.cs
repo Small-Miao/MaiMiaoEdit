@@ -93,7 +93,7 @@ public partial class Studio
         }
         Label(Stamp(Time), 15, H - 32, 21, bright);
         Label($"{Time / Duration:0.00%}", 15, H - 14, 12, cyan, true);
-        Label($"{EditMap.At(Time).Bpm:0.##} BPM", 86, H - 14, 12, gold, true, false, 62);
+        Label($"{Ruler.At(Time).Bpm:0.##} BPM", 86, H - 14, 12, gold, true, false, 62);
         Box(W - 340, H - 50, 220, 50, ink);
         Icon(Playing ? 0xf28b : 0xf144, W - 306, H - 25, 25);
         MixLast(cyan, Hover(W - 340, H - 50, 57, 50));

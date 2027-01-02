@@ -191,7 +191,7 @@ public partial class Studio
     string DragAt(double time, Chart? map = null)
     {
         if (cfg.DragTimecode) return Stamp(time);
-        var timing = (map ?? EditMap).At(time);
+        var timing = (map ?? Ruler).At(time);
         return Ui.F($"第 {1 + (time - timing.Time) / timing.Beat:0.###} 拍");
     }
 
@@ -226,7 +226,7 @@ public partial class Studio
             info = $"{title}   {DragDuration(duration, GridFor(note).At(note.Time).Beat)}";
         }
         else
-            info = drag == "move" ? Ui.F($"{dragGhosts.Count} 个物件    →    {DragAt(moveTarget)}") : $"{Ui.Tr(note.Kind)}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
+            info = drag == "move" ? Ui.F($"{dragGhosts.Count} 个物件    →    {DragAt(moveTarget, dragRuler)}") : $"{Ui.Tr(note.Kind)}    →    {note.Zone}{(note.Lane == 0 ? "" : note.Lane)}";
         float left = Math.Clamp(mouse.X, trackGutter + 118, timelineW - 118);
         float top = mouse.Y < 108 ? mouse.Y + 35 : mouse.Y - 35;
         top = Math.Clamp(top, 58, NoteTracks.Bottom - 16);

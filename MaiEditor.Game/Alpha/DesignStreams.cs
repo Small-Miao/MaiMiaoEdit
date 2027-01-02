@@ -23,7 +23,7 @@ public partial class Studio
     double DesignTime(double time)
     {
         var grid = EventGrid(DesignTarget);
-        return Math.Max(DesignTarget == 0 ? 0 : grid.Tempos[0].Time, Snap(time, grid));
+        return Math.Max(DesignTarget == 0 ? 0 : grid.Tempos[0].Time, Snap(time, Ruler));
     }
 
     void OpenDesignEvent(AlphaToken token)

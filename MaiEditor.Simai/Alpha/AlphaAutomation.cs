@@ -37,14 +37,13 @@ public sealed partial class AlphaAutomation
         properties = new AlphaProperties(anchor.Raw, run?.Target ?? target);
         flat = properties.Transition ? new(properties.SetTransition(false), Target) : properties;
         CanClose = IsOn(properties);
-        if (CanClose)
+        Stop = run?.Stop;
+        if (CanClose && run == null)
         {
-            var last = run?.Points[^1] ?? anchor;
             var next = chart.Alpha?.Tokens.Where(t => t.Stream == anchor.Stream && t.Name == anchor.Name &&
-                (t.Time > last.Time || t.Time == last.Time && t.Position > last.Position) &&
+                (t.Time > anchor.Time || t.Time == anchor.Time && t.Position > anchor.Position) &&
                 (!IsFake || MatchesTarget(t, Target))).MinBy(t => (t.Time, t.Position));
-            if (next != null && IsOff(next, Target) && next.Time > anchor.Time &&
-                (run == null || Near(next.Time - anchor.Time, run.Duration))) Stop = next;
+            if (next != null && IsOff(next, Target) && next.Time > anchor.Time) Stop = next;
         }
 
         Duration = run?.Duration ?? (Stop?.Time - anchor.Time ??
@@ -302,9 +301,17 @@ public sealed class AutomationPlan
     public string Apply(string source, double first, bool confirmed = false) => Apply(source, first, out _, confirmed);
 
     // 拖动时直接复用写入校验的解析结果，避免每移动一格就重复解析完整谱面。
-    public string Apply(string source, double first, out Chart after, bool confirmed = false)
+    public string Apply(string source, double first, out Chart after, bool confirmed = false) =>
+        Apply(source, first, out after, out _, confirmed);
+
+    internal void CheckConfirmation(bool confirmed)
     {
         if (NeedsConfirmation && !confirmed) throw new InvalidOperationException(Ui.Tr("请先确认替换已有事件"));
+    }
+
+    internal string Apply(string source, double first, out Chart after, out double lastTime, bool confirmed)
+    {
+        CheckConfirmation(confirmed);
         int cursor = 0;
         var text = new StringBuilder(source.Length);
         var head = string.Concat(Output.TakeWhile(t => t.Time == anchor.Time).Select(t => t.Raw));
@@ -330,12 +337,13 @@ public sealed class AutomationPlan
             throw new FormatException(Ui.Tr("曲线会产生过短的拍格，请调整时长或分段数"));
         var written = after.Alpha?.Tokens.Where(t => t.Name == anchor.Name && t.Stream == anchor.Stream)
             .OrderBy(t => t.Time).ThenBy(t => t.Position).ToArray() ?? [];
+        lastTime = anchor.Time;
         int at = 0;
         foreach (var item in Output)
         {
             while (at < written.Length && (Math.Abs(item.Time - written[at].Time) > .01 || item.Raw != written[at].Raw)) at++;
             if (at == written.Length) throw new FormatException(Ui.Tr("找不到生成的事件，请调整时长或分段数"));
-            at++;
+            lastTime = written[at++].Time;
         }
         return result;
     }

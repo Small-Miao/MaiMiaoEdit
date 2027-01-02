@@ -509,6 +509,16 @@ internal static class AlphaTests
             && map.Notes.Where(n => n.Stream != 1).All(n => !n.VisualOnly), "FAKE 隔离");
         check(map.Notes.Single(n => n.Lane == 4).Time == 1875 && map.Notes.Single(n => n.Lane == 6).Time == 1375,
             "副流时间和偏移");
+        const string lateFlow = "(120){#0.166667}1,@*{4},*@E";
+        var lateMap = Read(lateFlow, 0);
+        double lateStart = lateMap.Alpha!.Streams.Single().Time;
+        bool beforeStartRejected = false;
+        try { AlphaEditing.Write(lateFlow, lateMap, 125, 1, "2", isNote: true); }
+        catch (FormatException) { beforeStartRejected = true; }
+        string atStart = AlphaEditing.Write(lateFlow, lateMap, lateStart, 1, "2", isNote: true);
+        var latePlaced = Read(atStart, 0).Notes.Single(n => n.Raw == "2");
+        check(beforeStartRejected && latePlaced.Stream == 1 && Math.Abs(latePlaced.Time - lateStart) < .001,
+            "Overlay notes cannot snap before a 166.67 ms flow start");
         foreach (var token in a.Tokens)
             check(streams[token.Position..token.End] == token.Raw, "保留指令位置");
         string edit = AlphaEditing.Write(streams, map, 1500, 1, "<COLOR*FF1166>");
@@ -522,6 +532,24 @@ internal static class AlphaTests
             t.Directive.numerator == 3 && t.Directive.denominator == 8 && t.Time == 1375), "格内拆拍新增拍号");
         var moved = Read(AlphaEditing.MoveGroup(streams, map, 1250, 1500, [map.Notes.Single(n => n.Lane == 5)]), 1250);
         check(moved.Notes.Count == 9 && moved.Notes.Single(n => n.Lane == 5) is { Time: 1500, Stream: 2 }, "仅移动叠加流目标物件");
+        var changing = Read("(150){4}1,@*{4}2,,(180)3h[4:1],(200)4,*@{24},(300){8},(150){16}5,(90)6,,,,E", 250);
+        var local = AlphaEditing.ForNotes(changing, 1);
+        var ruler = AlphaEditing.Ruler(changing, local);
+        check(ruler.Tempos.Select(t => t.Bpm).SequenceEqual([150d, 300, 150, 90, 180, 200]), "Inherit main markers only until the first local BPM");
+        check(local.At(750).Bpm == 150 && ruler.At(750).Bpm == 300 && local.Notes[1].Time == 1450,
+            "Ruler does not retime authored overlay commas");
+        foreach (int division in new[] { 2, 3, 4, 6, 8, 12 })
+        {
+            var ticks = BeatGrid.Between(ruler, 250, 2400, division, 4).Select(m => m.Time).ToArray();
+            foreach (var (left, right) in ticks.Zip(ticks.Skip(1)))
+            {
+                check(Math.Abs(BeatGrid.Step(ruler, left, division, 1) - right) < .00001 &&
+                    Math.Abs(BeatGrid.Step(ruler, right, division, -1) - left) < .00001,
+                    $"Bidirectional step at division {division}: {left:R} to {right:R}");
+                check(Math.Abs(BeatGrid.Snap(ruler, left + .6 * (right - left), division) - right) < .00001,
+                    "Snap to the closest tick even when a tempo truncates the beat");
+            }
+        }
         check(ReferenceEquals(AlphaEditing.ForNotes(map, 2).Notes[0], map.Notes.Single(n => n.Lane == 5)) &&
             AlphaEditing.ForNotes(map, 0).Notes.All(n => n.Stream == 0) && AlphaEditing.ForNotes(map, 1).At(1800).Bpm == 240,
             "标准编辑视图保留物件身份，独立节拍和选区");
